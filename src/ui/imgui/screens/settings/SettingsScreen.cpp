@@ -251,7 +251,7 @@ namespace SettingsScreen {
                 {SECTION_LAUNCH, I18n::trKey("ui.instances.page.game_args").data(), nullptr},
                 {SECTION_LAUNCH, I18n::trKey("ui.instances.page.show_game_log").data(), nullptr},
                 {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.ask_ai").data(),
-                 "ChatGPT Claude Grok DeepSeek Kimi"},
+                 "ChatGPT Claude Gemini Grok DeepSeek Kimi"},
                 {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.crash_upload").data(),
                  I18n::trKey("ui.settings.screen.kw.crash_upload").data()},
                 {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.pre_launch").data(),

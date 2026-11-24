@@ -7,6 +7,7 @@
 #include "ui/exui/windows/ForgottenMelody.h"
 #include "app/instances/Drops.h"
 #include "app/instances/Instances.h"
+#include "app/launch/Crashes.h"
 #include "app/launch/Game.h"
 #include "app/launch/GameLog.h"
 #include "app/launch/ShortcutLaunch.h"
@@ -88,6 +89,7 @@ namespace ForgottenMelody {
             bool launchFailed = false;
             std::optional<ULONGLONG> closingRoom;
             window.OnWindowMessageFilter = [&](UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
+                if (msg == WM_CLOSE) Crashes::cancelAsk();
                 if (msg == WM_CLOSE && (closingRoom || Multiplayer::active())) {
                     if (!closingRoom) {
                         closingRoom = GetTickCount64();

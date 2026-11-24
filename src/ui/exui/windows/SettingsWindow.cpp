@@ -473,7 +473,7 @@ namespace ForgottenMelody {
                 {SEC_LAUNCH, "ui.instances.page.game_args", nullptr, nullptr},
                 {SEC_LAUNCH, "ui.instances.page.show_game_log", nullptr, nullptr},
                 {SEC_LAUNCH, "ui.settings.game.launch.crash_upload", "ui.settings.screen.kw.crash_upload", nullptr},
-                {SEC_LAUNCH, "ui.settings.game.launch.ask_ai", nullptr, "ChatGPT Claude Grok DeepSeek Kimi"},
+                {SEC_LAUNCH, "ui.settings.game.launch.ask_ai", nullptr, "ChatGPT Claude Gemini Grok DeepSeek Kimi"},
                 {SEC_LAUNCH, "ui.settings.game.launch.pre_launch", "ui.settings.screen.kw.pre_launch", nullptr},
                 {SEC_KEYS, nullptr, "ui.settings.screen.kw.keys", nullptr},
                 {SEC_PATCH, "ui.settings.game.patch.apply_default", "ui.settings.screen.kw.patch_enable", nullptr},

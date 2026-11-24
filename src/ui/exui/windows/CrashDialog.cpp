@@ -255,8 +255,7 @@ namespace ForgottenMelody {
                 aiMenu.OnCommand = [this](int cmd) {
                     std::span<const AskAi::Service> services = AskAi::services();
                     if (cmd >= 1 && (size_t) cmd <= services.size()) {
-                        Crashes::ask(report, services[(size_t) cmd - 1].key);
-                        refresh();
+                        ask(services[(size_t) cmd - 1].key);
                     }
                 };
 
@@ -337,7 +336,7 @@ namespace ForgottenMelody {
                     }
                 }
 
-                const std::wstring askCaption = asking
+                const std::wstring askCaption = asking && upload == Crashes::Upload::Running
                         ? I18n::trw("ui.launch.crash.uploading")
                         : (chosen.empty() ? I18n::trw("ui.launch.crash.ask_ai")
                                           : I18n::trwf("ui.launch.crash.ask_service", AskAi::nameOf(chosen)));
@@ -388,8 +387,7 @@ namespace ForgottenMelody {
                     if (Crashes::asking()) return;
                     const std::string chosen = AskAi::chosen();
                     if (!chosen.empty()) {
-                        Crashes::ask(report, chosen);
-                        refresh();
+                        ask(chosen);
                         return;
                     }
                     std::span<const AskAi::Service> services = AskAi::services();
@@ -430,6 +428,13 @@ namespace ForgottenMelody {
             QrCodeWidget* qr = nullptr;
             exui::Menu aiMenu;
             bool lastLinkCardVisible = false;
+
+            void ask(const std::string& key) {
+                Crashes::ask(report, key, [this, lifetime = Lifetime()] {
+                    return !lifetime.expired() && GetHwnd() && !IsClosing() && !IsDestroying();
+                });
+                refresh();
+            }
 
             void applyLanguage() {
                 SetTitle(I18n::trw("ui.launch.crash.title"));

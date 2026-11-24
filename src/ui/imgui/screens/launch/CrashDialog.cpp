@@ -232,12 +232,16 @@ namespace CrashDialog {
         }
 
         std::string askText() {
-            if (Crashes::asking()) {
+            if (Crashes::asking() && Crashes::uploadOf(shown) == Crashes::Upload::Running) {
                 return std::string(I18n::tr("ui.launch.crash.uploading"));
             }
             std::string chosen = AskAi::chosen();
             return chosen.empty() ? std::string(I18n::tr("ui.launch.crash.ask_ai"))
                                   : I18n::trf("ui.launch.crash.ask_service", AskAi::nameOf(chosen));
+        }
+
+        void ask(const std::shared_ptr<const Crashes::Report>& report, const std::string& key) {
+            Crashes::ask(report, key, [report] { return shown == report && Dialog::isOpen(DIALOG); });
         }
 
         void askButton(const std::shared_ptr<const Crashes::Report>& report, float x, float top, float w) {
@@ -252,7 +256,7 @@ namespace CrashDialog {
                 return;
             }
             if (!chosen.empty()) {
-                Crashes::ask(report, chosen);
+                ask(report, chosen);
                 return;
             }
             NewUi::openMenu(
@@ -262,7 +266,7 @@ namespace CrashDialog {
                         for (const AskAi::Service& service : AskAi::services()) {
                             std::string key = service.key;
                             auto item = ActionMenuItem::make(service.name, 0xf544,
-                                                             [report, key] { Crashes::ask(report, key); });
+                                                             [report, key] { ask(report, key); });
                             if (uint32_t texture = logoOf(service); texture != 0) {
                                 item->image(texture, 0.0f);
                             }

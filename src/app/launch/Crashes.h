@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -53,7 +54,8 @@ namespace Crashes {
     void share(std::shared_ptr<const Report> report);
     Upload uploadOf(const std::shared_ptr<const Report>& report);
     std::string linkOf(const std::shared_ptr<const Report>& report);
-    void ask(std::shared_ptr<const Report> report, const std::string& key);
+    void ask(std::shared_ptr<const Report> report, const std::string& key, std::function<bool()> dialogOpen);
+    void cancelAsk();
     bool asking();
     void save(std::shared_ptr<const Report> report, const std::filesystem::path& target);
     bool saving();
