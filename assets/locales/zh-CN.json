@@ -556,6 +556,7 @@
   "language.en_US": "English",
   "language.zh_CN": "简体中文",
   "language.zh_HK": "繁體中文",
+  "launch.ai.copied": "已复制崩溃报告，3 秒后打开 {0}，请在输入框中粘贴并发送。",
   "launch.ai.copied_too_long": "崩溃报告过长，已复制到剪贴板，请在打开的网页中粘贴发送",
   "launch.crash.ai.cause_item": "- {0}：{1}",
   "launch.crash.ai.detail_separator": "；",

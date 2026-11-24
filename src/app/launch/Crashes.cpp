@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace Crashes {
 
@@ -802,8 +803,15 @@ namespace Crashes {
         std::weak_ptr<const Report> sharingReport;
         std::weak_ptr<const Report> sharedReport;
         Shared shared;
-        std::shared_ptr<const Report> waiting;
-        std::string waitingKey;
+
+        struct Inquiry {
+            std::shared_ptr<const Report> report;
+            std::string key;
+            std::function<bool()> dialogOpen;
+            Continuation open;
+            std::chrono::steady_clock::time_point openAt;
+        };
+        Inquiry waiting;
 
         std::string opening(const Report& report) {
             const Launch& launch = report.launch;
@@ -959,28 +967,32 @@ namespace Crashes {
                     [report](const std::string&) -> Continuation { return [report] { finish(report, Shared{}); }; });
         }
 
+        void sendQuestion(const Shared& result) {
+            std::string prompt = question(*waiting.report, result, AskAi::budget(waiting.key));
+            waiting.open = AskAi::ask(waiting.key, prompt);
+            if (waiting.open) {
+                waiting.openAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            } else {
+                cancelAsk();
+            }
+        }
+
         void finish(const std::shared_ptr<const Report>& report, const Shared& result) {
             sharing = false;
             sharingReport.reset();
             sharedReport = report;
             shared = result;
-            std::shared_ptr<const Report> pending = std::move(waiting);
-            std::string key = std::move(waitingKey);
-            waiting.reset();
-            waitingKey.clear();
-            if (pending == nullptr) {
+            if (!asking() || waiting.open) {
                 return;
             }
-            if (pending != report) {
-                waiting = pending;
-                waitingKey = key;
-                startShare(pending);
+            if (waiting.report != report) {
+                startShare(waiting.report);
                 return;
             }
             if (result.link.empty()) {
                 Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.crash.upload_fallback")), 4000);
             }
-            AskAi::ask(key, question(*report, result, AskAi::budget(key)));
+            sendQuestion(result);
         }
     }
 
@@ -1054,23 +1066,24 @@ namespace Crashes {
         return report != nullptr && sharedReport.lock() == report ? shared.link : std::string();
     }
 
-    void ask(std::shared_ptr<const Report> report, const std::string& key) {
-        if (report == nullptr || waiting != nullptr) {
+    void ask(std::shared_ptr<const Report> report, const std::string& key, std::function<bool()> dialogOpen) {
+        if (report == nullptr || asking() || !dialogOpen || !dialogOpen()) {
             return;
         }
+        waiting = {report, key, std::move(dialogOpen), {}, {}};
         if (uploadOf(report) == Upload::Done) {
-            AskAi::ask(key, question(*report, shared, AskAi::budget(key)));
-            return;
-        }
-        waiting = report;
-        waitingKey = key;
-        if (!sharing) {
+            sendQuestion(shared);
+        } else if (!sharing) {
             startShare(std::move(report));
         }
     }
 
+    void cancelAsk() {
+        waiting = {};
+    }
+
     bool asking() {
-        return waiting != nullptr;
+        return waiting.report != nullptr;
     }
 
     void save(std::shared_ptr<const Report> report, const std::filesystem::path& target) {
@@ -1104,10 +1117,19 @@ namespace Crashes {
     }
 
     void poll() {
+        if (asking() && !waiting.dialogOpen()) {
+            cancelAsk();
+        }
         tasks.poll();
+        if (waiting.open && std::chrono::steady_clock::now() >= waiting.openAt) {
+            Continuation open = std::move(waiting.open);
+            cancelAsk();
+            open();
+        }
     }
 
     void shutdown() {
+        cancelAsk();
         tasks.stop();
     }
 }

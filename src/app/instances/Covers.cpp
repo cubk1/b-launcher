@@ -1,6 +1,7 @@
 #include "app/instances/Covers.h"
 #include "app/system/AsyncTasks.h"
 #include "app/system/Catalog.h"
+#include "app/system/EmbeddedIcons.h"
 
 #include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
@@ -23,6 +24,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -297,12 +299,20 @@ namespace Covers {
             return present(dir / name);
         }
 
-        std::shared_ptr<Pixels> rasterize(const std::filesystem::path& file, int side, bool square) {
-            auto text = blb::fs::read_file(file);
-            if (!text || text->empty()) {
+        std::string_view embedded(const std::string& name) {
+            static const std::pair<std::string_view, std::string_view> logos[] = {
+                    {"gemini", {(const char*) EmbeddedIcons::geminiSvg, EmbeddedIcons::geminiSvgSize}},
+            };
+            for (const auto& [key, svg] : logos) {
+                if (key == name) return svg;
+            }
+            return {};
+        }
+
+        std::shared_ptr<Pixels> rasterize(std::string data, int side, bool square) {
+            if (data.empty()) {
                 return nullptr;
             }
-            std::string data = *text;
             NSVGimage* image = nsvgParse(data.data(), "px", 96.0f);
             if (image == nullptr || image->width <= 0.0f || image->height <= 0.0f || image->shapes == nullptr) {
                 if (image != nullptr) {
@@ -325,6 +335,11 @@ namespace Covers {
             }
             nsvgDelete(image);
             return rasterizer != nullptr ? out : nullptr;
+        }
+
+        std::shared_ptr<Pixels> rasterize(const std::filesystem::path& file, int side, bool square) {
+            auto text = blb::fs::read_file(file);
+            return text ? rasterize(std::move(*text), side, square) : nullptr;
         }
 
         void vendor(Pixels& pixels, bool dark) {
@@ -361,13 +376,19 @@ namespace Covers {
             auto found = icons.find(id);
             bool fresh = found != icons.end() && found->second.first == side;
             if (!fresh && !name.empty() && side > 0 && drawing.insert(id).second) {
+                std::string_view builtin = embedded(name);
                 std::string file = name + VECTOR;
-                bool remote = asked.insert(file).second;
+                // A local SVG overrides the built-in copy, so neither needs a download.
+                bool remote = builtin.empty() && asked.insert(file).second;
                 tasks.run(
-                        [id, file, side, square, adjust, dark, remote](blb::cancellation_token token) -> Continuation {
+                        [id, file, builtin, side, square, adjust, dark, remote](blb::cancellation_token token)
+                                -> Continuation {
                             std::shared_ptr<Pixels> pixels;
                             if (remote ? ensure(file, token) : present(folder() / file)) {
                                 pixels = rasterize(folder() / file, side, square);
+                            }
+                            if (pixels == nullptr && !builtin.empty()) {
+                                pixels = rasterize(std::string(builtin), side, square);
                             }
                             if (pixels != nullptr) {
                                 adjust(*pixels, dark);

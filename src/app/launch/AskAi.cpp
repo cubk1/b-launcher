@@ -17,10 +17,12 @@ namespace AskAi {
     namespace {
         const char* const KEY = "crashAi";
         constexpr size_t MARGIN = 200;
+        constexpr size_t CLIPBOARD_BUDGET = 30000;
 
         constexpr Service SERVICES[] = {
                 {"chatgpt", "ChatGPT", "openai", "https://chatgpt.com/", 30000},
                 {"claude", "Claude", "claude", "https://claude.ai/new", 7000},
+                {"gemini", "Gemini", "gemini", "https://gemini.google.com/", 0, false},
                 {"grok", "Grok", "grok", "https://grok.com/", 7000},
                 {"deepseek", "DeepSeek", "deepseek", "https://chat.deepseek.com/", 8000},
                 {"kimi", "Kimi", "kimi", "https://www.kimi.com/", 14000},
@@ -89,26 +91,38 @@ namespace AskAi {
 
     size_t budget(const std::string& key) {
         const Service* service = find(key);
-        return service != nullptr ? service->limit - MARGIN : 0;
+        if (service == nullptr) {
+            return 0;
+        }
+        if (!service->prefill) {
+            return CLIPBOARD_BUDGET;
+        }
+        return service->limit > MARGIN ? service->limit - MARGIN : 0;
     }
 
-    bool ask(const std::string& key, const std::string& prompt) {
+    std::function<void()> ask(const std::string& key, const std::string& prompt) {
         const Service* service = find(key);
         if (service == nullptr) {
-            return false;
+            return {};
         }
-        std::string url = urlOf(key, prompt);
-        if (url.size() <= service->limit) {
-            return open(url);
+        if (service->prefill) {
+            std::string url = urlOf(key, prompt);
+            if (url.size() <= service->limit) {
+                open(url);
+                return {};
+            }
         }
         if (!Platform::setClipboardText(prompt)) {
             Notices::add(Notices::Kind::Failed, std::string(I18n::tr("common.copy_failed")), 4000);
-            return false;
+            return {};
         }
-        if (!open(service->home)) {
-            return false;
+        if (!service->prefill) {
+            Notices::add(Notices::Kind::Info, I18n::trf("launch.ai.copied", service->name), 8000);
+            return [service] { open(service->home); };
         }
-        Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.ai.copied_too_long")), 8000);
-        return true;
+        if (open(service->home)) {
+            Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.ai.copied_too_long")), 8000);
+        }
+        return {};
     }
 }

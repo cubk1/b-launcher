@@ -1,4 +1,5 @@
 #include "ui/imgui/screens/shell/ImGuiAppCommon.h"
+#include "app/launch/Crashes.h"
 #include "app/launch/Game.h"
 #include "app/launch/ShortcutLaunch.h"
 #include "app/multiplayer/Multiplayer.h"
@@ -190,6 +191,7 @@ namespace ImGuiAppCommon {
     }
 
     bool CloseGuard::requestClose(const std::function<void()>& finishClose) {
+        Crashes::cancelAsk();
         if (!closingRoom && Multiplayer::active()) {
             closingRoom = true;
             closingSince = std::chrono::steady_clock::now();
