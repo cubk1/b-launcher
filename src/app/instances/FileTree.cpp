@@ -2,6 +2,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/strings.hpp>
+#include <core/meta/version.hpp>
 #include <core/modpack/modpack.hpp>
 
 #include <algorithm>
@@ -65,11 +66,23 @@ namespace FileTree {
         if (found != listed.end()) {
             return found->second;
         }
+        std::string hiddenJson;
+        std::string hiddenJar;
+        if (path.empty() && !id.empty() && blb::iequals(blb::path_to_utf8(base.filename()), id)) {
+            if (auto json = blb::meta::find_version_json_in(base, id)) {
+                hiddenJson = blb::path_to_utf8(json->filename());
+            }
+            if (auto jar = blb::meta::find_version_jar_in(base, id)) {
+                hiddenJar = blb::path_to_utf8(jar->filename());
+            }
+        }
         std::vector<Node> nodes;
         std::filesystem::path dir = path.empty() ? base : base / blb::path_from_utf8(path);
         for (const auto& [name, st] : blb::fs::list_directory(dir)) {
             std::string child = path.empty() ? name : path + "/" + name;
-            if (st.is_link || blb::modpack::export_hidden(child, id)) {
+            if (st.is_link || blb::modpack::export_hidden(child, id) ||
+                (path.empty() && ((!hiddenJson.empty() && blb::iequals(name, hiddenJson)) ||
+                                  (!hiddenJar.empty() && blb::iequals(name, hiddenJar))))) {
                 continue;
             }
             nodes.push_back({name, child, st.is_directory});

@@ -5,6 +5,7 @@
 #include <core/base/zip.hpp>
 #include <core/installer/task_graph.hpp>
 #include <core/instance/instance_manager.hpp>
+#include <core/meta/version.hpp>
 #include <core/modpack/modpack.hpp>
 
 #include "core/modpack/modpack_impl.hpp"
@@ -128,7 +129,7 @@ import_modpack (install::game_installer &installer,
                                     path_to_utf8 (game_dir)));
       cleanup.directory = game_dir;
     }
-  else if (fs::exists (layout.version_json (id)) && !options.overwrite)
+  else if (meta::find_version_json (layout, id) && !options.overwrite)
     return make_error (errc::already_exists,
                        sformat ("instance '{}' already exists", id));
   else

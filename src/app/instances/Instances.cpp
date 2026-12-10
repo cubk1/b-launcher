@@ -12,6 +12,7 @@
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/instance/loader_editor.hpp>
+#include <core/meta/version.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -116,6 +117,21 @@ namespace Instances {
                               [](wchar_t x, wchar_t y) { return std::towlower(x) == std::towlower(y); });
         }
 
+        bool ignoredRuntimeJson(const std::wstring& name) {
+            static const wchar_t* const IGNORED[] = {
+                    L"usercache.json",
+                    L"usernamecache.json",
+                    L"realms_persistence.json",
+                    L"blb-modpack.json",
+            };
+            for (const wchar_t* ignored : IGNORED) {
+                if (sameName(name, ignored)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // What a change in a game folder touches: the version whose folder comes or goes, or whose json or settings
         // beside the json change, or everything (an empty name) when the versions folder itself moves or when there is
         // no telling. What the game writes while it runs touches nothing.
@@ -139,7 +155,10 @@ namespace Instances {
                 return parts.size() == 1 ? std::wstring() : parts[1];
             }
             const std::wstring settings(blb::instance::settings_file.begin(), blb::instance::settings_file.end());
-            if (parts.size() == 3 && (sameName(parts[2], parts[1] + L".json") || sameName(parts[2], settings))) {
+            if (parts.size() == 3 &&
+                (sameName(parts[2], settings) ||
+                 (parts[2].size() > 5 && sameName(parts[2].substr(parts[2].size() - 5), L".json") &&
+                  !ignoredRuntimeJson(parts[2])))) {
                 return parts[1];
             }
             return std::nullopt;
@@ -1356,9 +1375,8 @@ namespace Instances {
             return problem;
         }
         const Source* target = sourceMutable(source);
-        std::error_code error;
         bool real = target != nullptr &&
-                std::filesystem::exists(blb::meta::game_layout(target->root).version_json(id), error);
+                blb::meta::find_version_json(blb::meta::game_layout(target->root), id).has_value();
         return real ? problem : std::string();
     }
 

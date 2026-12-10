@@ -3,6 +3,7 @@
 #include <core/base/log.hpp>
 #include <core/base/strings.hpp>
 #include <core/instance/loader_editor.hpp>
+#include <core/meta/version.hpp>
 #include <core/modpack/mods.hpp>
 
 #include <algorithm>
@@ -388,10 +389,19 @@ modify_loaders (install::game_installer &installer,
         removed.push_back (file->file);
     }
 
+  auto canonical_json = manager.layout ().version_json (id);
+  auto canonical_jar = manager.layout ().version_jar (id);
+  auto existing_json = meta::find_version_json (manager.layout (), id);
+  auto existing_jar
+      = meta::find_version_jar_in (manager.layout ().version_dir (id), id);
   file_changes changes (manager.layout ().cache () / "loader-edit" / random_bytes_hex (8));
   BLB_TRY (fs::create_directories (changes.directory));
-  BLB_TRY (changes.remember (manager.layout ().version_json (id)));
-  BLB_TRY (changes.remember (manager.layout ().version_jar (id)));
+  BLB_TRY (changes.remember (canonical_json));
+  if (existing_json && !fs::same_file (*existing_json, canonical_json))
+    BLB_TRY (changes.remember (*existing_json));
+  BLB_TRY (changes.remember (canonical_jar));
+  if (existing_jar && !fs::same_file (*existing_jar, canonical_jar))
+    BLB_TRY (changes.remember (*existing_jar));
   BLB_TRY (changes.remember (manager.layout ().version_dir (id) / settings_file));
   auto staged_mods = changes.directory / "mods";
   install::loader_installer loaders (installer);
@@ -422,6 +432,10 @@ modify_loaders (install::game_installer &installer,
     // Adding/removing a loader must not switch the instance's game directory.
     inst.settings.isolated = manager.is_isolated (inst);
     BLB_TRY (manager.save_settings (id, inst.settings));
+    if (existing_json && !fs::same_file (*existing_json, canonical_json))
+      BLB_TRY (fs::remove_file (*existing_json));
+    if (existing_jar && !fs::same_file (*existing_jar, canonical_jar))
+      BLB_TRY (fs::remove_file (*existing_jar));
     changes.active = false;
     return installed;
   };

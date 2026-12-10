@@ -107,7 +107,7 @@ build_classpath (const meta::version &resolved,
         continue;
       out.push_back (library_dir / path_from_utf8 (lib->relative_path ()));
     }
-  auto jar = layout.version_jar (resolved.jar_id ());
+  auto jar = meta::resolve_version_jar (layout, resolved.jar_id ());
   if (std::find (out.begin (), out.end (), jar) == out.end ())
     out.push_back (jar);
   return out;
@@ -204,7 +204,7 @@ build_launch_command (const launch_context &ctx)
   for (const auto &entry : classpath_entries)
     classpath_strings.push_back (path_to_native (entry));
   auto classpath = join (classpath_strings, separator);
-  auto client_jar = layout.version_jar (version.jar_id ());
+  auto client_jar = meta::resolve_version_jar (layout, version.jar_id ());
 
   value_map values;
   values["auth_player_name"] = account.name;

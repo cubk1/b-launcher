@@ -6,6 +6,7 @@
 
 #include "core/meta/json_util.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <set>
 #include <unordered_set>
@@ -823,13 +824,164 @@ merge_versions (const version &parent, const version &child)
   return out;
 }
 
+namespace
+{
+
+constexpr std::uint64_t max_fallback_json_bytes = 16u * 1024u * 1024u;
+
+bool
+ignored_version_json (std::string_view name) noexcept
+{
+  for (std::string_view ignored :
+       { "blb-instance.json", "blb-modpack.json", "usercache.json",
+         "usernamecache.json", "realms_persistence.json" })
+    if (iequals (name, ignored))
+      return true;
+  return false;
+}
+
+bool
+ends_with_ignore_case (std::string_view text, std::string_view suffix) noexcept
+{
+  return text.size () > suffix.size ()
+         && iequals (text.substr (text.size () - suffix.size ()), suffix);
+}
+
+std::optional<std::filesystem::path>
+find_jar_by_stem (const std::filesystem::path &dir,
+                  const std::unordered_map<std::string, fs::file_stat> &entries,
+                  std::string_view stem)
+{
+  if (stem.empty ())
+    return std::nullopt;
+  auto exact = std::string (stem) + ".jar";
+  if (auto it = entries.find (exact);
+      it != entries.end () && !it->second.is_directory)
+    return dir / path_from_utf8 (it->first);
+  std::optional<std::string> matched;
+  for (const auto &[name, st] : entries)
+    {
+      if (st.is_directory || name.size () != stem.size () + 4)
+        continue;
+      std::string_view view (name);
+      if (iequals (view.substr (0, stem.size ()), stem)
+          && iequals (view.substr (stem.size ()), ".jar"))
+        if (!matched || name < *matched)
+          matched = name;
+    }
+  if (matched)
+    return dir / path_from_utf8 (*matched);
+  return std::nullopt;
+}
+
+}
+
+std::optional<std::filesystem::path>
+find_version_json_in (const std::filesystem::path &directory,
+                      std::string_view id)
+{
+  if (!fs::safe_component (id))
+    return std::nullopt;
+  auto canonical = directory / path_from_utf8 (std::string (id) + ".json");
+  if (auto st = fs::stat (canonical); st.exists && !st.is_directory)
+    return canonical;
+  auto entries = fs::list_directory (directory);
+  std::vector<std::string> candidates;
+  for (const auto &[name, st] : entries)
+    {
+      if (st.is_directory || st.size == 0 || st.size > max_fallback_json_bytes)
+        continue;
+      if (!ends_with_ignore_case (name, ".json")
+          || ignored_version_json (name))
+        continue;
+      candidates.push_back (name);
+    }
+  if (candidates.empty ())
+    return std::nullopt;
+  std::sort (candidates.begin (), candidates.end ());
+  std::optional<std::filesystem::path> best;
+  int best_rank = 100;
+  for (const auto &name : candidates)
+    {
+      auto path = directory / path_from_utf8 (name);
+      auto text = fs::read_file (path);
+      if (!text)
+        continue;
+      auto parsed = parse_version (*text);
+      if (!parsed
+          || (parsed->main_class.empty () && parsed->inherits_from.empty ()))
+        continue;
+      std::string_view stem (name.data (), name.size () - 5);
+      bool has_jar = find_jar_by_stem (directory, entries, stem).has_value ();
+      int rank = 4;
+      if (iequals (stem, id))
+        rank = 0;
+      else if (iequals (stem, parsed->id) && has_jar)
+        rank = 1;
+      else if (iequals (stem, parsed->id))
+        rank = 2;
+      else if (has_jar)
+        rank = 3;
+      if (rank < best_rank)
+        {
+          best_rank = rank;
+          best = std::move (path);
+          if (best_rank == 0)
+            break;
+        }
+    }
+  return best;
+}
+
+std::optional<std::filesystem::path>
+find_version_json (const game_layout &layout, std::string_view id)
+{
+  return find_version_json_in (layout.version_dir (id), id);
+}
+
+std::optional<std::filesystem::path>
+find_version_jar_in (const std::filesystem::path &directory, std::string_view id)
+{
+  if (!fs::safe_component (id))
+    return std::nullopt;
+  auto canonical = directory / path_from_utf8 (std::string (id) + ".jar");
+  if (auto st = fs::stat (canonical); st.exists && !st.is_directory)
+    return canonical;
+  auto entries = fs::list_directory (directory);
+  if (auto found = find_jar_by_stem (directory, entries, id))
+    return found;
+  if (auto json_path = find_version_json_in (directory, id))
+    {
+      auto stem = path_to_utf8 (json_path->stem ());
+      if (auto found = find_jar_by_stem (directory, entries, stem))
+        return found;
+      if (auto text = fs::read_file (*json_path))
+        if (auto parsed = parse_version (*text);
+            parsed && fs::safe_component (parsed->id))
+          if (auto found = find_jar_by_stem (directory, entries, parsed->id))
+            return found;
+    }
+  return std::nullopt;
+}
+
+std::filesystem::path
+resolve_version_jar (const game_layout &layout, std::string_view id)
+{
+  if (auto found = find_version_jar_in (layout.version_dir (id), id))
+    return *found;
+  return layout.version_jar (id);
+}
+
 result<version>
 load_version (const game_layout &layout, std::string_view id)
 {
   if (!fs::safe_component (id))
     return make_error (errc::invalid_argument, "invalid version id");
-  auto file = layout.version_json (id);
-  auto text = fs::read_file (file);
+  auto file = find_version_json (layout, id);
+  if (!file)
+    return make_error (errc::version_not_found,
+                       sformat ("version '{}' is not installed", id));
+  auto text = fs::read_file (*file);
   if (!text)
     {
       if (text.err ().code == errc::not_found)
@@ -841,8 +993,26 @@ load_version (const game_layout &layout, std::string_view id)
   if (!parsed)
     return make_error (errc::parse, sformat ("cannot parse version '{}': {}",
                                              id, parsed.err ().message));
+  auto raw_id = parsed->id;
+  auto stem = path_to_utf8 (file->stem ());
   if (parsed->id != id)
-    parsed->id = std::string (id);
+    {
+      if (parsed->client_version.empty () && parsed->inherits_from.empty ()
+          && looks_like_minecraft (raw_id))
+        parsed->client_version = raw_id;
+      if (!parsed->jar.empty ()
+          && (parsed->jar == stem
+              || (parsed->jar == raw_id
+                  && (!fs::exists (layout.version_jar (parsed->jar))
+                      || find_version_jar_in (layout.version_dir (id), id)
+                             .has_value ()))))
+        parsed->jar = std::string (id);
+      parsed->id = std::string (id);
+    }
+  else if (!parsed->jar.empty () && parsed->jar == stem && !iequals (stem, id))
+    {
+      parsed->jar = std::string (id);
+    }
   return parsed;
 }
 

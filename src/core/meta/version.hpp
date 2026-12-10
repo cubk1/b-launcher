@@ -118,6 +118,16 @@ result<void> validate_paths (const library &value);
 result<void> validate_paths (const version &value);
 std::string serialize_version (const version &value);
 version merge_versions (const version &parent, const version &child);
+std::optional<std::filesystem::path>
+find_version_json_in (const std::filesystem::path &directory,
+                      std::string_view id);
+std::optional<std::filesystem::path>
+find_version_json (const game_layout &layout, std::string_view id);
+std::optional<std::filesystem::path>
+find_version_jar_in (const std::filesystem::path &directory,
+                     std::string_view id);
+std::filesystem::path resolve_version_jar (const game_layout &layout,
+                                           std::string_view id);
 result<version> load_version (const game_layout &layout, std::string_view id);
 result<version> resolve_version (const game_layout &layout,
                                  std::string_view id);

@@ -219,7 +219,7 @@ instance_manager::set_isolation (isolation_mode mode) noexcept
 bool
 instance_manager::exists (std::string_view id) const
 {
-  return valid_id (id) && fs::exists (m_layout.version_json (id));
+  return valid_id (id) && meta::find_version_json (m_layout, id).has_value ();
 }
 
 result<instance>
@@ -371,22 +371,52 @@ instance_manager::rename (std::string_view from, std::string_view to) const
   if (version.client_version.empty ())
     if (auto resolved = meta::resolve_version (m_layout, from))
       version.client_version = resolved->minecraft ();
+  auto source_json = meta::find_version_json (m_layout, from);
+  auto source_jar = meta::find_version_jar_in (m_layout.version_dir (from), from);
+  auto old_json_name = source_json
+                           ? source_json->filename ()
+                           : path_from_utf8 (std::string (from) + ".json");
   BLB_TRY (fs::rename_file (m_layout.version_dir (from),
                             m_layout.version_dir (to)));
   auto dir = m_layout.version_dir (to);
-  auto old_json = dir / path_from_utf8 (std::string (from) + ".json");
-  auto old_jar = dir / path_from_utf8 (std::string (from) + ".jar");
-  if (fs::exists (old_jar))
-    BLB_TRY (fs::rename_file (old_jar, m_layout.version_jar (to)));
+  auto old_json = dir / old_json_name;
+  auto new_json = m_layout.version_json (to);
+  auto new_jar = m_layout.version_jar (to);
+  std::optional<std::filesystem::path> renamed_jar;
+  if (source_jar)
+    {
+      auto old_jar = dir / source_jar->filename ();
+      if (fs::exists (old_jar)
+          && (!fs::same_file (old_jar, new_jar)
+              || old_jar.filename () != new_jar.filename ()))
+        {
+          if (auto r = fs::rename_file (old_jar, new_jar); !r)
+            {
+              (void)fs::rename_file (m_layout.version_dir (to),
+                                     m_layout.version_dir (from));
+              return r;
+            }
+          renamed_jar = old_jar;
+        }
+    }
   version.id = std::string (to);
   if (version.jar == from)
     version.jar = std::string (to);
-  BLB_TRY (meta::save_version (m_layout, version));
-  (void)fs::remove_file (old_json);
+  if (auto r = meta::save_version (m_layout, version); !r)
+    {
+      if (renamed_jar)
+        (void)fs::rename_file (new_jar, *renamed_jar);
+      (void)fs::rename_file (m_layout.version_dir (to),
+                             m_layout.version_dir (from));
+      return r;
+    }
+  if (!fs::same_file (old_json, new_json))
+    (void)fs::remove_file (old_json);
   for (const auto &[name, st] : fs::list_directory (m_layout.versions ()))
     {
       if (!st.is_directory || name == to)
         continue;
+      auto child_json = meta::find_version_json (m_layout, name);
       auto child = meta::load_version (m_layout, name);
       if (!child)
         continue;
@@ -402,7 +432,12 @@ instance_manager::rename (std::string_view from, std::string_view to) const
           changed = true;
         }
       if (changed)
-        BLB_TRY (meta::save_version (m_layout, *child));
+        {
+          BLB_TRY (meta::save_version (m_layout, *child));
+          if (child_json
+              && !fs::same_file (*child_json, m_layout.version_json (name)))
+            (void)fs::remove_file (*child_json);
+        }
     }
   s_log.info ("renamed instance {} to {}", from, to);
   return ok ();
@@ -431,15 +466,25 @@ instance_manager::duplicate (std::string_view from, std::string_view to,
   BLB_TRY_ASSIGN (auto version, meta::load_version (m_layout, from));
   if (version.client_version.empty ())
     version.client_version = source.minecraft_version;
+  auto source_json = meta::find_version_json (m_layout, from);
+  auto source_jar = meta::find_version_jar_in (source.directory, from);
+  auto source_json_name
+      = source_json ? path_to_utf8 (source_json->filename ()) : std::string ();
+  auto source_jar_name
+      = source_jar ? path_to_utf8 (source_jar->filename ()) : std::string ();
   auto target_dir = m_layout.version_dir (to);
   BLB_TRY (fs::create_directories (target_dir));
   if (copy_game_files && is_isolated (source))
     {
       for (const auto &[text, entry] : fs::list_directory (source.directory))
         {
-          if (text == std::string (from) + ".json"
-              || text == std::string (from) + ".jar" || text == "natives"
-              || text == "launch.args" || entry.is_link)
+          if (iequals (text, std::string (from) + ".json")
+              || iequals (text, std::string (from) + ".jar")
+              || (!source_json_name.empty ()
+                  && iequals (text, source_json_name))
+              || (!source_jar_name.empty ()
+                  && iequals (text, source_jar_name))
+              || text == "natives" || text == "launch.args" || entry.is_link)
             continue;
           auto name = path_from_utf8 (text);
           if (entry.is_directory)
@@ -450,9 +495,8 @@ instance_manager::duplicate (std::string_view from, std::string_view to,
                 fs::copy_file (source.directory / name, target_dir / name));
         }
     }
-  auto jar = m_layout.version_jar (from);
-  if (fs::exists (jar))
-    BLB_TRY (fs::copy_file (jar, m_layout.version_jar (to)));
+  if (source_jar && fs::exists (*source_jar))
+    BLB_TRY (fs::copy_file (*source_jar, m_layout.version_jar (to)));
   version.id = std::string (to);
   if (version.jar == from)
     version.jar = std::string (to);

@@ -95,9 +95,10 @@ plan_version_files (const meta::version &resolved,
     if (const auto *client = resolved.client_download ())
       {
         auto jar = resolved.jar_id ();
-        add_file (out, file_kind::client, layout.version_jar (jar),
-                  "versions/" + jar + "/" + jar + ".jar", client->url,
-                  client->sha1, client->size, mirror);
+        auto target = meta::resolve_version_jar (layout, jar);
+        add_file (out, file_kind::client, target,
+                  "versions/" + jar + "/" + path_to_utf8 (target.filename ()),
+                  client->url, client->sha1, client->size, mirror);
       }
   const auto library_dir = resolved.library_directory (layout);
   const std::string library_prefix

@@ -153,7 +153,7 @@ game_installer::fetch_version_json (std::string_view id,
   const auto *entry = list.find (id);
   if (!entry)
     {
-      if (fs::exists (file))
+      if (meta::find_version_json (m_impl->layout, id))
         return meta::load_version (m_impl->layout, id);
       return make_error (errc::version_not_found,
                          sformat ("unknown minecraft version '{}'", id));

@@ -26,7 +26,7 @@ prepare_parent (const meta::game_layout &layout,
                 const meta::game_layout &base_layout,
                 const std::string &minecraft)
 {
-  if (fs::exists (layout.version_json (minecraft)))
+  if (meta::find_version_json (layout, minecraft))
     {
       auto raw = meta::load_version (layout, minecraft);
       if (!raw || !raw->inherits_from.empty ())
@@ -246,7 +246,7 @@ loader_installer::install (const install_request &request, progress_sink *sink,
               // Preserve support for locally supplied base versions, but take
               // a fresh snapshot rather than preparing files in their folder.
               BLB_TRY_ASSIGN (auto local, meta::resolve_version (layout, request.minecraft));
-              auto source = layout.version_jar (local.jar_id ());
+              auto source = meta::resolve_version_jar (layout, local.jar_id ());
               auto target = base_layout.version_jar (request.minecraft);
               if (fs::exists (source))
                 BLB_TRY (fs::copy_file (source, target));
@@ -345,7 +345,7 @@ loader_installer::install (const install_request &request, progress_sink *sink,
     {
       merged.client_version = request.minecraft;
       BLB_TRY (meta::save_version (layout, merged));
-      auto own_jar = layout.version_jar (id);
+      auto own_jar = meta::resolve_version_jar (layout, id);
       if (fs::exists (own_jar))
         BLB_TRY (fs::remove_file (own_jar));
     }

@@ -67,20 +67,25 @@ env_value (const std::string &side)
 void
 walk_picked (const std::filesystem::path &root, const std::string &relative,
              bool inherited, const std::map<std::string, bool> &picks,
-             std::string_view instance_id, std::vector<std::string> &out)
+             std::string_view instance_id, std::string_view hidden_json,
+             std::string_view hidden_jar, std::vector<std::string> &out)
 {
   auto dir = relative.empty () ? root : root / path_from_utf8 (relative);
   for (const auto &[name, st] : fs::list_directory (dir))
     {
       auto child = relative.empty () ? name : relative + "/" + name;
-      if (st.is_link || export_hidden (child, instance_id))
+      if (st.is_link || export_hidden (child, instance_id)
+          || (relative.empty ()
+              && ((!hidden_json.empty () && iequals (name, hidden_json))
+                  || (!hidden_jar.empty () && iequals (name, hidden_jar)))))
         continue;
       auto rule = picks.find (child);
       bool on = rule != picks.end () ? rule->second : inherited;
       if (st.is_directory)
         {
           if (on || picks_below (picks, child))
-            walk_picked (root, child, on, picks, instance_id, out);
+            walk_picked (root, child, on, picks, instance_id, hidden_json,
+                         hidden_jar, out);
         }
       else if (on)
         out.push_back (child);
@@ -146,8 +151,19 @@ collect_picked_files (const std::filesystem::path &game_directory,
                       const std::map<std::string, bool> &picks,
                       std::string_view instance_id)
 {
+  std::string hidden_json;
+  std::string hidden_jar;
+  if (!instance_id.empty ()
+      && iequals (path_to_utf8 (game_directory.filename ()), instance_id))
+    {
+      if (auto json = meta::find_version_json_in (game_directory, instance_id))
+        hidden_json = path_to_utf8 (json->filename ());
+      if (auto jar = meta::find_version_jar_in (game_directory, instance_id))
+        hidden_jar = path_to_utf8 (jar->filename ());
+    }
   std::vector<std::string> out;
-  walk_picked (game_directory, "", false, picks, instance_id, out);
+  walk_picked (game_directory, "", false, picks, instance_id, hidden_json,
+               hidden_jar, out);
   return out;
 }
 
