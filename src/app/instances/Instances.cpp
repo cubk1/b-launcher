@@ -1179,6 +1179,35 @@ namespace Instances {
         savePrefs();
     }
 
+    void arrangeSources(const std::vector<std::string>& keys) {
+        std::vector<Source> sorted;
+        sorted.reserve(roots.size());
+        std::vector<bool> used(roots.size(), false);
+        for (const std::string& key : keys) {
+            for (size_t i = 0; i < roots.size(); i++) {
+                if (!used[i] && roots[i].key == key) {
+                    used[i] = true;
+                    sorted.push_back(roots[i]);
+                    break;
+                }
+            }
+        }
+        for (size_t i = 0; i < roots.size(); i++) {
+            if (!used[i]) {
+                sorted.push_back(roots[i]);
+            }
+        }
+        bool same = sorted.size() == roots.size();
+        for (size_t i = 0; same && i < sorted.size(); i++) {
+            same = sorted[i].key == roots[i].key;
+        }
+        if (same) {
+            return;
+        }
+        roots = std::move(sorted);
+        savePrefs();
+    }
+
     void editSettings(const std::string& key, const std::function<void(blb::instance::instance_settings&)>& edit) {
         Entry* entry = findMutable(key);
         const Source* from = entry != nullptr ? sourceMutable(entry->source) : nullptr;

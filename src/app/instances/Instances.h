@@ -68,6 +68,9 @@ namespace Instances {
     void setHidden(const std::string& source, bool hidden);
     // Moves a game folder up (-1) or down (1) in the sidebar.
     void moveSource(const std::string& source, int delta);
+    // Puts the game folders in the order of these keys, as a drag of their headers leaves them. Folders the list
+    // leaves out keep their place, and an order that changes nothing is not saved.
+    void arrangeSources(const std::vector<std::string>& keys);
 
     void editSettings(const std::string& key, const std::function<void(blb::instance::instance_settings&)>& edit);
 

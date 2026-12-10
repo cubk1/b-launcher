@@ -155,6 +155,12 @@ namespace MainWindow {
     static std::string landKey;
     static std::string arrangeSource;
     static std::vector<std::string> arrangeKeys;
+    // The game folder whose header is carried, the point inside that header the mouse holds it by, the folder that
+    // just landed, and the order the visible folders were dropped in.
+    static std::string dragFolder;
+    static float dragFolderGrab = 0.0f;
+    static std::string landFolder;
+    static std::vector<std::string> arrangeFolders;
     static float layoutWidth = MIN_WIDTH;
     static float layoutHeight = MIN_HEIGHT;
     static bool layoutMaximized = false;
@@ -689,12 +695,18 @@ namespace MainWindow {
         }
     }
 
+    static void raisedBox(float x, float y, float w, float h, float amount);
+    static float holding();
+
     static void groupHeader(const Instances::Source& source, size_t count, float y, float open, bool blocked) {
         float x = ITEM_X;
         bool rail = fold > 0.5f;
         bool hovered = !blocked && !rail && NewUi::hit(x, y, listW, GROUP_H);
         float lit = UiState::motion("group#hover#" + source.key, hovered ? 1.0f : 0.0f, 18.0f);
         uint32_t tint = UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), lit);
+        if (holdKey == source.key && dragFolder.empty()) {
+            raisedBox(x, y, listW, GROUP_H, holding());
+        }
         if (railing() > 0.001f) {
             float savedRail = UiRender::alphaMul;
             UiRender::alphaMul = savedRail * railing();
@@ -746,7 +758,15 @@ namespace MainWindow {
                     },
                     NewUi::mouseX, NewUi::mouseY, 160.0f);
         }
-        if (!blocked && !rail && NewUi::click(x, y, listW, GROUP_H)) {
+        NewUi::ClickPhase phase =
+                blocked || rail ? NewUi::ClickPhase::None : NewUi::clickPhase(x, y, listW, GROUP_H);
+        if (phase == NewUi::ClickPhase::Down) {
+            holdKey = source.key;
+            holdAt = ImGui::GetTime();
+            holdX = NewUi::mouseX;
+            holdY = NewUi::mouseY;
+        }
+        if (phase == NewUi::ClickPhase::Up) {
             UiSound::request(UiSound::TICK);
             toggleGroup(source.key);
         }
@@ -891,15 +911,19 @@ namespace MainWindow {
         return "sidebar#shift#" + key;
     }
 
-    static void raised(float y, float amount) {
+    static void raisedBox(float x, float y, float w, float h, float amount) {
         if (amount <= 0.001f) {
             return;
         }
         float savedAlpha = UiRender::alphaMul;
         UiRender::alphaMul = savedAlpha * amount;
-        UiRender::shadow(ITEM_X, y, listW, ITEM_H, 8.0f, 6.0f, 2.0f, UiTheme::shadow());
-        UiRender::roundRect(ITEM_X, y, listW, ITEM_H, 8.0f, UiTheme::surfaceRaised());
+        UiRender::shadow(x, y, w, h, 8.0f, 6.0f, 2.0f, UiTheme::shadow());
+        UiRender::roundRect(x, y, w, h, 8.0f, UiTheme::surfaceRaised());
         UiRender::alphaMul = savedAlpha;
+    }
+
+    static void raised(float y, float amount) {
+        raisedBox(ITEM_X, y, listW, ITEM_H, amount);
     }
 
     static float holding() {
@@ -948,6 +972,69 @@ namespace MainWindow {
         keys.insert(keys.begin() + to, moved);
         arrangeSource = source;
         arrangeKeys = std::move(keys);
+    }
+
+    // A game folder's header in the sidebar: which source it shows, how many instances it counts, where it sits, how
+    // much room it takes, and how far its instances are open.
+    struct FolderRow {
+        size_t index;
+        size_t count;
+        float top;
+        float height;
+        float open;
+    };
+
+    static std::string folderShiftId(const std::string& key) {
+        return "folder#shift#" + key;
+    }
+
+    // Carries a game folder's header past the others, which make room for it, and leaves the dropped order in
+    // arrangeFolders. Only the folders the sidebar shows take part, so a hidden one keeps its place.
+    static void carryFolder(const std::vector<FolderRow>& rows, int from, int to, float viewH) {
+        int last = (int) rows.size() - 1;
+        const Instances::Source& dragged = Instances::sources()[rows[(size_t) from].index];
+        float y = UiRender::clamp(NewUi::mouseY - dragFolderGrab, rows[0].top - 6.0f, rows[(size_t) last].top + 6.0f);
+        UiState::put("sidebar#lift", 1.0f);
+        UiRender::scissor(0, listTop, sideW, viewH);
+        raisedBox(ITEM_X, y, listW, GROUP_H, 1.0f);
+        groupHeader(dragged, rows[(size_t) from].count, y, rows[(size_t) from].open, true);
+        UiRender::unscissor();
+        bool cancel = NewUi::takeEscape() || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        if (NewUi::mouseDown && !cancel) {
+            return;
+        }
+        if (cancel) {
+            to = from;
+        }
+        float height = rows[(size_t) from].height;
+        UiState::put(folderShiftId(dragged.key), y - rows[(size_t) to].top);
+        for (int r = 0; r <= last; r++) {
+            if (r == from) {
+                continue;
+            }
+            int moved = from < to && r > from && r <= to ? -1 : (from > to && r >= to && r < from ? 1 : 0);
+            std::string id = folderShiftId(Instances::sources()[rows[(size_t) r].index].key);
+            UiState::put(id, UiState::getOrDefault(id, 0.0f) - moved * height);
+        }
+        landFolder = dragFolder;
+        dragFolder.clear();
+        UiSound::request(UiSound::RELEASE);
+        if (from == to) {
+            return;
+        }
+        std::vector<std::string> order;
+        for (const FolderRow& row : rows) {
+            order.push_back(Instances::sources()[row.index].key);
+        }
+        std::string dropped = order[(size_t) from];
+        order.erase(order.begin() + from);
+        order.insert(order.begin() + to, dropped);
+        std::vector<std::string> keys;
+        size_t next = 0;
+        for (const Instances::Source& source : Instances::sources()) {
+            keys.push_back(source.hidden || next >= order.size() ? source.key : order[next++]);
+        }
+        arrangeFolders = std::move(keys);
     }
 
     static void placeholderRow(const Instances::Source& source, float y, bool blocked, bool searching) {
@@ -1143,13 +1230,15 @@ namespace MainWindow {
         if (searching) {
             holdKey.clear();
             dragKey.clear();
+            dragFolder.clear();
         }
         if (!holdKey.empty() &&
             (!NewUi::mouseDown || std::abs(NewUi::mouseX - holdX) > HOLD_SLOP ||
              std::abs(NewUi::mouseY - holdY) > HOLD_SLOP)) {
             holdKey.clear();
         }
-        bool lifting = !holdKey.empty() && dragKey.empty() && ImGui::GetTime() - holdAt >= HOLD_TIME;
+        bool lifting = !holdKey.empty() && dragKey.empty() && dragFolder.empty() &&
+                ImGui::GetTime() - holdAt >= HOLD_TIME;
         bool dragging = !dragKey.empty();
         float room = UiState::motion("sidebar#scrollRoom", maxScroll > 0.5f ? 1.0f : 0.0f, 14.0f);
         fullListW = UiRender::snapLayout(openItemW - SCROLL_ROOM * room);
@@ -1165,7 +1254,7 @@ namespace MainWindow {
         if (NewUi::hit(0, listTop, sideW, viewH) && NewUi::wheel() != 0.0f) {
             listScroll -= NewUi::wheel() * ITEM_STEP;
         }
-        if (dragging) {
+        if (dragging || !dragFolder.empty()) {
             float step = 10.0f * ImGui::GetIO().DeltaTime;
             if (NewUi::mouseY < listTop + DRAG_EDGE) {
                 listScroll -= std::min(60.0f, listTop + DRAG_EDGE - NewUi::mouseY) * step;
@@ -1176,40 +1265,104 @@ namespace MainWindow {
         listScroll = UiRender::clamp(listScroll, 0, maxScroll);
         listSmooth = UiRender::clamp(UiRender::approach(listSmooth, listScroll, 18.0f), 0, maxScroll);
 
+        // Where each shown game folder sits and how much room it takes: the carried headers are laid out by these.
+        std::vector<FolderRow> folders;
+        folders.reserve(sources.size());
         float cursor = listTop - UiRender::snapLayout(listSmooth);
-        bool carried = false;
         for (size_t i = 0; i < sources.size(); i++) {
-            const Instances::Source& source = sources[i];
-            if (source.hidden) {
+            if (sources[i].hidden) {
                 continue;
             }
-            UiRender::scissor(0, listTop, sideW, viewH);
-            bool headerBlocked = !NewUi::rawHit(0, std::max(listTop, cursor), sideW,
-                                                std::min(listBottom, cursor + GROUP_H) - std::max(listTop, cursor));
-            groupHeader(source, grouped[i].size(), cursor, opens[i], headerBlocked || dragging);
-            UiRender::unscissor();
-            cursor += GROUP_H;
+            float height = GROUP_H + groupRows(grouped[i]) * ITEM_STEP * opens[i] + GROUP_GAP;
+            folders.push_back(FolderRow{i, grouped[i].size(), cursor, height, opens[i]});
+            cursor += height;
+        }
+        if (lifting) {
+            for (size_t f = 0; f < folders.size(); f++) {
+                if (sources[folders[f].index].key == holdKey) {
+                    dragFolder = holdKey;
+                    dragFolderGrab = NewUi::mouseY - folders[f].top;
+                    holdKey.clear();
+                    lifting = false;
+                    landFolder.clear();
+                    UiSound::request(UiSound::PRESS);
+                    break;
+                }
+            }
+        }
+        bool folderDragging = !dragFolder.empty();
+        int fromFolder = -1;
+        int toFolder = -1;
+        for (size_t f = 0; folderDragging && f < folders.size(); f++) {
+            if (sources[folders[f].index].key == dragFolder) {
+                fromFolder = (int) f;
+            }
+        }
+        if (fromFolder >= 0) {
+            // It lands where the carried header is nearest to the middle of another header.
+            float middle = NewUi::mouseY - dragFolderGrab + GROUP_H * 0.5f;
+            float nearest = 0.0f;
+            toFolder = fromFolder;
+            for (size_t f = 0; f < folders.size(); f++) {
+                float distance = std::abs(middle - (folders[f].top + GROUP_H * 0.5f));
+                if (f == 0 || distance < nearest) {
+                    nearest = distance;
+                    toFolder = (int) f;
+                }
+            }
+        }
+        float folderHeight = fromFolder >= 0 ? folders[(size_t) fromFolder].height : 0.0f;
 
-            const std::vector<const Instances::Entry*>& entries = grouped[i];
+        bool carried = false;
+        for (size_t f = 0; f < folders.size(); f++) {
+            const FolderRow& folder = folders[f];
+            const Instances::Source& source = sources[folder.index];
+            const std::vector<const Instances::Entry*>& entries = grouped[folder.index];
+            if ((int) f == fromFolder) {
+                continue;
+            }
+            float shift = 0.0f;
+            if (fromFolder >= 0) {
+                if ((int) f > fromFolder && (int) f <= toFolder) {
+                    shift = -folderHeight;
+                } else if ((int) f >= toFolder && (int) f < fromFolder) {
+                    shift = folderHeight;
+                }
+            }
+            float top = folder.top + UiState::motion(folderShiftId(source.key), shift, 20.0f);
+            UiRender::scissor(0, listTop, sideW, viewH);
+            if (source.key == landFolder) {
+                float settle = UiState::motion("sidebar#lift", 0.0f, 14.0f);
+                raisedBox(ITEM_X, top, listW, GROUP_H, settle);
+                if (settle <= 0.001f) {
+                    landFolder.clear();
+                }
+            }
+            bool headerBlocked = !NewUi::rawHit(0, std::max(listTop, top), sideW,
+                                                std::min(listBottom, top + GROUP_H) - std::max(listTop, top));
+            groupHeader(source, folder.count, top, opens[folder.index], headerBlocked || dragging || folderDragging);
+            UiRender::unscissor();
+            float rowTop = top + GROUP_H;
+
             int rows = groupRows(entries);
-            float shownH = rows * ITEM_STEP * opens[i];
+            float shownH = rows * ITEM_STEP * opens[folder.index];
             int from = -1;
             int to = -1;
             for (size_t r = 0; dragging && r < entries.size(); r++) {
                 if (entries[r]->key == dragKey) {
                     from = (int) r;
-                    to = std::clamp(Ui::round((NewUi::mouseY - dragGrab - cursor) / ITEM_STEP), 0,
+                    to = std::clamp(Ui::round((NewUi::mouseY - dragGrab - rowTop) / ITEM_STEP), 0,
                                     (int) entries.size() - 1);
                 }
             }
-            float clipTop = std::max(listTop, cursor);
-            float clipBottom = std::min(listBottom, cursor + shownH);
+            float clipTop = std::max(listTop, rowTop);
+            float clipBottom = std::min(listBottom, rowTop + shownH);
             if (clipBottom > clipTop + 0.5f) {
                 UiRender::scissor(0, clipTop, sideW, clipBottom - clipTop);
                 bool blocked = !NewUi::rawHit(0, clipTop, sideW, clipBottom - clipTop);
                 float savedAlpha = UiRender::alphaMul;
-                UiRender::alphaMul = savedAlpha * opens[i];
-                float rowY = cursor;
+                UiRender::alphaMul = savedAlpha * opens[folder.index];
+                float rowY = rowTop;
                 if (entries.empty()) {
                     placeholderRow(source, rowY, blocked, searching);
                 }
@@ -1243,7 +1396,7 @@ namespace MainWindow {
                                 landKey.clear();
                             }
                         }
-                        instanceRow(entry, y, blocked || dragging || from >= 0);
+                        instanceRow(entry, y, blocked || dragging || from >= 0 || folderDragging);
                     }
                     rowY += ITEM_STEP;
                 }
@@ -1252,19 +1405,30 @@ namespace MainWindow {
             }
             if (from >= 0) {
                 carried = true;
-                carry(source.key, entries, from, to, cursor, viewH);
+                carry(source.key, entries, from, to, rowTop, viewH);
             }
-            cursor += shownH + GROUP_GAP;
+        }
+        if (fromFolder >= 0) {
+            carried = true;
+            carryFolder(folders, fromFolder, toFolder, viewH);
         }
         if (dragging && !carried) {
             dragKey.clear();
+        }
+        if (folderDragging && fromFolder < 0) {
+            dragFolder.clear();
+        }
+        if (!arrangeFolders.empty()) {
+            Instances::arrangeSources(arrangeFolders);
+            arrangeFolders.clear();
         }
         if (!arrangeSource.empty()) {
             Instances::arrange(arrangeSource, arrangeKeys);
             arrangeSource.clear();
             arrangeKeys.clear();
         }
-        if (!dragging && NewUi::rightClick && !NewUi::overlayCoversMouse() && NewUi::hit(0, listTop, sideW, viewH)) {
+        if (!dragging && dragFolder.empty() && NewUi::rightClick && !NewUi::overlayCoversMouse() &&
+            NewUi::hit(0, listTop, sideW, viewH)) {
             NewUi::rightClick = false;
             UiSound::request(UiSound::PAGE);
             NewUi::openMenu(
