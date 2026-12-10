@@ -57,6 +57,7 @@ namespace Game {
         const char* const NODES[] = {"auth", "integrity", "java", "natives", "command"};
         const char* const LABELS[] = {"验证账户", "检查游戏文件", "准备 Java", "准备本地库", "运行启动前命令"};
         constexpr int NODE_COUNT = 5;
+        std::atomic<bool> shuttingDown{false};
 
         struct Live {
             int id = 0;
@@ -761,6 +762,9 @@ namespace Game {
                 blb::launch::launch_callbacks callbacks;
                 callbacks.progress = &sink;
                 callbacks.on_output = [log](std::string_view text, blb::output_stream stream) {
+                    if (shuttingDown.load(std::memory_order_acquire)) {
+                        return;
+                    }
                     GameLog::feed(log, text, stream == blb::output_stream::err);
                 };
                 callbacks.on_account_refreshed = [self](const blb::auth::account& account) {
@@ -889,6 +893,7 @@ namespace Game {
     }
 
     void shutdown() {
+        shuttingDown.store(true, std::memory_order_release);
         for (const std::unique_ptr<Live>& live : lives) {
             if (live->state == State::Preparing && live->cancelling) {
                 live->cancelling->cancel();
@@ -897,9 +902,13 @@ namespace Game {
         for (const std::unique_ptr<Live>& live : lives) {
             join(*live);
             takeAccount(*live);
-            if (live->state == State::Running) {
+            if (live->started && live->started->valid()) {
+                live->started->detach();
+            }
+            if (live->game.valid()) {
                 live->game.detach();
             }
         }
+        lives.clear();
     }
 }

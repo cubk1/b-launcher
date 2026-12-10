@@ -185,7 +185,7 @@ namespace Instances {
                     if (version->empty()) {
                         changes.everything = true;
                     } else {
-                        changes.versions[folder].insert(blb::path_to_utf8(std::filesystem::path(*version)));
+                        changes.versions[folder].insert(Platform::narrow(*version));
                     }
                 }
                 changedAt = Clock::now().time_since_epoch().count();

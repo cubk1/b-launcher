@@ -80,7 +80,9 @@ namespace {
 }
 
 BorderlessWindow::BorderlessWindow() = default;
-BorderlessWindow::~BorderlessWindow() = default;
+BorderlessWindow::~BorderlessWindow() {
+    destroy();
+}
 
 bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int clientHeight, HGLRC share) {
     if (hwnd != nullptr) {
@@ -443,10 +445,19 @@ bool BorderlessWindow::createGlContext(HGLRC share) {
 void BorderlessWindow::destroy() {
     releaseResize();
     shadow.reset();
-    if (wglGetCurrentContext() == glContext) {
-        wglMakeCurrent(nullptr, nullptr);
-    }
     if (glContext != nullptr) {
+        HDC prevDc = wglGetCurrentDC();
+        HGLRC prevCtx = wglGetCurrentContext();
+        bool switched = false;
+        if (prevCtx != glContext && deviceContext != nullptr && wglMakeCurrent(deviceContext, glContext)) {
+            switched = true;
+        }
+        ShaderUtil::releaseContext(glContext);
+        if (switched) {
+            wglMakeCurrent(prevDc, prevCtx);
+        } else if (prevCtx == glContext) {
+            wglMakeCurrent(nullptr, nullptr);
+        }
         wglDeleteContext(glContext);
         glContext = nullptr;
     }
@@ -717,6 +728,13 @@ LRESULT WINAPI BorderlessWindow::windowProc(HWND hwnd, UINT msg, WPARAM wParam, 
         if (handled) {
             return 1;
         }
+    }
+    if (msg == WM_NCDESTROY) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        if (self != nullptr) {
+            self->hwnd = nullptr;
+        }
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
     if (self == nullptr || self->hwnd == nullptr) {
         return DefWindowProcW(hwnd, msg, wParam, lParam);

@@ -518,6 +518,7 @@ namespace ServerBuilds {
         job->key = instanceKey;
         job->root = source->root;
         job->id = entry->info.id;
+        std::string minecraft = entry->info.minecraft_version;
         job->gameDirectory = entry->gameDirectory;
         job->options = options(instanceKey);
         job->memoryMb = job->options.memoryMb > 0 ? job->options.memoryMb : defaultMemory(*entry);
@@ -530,14 +531,14 @@ namespace ServerBuilds {
             return;
         }
         lastFolder = *parent;
-        std::string base = blb::fs::filter_filename(entry->info.id + "-server", '_');
+        std::string base = blb::fs::filter_filename(job->id + "-server", '_');
         job->target = freeFolder(*parent, base.empty() ? std::string("server") : base);
         busy = true;
         busyKey = instanceKey;
         Transfers::Spec spec;
         spec.kind = Transfers::Kind::Server;
-        spec.title = entry->info.id + " 服务端";
-        spec.minecraft = entry->info.minecraft_version;
+        spec.title = job->id + " 服务端";
+        spec.minecraft = minecraft;
         spec.folder = job->target;
         spec.cancel = [] { ServerBuilds::cancel(); };
         transfer = Transfers::begin(std::move(spec));

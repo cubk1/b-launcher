@@ -2845,9 +2845,9 @@ namespace XamlView {
         return state->root->desiredH;
     }
 
-    void Document::draw(float x, float y, float clipTop, float clipBottom, bool blocked) {
+    std::vector<Action> Document::draw(float x, float y, float clipTop, float clipBottom, bool blocked) {
         if (!state->root) {
-            return;
+            return {};
         }
         Element& root = *state->root;
         arrange(root, x, y, std::max(root.desiredW, state->width), root.desiredH);
@@ -2858,12 +2858,8 @@ namespace XamlView {
         ctx.glass = glass;
         ctx.pending = &state->pending;
         XamlView::draw(root, ctx);
-        if (!state->pending.empty()) {
-            std::vector<Action> actions = std::move(state->pending);
-            state->pending.clear();
-            if (onActions) {
-                onActions(actions);
-            }
-        }
+        std::vector<Action> actions = std::move(state->pending);
+        state->pending.clear();
+        return actions;
     }
 }

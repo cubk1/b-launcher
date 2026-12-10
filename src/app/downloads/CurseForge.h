@@ -32,6 +32,12 @@ namespace CurseForge {
     matchFingerprints(const std::vector<std::uint32_t>& fingerprints, b_launcher_base::cancellation_token token);
     b_launcher_base::result<std::vector<Addons::Hit>> fetchProjects(const std::vector<std::string>& ids,
                                                                     b_launcher_base::cancellation_token token);
+    struct SlugLookup {
+        Addons::Status status = Addons::Status::Loading;
+        std::string id;
+    };
+
+    const SlugLookup& resolveSlug(const std::string& slug, Addons::Kind kind);
     void poll();
     void shutdown();
 }

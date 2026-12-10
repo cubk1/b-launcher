@@ -128,7 +128,7 @@ namespace Customization {
             }
             offset = readU64(tail + 8);
             length = readU64(tail + 16);
-            if (offset + length + TRAILER != size || length == 0) {
+            if (length == 0 || length > size - TRAILER || offset != size - TRAILER - length) {
                 return false;
             }
             if (digest != nullptr) {
@@ -137,11 +137,39 @@ namespace Customization {
             return true;
         }
 
-        std::optional<std::string> appended(const std::filesystem::path& exe) {
-            std::uint64_t offset = 0;
-            std::uint64_t length = 0;
-            std::string digest;
-            if (!trailerOf(exe, offset, length, &digest) || length > ((std::uint64_t) 256 << 20)) {
+        bool verifyAppended(const std::filesystem::path& exe, std::uint64_t offset, std::uint64_t length,
+                            const std::string& digest) {
+            if (length > ((std::uint64_t) 256 << 20)) {
+                return false;
+            }
+            std::ifstream in(exe, std::ios::binary);
+            if (!in) {
+                return false;
+            }
+            in.seekg((std::streamoff) offset);
+            blb::sha256 hasher;
+            char buffer[64 * 1024];
+            std::uint64_t left = length;
+            while (left > 0) {
+                size_t chunk = (size_t) std::min<std::uint64_t>(left, sizeof(buffer));
+                in.read(buffer, (std::streamsize) chunk);
+                if (!in) {
+                    return false;
+                }
+                hasher.update(buffer, chunk);
+                left -= chunk;
+            }
+            blb::sha256_digest sum = hasher.finish();
+            if (std::memcmp(sum.data(), digest.data(), 32) != 0) {
+                state.problems.push_back("定制包校验失败");
+                return false;
+            }
+            return true;
+        }
+
+        std::optional<std::string> appended(const std::filesystem::path& exe, std::uint64_t offset,
+                                            std::uint64_t length) {
+            if (length > ((std::uint64_t) 256 << 20)) {
                 return std::nullopt;
             }
             std::ifstream in(exe, std::ios::binary);
@@ -149,11 +177,6 @@ namespace Customization {
             std::string bytes((size_t) length, '\0');
             in.read(bytes.data(), (std::streamsize) length);
             if (!in) {
-                return std::nullopt;
-            }
-            blb::sha256_digest sum = blb::sha256::digest(bytes.data(), bytes.size());
-            if (std::memcmp(sum.data(), digest.data(), 32) != 0) {
-                state.problems.push_back("定制包校验失败");
                 return std::nullopt;
             }
             return bytes;
@@ -292,10 +315,16 @@ namespace Customization {
         }
 
         bool openAppended(const std::filesystem::path& exe) {
+            std::uint64_t offset = 0;
+            std::uint64_t length = 0;
+            std::string digest;
+            if (!trailerOf(exe, offset, length, &digest) || !verifyAppended(exe, offset, length, digest)) {
+                return false;
+            }
             if (auto zip = blb::zip_reader::open(exe)) {
                 return adopt(std::move(*zip), exe);
             }
-            std::optional<std::string> bytes = appended(exe);
+            std::optional<std::string> bytes = appended(exe, offset, length);
             if (!bytes) {
                 return false;
             }

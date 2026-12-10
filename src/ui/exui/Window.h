@@ -208,6 +208,9 @@ namespace exui {
         bool CanReceiveInput(const Widget* widget) const;
         // Activates the widget, then notifies the window if it remains available here.
         void ActivateWidget(Widget* widget);
+        std::weak_ptr<char> Lifetime() const noexcept {
+            return m_lifetime;
+        }
 
     private:
         friend class Widget;

@@ -228,14 +228,20 @@ namespace ColorMath {
     }
 
     uint32_t fromHsl2(double h, double s, double l, int alpha) {
+        if (!std::isfinite(h) || !std::isfinite(s) || !std::isfinite(l)) {
+            return fromHsl(0.0, 0.0, 0.0, alpha);
+        }
         if (s == 0.0) {
             return fromHsl(h, s, l, alpha);
         }
         static const double CENT[] = {+0.1,  -0.06, -0.3,  -0.19, -0.15, -0.24, -0.32,
                                       -0.09, +0.18, +0.05, -0.12, -0.02, +0.1,  -0.06};
-        h = std::fmod(h + 3600000.0, 360.0);
+        h = std::fmod(h, 360.0);
+        if (h < 0.0) {
+            h += 360.0;
+        }
         double center = h / 30.0;
-        int index = (int) std::floor(center);
+        int index = std::clamp((int) std::floor(center), 0, 11);
         center = 50.0 - ((1.0 - center + index) * CENT[index] + (center - index) * CENT[index + 1]) * s;
         l = (l < center ? l / center : 1.0 + (l - center) / (100.0 - center)) * 50.0;
         return fromHsl(h, s, l, alpha);

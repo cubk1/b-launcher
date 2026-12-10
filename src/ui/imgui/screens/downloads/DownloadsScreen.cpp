@@ -10,7 +10,6 @@
 #include "app/downloads/Aggregate.h"
 #include "app/downloads/CurseForge.h"
 #include "app/downloads/Projects.h"
-#include "app/system/AsyncTasks.h"
 #include "app/system/Catalog.h"
 #include "app/system/Config.h"
 #include "ui/imgui/screens/shell/Icons.h"
@@ -145,6 +144,12 @@ namespace DownloadsScreen {
         std::vector<std::string> chosen = {"Modrinth", "CurseForge"};
         bool sourcesRestored = false;
         std::vector<Route> routes;
+        struct RouteOp {
+            bool pop = false;
+            Route route;
+        };
+        bool drawingRoute = false;
+        std::vector<RouteOp> pendingRouteOps;
         std::string versionFilter;
         std::string loaderFilter;
         std::set<std::string> folded;
@@ -1262,12 +1267,50 @@ namespace DownloadsScreen {
             body.end();
         }
 
-        void pushRoute(const Route& route) {
+        void applyPushRoute(const Route& route) {
             routes.push_back(route);
             if (routes.size() > 24) {
                 routes.erase(routes.begin());
             }
             views.go((int) routes.size());
+        }
+
+        void applyPopRoute() {
+            if (!routes.empty()) {
+                routes.pop_back();
+            }
+            views.go((int) routes.size());
+        }
+
+        void pushRoute(const Route& route) {
+            if (drawingRoute) {
+                pendingRouteOps.push_back({false, route});
+                return;
+            }
+            applyPushRoute(route);
+        }
+
+        void popRoute() {
+            if (drawingRoute) {
+                pendingRouteOps.push_back({true, Route()});
+                return;
+            }
+            applyPopRoute();
+        }
+
+        void flushRouteOps() {
+            if (pendingRouteOps.empty()) {
+                return;
+            }
+            std::vector<RouteOp> ops = std::move(pendingRouteOps);
+            pendingRouteOps.clear();
+            for (const RouteOp& op : ops) {
+                if (op.pop) {
+                    applyPopRoute();
+                } else {
+                    applyPushRoute(op.route);
+                }
+            }
         }
 
         void openFound(const ProjectBrowser::Found& found, Kind kind) {
@@ -2188,50 +2231,6 @@ namespace DownloadsScreen {
         Mcmod::Ref pendingMcmod;
         std::string pendingUrl;
 
-        struct SlugLookup {
-            Addons::Status status = Addons::Status::Loading;
-            std::string id;
-        };
-
-        std::map<std::string, SlugLookup> slugs;
-        AsyncTasks slugTasks;
-
-        const SlugLookup& curseSlug(const std::string& slug, Kind kind) {
-            std::string key = std::to_string((int) kind) + ":" + slug;
-            auto found = slugs.find(key);
-            if (found != slugs.end()) {
-                return found->second;
-            }
-            SlugLookup& entry = slugs[key];
-            int classId = kind == Kind::Modpack  ? 4471
-                    : kind == Kind::ResourcePack ? 12
-                    : kind == Kind::Shader       ? 6552
-                    : kind == Kind::Datapack     ? 6945
-                    : kind == Kind::World        ? 17
-                                                 : 6;
-            slugTasks.run(
-                    [key, slug, classId](b_launcher_base::cancellation_token token) -> AsyncTasks::Continuation {
-                        auto doc = CurseForge::call("/mods/search?gameId=432&classId=" + std::to_string(classId) +
-                                                            "&slug=" + b_launcher_base::url_encode(slug),
-                                                    std::string(), token);
-                        std::string id;
-                        if (doc) {
-                            auto data = doc->find("data");
-                            if (data != doc->end() && data->is_array() && !data->empty()) {
-                                id = CurseForge::hitFrom(data->front()).id;
-                            }
-                        }
-                        return [key, id] {
-                            slugs[key].id = id;
-                            slugs[key].status = id.empty() ? Addons::Status::Failed : Addons::Status::Ready;
-                        };
-                    },
-                    [key](const std::string&) -> AsyncTasks::Continuation {
-                        return [key] { slugs[key].status = Addons::Status::Failed; };
-                    });
-            return entry;
-        }
-
         void openSlug(Source from, Kind kind, const std::string& slug) {
             Addons::Hit hit;
             hit.id = slug;
@@ -2245,9 +2244,8 @@ namespace DownloadsScreen {
         }
 
         void followPending() {
-            slugTasks.poll();
             if (!pendingSlug.empty()) {
-                const SlugLookup& found = curseSlug(pendingSlug, pendingKind);
+                const CurseForge::SlugLookup& found = CurseForge::resolveSlug(pendingSlug, pendingKind);
                 if (found.status == Addons::Status::Ready) {
                     openSlug(Source::CurseForge, pendingKind, found.id);
                     pendingSlug.clear();
@@ -2290,12 +2288,15 @@ namespace DownloadsScreen {
         }
 
         void drawRoute(bool covered) {
+            drawingRoute = true;
             Route& route = routes.back();
             if (route.view == View::Author) {
                 AuthorPage::draw(route, covered);
             } else {
                 ProjectPage::draw(route, covered);
             }
+            drawingRoute = false;
+            flushRouteOps();
         }
     }
 
@@ -2557,10 +2558,7 @@ namespace DownloadsParts {
     }
 
     void back() {
-        if (!DownloadsScreen::routes.empty()) {
-            DownloadsScreen::routes.pop_back();
-        }
-        DownloadsScreen::views.go((int) DownloadsScreen::routes.size());
+        DownloadsScreen::popRoute();
     }
 
     void openProject(Source source, Kind kind, const Addons::Hit& hit) {

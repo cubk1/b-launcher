@@ -1,5 +1,6 @@
 #pragma once
 #include "ui/exui/Popup.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,7 @@ namespace exui {
         std::vector<MenuItem> m_items;
         Popup m_popup;
         MenuList* m_list = nullptr;
+        std::optional<int> m_pendingCommand;
     };
 
 } // namespace exui

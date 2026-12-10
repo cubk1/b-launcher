@@ -118,15 +118,17 @@ namespace exui {
             if (!IsClosing()) StartWindowEffect(true);
             return;
         }
+        const std::weak_ptr<char> lifetime = m_lifetime;
         m_destroying = true;
         StopAnimations();
         if (const auto destroying = std::exchange(OnDestroying, nullptr)) destroying();
-        if (m_hwnd) DestroyWindow(m_hwnd);
+        if (!lifetime.expired() && m_hwnd) DestroyWindow(m_hwnd);
     }
 
     bool Window::WaitForWindowAnimation() {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         MSG message{};
-        while (m_hwnd && m_animator.IsActive() && !m_clock) {
+        while (!lifetime.expired() && m_hwnd && m_animator.IsActive() && !m_clock) {
             const BOOL result = GetMessageW(&message, nullptr, 0, 0);
             if (result <= 0) {
                 if (!result) PostQuitMessage(int(message.wParam));
@@ -135,7 +137,7 @@ namespace exui {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        return m_hwnd && !m_animator.IsActive();
+        return !lifetime.expired() && m_hwnd && !m_animator.IsActive();
     }
 
     void Window::StartWindowEffect(bool closing) {

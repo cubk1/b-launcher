@@ -13,6 +13,7 @@
 namespace Platform {
 
     extern void* window;
+    extern void* (*dialogOwner)();
 
     inline constexpr const char* USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 "

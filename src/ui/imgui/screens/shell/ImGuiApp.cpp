@@ -483,6 +483,7 @@ namespace ImGuiApp {
             lastModal = std::chrono::steady_clock::now();
         };
         bool closingRoom = false;
+        bool exiting = false;
         auto closingSince = std::chrono::steady_clock::now();
         auto finishClose = [&]() {
             closingRoom = false;
@@ -490,7 +491,8 @@ namespace ImGuiApp {
                 storeWindow(window, scale);
             }
             panel.removeIcon();
-            DestroyWindow(window.hwnd);
+            ShowWindow(window.hwnd, SW_HIDE);
+            exiting = true;
         };
         window.onClose = [&]() {
             if (!closingRoom && Multiplayer::active()) {
@@ -503,7 +505,7 @@ namespace ImGuiApp {
             finishClose();
         };
 
-        while (window.pumpMessages()) {
+        while (window.pumpMessages() && !exiting) {
             if (closingRoom &&
                 (Multiplayer::state().role == Multiplayer::Role::None || sinceMs(closingSince) > ROOM_CLOSE_MS)) {
                 finishClose();
@@ -569,10 +571,14 @@ namespace ImGuiApp {
 
         window.onModalFrame = nullptr;
         window.onMessage = nullptr;
+        Platform::window = nullptr;
         panel.removeIcon();
         MainWindow::save();
         Config::save();
 
+        if (window.deviceContext != nullptr && window.glContext != nullptr) {
+            wglMakeCurrent(window.deviceContext, window.glContext);
+        }
         LogWindow::shutdown();
         icons.release();
         UiImages::shutdown();
@@ -584,6 +590,9 @@ namespace ImGuiApp {
         ThemeCatalog::shutdown();
         Logo::shutdown();
         Services::stop();
+        if (window.deviceContext != nullptr && window.glContext != nullptr) {
+            wglMakeCurrent(window.deviceContext, window.glContext);
+        }
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();

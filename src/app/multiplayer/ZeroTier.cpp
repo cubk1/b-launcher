@@ -154,6 +154,7 @@ namespace ZeroTier {
         }
 
         bool waitLocal(SOCKET socket, bool write, int ms) {
+#if defined(_WIN32)
             fd_set ready;
             fd_set failed;
             FD_ZERO(&ready);
@@ -161,7 +162,11 @@ namespace ZeroTier {
             FD_SET(socket, &ready);
             FD_SET(socket, &failed);
             timeval limit{ms / 1000, (ms % 1000) * 1000};
-            return select((int) socket + 1, write ? nullptr : &ready, write ? &ready : nullptr, &failed, &limit) > 0;
+            return select(0, write ? nullptr : &ready, write ? &ready : nullptr, &failed, &limit) > 0;
+#else
+            pollfd pfd{socket, write ? POLLOUT : POLLIN, 0};
+            return ::poll(&pfd, 1, ms) > 0;
+#endif
         }
 
         short waitRemote(int fd, short events, int ms) {
@@ -327,9 +332,6 @@ namespace ZeroTier {
                 connected = true;
 #if defined(_WIN32)
             } else if (WSAGetLastError() == WSAEWOULDBLOCK) {
-#else
-            } else if (errno == EINPROGRESS) {
-#endif
                 fd_set writable;
                 fd_set failed;
                 FD_ZERO(&writable);
@@ -337,12 +339,22 @@ namespace ZeroTier {
                 FD_SET(socket, &writable);
                 FD_SET(socket, &failed);
                 timeval limit{LOCAL_CONNECT_LIMIT / 1000, (LOCAL_CONNECT_LIMIT % 1000) * 1000};
-                if (select((int) socket + 1, nullptr, &writable, &failed, &limit) > 0 && !FD_ISSET(socket, &failed)) {
+                if (select(0, nullptr, &writable, &failed, &limit) > 0 && !FD_ISSET(socket, &failed)) {
                     int error = 0;
                     socklen_t length = sizeof(error);
                     connected = getsockopt(socket, SOL_SOCKET, SO_ERROR, (char*) &error, &length) == 0 && error == 0;
                 }
             }
+#else
+            } else if (errno == EINPROGRESS) {
+                pollfd pfd{socket, POLLOUT, 0};
+                if (::poll(&pfd, 1, LOCAL_CONNECT_LIMIT) > 0 && (pfd.revents & (POLLERR | POLLNVAL)) == 0) {
+                    int error = 0;
+                    socklen_t length = sizeof(error);
+                    connected = getsockopt(socket, SOL_SOCKET, SO_ERROR, (char*) &error, &length) == 0 && error == 0;
+                }
+            }
+#endif
             if (!connected) {
                 closesocket(socket);
                 return INVALID_SOCKET;

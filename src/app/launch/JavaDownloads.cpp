@@ -220,15 +220,32 @@ namespace JavaDownloads {
 
 #if !defined(_WIN32)
         uint64_t octal(const unsigned char* field, size_t length) {
+            if (length == 0) {
+                return 0;
+            }
             if (field[0] & 0x80) {
+                // Reject negative GNU base-256 values (sign bit extended with 0xFF).
+                if (field[0] == 0xFF) {
+                    return 0;
+                }
                 uint64_t value = field[0] & 0x7F;
                 for (size_t i = 1; i < length; i++) {
+                    if (value > (UINT64_MAX >> 8)) {
+                        return UINT64_MAX;
+                    }
                     value = (value << 8) | field[i];
                 }
                 return value;
             }
+            size_t i = 0;
+            while (i < length && (field[i] == ' ' || field[i] == '\0')) {
+                i++;
+            }
             uint64_t value = 0;
-            for (size_t i = 0; i < length && field[i] >= '0' && field[i] <= '7'; i++) {
+            for (; i < length && field[i] >= '0' && field[i] <= '7'; i++) {
+                if (value > (UINT64_MAX >> 3)) {
+                    return UINT64_MAX;
+                }
                 value = value * 8 + (uint64_t) (field[i] - '0');
             }
             return value;
@@ -246,14 +263,20 @@ namespace JavaDownloads {
             size_t at = 0;
             while (at < records.size()) {
                 size_t space = records.find(' ', at);
-                if (space == std::string::npos) {
+                if (space == std::string::npos || space == at) {
                     return;
                 }
-                size_t length = (size_t) std::strtoull(records.c_str() + at, nullptr, 10);
-                if (length == 0 || at + length > records.size()) {
+                char* end = nullptr;
+                unsigned long long parsed = std::strtoull(records.c_str() + at, &end, 10);
+                if (end != records.c_str() + space || parsed == 0 || parsed > records.size() - at) {
                     return;
                 }
-                std::string record = records.substr(space + 1, at + length - space - 2);
+                size_t length = (size_t) parsed;
+                size_t headerLen = (space - at) + 1;
+                if (length <= headerLen + 1) {
+                    return;
+                }
+                std::string record = records.substr(space + 1, length - headerLen - 1);
                 size_t equals = record.find('=');
                 if (equals != std::string::npos && record.compare(0, equals, key) == 0) {
                     out = record.substr(equals + 1);
@@ -310,8 +333,13 @@ namespace JavaDownloads {
                 if (std::all_of(header, header + sizeof(header), [](unsigned char c) { return c == 0; })) {
                     break;
                 }
+                constexpr uint64_t MAX_TAR_ENTRY = (uint64_t) 4 << 30;
                 uint64_t size = octal(header + 124, 12);
                 char type = (char) header[156];
+                if (size > MAX_TAR_ENTRY) {
+                    failure = "Java 压缩包格式无效";
+                    break;
+                }
                 uint64_t padded = (size + 511) / 512 * 512;
                 if (type == 'L' || type == 'K' || type == 'x' || type == 'g') {
                     if (size > (1 << 20)) {
@@ -372,6 +400,27 @@ namespace JavaDownloads {
                 if (!wanted || name.empty() || !regular) {
                     if (wanted && !name.empty() && type == '5') {
                         std::filesystem::create_directories(out, error);
+                    } else if (wanted && !name.empty() && type == '1') {
+                        std::string linked = normalize(link);
+                        while (!linked.empty() && linked.back() == '/') {
+                            linked.pop_back();
+                        }
+                        if (!root.empty() && (linked == root || linked.rfind(root + "/", 0) == 0)) {
+                            linked = linked == root ? std::string() : linked.substr(std::min(linked.size(), root.size() + 1));
+                        }
+                        std::filesystem::path linkOut = target / blb::path_from_utf8(linked);
+                        if (!linked.empty() && safePath(linked) && blb::fs::is_inside(target, linkOut) &&
+                            !blb::fs::stat(linkOut).is_link) {
+                            std::filesystem::create_directories(out.parent_path(), error);
+                            std::filesystem::remove(out, error);
+                            error.clear();
+                            std::filesystem::create_hard_link(linkOut, out, error);
+                            if (error) {
+                                error.clear();
+                                std::filesystem::copy_file(linkOut, out,
+                                                           std::filesystem::copy_options::overwrite_existing, error);
+                            }
+                        }
                     } else if (wanted && !name.empty() && type == '2') {
                         std::filesystem::path resolved = (out.parent_path() / link).lexically_normal();
                         if (!link.empty() && link[0] != '/' && blb::fs::is_inside(target, resolved)) {
@@ -391,6 +440,9 @@ namespace JavaDownloads {
                     continue;
                 }
                 std::filesystem::create_directories(out.parent_path(), error);
+                if (blb::fs::stat(out).is_link) {
+                    std::filesystem::remove(out, error);
+                }
                 std::FILE* written = std::fopen(out.c_str(), "wb");
                 if (written == nullptr) {
                     failure = "无法写入 Java 文件";

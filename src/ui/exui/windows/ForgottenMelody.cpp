@@ -17,6 +17,7 @@
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 #include "ui/exui/Resources.h"
+#include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/LogWindow.h"
 #include "ui/exui/windows/MainWindow.h"
 #include "ui/exui/windows/MultiplayerWindow.h"
@@ -66,6 +67,7 @@ namespace ForgottenMelody {
 
         void serve(MainWindow& window, const std::string& pendingLaunch, bool headless) {
             Platform::window = window.GetHwnd();
+            Platform::dialogOwner = []() -> void* { return modalWindow((HWND) Platform::window); };
             Platform::claimLaunches();
             connect(window);
             Services::start();
@@ -151,6 +153,9 @@ namespace ForgottenMelody {
                 window.ShowWindowWithAnimation();
             }
             window.RunModalLoop();
+            window.OnWindowMessageFilter = nullptr;
+            window.CloseWindow(false);
+            Platform::dialogOwner = nullptr;
             closeMultiplayer();
             closeLog();
             Platform::window = nullptr;

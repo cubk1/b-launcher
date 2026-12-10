@@ -74,13 +74,34 @@ namespace ShaderUtil {
     static int captureHeight;
     static int captureGeneration;
     static GLuint dualTextures[6];
-    static GLuint dualFbos[6];
+    static uint64_t dualTextureGen[6];
     static int dualWidths[6];
     static int dualHeights[6];
     static int dualGeneration = -1;
     static int dualIterations;
     static float dualOffset;
     static GLuint shapeTexture;
+
+    struct CustomContext {
+        GLuint fbo = 0;
+        uint64_t attachedGen = 0;
+        GLuint queries[3] = {};
+        bool waiting[3] = {};
+        int head = 0;
+    };
+
+    struct ContextObjects {
+        GLuint vao = 0;
+        GLuint dualFbos[6] = {};
+        uint64_t dualAttachedGen[6] = {};
+        std::unordered_map<int, CustomContext> custom;
+    };
+
+    static std::unordered_map<void*, ContextObjects> contextObjects;
+
+    static ContextObjects& currentObjects() {
+        return contextObjects[currentContext()];
+    }
 
     static std::string lastLog;
     static float mvpFloats[16];
@@ -1266,13 +1287,11 @@ void main() {
     }
 
     static GLuint contextVertexArray() {
-        static std::unordered_map<void*, GLuint> arrays;
-        void* context = currentContext();
-        GLuint& array = arrays[context];
-        if (array == 0) {
-            GenVertexArrays(1, &array);
+        ContextObjects& objects = currentObjects();
+        if (objects.vao == 0) {
+            GenVertexArrays(1, &objects.vao);
         }
-        return array;
+        return objects.vao;
     }
 
     static void use(const Shader& shader) {
@@ -1355,31 +1374,43 @@ void main() {
     }
 
     static void ensureDualTargets(int width, int height, int levels) {
-        GLint previous = 0;
-        GetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &previous);
+        GLint previousDraw = 0;
+        GLint previousRead = 0;
+        GetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &previousDraw);
+        GetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &previousRead);
+        ContextObjects& objects = currentObjects();
+        bool bound = false;
         for (int i = 0; i < levels; i++) {
             int w = std::max(1, width >> (i + 1));
             int h = std::max(1, height >> (i + 1));
-            if (dualTextures[i] != 0 && dualWidths[i] == w && dualHeights[i] == h) {
-                continue;
+            if (dualTextures[i] == 0 || dualWidths[i] != w || dualHeights[i] != h) {
+                if (dualTextures[i] != 0) {
+                    DeleteTextures(1, &dualTextures[i]);
+                }
+                dualTextures[i] = createGlowTexture(w, h);
+                dualWidths[i] = w;
+                dualHeights[i] = h;
+                dualTextureGen[i]++;
             }
-            if (dualTextures[i] != 0) {
-                DeleteTextures(1, &dualTextures[i]);
-                DeleteFramebuffers(1, &dualFbos[i]);
+            if (objects.dualFbos[i] == 0) {
+                GenFramebuffers(1, &objects.dualFbos[i]);
             }
-            dualTextures[i] = createGlowTexture(w, h);
-            GenFramebuffers(1, &dualFbos[i]);
-            BindFramebuffer(UGL_FRAMEBUFFER, dualFbos[i]);
-            FramebufferTexture2D(UGL_FRAMEBUFFER, UGL_COLOR_ATTACHMENT0, UGL_TEXTURE_2D, dualTextures[i], 0);
-            dualWidths[i] = w;
-            dualHeights[i] = h;
+            if (objects.dualAttachedGen[i] != dualTextureGen[i]) {
+                BindFramebuffer(UGL_FRAMEBUFFER, objects.dualFbos[i]);
+                FramebufferTexture2D(UGL_FRAMEBUFFER, UGL_COLOR_ATTACHMENT0, UGL_TEXTURE_2D, dualTextures[i], 0);
+                objects.dualAttachedGen[i] = dualTextureGen[i];
+                bound = true;
+            }
         }
-        BindFramebuffer(UGL_DRAW_FRAMEBUFFER, (GLuint) previous);
+        if (bound) {
+            BindFramebuffer(UGL_DRAW_FRAMEBUFFER, (GLuint) previousDraw);
+            BindFramebuffer(UGL_READ_FRAMEBUFFER, (GLuint) previousRead);
+        }
     }
 
     static void dualPass(const Shader& shader, GLuint source, int sourceWidth, int sourceHeight, int target,
                          float offset) {
-        BindFramebuffer(UGL_FRAMEBUFFER, dualFbos[target]);
+        BindFramebuffer(UGL_FRAMEBUFFER, currentObjects().dualFbos[target]);
         Viewport(0, 0, dualWidths[target], dualHeights[target]);
         UseProgram(shader.program);
         Uniform1i(shader["u_source"], 0);
@@ -1860,12 +1891,9 @@ void main() {
         Shader shader;
         bool tried = false;
         CustomInfo info;
-        GLuint queries[3] = {};
-        bool waiting[3] = {};
-        int head = 0;
         int finishSamples = 0;
-        GLuint fbo = 0;
         GLuint texture = 0;
+        uint64_t textureGen = 0;
         int targetW = 0;
         int targetH = 0;
     };
@@ -1908,32 +1936,33 @@ void main() {
     }
 
     template <typename Draw>
-    static void timed(CustomProgram& program, Draw draw) {
+    static void timed(int slot, CustomProgram& program, Draw draw) {
         if (GenQueries != nullptr && BeginQuery != nullptr && EndQuery != nullptr && GetQueryObjectiv != nullptr &&
             GetQueryObjectui64v != nullptr) {
-            if (program.queries[0] == 0) {
-                GenQueries(3, program.queries);
+            CustomContext& cc = currentObjects().custom[slot];
+            if (cc.queries[0] == 0) {
+                GenQueries(3, cc.queries);
             }
             for (int k = 0; k < 3; k++) {
-                if (!program.waiting[k]) {
+                if (!cc.waiting[k]) {
                     continue;
                 }
                 GLint ready = 0;
-                GetQueryObjectiv(program.queries[k], UGL_QUERY_RESULT_AVAILABLE, &ready);
+                GetQueryObjectiv(cc.queries[k], UGL_QUERY_RESULT_AVAILABLE, &ready);
                 if (ready != 0) {
                     GLuint64 nanos = 0;
-                    GetQueryObjectui64v(program.queries[k], UGL_QUERY_RESULT, &nanos);
+                    GetQueryObjectui64v(cc.queries[k], UGL_QUERY_RESULT, &nanos);
                     sampleCustom(program, (float) ((double) nanos / 1.0e6));
-                    program.waiting[k] = false;
+                    cc.waiting[k] = false;
                 }
             }
-            int slot = program.head;
-            if (!program.waiting[slot]) {
-                BeginQuery(UGL_TIME_ELAPSED, program.queries[slot]);
+            int qslot = cc.head;
+            if (!cc.waiting[qslot]) {
+                BeginQuery(UGL_TIME_ELAPSED, cc.queries[qslot]);
                 draw();
                 EndQuery(UGL_TIME_ELAPSED);
-                program.waiting[slot] = true;
-                program.head = (slot + 1) % 3;
+                cc.waiting[qslot] = true;
+                cc.head = (qslot + 1) % 3;
                 return;
             }
             draw();
@@ -1952,23 +1981,32 @@ void main() {
         draw();
     }
 
-    static void ensureCustomTarget(CustomProgram& program, int w, int h) {
-        if (program.fbo != 0 && program.targetW == w && program.targetH == h) {
-            return;
+    static GLuint ensureCustomTarget(int slot, CustomProgram& program, int w, int h) {
+        CustomContext& cc = currentObjects().custom[slot];
+        if (program.texture == 0 || program.targetW != w || program.targetH != h) {
+            if (program.texture != 0) {
+                DeleteTextures(1, &program.texture);
+            }
+            program.texture = createGlowTexture(w, h);
+            program.targetW = w;
+            program.targetH = h;
+            program.textureGen++;
         }
-        GLint previous = 0;
-        GetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &previous);
-        if (program.texture != 0) {
-            DeleteTextures(1, &program.texture);
-            DeleteFramebuffers(1, &program.fbo);
+        if (cc.fbo == 0) {
+            GenFramebuffers(1, &cc.fbo);
         }
-        program.texture = createGlowTexture(w, h);
-        GenFramebuffers(1, &program.fbo);
-        BindFramebuffer(UGL_FRAMEBUFFER, program.fbo);
-        FramebufferTexture2D(UGL_FRAMEBUFFER, UGL_COLOR_ATTACHMENT0, UGL_TEXTURE_2D, program.texture, 0);
-        BindFramebuffer(UGL_DRAW_FRAMEBUFFER, (GLuint) previous);
-        program.targetW = w;
-        program.targetH = h;
+        if (cc.attachedGen != program.textureGen) {
+            GLint previousDraw = 0;
+            GLint previousRead = 0;
+            GetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &previousDraw);
+            GetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &previousRead);
+            BindFramebuffer(UGL_FRAMEBUFFER, cc.fbo);
+            FramebufferTexture2D(UGL_FRAMEBUFFER, UGL_COLOR_ATTACHMENT0, UGL_TEXTURE_2D, program.texture, 0);
+            cc.attachedGen = program.textureGen;
+            BindFramebuffer(UGL_DRAW_FRAMEBUFFER, (GLuint) previousDraw);
+            BindFramebuffer(UGL_READ_FRAMEBUFFER, (GLuint) previousRead);
+        }
+        return cc.fbo;
     }
 
     static void drawCustom(const Prim& p, const float* extra, const Header* header) {
@@ -2026,7 +2064,7 @@ void main() {
             Uniform1f(s["u_cover"], 1.0f);
             Uniform1f(s["u_scale"], 1.0f);
             defaultBlend();
-            timed(program, [] { DrawArrays(UGL_TRIANGLES, 0, 6); });
+            timed(slot, program, [] { DrawArrays(UGL_TRIANGLES, 0, 6); });
         } else {
             int w = std::max(1, (int) std::ceil(shape[2] * unit * header->fbScaleX * 0.5f));
             int h = std::max(1, (int) std::ceil(shape[3] * unit * header->fbScaleY * 0.5f));
@@ -2039,9 +2077,9 @@ void main() {
             GetIntegerv(UGL_VIEWPORT, viewport);
             GetIntegerv(UGL_SCISSOR_BOX, scissorBox);
             bool scissor = IsEnabled(UGL_SCISSOR_TEST) != 0;
-            ensureCustomTarget(program, w, h);
+            GLuint customFbo = ensureCustomTarget(slot, program, w, h);
             UseProgram(s.program);
-            BindFramebuffer(UGL_FRAMEBUFFER, program.fbo);
+            BindFramebuffer(UGL_FRAMEBUFFER, customFbo);
             Viewport(0, 0, w, h);
             Disable(UGL_SCISSOR_TEST);
             Disable(UGL_BLEND);
@@ -2069,7 +2107,7 @@ void main() {
             Uniform4f(s["u_rect"], shape[0], shape[1], shape[2], shape[3]);
             Uniform1f(s["u_cover"], 0.0f);
             Uniform1f(s["u_scale"], 0.5f);
-            timed(program, [] { DrawArrays(UGL_TRIANGLES, 0, 6); });
+            timed(slot, program, [] { DrawArrays(UGL_TRIANGLES, 0, 6); });
             BindFramebuffer(UGL_DRAW_FRAMEBUFFER, (GLuint) previousFbo);
             BindFramebuffer(UGL_READ_FRAMEBUFFER, (GLuint) previousRead);
             Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
@@ -2725,6 +2763,40 @@ void main() {
 
     void invalidateCapture() {
         captureValid = false;
+    }
+
+    void releaseContext(void* context) {
+        if (context == nullptr) {
+            return;
+        }
+        if (captureContext == context) {
+            captureValid = false;
+            captureContext = nullptr;
+        }
+        auto it = contextObjects.find(context);
+        if (it == contextObjects.end()) {
+            return;
+        }
+        if (UiGL::loaded() && currentContext() == context) {
+            ContextObjects& objects = it->second;
+            if (objects.vao != 0 && DeleteVertexArrays != nullptr) {
+                DeleteVertexArrays(1, &objects.vao);
+            }
+            for (GLuint fbo : objects.dualFbos) {
+                if (fbo != 0) {
+                    DeleteFramebuffers(1, &fbo);
+                }
+            }
+            for (auto& entry : objects.custom) {
+                if (entry.second.fbo != 0) {
+                    DeleteFramebuffers(1, &entry.second.fbo);
+                }
+                if (entry.second.queries[0] != 0 && DeleteQueries != nullptr) {
+                    DeleteQueries(3, entry.second.queries);
+                }
+            }
+        }
+        contextObjects.erase(it);
     }
 
     void outlineRect(float x, float y, float w, float h, float thickness, uint32_t color) {

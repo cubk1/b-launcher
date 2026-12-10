@@ -156,15 +156,35 @@ namespace Crashes {
             return stat.exists && !stat.is_directory && stat.mtime >= floorOf(since);
         }
 
+        size_t findCrashMarker(std::string_view output) {
+            size_t pos = output.size();
+            while (pos > 0) {
+                size_t at = output.rfind(MARKER, pos - 1);
+                if (at == npos) {
+                    return npos;
+                }
+                if (at == 0 || output[at - 1] == '\n' || output[at - 1] == '\r') {
+                    return at;
+                }
+                pos = at;
+            }
+            return npos;
+        }
+
         std::filesystem::path crashReportOf(const Launch& launch, std::string_view output) {
-            size_t at = output.rfind(MARKER);
+            std::filesystem::path reportsDir = launch.gameDirectory / "crash-reports";
+            size_t at = findCrashMarker(output);
             if (at != npos) {
                 std::filesystem::path file = blb::path_from_utf8(upTo(output, at + MARKER.size(), "\r\n"));
-                if (!file.empty() && blb::fs::exists(file)) {
-                    return file;
+                if (!file.empty()) {
+                    blb::fs::file_stat st = blb::fs::stat(file);
+                    if (st.exists && !st.is_directory && !st.is_link && fresh(file, launch.since) &&
+                        blb::fs::is_inside(blb::fs::real_path(reportsDir), blb::fs::real_path(file))) {
+                        return file;
+                    }
                 }
             }
-            return newest(launch.gameDirectory / "crash-reports", "crash-", ".txt", launch.since);
+            return newest(reportsDir, "crash-", ".txt", launch.since);
         }
 
         std::filesystem::path errorLogOf(const Launch& launch) {
@@ -893,7 +913,7 @@ namespace Crashes {
     }
 
     std::shared_ptr<const Report> examine(Launch launch, std::string output) {
-        if (launch.code == 0 && !has(output, MARKER)) {
+        if (launch.code == 0 && findCrashMarker(output) == npos) {
             return nullptr;
         }
         auto report = std::make_shared<Report>();

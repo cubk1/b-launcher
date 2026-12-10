@@ -142,6 +142,7 @@ namespace UiGL {
                                                 const GLfloat* value);
     extern void(UGL_APIENTRY* GenVertexArrays)(GLsizei n, GLuint* arrays);
     extern void(UGL_APIENTRY* BindVertexArray)(GLuint array);
+    extern void(UGL_APIENTRY* DeleteVertexArrays)(GLsizei n, const GLuint* arrays);
     extern void(UGL_APIENTRY* GenFramebuffers)(GLsizei n, GLuint* framebuffers);
     extern void(UGL_APIENTRY* BindFramebuffer)(GLenum target, GLuint framebuffer);
     extern void(UGL_APIENTRY* FramebufferTexture2D)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,

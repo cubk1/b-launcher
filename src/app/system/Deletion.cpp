@@ -65,8 +65,12 @@ namespace Deletion {
     }
 
     Outcome removeResources(const std::vector<std::filesystem::path>& paths) {
+        return removeResources(paths, mode());
+    }
+
+    Outcome removeResources(const std::vector<std::filesystem::path>& paths, Mode deleteMode) {
         Outcome outcome;
-        if (mode() == Mode::Permanent) {
+        if (deleteMode == Mode::Permanent) {
             for (const std::filesystem::path& path : paths) {
                 outcome = permanent(path);
                 if (!outcome.ok) {

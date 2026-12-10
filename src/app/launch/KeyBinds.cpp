@@ -571,8 +571,10 @@ namespace KeyBinds {
             if (rankA != rankB) {
                 return rankA < rankB;
             }
-            if (a.category != b.category) {
-                return blb::to_lower(a.category) < blb::to_lower(b.category);
+            std::string catA = blb::to_lower(a.category);
+            std::string catB = blb::to_lower(b.category);
+            if (catA != catB) {
+                return catA < catB;
             }
             int orderA = orderOf(a.id);
             int orderB = orderOf(b.id);

@@ -103,8 +103,9 @@ namespace ThemeImport {
             return out.empty() ? std::string("theme") : out;
         }
 
-        std::string unique(std::string id, const std::set<std::string>& taken) {
-            if (ThemeStore::builtIn(id)) {
+        std::string unique(std::string id, const std::set<std::string>& taken,
+                           const std::set<std::string>& builtIns) {
+            if (builtIns.count(id) != 0) {
                 id += "-user";
             }
             std::string next = id;
@@ -130,7 +131,7 @@ namespace ThemeImport {
             return out;
         }
 
-        Result work(const std::filesystem::path& zip) {
+        Result work(const std::filesystem::path& zip, const std::set<std::string>& builtIns) {
             Result result;
             auto reader = blb::zip_reader::open(zip);
             if (!reader) {
@@ -173,7 +174,7 @@ namespace ThemeImport {
             for (const std::string& prefix : prefixes) {
                 std::string id =
                         sanitize(prefix.empty() ? blb::path_to_utf8(zip.stem()) : prefix.substr(0, prefix.size() - 1));
-                id = unique(id, taken);
+                id = unique(id, taken, builtIns);
                 taken.insert(id);
                 std::filesystem::path root = result.staging / id;
                 std::string name = id;
@@ -224,17 +225,23 @@ namespace ThemeImport {
             }
         }
 
-        void refreshed(bool current) {
+        bool pendingReload = false;
+
+        void refreshed(bool current, bool deferReload = false) {
             ThemeStore::rescan();
             ThemePreview::forget();
             if (current) {
-                ThemeShaders::reset();
-                ThemeAssets::reset();
-                ThemeRuntime::reload();
+                if (deferReload) {
+                    pendingReload = true;
+                } else {
+                    ThemeShaders::reset();
+                    ThemeAssets::reset();
+                    ThemeRuntime::reload();
+                }
             }
         }
 
-        void install(const Staged& theme, bool replace) {
+        void install(const Staged& theme, bool replace, bool deferReload = false) {
             std::error_code ec;
             std::filesystem::path target = ThemeStore::folder() / theme.id;
             if (replace) {
@@ -245,7 +252,7 @@ namespace ThemeImport {
                 Notices::add(Notices::Kind::Failed, "无法导入主题 " + theme.name, 4000);
                 return;
             }
-            refreshed(replace && ThemeRuntime::current() == theme.id);
+            refreshed(replace && ThemeRuntime::current() == theme.id, deferReload);
             Notices::add(Notices::Kind::Done, "已导入主题 " + theme.name, 3000);
         }
 
@@ -274,7 +281,7 @@ namespace ThemeImport {
             if (Page::button("theme#replace#ok", "替换", x + w - 20.0f - 88.0f, buttonY, 88.0f, true, false)) {
                 Staged chosen = theme;
                 conflicts.erase(conflicts.begin());
-                install(chosen, true);
+                install(chosen, true, true);
                 Dialog::close();
                 askNext();
             }
@@ -364,8 +371,14 @@ namespace ThemeImport {
         if (worker.joinable()) {
             worker.join();
         }
-        worker = std::thread([zip] {
-            auto result = std::make_shared<Result>(work(zip));
+        std::set<std::string> builtIns;
+        for (const ThemeStore::Entry& entry : ThemeStore::entries()) {
+            if (entry.builtIn) {
+                builtIns.insert(entry.id);
+            }
+        }
+        worker = std::thread([zip, builtIns = std::move(builtIns)] {
+            auto result = std::make_shared<Result>(work(zip, builtIns));
             std::lock_guard<std::mutex> guard(lock);
             finished = result;
         });
@@ -376,6 +389,12 @@ namespace ThemeImport {
     }
 
     void poll() {
+        if (pendingReload) {
+            pendingReload = false;
+            ThemeShaders::reset();
+            ThemeAssets::reset();
+            ThemeRuntime::reload();
+        }
         std::shared_ptr<Result> result;
         {
             std::lock_guard<std::mutex> guard(lock);

@@ -27,6 +27,7 @@ namespace Deletion {
     // delete on its own.
     Outcome removeResource(const std::filesystem::path& path);
     Outcome removeResources(const std::vector<std::filesystem::path>& paths);
+    Outcome removeResources(const std::vector<std::filesystem::path>& paths, Mode deleteMode);
 
     Outcome recycle(const std::filesystem::path& path);
 

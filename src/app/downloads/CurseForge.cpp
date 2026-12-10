@@ -47,6 +47,7 @@ namespace CurseForge {
         std::map<int, std::vector<Category>> categoryLists;
         bool categoriesStarted = false;
         std::map<std::string, Versions> versionLists;
+        std::map<std::string, SlugLookup> slugLookups;
         Recent searchUse, versionUse;
 
         long long number(const json& node, const char* key) {
@@ -630,6 +631,37 @@ namespace CurseForge {
             }
         }
         return out;
+    }
+
+    const SlugLookup& resolveSlug(const std::string& slug, Kind kind) {
+        std::string key = std::to_string((int) kind) + ":" + slug;
+        auto found = slugLookups.find(key);
+        if (found != slugLookups.end()) {
+            return found->second;
+        }
+        SlugLookup& entry = slugLookups[key];
+        int classId = classOf(kind);
+        tasks.run(
+                [key, slug, classId](blb::cancellation_token token) -> Continuation {
+                    auto doc = api("/mods/search?gameId=" + std::to_string(GAME) +
+                                           "&classId=" + std::to_string(classId) + "&slug=" + blb::url_encode(slug),
+                                   std::string(), token);
+                    std::string resolved;
+                    if (doc) {
+                        auto data = doc->find("data");
+                        if (data != doc->end() && data->is_array() && !data->empty()) {
+                            resolved = parseHit(data->front()).id;
+                        }
+                    }
+                    return [key, resolved] {
+                        slugLookups[key].id = resolved;
+                        slugLookups[key].status = resolved.empty() ? Status::Failed : Status::Ready;
+                    };
+                },
+                [key](const std::string&) -> Continuation {
+                    return [key] { slugLookups[key].status = Status::Failed; };
+                });
+        return entry;
     }
 
     void poll() {

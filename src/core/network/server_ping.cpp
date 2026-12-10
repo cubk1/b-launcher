@@ -27,7 +27,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#include <sys/select.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -216,6 +216,7 @@ wait_socket (socket_t s, bool writing, clock::time_point deadline,
         return make_error (errc::timeout, "server did not respond in time");
       auto slice = std::min<clock::duration> (deadline - now,
                                               std::chrono::milliseconds (100));
+#if defined(_WIN32)
       auto micros
           = std::chrono::duration_cast<std::chrono::microseconds> (slice)
                 .count ();
@@ -228,13 +229,17 @@ wait_socket (socket_t s, bool writing, clock::time_point deadline,
       timeval wait {};
       wait.tv_sec = static_cast<long> (micros / 1000000);
       wait.tv_usec = static_cast<long> (micros % 1000000);
-#if defined(_WIN32)
-      int range = 0;
-#else
-      int range = s + 1;
-#endif
-      int count = select (range, writing ? nullptr : &ready,
+      int count = select (0, writing ? nullptr : &ready,
                           writing ? &ready : nullptr, &failed, &wait);
+#else
+      auto millis
+          = std::chrono::duration_cast<std::chrono::milliseconds> (slice)
+                .count ();
+      pollfd pfd {};
+      pfd.fd = s;
+      pfd.events = writing ? POLLOUT : POLLIN;
+      int count = ::poll (&pfd, 1, static_cast<int> (std::max<long long> (1, millis)));
+#endif
       if (count > 0)
         return ok ();
       if (count < 0 && !interrupted (last_socket_error ()))

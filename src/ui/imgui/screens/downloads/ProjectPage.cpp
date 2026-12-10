@@ -240,13 +240,13 @@ namespace ProjectPage {
             return lookup.status == Status::Ready && Mcmod::intro(lookup.ref).status == Status::Loading;
         }
 
-        void header(Route& route, const Projects::Detail& d, const Mcmod::Ref* mcmod, const Addons::Version* install,
+        bool header(Route& route, const Projects::Detail& d, const Mcmod::Ref* mcmod, const Addons::Version* install,
                     bool covered) {
             float x0 = mainX();
             float right = Page::right();
             if (Page::back("downloads#back", "返回", x0 - 4.0f, Page::top() - 2.0f + (ICON - 28.0f) * 0.5f, covered)) {
                 DownloadsParts::back();
-                return;
+                return false;
             }
             float iconX = x0 + 30.0f;
             DownloadsParts::projectIcon(!d.iconUrl.empty() ? d.iconUrl : route.hit.iconUrl, iconX, Page::top() - 2.0f,
@@ -329,6 +329,7 @@ namespace ProjectPage {
             if (!d.updated.empty()) {
                 sx += stat(0xf017, DownloadsParts::relativeTime(d.updated) + "更新", sx, statY, 16.0f, lineRight);
             }
+            return true;
         }
 
         struct Chip {
@@ -1300,7 +1301,9 @@ namespace ProjectPage {
             matching = ProjectBrowser::matching(versions.list, DownloadsParts::versionFilter(),
                                                 DownloadsParts::loaderFilter());
         }
-        header(route, d, mcmod, versions.status == Status::Ready ? best(matching) : nullptr, covered);
+        if (!header(route, d, mcmod, versions.status == Status::Ready ? best(matching) : nullptr, covered)) {
+            return;
+        }
         std::vector<DownloadsParts::Segment> items = {
                 {DESCRIPTION, "介绍", 0xf05a, 0},
                 {VERSIONS, "版本", 0xf019, versions.status == Status::Ready ? versions.list.size() : 0},

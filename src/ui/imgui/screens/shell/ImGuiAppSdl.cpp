@@ -50,6 +50,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -170,9 +171,9 @@ namespace {
         TrayPanel(const TrayPanel&) = delete;
         TrayPanel& operator=(const TrayPanel&) = delete;
 
-        bool showWanted = false;
-        bool mainWanted = false;
-        bool quitWanted = false;
+        std::atomic<bool> showWanted{false};
+        std::atomic<bool> mainWanted{false};
+        std::atomic<bool> quitWanted{false};
 
         bool active() const {
             return on;
@@ -589,13 +590,13 @@ namespace ImGuiApp {
             panel.enter(scale, false, startMaximized);
         }
         while (window.pumpMessages() && !exiting) {
-            if (std::exchange(panel.showWanted, false)) {
+            if (panel.showWanted.exchange(false)) {
                 panel.show();
             }
-            if (std::exchange(panel.mainWanted, false)) {
+            if (panel.mainWanted.exchange(false)) {
                 toFull();
             }
-            if (std::exchange(panel.quitWanted, false) && window.onClose) {
+            if (panel.quitWanted.exchange(false) && window.onClose) {
                 window.onClose();
                 continue;
             }

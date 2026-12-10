@@ -52,6 +52,7 @@ namespace exui {
     }
 
     void Window::SetFocusedWidget(Widget* widget, bool fromTab) {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         const auto keep = Hold(widget);
         if (widget && (!keep || widget->GetWindow() != this || !CanFocus(widget))) return;
         if (m_focused == widget) return; // the Tab cue only clears when the focus moves
@@ -62,7 +63,7 @@ namespace exui {
         const auto old = Hold(m_focused);
         m_focused = widget;
         if (old) old->OnFocusChanged(false);
-        if (keep && m_focused == widget) {
+        if (!lifetime.expired() && keep && m_focused == widget) {
             m_tabFocused = fromTab ? widget : nullptr;
             keep->OnFocusChanged(true);
         }
@@ -109,11 +110,12 @@ namespace exui {
 
     void Window::UpdateHover(Widget* widget) {
         if (m_hovered == widget) return;
+        const std::weak_ptr<char> lifetime = m_lifetime;
         HideTooltip();
         const auto old = Hold(m_hovered), next = Hold(widget);
         m_hovered = widget;
         if (old) old->OnMouseLeave();
-        if (next && m_hovered == widget) next->OnMouseEnter();
+        if (!lifetime.expired() && next && m_hovered == widget) next->OnMouseEnter();
     }
 
     void Window::CancelCapture() {
@@ -153,11 +155,12 @@ namespace exui {
 
     // Shared final step for mouse, keyboard and form activations.
     void Window::ActivateWidget(Widget* widget) {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         const auto keep = Hold(widget);
         if (!keep || !CanReceiveInput(widget)) return;
         const HWND hwnd = m_hwnd;
         keep->Activate();
-        if (m_hwnd != hwnd || !CanReceiveInput(widget)) return;
+        if (lifetime.expired() || m_hwnd != hwnd || !CanReceiveInput(widget)) return;
         if (widget->GetActivationKind() == ActivationKind::Hyperlink) {
             if (const auto clicked = OnHyperlinkClicked) clicked(widget);
         } else if (widget->GetActivationKind() == ActivationKind::Button) {
@@ -170,6 +173,7 @@ namespace exui {
 
     LRESULT Window::HandleMouseMove(WPARAM wp, LPARAM lp) {
         if (!IsWindowEnabled(m_hwnd)) return 0;
+        const std::weak_ptr<char> lifetime = m_lifetime;
         TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, m_hwnd, 0};
         TrackMouseEvent(&track);
         const auto [x, y] = ToLogical(lp);
@@ -182,15 +186,17 @@ namespace exui {
         auto target = Hold(HitTestWidget(x, y));
         if (!CanReceiveInput(target.get())) target.reset();
         UpdateHover(target.get());
+        if (lifetime.expired() || !m_hwnd) return 0;
         if (CanReceiveInput(target.get()) && m_hovered == target.get()) {
             const auto local = Local(*target, x, y);
             target->OnMouseMove(local.x, local.y, UINT(wp));
         }
-        RefreshTooltip(m_hovered);
+        if (!lifetime.expired() && m_hwnd) RefreshTooltip(m_hovered);
         return 0;
     }
 
     LRESULT Window::HandleButtonDown(UINT msg, LPARAM lp) {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         HideTooltip();
         if (!IsWindowEnabled(m_hwnd)) return 0;
         const auto [x, y] = ToLogical(lp);
@@ -216,15 +222,15 @@ namespace exui {
         if (!CanReceiveInput(target.get())) return 0;
         if (button != VK_LBUTTON && Clickable(target.get())) return 0; // buttons only take the left button
         SetFocus(m_hwnd);
-        if (!CanReceiveInput(target.get())) return 0;
+        if (lifetime.expired() || !CanReceiveInput(target.get())) return 0;
         if (button == VK_LBUTTON) {
             UpdateHover(target.get());
-            if (!CanReceiveInput(target.get())) return 0;
+            if (lifetime.expired() || !CanReceiveInput(target.get())) return 0;
             if (CanFocus(target.get())) SetFocusedWidget(target.get());
-            if (!CanReceiveInput(target.get())) return 0;
+            if (lifetime.expired() || !CanReceiveInput(target.get())) return 0;
             m_pressed = target.get();
             SetCapture(m_hwnd);
-            if (m_pressed != target.get() || !CanReceiveInput(target.get())) return 0;
+            if (lifetime.expired() || m_pressed != target.get() || !CanReceiveInput(target.get())) return 0;
         }
         deliver(*target);
         return 0;
@@ -242,6 +248,7 @@ namespace exui {
             }
             return 0;
         }
+        const std::weak_ptr<char> lifetime = m_lifetime;
         const HWND hwnd = m_hwnd;
         const auto pressed = Hold(m_pressed);
         if (!pressed) return 0; // a release without a press does nothing
@@ -249,13 +256,13 @@ namespace exui {
         if (GetCapture() == hwnd) ReleaseCapture();
         const auto local = Local(*pressed, x, y);
         pressed->OnMouseUp(local.x, local.y, VK_LBUTTON);
-        if (m_hwnd != hwnd) return 0;
+        if (lifetime.expired() || m_hwnd != hwnd) return 0;
         // A click needs the press and the release on the same widget.
         const auto target = Hold(HitTestWidget(x, y));
         if (target == pressed && Available(pressed.get())) {
             ActivateWidget(pressed.get());
         }
-        if (m_hwnd == hwnd) UpdateHover(Available(target.get()) ? target.get() : nullptr);
+        if (!lifetime.expired() && m_hwnd == hwnd) UpdateHover(Available(target.get()) ? target.get() : nullptr);
         return 0;
     }
 
@@ -276,6 +283,7 @@ namespace exui {
     // Keyboard
 
     bool Window::HandleKey(UINT msg, WPARAM wp, LPARAM lp) {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         const auto focused = Hold(m_focused);
         const bool focusedAvailable = Available(focused.get());
         switch (msg) {
@@ -300,10 +308,10 @@ namespace exui {
                 if (focusedAvailable)
                     for (auto target = focused; target; target = Hold(target->GetParent()))
                         if (target->OnKeyDown(UINT(wp), UINT(lp))) {
-                            if (!m_hwnd || m_focused) return true;
+                            if (lifetime.expired() || !m_hwnd || m_focused) return true;
                             break; // Tab still moves focus when the handler cleared it
                         }
-                if (!m_hwnd) return true;
+                if (lifetime.expired() || !m_hwnd) return true;
                 if (wp == VK_TAB) {
                     MoveTabFocus((GetKeyState(VK_SHIFT) & 0x8000) != 0);
                     return true;

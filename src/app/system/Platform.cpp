@@ -13,6 +13,7 @@
 namespace Platform {
 
     void* window = nullptr;
+    void* (*dialogOwner)() = nullptr;
 
     std::filesystem::path userDirectory() {
         std::filesystem::path exe = exeDirectory();

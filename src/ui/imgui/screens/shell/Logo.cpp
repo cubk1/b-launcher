@@ -57,9 +57,20 @@ namespace Logo {
         };
 
         std::vector<Entry> cache;
+        std::vector<GLuint> retiredTextures;
         NSVGimage* image = nullptr;
         NSVGrasterizer* rasterizer = nullptr;
         bool failed = false;
+
+        void collectRetired() {
+            if (retiredTextures.empty()) {
+                return;
+            }
+            if (UiGL::DeleteTextures != nullptr) {
+                UiGL::DeleteTextures((GLsizei) retiredTextures.size(), retiredTextures.data());
+            }
+            retiredTextures.clear();
+        }
 
         bool load() {
             if (image != nullptr || failed) {
@@ -146,7 +157,7 @@ namespace Logo {
             if (cache.size() >= CACHE_SIZE) {
                 GLuint old = cache.front().texture;
                 if (old != 0) {
-                    UiGL::DeleteTextures(1, &old);
+                    retiredTextures.push_back(old);
                 }
                 cache.erase(cache.begin());
             }
@@ -361,7 +372,7 @@ namespace Logo {
         }
 
         void releaseCustom() {
-            if (customTexture != 0) {
+            if (customTexture != 0 && UiGL::DeleteTextures != nullptr) {
                 GLuint old = customTexture;
                 UiGL::DeleteTextures(1, &old);
             }
@@ -542,6 +553,7 @@ namespace Logo {
     }
 
     void poll() {
+        collectRetired();
         configure();
         if (chosen.empty()) {
             releaseCustom();
@@ -591,5 +603,24 @@ namespace Logo {
         }
         working = false;
         releaseCustom();
+        collectRetired();
+        if (UiGL::DeleteTextures != nullptr) {
+            for (const Entry& entry : cache) {
+                if (entry.texture != 0) {
+                    GLuint id = entry.texture;
+                    UiGL::DeleteTextures(1, &id);
+                }
+            }
+        }
+        cache.clear();
+        if (rasterizer != nullptr) {
+            nsvgDeleteRasterizer(rasterizer);
+            rasterizer = nullptr;
+        }
+        if (image != nullptr) {
+            nsvgDelete(image);
+            image = nullptr;
+        }
+        failed = false;
     }
 }

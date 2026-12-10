@@ -13,6 +13,7 @@
 
 struct ThemeScript::State {
     size_t used = 0;
+    size_t limit = 0;
     bool running = false;
     std::chrono::steady_clock::time_point deadline;
     std::vector<std::string> logs;
@@ -20,6 +21,7 @@ struct ThemeScript::State {
 
 namespace {
     constexpr size_t HEAP_LIMIT = 4 * 1024 * 1024;
+    constexpr size_t DIAGNOSTIC_RESERVE = 64 * 1024;
     constexpr size_t LOG_LIMIT = 64;
     constexpr auto CALL_LIMIT = std::chrono::milliseconds(50);
 
@@ -35,7 +37,7 @@ namespace {
 
     void* allocate(void* udata, duk_size_t size) {
         auto* state = (ThemeScript::State*) udata;
-        if (state->used + size > HEAP_LIMIT) {
+        if (size > state->limit || state->used > state->limit - size) {
             return nullptr;
         }
         auto* header = (Header*) std::malloc(sizeof(Header) + size);
@@ -68,7 +70,7 @@ namespace {
         auto* state = (ThemeScript::State*) udata;
         Header* header = (Header*) pointer - 1;
         size_t old = header->size;
-        if (size > old && state->used + (size - old) > HEAP_LIMIT) {
+        if (size > old && (size - old > state->limit || state->used > state->limit - (size - old))) {
             return nullptr;
         }
         auto* moved = (Header*) std::realloc(header, sizeof(Header) + size);
@@ -252,6 +254,8 @@ namespace {
 
     duk_ret_t install(duk_context* ctx, void*) {
         duk_push_global_object(ctx);
+        // Remove the Duktape host object so untrusted scripts cannot register Duktape.fin finalizers.
+        duk_del_prop_string(ctx, -1, "Duktape");
         duk_push_object(ctx);
         duk_put_function_list(ctx, -1, COLOR_FUNCTIONS);
         duk_put_prop_string(ctx, -2, "color");
@@ -301,7 +305,8 @@ namespace {
         return 1;
     }
 
-    std::string describe(duk_context* ctx) {
+    duk_ret_t describeSafe(duk_context* ctx, void* udata) {
+        auto* out = (std::string*) udata;
         int line = 0;
         if (duk_is_error(ctx, -1)) {
             duk_get_prop_string(ctx, -1, "lineNumber");
@@ -311,7 +316,35 @@ namespace {
             duk_pop(ctx);
         }
         std::string text = duk_safe_to_string(ctx, -1);
-        return line > 0 ? "第 " + std::to_string(line) + " 行：" + text : text;
+        *out = line > 0 ? "第 " + std::to_string(line) + " 行：" + text : text;
+        return 0;
+    }
+
+    std::string describe(duk_context* ctx, ThemeScript::State& state) {
+        std::string out;
+        state.limit = HEAP_LIMIT + DIAGNOSTIC_RESERVE;
+        state.running = true;
+        state.deadline = std::chrono::steady_clock::now() + CALL_LIMIT;
+        duk_int_t rc = duk_safe_call(ctx, describeSafe, &out, 1, 1);
+        state.running = false;
+        state.limit = HEAP_LIMIT;
+        duk_pop(ctx);
+        if (rc != DUK_EXEC_SUCCESS || out.empty()) {
+            return "脚本执行出错";
+        }
+        return out;
+    }
+
+    struct HasQuery {
+        const char* name;
+        bool found = false;
+    };
+
+    duk_ret_t hasSafe(duk_context* ctx, void* udata) {
+        auto* query = (HasQuery*) udata;
+        query->found = duk_get_global_string(ctx, query->name) != 0 && duk_is_function(ctx, -1);
+        duk_pop(ctx);
+        return 0;
     }
 }
 
@@ -321,12 +354,16 @@ extern "C" int blb_duk_timeout(void* udata) {
 }
 
 ThemeScript::ThemeScript() : state(std::make_unique<State>()) {
+    state->limit = HEAP_LIMIT;
     duk_context* ctx = duk_create_heap(allocate, reallocate, release, state.get(), fatal);
     if (ctx == nullptr) {
         return;
     }
     if (duk_safe_call(ctx, install, nullptr, 0, 1) != DUK_EXEC_SUCCESS) {
+        state->running = true;
+        state->deadline = std::chrono::steady_clock::now() + CALL_LIMIT;
         duk_destroy_heap(ctx);
+        state->running = false;
         return;
     }
     duk_pop(ctx);
@@ -335,7 +372,10 @@ ThemeScript::ThemeScript() : state(std::make_unique<State>()) {
 
 ThemeScript::~ThemeScript() {
     if (context != nullptr) {
+        state->running = true;
+        state->deadline = std::chrono::steady_clock::now() + CALL_LIMIT;
         duk_destroy_heap((duk_context*) context);
+        state->running = false;
     }
 }
 
@@ -355,8 +395,7 @@ bool ThemeScript::load(const std::string& source, const std::string& name, std::
     duk_int_t result = duk_safe_call(ctx, evaluate, &input, 0, 1);
     state->running = false;
     if (result != DUK_EXEC_SUCCESS) {
-        error = describe(ctx);
-        duk_pop(ctx);
+        error = describe(ctx, *state);
         return false;
     }
     duk_pop(ctx);
@@ -378,8 +417,7 @@ std::optional<nlohmann::json> ThemeScript::call(const char* function, const nloh
     duk_int_t result = duk_safe_call(ctx, invoke, &invocation, 0, 1);
     state->running = false;
     if (result != DUK_EXEC_SUCCESS) {
-        error = describe(ctx);
-        duk_pop(ctx);
+        error = describe(ctx, *state);
         return std::nullopt;
     }
     missing = invocation.missing;
@@ -401,9 +439,15 @@ bool ThemeScript::has(const char* function) {
         return false;
     }
     auto* ctx = (duk_context*) context;
-    bool found = duk_get_global_string(ctx, function) != 0 && duk_is_function(ctx, -1);
+    HasQuery query{function, false};
+    state->limit = HEAP_LIMIT + DIAGNOSTIC_RESERVE;
+    state->running = true;
+    state->deadline = std::chrono::steady_clock::now() + CALL_LIMIT;
+    duk_int_t rc = duk_safe_call(ctx, hasSafe, &query, 0, 1);
+    state->running = false;
+    state->limit = HEAP_LIMIT;
     duk_pop(ctx);
-    return found;
+    return rc == DUK_EXEC_SUCCESS && query.found;
 }
 
 std::vector<std::string> ThemeScript::takeLogs() {

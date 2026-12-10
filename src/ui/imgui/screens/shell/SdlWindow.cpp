@@ -1,4 +1,5 @@
 #include "ui/imgui/screens/shell/SdlWindow.h"
+#include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/panel/UiIme.h"
 
 #include <core/base/strings.hpp>
@@ -158,6 +159,16 @@ void SdlWindow::destroy() {
     }
     std::erase(windows, this);
     if (glContext != nullptr) {
+        SDL_Window* prevWindow = SDL_GL_GetCurrentWindow();
+        SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
+        bool switched = false;
+        if (prevCtx != glContext && SDL_GL_MakeCurrent(window, glContext)) {
+            switched = true;
+        }
+        ShaderUtil::releaseContext(glContext);
+        if (switched && prevWindow != nullptr && prevCtx != nullptr) {
+            SDL_GL_MakeCurrent(prevWindow, prevCtx);
+        }
         SDL_GL_DestroyContext(glContext);
         glContext = nullptr;
     }

@@ -22,13 +22,16 @@ namespace exui {
     void Popup::Close() {
         const HWND hwnd = GetHwnd();
         if (!hwnd || m_closing) return;
+        const std::weak_ptr<char> lifetime = Lifetime();
         m_closing = true;
         const HWND owner = GetWindow(hwnd, GW_OWNER);
         const bool hadFocus = GetFocus() == hwnd;
+        const auto closed = Closed;
         CloseWindow(false);
         if (hadFocus && IsWindow(owner)) SetFocus(owner);
+        if (lifetime.expired()) return;
         m_closing = false;
-        if (const auto closed = Closed) closed();
+        if (closed) closed();
     }
 
     void Popup::RequestClose() {

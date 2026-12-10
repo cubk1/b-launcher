@@ -39,6 +39,7 @@ namespace UiGL {
     void(UGL_APIENTRY* UniformMatrix4fv)(GLint, GLsizei, GLboolean, const GLfloat*) = nullptr;
     void(UGL_APIENTRY* GenVertexArrays)(GLsizei, GLuint*) = nullptr;
     void(UGL_APIENTRY* BindVertexArray)(GLuint) = nullptr;
+    void(UGL_APIENTRY* DeleteVertexArrays)(GLsizei, const GLuint*) = nullptr;
     void(UGL_APIENTRY* GenFramebuffers)(GLsizei, GLuint*) = nullptr;
     void(UGL_APIENTRY* BindFramebuffer)(GLenum, GLuint) = nullptr;
     void(UGL_APIENTRY* FramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint) = nullptr;
@@ -156,6 +157,7 @@ namespace UiGL {
         ok &= bind(UniformMatrix4fv, fn, "glUniformMatrix4fv");
         ok &= bind(GenVertexArrays, fn, "glGenVertexArrays");
         ok &= bind(BindVertexArray, fn, "glBindVertexArray");
+        bind(DeleteVertexArrays, fn, "glDeleteVertexArrays");
         ok &= bind(GenFramebuffers, fn, "glGenFramebuffers");
         ok &= bind(BindFramebuffer, fn, "glBindFramebuffer");
         ok &= bind(FramebufferTexture2D, fn, "glFramebufferTexture2D");

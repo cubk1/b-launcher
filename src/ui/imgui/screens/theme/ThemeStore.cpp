@@ -148,7 +148,7 @@ namespace ThemeStore {
         if (entry != nullptr && !entry->zip.empty()) {
             return entry->zip.parent_path();
         }
-        return folder() / id;
+        return validId(id) ? folder() / blb::path_from_utf8(id) : folder();
     }
 
     bool builtIn(const std::string& id) {
@@ -320,7 +320,7 @@ namespace ThemeStore {
             if (!it->is_directory(ec)) {
                 continue;
             }
-            std::string id = it->path().filename().string();
+            std::string id = blb::path_to_utf8(it->path().filename());
             if (!validId(id) ||
                 std::any_of(builtIns.begin(), builtIns.end(), [&](const Entry& entry) { return entry.id == id; })) {
                 continue;

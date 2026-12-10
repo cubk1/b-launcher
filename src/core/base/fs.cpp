@@ -253,12 +253,23 @@ list_directory (const path &directory)
       std::string_view name (entry->d_name);
       if (name == "." || name == "..")
         continue;
-      struct stat st;
-      if (fstatat (fd, entry->d_name, &st, 0) != 0)
+      struct stat st {};
+      if (fstatat (fd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0)
         continue;
       file_stat out;
       out.exists = true;
-      out.is_link = entry->d_type == DT_LNK;
+      out.is_link = S_ISLNK (st.st_mode);
+      if (out.is_link)
+        {
+          struct stat target {};
+          if (fstatat (fd, entry->d_name, &target, 0) == 0)
+            st = target;
+          else
+            {
+              entries.emplace (std::string (name), out);
+              continue;
+            }
+        }
       out.is_directory = S_ISDIR (st.st_mode);
       out.size = static_cast<std::uint64_t> (st.st_size);
       out.mtime = stat_mtime (st);
@@ -474,17 +485,27 @@ copy_file (const path &from, const path &to)
 result<link_result>
 link_or_copy (const path &from, const path &to)
 {
+  if (fs::same_file (from, to))
+    return link_result::hard_link;
   if (to.has_parent_path ())
     BLB_TRY (fs::create_directories (to.parent_path ()));
-  BLB_TRY (fs::remove_file (to));
+  auto temp = temp_sibling (to);
 #if defined(_WIN32)
   auto wfrom = detail::native_path (from);
-  auto wto = detail::native_path (to);
-  if (CreateHardLinkW (wto.c_str (), wfrom.c_str (), nullptr))
-    return link_result::hard_link;
+  auto wtemp = detail::native_path (temp);
+  if (CreateHardLinkW (wtemp.c_str (), wfrom.c_str (), nullptr))
+    {
+      if (auto r = rename_file (temp, to); r)
+        return link_result::hard_link;
+      (void)fs::remove_file (temp);
+    }
 #else
-  if (::link (from.c_str (), to.c_str ()) == 0)
-    return link_result::hard_link;
+  if (::link (from.c_str (), temp.c_str ()) == 0)
+    {
+      if (auto r = rename_file (temp, to); r)
+        return link_result::hard_link;
+      (void)fs::remove_file (temp);
+    }
 #endif
   BLB_TRY (fs::copy_file (from, to));
   return link_result::copied;
@@ -524,16 +545,22 @@ same_volume (const path &a, const path &b) noexcept
   auto rb = fs::absolute (b).root_name ().native ();
   return _wcsicmp (ra.c_str (), rb.c_str ()) == 0;
 #else
-  struct stat sa;
-  struct stat sb;
-  auto pa = a;
-  auto pb = b;
-  while (::stat (pa.c_str (), &sa) != 0 && pa.has_parent_path ()
-         && pa != pa.parent_path ())
-    pa = pa.parent_path ();
-  while (::stat (pb.c_str (), &sb) != 0 && pb.has_parent_path ()
-         && pb != pb.parent_path ())
-    pb = pb.parent_path ();
+  struct stat sa {};
+  struct stat sb {};
+  auto pa = fs::absolute (a);
+  auto pb = fs::absolute (b);
+  while (::stat (pa.c_str (), &sa) != 0)
+    {
+      if (!pa.has_parent_path () || pa == pa.parent_path ())
+        return false;
+      pa = pa.parent_path ();
+    }
+  while (::stat (pb.c_str (), &sb) != 0)
+    {
+      if (!pb.has_parent_path () || pb == pb.parent_path ())
+        return false;
+      pb = pb.parent_path ();
+    }
   return sa.st_dev == sb.st_dev;
 #endif
 }
@@ -656,7 +683,7 @@ bool
 is_inside (const path &root, const path &target)
 {
   auto relative
-      = fs::absolute (target).lexically_relative (fs::absolute (root));
+      = fs::path_key (target).lexically_relative (fs::path_key (root));
   if (relative.empty () || relative.is_absolute ())
     return false;
   const path first = *relative.begin ();

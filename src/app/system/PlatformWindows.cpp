@@ -65,10 +65,22 @@ namespace Platform {
             return path;
         }
 
-        std::optional<std::filesystem::path> showFile(IFileDialog* dialog, void* owner) {
+        HWND activeOwner(void* explicitOwner = nullptr) {
+            if (explicitOwner != nullptr) {
+                return (HWND) explicitOwner;
+            }
+            if (dialogOwner != nullptr) {
+                if (void* current = dialogOwner()) {
+                    return (HWND) current;
+                }
+            }
+            return (HWND) window;
+        }
+
+        std::optional<std::filesystem::path> showFile(IFileDialog* dialog, HWND owner) {
             std::optional<std::filesystem::path> picked;
             IShellItem* item = nullptr;
-            if (SUCCEEDED(dialog->Show((HWND) owner)) && SUCCEEDED(dialog->GetResult(&item))) {
+            if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
                 picked = shellPath(item);
                 item->Release();
             }
@@ -791,7 +803,7 @@ namespace Platform {
             if (!initial.empty() && std::filesystem::exists(initial, error)) {
                 setDialogFolder(dialog, initial);
             }
-            picked = showFile(dialog, window);
+            picked = showFile(dialog, activeOwner());
             dialog->Release();
         }
         return picked;
@@ -816,7 +828,7 @@ namespace Platform {
                 if (!folder.empty() && std::filesystem::is_directory(folder, error)) {
                     setDialogFolder(dialog, folder);
                 }
-                picked = showFile(dialog, window);
+                picked = showFile(dialog, activeOwner());
                 dialog->Release();
             }
             return picked;
@@ -846,7 +858,7 @@ namespace Platform {
                 setDialogFolder(dialog, initial);
             }
             IShellItemArray* items = nullptr;
-            if (SUCCEEDED(dialog->Show((HWND) window)) && SUCCEEDED(dialog->GetResults(&items))) {
+            if (SUCCEEDED(dialog->Show(activeOwner())) && SUCCEEDED(dialog->GetResults(&items))) {
                 DWORD count = 0;
                 items->GetCount(&count);
                 for (DWORD i = 0; i < count; i++) {
@@ -886,7 +898,7 @@ namespace Platform {
                 if (!folder.empty() && std::filesystem::is_directory(folder, error)) {
                     setDialogFolder(dialog, folder);
                 }
-                picked = showFile(dialog, owner != nullptr ? owner : window);
+                picked = showFile(dialog, activeOwner(owner));
                 dialog->Release();
             }
             return picked;

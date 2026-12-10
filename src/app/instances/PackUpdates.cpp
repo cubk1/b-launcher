@@ -482,11 +482,13 @@ namespace PackUpdates {
                 generation = ++planGeneration;
             }
             cancelling = std::make_shared<blb::cancellation_source>();
-            blb::cancellation_token token = cancelling->token();
+            auto cancelSource = cancelling;
+            blb::cancellation_token token = cancelSource->token();
             std::string apiKey = CurseForge::apiKey();
             tasks.run(
-                    [root = target.root, id = target.id, planner, apiKey, token, versionId, instanceKey, generation,
-                     targetName](blb::cancellation_token) -> AsyncTasks::Continuation {
+                    [root = target.root, id = target.id, planner, apiKey, cancelSource, token, versionId, instanceKey,
+                     generation, targetName](blb::cancellation_token taskToken) -> AsyncTasks::Continuation {
+                        auto link = taskToken.on_cancel([cancelSource] { cancelSource->cancel(); });
                         blb::install::game_installer installer(blb::meta::game_layout(root), installOptions());
                         blb::modpack::curseforge_settings curseforge{apiKey};
                         blb::function_progress_sink sink(
@@ -590,7 +592,9 @@ namespace PackUpdates {
         current.phase = Phase::Applying;
         setProgress("正在准备");
         cancelling = std::make_shared<blb::cancellation_source>();
-        blb::cancellation_token token = cancelling->token();
+        auto cancelSource = cancelling;
+        blb::cancellation_token token = cancelSource->token();
+        Deletion::Mode deleteMode = Deletion::mode();
         std::shared_ptr<blb::modpack::update_plan> plan = planned;
         std::string key = current.instanceKey;
         std::string version = current.summary.version;
@@ -608,17 +612,19 @@ namespace PackUpdates {
         transfer = Transfers::begin(std::move(spec));
         Transfers::stage(transfer, "正在准备");
         tasks.run(
-                [root = target->root, plan, next, keep, token, key, inherit = Instances::inheritVanilla(), version,
-                 restore, id = transfer](blb::cancellation_token) -> AsyncTasks::Continuation {
+                [root = target->root, plan, next, keep, cancelSource, token, deleteMode, key,
+                 inherit = Instances::inheritVanilla(), version, restore,
+                 id = transfer](blb::cancellation_token taskToken) -> AsyncTasks::Continuation {
+                    auto link = taskToken.on_cancel([cancelSource] { cancelSource->cancel(); });
                     blb::function_progress_sink sink([id](const blb::progress_event& event) {
                         setProgress(describe(event));
                         track(event, id);
                     });
                     blb::install::game_installer installer(blb::meta::game_layout(root), installOptions(inherit));
                     blb::modpack::file_remover discard =
-                            [id](const std::vector<std::filesystem::path>& paths) -> blb::result<void> {
+                            [id, deleteMode](const std::vector<std::filesystem::path>& paths) -> blb::result<void> {
                         Transfers::stage(id, "正在删除 " + std::to_string(paths.size()) + " 个本地文件");
-                        Deletion::Outcome outcome = Deletion::removeResources(paths);
+                        Deletion::Outcome outcome = Deletion::removeResources(paths, deleteMode);
                         if (outcome.ok) {
                             return blb::ok();
                         }
@@ -685,6 +691,7 @@ namespace PackUpdates {
     }
 
     void shutdown() {
+        cancel();
         tasks.stop();
     }
 }

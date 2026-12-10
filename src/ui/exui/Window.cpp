@@ -49,6 +49,11 @@ namespace exui {
     }
 
     Window::~Window() {
+        OnWindowMessageFilter = nullptr;
+        OnDestroying = nullptr;
+        OnButtonClicked = nullptr;
+        OnHyperlinkClicked = nullptr;
+        OnCaptionButtonClicked = nullptr;
         CloseWindow(false);
         m_root->Attach(nullptr);
         m_chrome->Attach(nullptr);
@@ -275,9 +280,15 @@ namespace exui {
 
     void Window::RunModalLoop(bool filterExternalInput) {
         const HWND target = m_hwnd;
+        const std::weak_ptr<char> lifetime = m_lifetime;
         MSG message{};
         while (target && IsWindow(target)) {
-            if (GetMessageW(&message, nullptr, 0, 0) <= 0) return; // WM_QUIT is consumed, not reposted
+            const BOOL result = GetMessageW(&message, nullptr, 0, 0);
+            if (result <= 0) {
+                if (result == 0) PostQuitMessage(int(message.wParam));
+                if (!lifetime.expired()) CloseWindow(false);
+                return;
+            }
             const bool input = (message.message >= WM_KEYFIRST && message.message <= WM_KEYLAST) ||
                     (message.message >= WM_MOUSEFIRST && message.message <= WM_MOUSELAST);
             if (filterExternalInput && input && !OwnedBy(message.hwnd, target) && !InIndependent(message.hwnd))
@@ -314,11 +325,12 @@ namespace exui {
     }
 
     LRESULT Window::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
+        const std::weak_ptr<char> lifetime = m_lifetime;
         // Copy the filter: a callback may replace itself.
         LRESULT handled = 0;
         const auto filter = OnWindowMessageFilter;
         if (filter && filter(msg, wp, lp, handled)) return handled;
-        if (!m_hwnd) return 0; // the filter may have destroyed the window
+        if (lifetime.expired() || !m_hwnd) return 0; // the filter may have destroyed the window
 
         if (msg == WM_TIMER) {
             if (wp == reinterpret_cast<UINT_PTR>(this))
@@ -447,7 +459,7 @@ namespace exui {
                 if (HandleKey(msg, wp, lp)) return 0;
                 break;
         }
-        return m_hwnd ? DefWindowProcW(m_hwnd, msg, wp, lp) : 0;
+        return !lifetime.expired() && m_hwnd ? DefWindowProcW(m_hwnd, msg, wp, lp) : 0;
     }
 
 } // namespace exui

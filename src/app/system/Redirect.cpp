@@ -222,11 +222,12 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
         if (Clock::now() >= deadline) {
             return blb::make_error(blb::errc::auth_expired, "等待浏览器登录超时");
         }
+        int listening = 0;
+#if defined(_WIN32)
         fd_set readable;
         fd_set writable;
         FD_ZERO(&readable);
         FD_ZERO(&writable);
-        int listening = 0;
         SOCKET highest = 0;
         for (unsigned long long s : sockets) {
             if ((SOCKET) s != INVALID_SOCKET) {
@@ -247,6 +248,40 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
         timeval step = {};
         step.tv_usec = (decltype(step.tv_usec)) std::clamp<long long>(remaining, 0, 200000);
         int ready = select((int) highest + 1, &readable, &writable, nullptr, &step);
+        auto isReadable = [&](SOCKET fd) { return FD_ISSET(fd, &readable) != 0; };
+        auto isWritable = [&](SOCKET fd) { return FD_ISSET(fd, &writable) != 0; };
+#else
+        std::vector<pollfd> pfds;
+        pfds.reserve(sockets.size() + clients.size());
+        for (unsigned long long s : sockets) {
+            if ((SOCKET) s != INVALID_SOCKET) {
+                pfds.push_back(pollfd{(SOCKET) s, POLLIN, 0});
+                listening++;
+            }
+        }
+        if (listening == 0 && clients.empty()) {
+            return blb::make_error(blb::errc::network, "没有在等待登录");
+        }
+        for (const auto& client : clients) {
+            short events = client->reply.empty() ? POLLIN : POLLOUT;
+            pfds.push_back(pollfd{client->socket, events, 0});
+        }
+        auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        int stepMs = (int) std::clamp<long long>(remaining, 0, 200);
+        int ready = ::poll(pfds.data(), (nfds_t) pfds.size(), stepMs);
+        auto isReadable = [&](SOCKET fd) {
+            for (const pollfd& p : pfds) {
+                if (p.fd == fd) return (p.revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+            }
+            return false;
+        };
+        auto isWritable = [&](SOCKET fd) {
+            for (const pollfd& p : pfds) {
+                if (p.fd == fd) return (p.revents & (POLLOUT | POLLHUP | POLLERR)) != 0;
+            }
+            return false;
+        };
+#endif
         if (ready < 0 && WSAGetLastError() != WSAEINTR) {
             return blb::make_error(blb::errc::network, "无法等待浏览器登录");
         }
@@ -257,7 +292,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
             return blb::make_error(blb::errc::cancelled, "已取消");
         }
         for (unsigned long long s : sockets) {
-            if ((SOCKET) s == INVALID_SOCKET || !FD_ISSET((SOCKET) s, &readable)) {
+            if ((SOCKET) s == INVALID_SOCKET || !isReadable((SOCKET) s)) {
                 continue;
             }
             for (size_t accepted = 0; accepted < CLIENT_LIMIT; ++accepted) {
@@ -276,7 +311,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
                 client->done = true;
                 continue;
             }
-            if (client->reply.empty() && FD_ISSET(client->socket, &readable)) {
+            if (client->reply.empty() && isReadable(client->socket)) {
                 char buffer[2048];
                 int n = (int) recv(client->socket, buffer, sizeof(buffer), 0);
                 if (n <= 0) {
@@ -309,7 +344,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
                     }
                 }
             }
-            if (!client->reply.empty() && (client->sent == 0 || FD_ISSET(client->socket, &writable))) {
+            if (!client->reply.empty() && (client->sent == 0 || isWritable(client->socket))) {
                 int amount = (int) std::min<size_t>(16384, client->reply.size() - client->sent);
 #if defined(MSG_NOSIGNAL)
                 int n = (int) send(client->socket, client->reply.data() + client->sent, amount, MSG_NOSIGNAL);

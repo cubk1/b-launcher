@@ -135,13 +135,22 @@ namespace exui {
         auto list = std::make_shared<MenuList>(*this);
         m_list = list.get();
         m_popup.Add(std::move(list));
+        m_popup.Closed = [this] {
+            const std::optional<int> command = std::exchange(m_pendingCommand, std::nullopt);
+            if (command) {
+                if (const auto callback = OnCommand) callback(*command);
+            }
+        };
     }
 
     Menu::~Menu() {
+        m_popup.Closed = {};
+        m_pendingCommand.reset();
         Close();
     }
 
     void Menu::SetItems(std::vector<MenuItem> items) {
+        m_pendingCommand.reset();
         Close();
         m_items = std::move(items);
     }
@@ -230,6 +239,7 @@ namespace exui {
     }
 
     bool Menu::Show(HWND owner, POINT point) {
+        m_pendingCommand.reset();
         Close();
         const auto* host = Window::FromHandle(owner);
         const float scale = host ? host->GetScale() : 1.f;
@@ -249,10 +259,8 @@ namespace exui {
 
     void Menu::Activate(int index) {
         if (index < 0 || index >= int(m_items.size()) || !Selectable(m_items[index])) return;
-        const int command = m_items[index].command;
-        const auto callback = OnCommand;
-        Close();
-        if (callback) callback(command);
+        m_pendingCommand = m_items[index].command;
+        m_popup.RequestClose();
     }
 
 } // namespace exui

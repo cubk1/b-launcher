@@ -287,7 +287,6 @@ namespace Homepage {
                 view.doc.reset();
                 return;
             }
-            doc->onActions = [](const std::vector<XamlView::Action>& actions) { perform(actions); };
             view.doc = std::move(doc);
         }
 
@@ -886,8 +885,12 @@ namespace Homepage {
             float contentH = view.doc->measure(width);
             Page::Scroll body("homepage#" + view.id, contentTop, bottom, contentH + TOP_PAD + reserve, left, width);
             bool outside = body.begin();
-            view.doc->draw(left, body.top - body.offset + TOP_PAD, body.top, body.bottom, covered || outside);
+            std::vector<XamlView::Action> actions =
+                    view.doc->draw(left, body.top - body.offset + TOP_PAD, body.top, body.bottom, covered || outside);
             body.end();
+            if (!actions.empty()) {
+                perform(actions);
+            }
         } else if (view.loading) {
             Page::spinner(left + width * 0.5f, (contentTop + bottom - reserve) * 0.5f, 10.0f, UiTheme::accent());
         } else if (!view.error.empty()) {

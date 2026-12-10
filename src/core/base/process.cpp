@@ -105,12 +105,16 @@ struct process::impl
 {
   reproc_t *handle = nullptr;
   std::thread reader;
+  std::mutex reader_mutex;
+  std::mutex handle_mutex;
+  bool reaped = false;
   std::mutex mutex;
   std::condition_variable cv;
   std::optional<int> exit_code;
   bool failed = false;
   int pid = -1;
   std::mutex callback_mutex;
+  output_callback callback;
 #if defined(_WIN32)
   HANDLE out_read = nullptr;
   HANDLE err_read = nullptr;
@@ -133,22 +137,39 @@ struct process::impl
 
   void
   deliver (line_splitter &splitter, std::string_view chunk,
-           output_stream stream, const output_callback &callback)
+           output_stream stream)
   {
+    std::lock_guard lock (callback_mutex);
     if (!callback)
       return;
-    std::lock_guard lock (callback_mutex);
     splitter.feed (chunk, stream, callback);
   }
 
   void
-  finish (line_splitter &splitter, output_stream stream,
-          const output_callback &callback)
+  finish (line_splitter &splitter, output_stream stream)
   {
+    std::lock_guard lock (callback_mutex);
     if (!callback)
       return;
-    std::lock_guard lock (callback_mutex);
     splitter.flush (stream, callback);
+  }
+
+  int
+  reap ()
+  {
+    reproc_event_source source { handle, REPROC_EVENT_EXIT, 0 };
+#if defined(_WIN32)
+    if (child)
+      WaitForSingleObject (child, INFINITE);
+    else
+      (void)reproc_poll (&source, 1, REPROC_INFINITE);
+#else
+    (void)reproc_poll (&source, 1, REPROC_INFINITE);
+#endif
+    std::lock_guard lock (handle_mutex);
+    int code = reproc_wait (handle, REPROC_INFINITE);
+    reaped = true;
+    return code;
   }
 
   void
@@ -166,7 +187,7 @@ struct process::impl
 
   void
   read_pipe (HANDLE pipe, output_stream stream,
-             const output_callback &callback, const std::atomic<bool> &stopping)
+             const std::atomic<bool> &stopping)
   {
     line_splitter splitter;
     char buffer[16384];
@@ -176,13 +197,13 @@ struct process::impl
         if (!ReadFile (pipe, buffer, sizeof (buffer), &got, nullptr)
             || got == 0)
           break;
-        deliver (splitter, std::string_view (buffer, got), stream, callback);
+        deliver (splitter, std::string_view (buffer, got), stream);
       }
-    finish (splitter, stream, callback);
+    finish (splitter, stream);
   }
 
   void
-  run (output_callback callback, bool capture)
+  run (bool capture)
   {
     std::atomic<int> active { 0 };
     std::atomic<bool> stopping { false };
@@ -192,7 +213,7 @@ struct process::impl
     auto spawn = [&] (HANDLE pipe, output_stream stream) {
       ++active;
       readers.emplace_back ([&, pipe, stream] {
-        read_pipe (pipe, stream, callback, stopping);
+        read_pipe (pipe, stream, stopping);
         std::lock_guard lock (done_mutex);
         --active;
         done_cv.notify_all ();
@@ -203,7 +224,7 @@ struct process::impl
         spawn (out_read, output_stream::out);
         spawn (err_read, output_stream::err);
       }
-    int code = reproc_wait (handle, REPROC_INFINITE);
+    int code = reap ();
     {
       std::unique_lock lock (done_mutex);
       if (!done_cv.wait_for (lock, std::chrono::seconds (2),
@@ -238,8 +259,7 @@ struct process::impl
 
   bool
   consume (REPROC_STREAM stream, line_splitter &splitter,
-           const output_callback &callback, std::uint8_t *buffer,
-           std::size_t size)
+           std::uint8_t *buffer, std::size_t size)
   {
     int n = reproc_read (handle, stream, buffer, size);
     if (n < 0)
@@ -248,13 +268,12 @@ struct process::impl
              std::string_view (reinterpret_cast<const char *> (buffer),
                                static_cast<std::size_t> (n)),
              stream == REPROC_STREAM_OUT ? output_stream::out
-                                         : output_stream::err,
-             callback);
+                                         : output_stream::err);
     return true;
   }
 
   void
-  run (output_callback callback, bool capture)
+  run (bool capture)
   {
     line_splitter out;
     line_splitter err;
@@ -266,17 +285,15 @@ struct process::impl
         if (reproc_poll (&source, 1, REPROC_INFINITE) <= 0)
           break;
         if ((source.events & REPROC_EVENT_OUT)
-            && !consume (REPROC_STREAM_OUT, out, callback, buffer,
-                         sizeof (buffer)))
+            && !consume (REPROC_STREAM_OUT, out, buffer, sizeof (buffer)))
           streams &= ~REPROC_EVENT_OUT;
         if ((source.events & REPROC_EVENT_ERR)
-            && !consume (REPROC_STREAM_ERR, err, callback, buffer,
-                         sizeof (buffer)))
+            && !consume (REPROC_STREAM_ERR, err, buffer, sizeof (buffer)))
           streams &= ~REPROC_EVENT_ERR;
       }
-    finish (out, output_stream::out, callback);
-    finish (err, output_stream::err, callback);
-    int code = reproc_wait (handle, REPROC_INFINITE);
+    finish (out, output_stream::out);
+    finish (err, output_stream::err);
+    int code = reap ();
     publish (code, code < 0);
   }
 
@@ -402,10 +419,9 @@ process::start (const process_options &options, output_callback on_output)
   state->child = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                               FALSE, static_cast<DWORD> (state->pid));
 #endif
-  state->reader = std::thread ([state, callback = std::move (on_output),
-                                capture = options.capture_output] () mutable {
-    state->run (std::move (callback), capture);
-  });
+  state->callback = std::move (on_output);
+  state->reader = std::thread (
+      [state, capture = options.capture_output] { state->run (capture); });
   process p;
   p.m_impl = std::move (state);
   return p;
@@ -451,9 +467,15 @@ process::wait (std::optional<std::chrono::milliseconds> timeout)
   int code = *m_impl->exit_code;
   bool failed = m_impl->failed;
   lock.unlock ();
-  if (m_impl->reader.joinable ()
-      && m_impl->reader.get_id () != std::this_thread::get_id ())
-    m_impl->reader.join ();
+  std::thread reader;
+  {
+    std::lock_guard reader_lock (m_impl->reader_mutex);
+    if (m_impl->reader.joinable ()
+        && m_impl->reader.get_id () != std::this_thread::get_id ())
+      reader = std::move (m_impl->reader);
+  }
+  if (reader.joinable ())
+    reader.join ();
   if (failed)
     return reproc_error ("wait failed", code);
   return code;
@@ -467,7 +489,13 @@ process::terminate ()
 #if defined(_WIN32)
   return kill ();
 #else
-  int rc = reproc_terminate (m_impl->handle);
+  int rc = 0;
+  {
+    std::lock_guard lock (m_impl->handle_mutex);
+    if (m_impl->reaped)
+      return ok ();
+    rc = reproc_terminate (m_impl->handle);
+  }
   if (rc < 0)
     return reproc_error ("terminate failed", rc);
   if (!wait (std::chrono::milliseconds (5000)))
@@ -481,7 +509,13 @@ process::kill ()
 {
   if (!m_impl)
     return ok ();
-  int rc = reproc_kill (m_impl->handle);
+  int rc = 0;
+  {
+    std::lock_guard lock (m_impl->handle_mutex);
+    if (m_impl->reaped)
+      return ok ();
+    rc = reproc_kill (m_impl->handle);
+  }
   if (rc < 0 && running ())
     return reproc_error ("kill failed", rc);
   return ok ();
@@ -492,8 +526,18 @@ process::detach ()
 {
   if (!m_impl)
     return;
-  if (m_impl->reader.joinable ())
-    m_impl->reader.detach ();
+  {
+    std::lock_guard lock (m_impl->callback_mutex);
+    m_impl->callback = nullptr;
+  }
+  std::thread reader;
+  {
+    std::lock_guard lock (m_impl->reader_mutex);
+    if (m_impl->reader.joinable ())
+      reader = std::move (m_impl->reader);
+  }
+  if (reader.joinable ())
+    reader.detach ();
   m_impl.reset ();
 }
 

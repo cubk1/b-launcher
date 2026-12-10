@@ -152,7 +152,12 @@ namespace ForgottenMelody {
     }
 
     HWND modalWindow(HWND fallback) {
-        return modals.empty() ? fallback : modals.back();
+        for (auto it = modals.rbegin(); it != modals.rend(); ++it) {
+            if (*it != nullptr && IsWindow(*it)) {
+                return *it;
+            }
+        }
+        return fallback;
     }
 
     void askName(HWND parent, const std::wstring& title, const std::wstring& prompt, const std::wstring& name,

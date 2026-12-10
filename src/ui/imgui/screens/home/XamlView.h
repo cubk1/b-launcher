@@ -1,6 +1,5 @@
 #pragma once
 
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,9 +22,8 @@ namespace XamlView {
         const std::string& error() const;
         bool empty() const;
         float measure(float width);
-        void draw(float x, float y, float clipTop, float clipBottom, bool blocked);
+        std::vector<Action> draw(float x, float y, float clipTop, float clipBottom, bool blocked);
 
-        std::function<void(const std::vector<Action>& actions)> onActions;
         bool glass = false;
 
     private:
