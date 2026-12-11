@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -252,7 +253,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
         auto isWritable = [&](SOCKET fd) { return FD_ISSET(fd, &writable) != 0; };
 #else
         std::vector<pollfd> pfds;
-        pfds.reserve(sockets.size() + clients.size());
+        pfds.reserve(std::size(sockets) + clients.size());
         for (unsigned long long s : sockets) {
             if ((SOCKET) s != INVALID_SOCKET) {
                 pfds.push_back(pollfd{(SOCKET) s, static_cast<short>(POLLIN), 0});
