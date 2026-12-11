@@ -44,6 +44,41 @@ namespace exui {
         }
 
         std::vector<Window*> liveWindows;
+        std::vector<HWND> activeModals;
+
+        // Returns the innermost active modal window owned (directly or indirectly) by hwnd.
+        HWND ActiveModalFor(HWND hwnd) {
+            if (!hwnd) return nullptr;
+            for (auto it = activeModals.rbegin(); it != activeModals.rend(); ++it) {
+                HWND modal = *it;
+                if (modal && modal != hwnd && IsWindow(modal) && OwnedBy(modal, hwnd)) {
+                    Window* w = Window::FromHandle(modal);
+                    if (!w || !w->IsClosing()) return modal;
+                }
+            }
+            return nullptr;
+        }
+
+        // Restores the full owner chain down to modalTarget and brings modalTarget to the foreground.
+        void RestoreOwnedChain(HWND modalTarget) {
+            static bool restoring = false;
+            if (restoring || !modalTarget || !IsWindow(modalTarget)) return;
+            struct Guard {
+                bool& flag;
+                explicit Guard(bool& f) : flag(f) { flag = true; }
+                ~Guard() { flag = false; }
+            } guard(restoring);
+
+            std::vector<HWND> chain;
+            for (HWND h = modalTarget; h && IsWindow(h); h = GetWindow(h, GW_OWNER)) {
+                chain.push_back(h);
+            }
+            for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+                if (IsIconic(*it)) ShowWindow(*it, SW_RESTORE);
+            }
+            if (!IsWindowVisible(modalTarget)) ShowWindow(modalTarget, SW_SHOW);
+            SetForegroundWindow(modalTarget);
+        }
     } // namespace
 
     Window::Window() : m_root(std::make_shared<Panel>()), m_chrome(std::make_shared<Panel>()) {
@@ -111,6 +146,8 @@ namespace exui {
         m_title = title;
         m_width = w;
         m_height = h;
+        m_physWidth = 0;
+        m_physHeight = 0;
         m_baseColor = base;
         m_cornerRadius = corner;
         m_captionMask = mask;
@@ -124,6 +161,8 @@ namespace exui {
         if (m_resizable) style |= WS_THICKFRAME;
         m_skinBytes.assign(skin.begin(), skin.end());
         m_skin = DecodeImage(m_skinBytes);
+        m_alphaSkin.reset();
+        m_alphaSkinValue = -1;
 
         // Centered on the work area of the owner's monitor, or the primary one.
         MONITORINFO monitor{sizeof(monitor)};
@@ -166,6 +205,8 @@ namespace exui {
         m_requestedScale = m_scale = scale > 0 ? scale : 1;
         m_width = int(std::lround((bounds.right - bounds.left) / m_scale));
         m_height = int(std::lround((bounds.bottom - bounds.top) / m_scale));
+        m_physWidth = bounds.right - bounds.left;
+        m_physHeight = bounds.bottom - bounds.top;
         m_cornerRadius = 1;
         m_captionMask = 0;
         LayoutCaption();
@@ -194,6 +235,23 @@ namespace exui {
         }
     }
 
+    bool Window::ApplyClientSize(int physW, int physH) {
+        if (physW <= 0 || physH <= 0) return false;
+        const int width = int(std::lround(physW / m_scale));
+        const int height = int(std::lround(physH / m_scale));
+        const bool changed = m_physWidth != physW || m_physHeight != physH || m_width != width || m_height != height;
+        if (!changed) return false;
+        StopAnimations();
+        m_physWidth = physW;
+        m_physHeight = physH;
+        m_width = width;
+        m_height = height;
+        LayoutCaption();
+        OnResized();
+        m_sceneDirty = true;
+        return true;
+    }
+
     POINT Window::ToLogical(LPARAM lp) const noexcept {
         return {int(std::floor(GET_X_LPARAM(lp) / m_scale)), int(std::floor(GET_Y_LPARAM(lp) / m_scale))};
     }
@@ -220,6 +278,8 @@ namespace exui {
         scale = std::clamp(scale, 0.5f, 4.f);
         if (scale == m_scale) return;
         m_scale = scale;
+        m_physWidth = 0;
+        m_physHeight = 0;
         UpdateIcons();
         StopAnimations();
         InvalidateBackground();
@@ -239,6 +299,8 @@ namespace exui {
     void Window::SetSkinBytes(std::span<const uint8_t> bytes) {
         m_skinBytes.assign(bytes.begin(), bytes.end());
         m_skin = DecodeImage(m_skinBytes);
+        m_alphaSkin.reset();
+        m_alphaSkinValue = -1;
         InvalidateBackground();
     }
 
@@ -262,7 +324,8 @@ namespace exui {
     void Window::ApplyAero(bool enabled) {
         if (!m_hwnd || m_cornerRadius == 1) return; // bare popup surfaces never blur
         ApplyBlurBehind(enabled,
-                        {ToPhysical(6), ToPhysical(6), ToPhysical(float(m_width - 5)), ToPhysical(float(m_height - 5))},
+                        {ToPhysical(6), ToPhysical(6), PhysicalWidth() - ToPhysical(5),
+                         PhysicalHeight() - ToPhysical(5)},
                         m_cornerRadius ? ToPhysical(6) : 0);
     }
 
@@ -340,6 +403,18 @@ namespace exui {
     void Window::RunModalLoop(bool filterExternalInput) {
         const HWND target = m_hwnd;
         const std::weak_ptr<char> lifetime = m_lifetime;
+        struct ModalScope {
+            HWND hwnd = nullptr;
+            explicit ModalScope(HWND h) : hwnd(h) {
+                if (hwnd) activeModals.push_back(hwnd);
+            }
+            ~ModalScope() {
+                if (!hwnd) return;
+                auto it = std::find(activeModals.rbegin(), activeModals.rend(), hwnd);
+                if (it != activeModals.rend()) activeModals.erase(std::next(it).base());
+            }
+        } modalScope(filterExternalInput ? target : nullptr);
+
         MSG message{};
         while (target && IsWindow(target)) {
             const BOOL result = GetMessageW(&message, nullptr, 0, 0);
@@ -348,21 +423,29 @@ namespace exui {
                 if (!lifetime.expired()) CloseWindow(false);
                 return;
             }
+            const UINT sysCmd = message.message == WM_SYSCOMMAND ? static_cast<UINT>(message.wParam & 0xFFF0u) : 0u;
+            const bool allowSysCmd = message.message == WM_SYSCOMMAND &&
+                    (sysCmd == SC_RESTORE || sysCmd == SC_MINIMIZE);
             const bool input = (message.message >= WM_KEYFIRST && message.message <= WM_KEYLAST) ||
                     (message.message >= WM_MOUSEFIRST && message.message <= WM_MOUSELAST) ||
                     (message.message >= WM_NCMOUSEMOVE && message.message <= WM_NCXBUTTONDBLCLK) ||
-                    message.message == WM_CLOSE || message.message == WM_SYSCOMMAND;
+                    message.message == WM_CLOSE || (message.message == WM_SYSCOMMAND && !allowSysCmd);
             if (filterExternalInput && input && !OwnedBy(message.hwnd, target) && !InIndependent(message.hwnd)) {
                 if ((message.message == WM_LBUTTONDOWN || message.message == WM_RBUTTONDOWN ||
                      message.message == WM_NCLBUTTONDOWN) &&
                     Window::FromHandle(GetAncestor(message.hwnd, GA_ROOT)) != nullptr) {
                     MessageBeep(MB_OK);
-                    SetForegroundWindow(target);
+                    RestoreOwnedChain(target);
                 }
                 continue;
             }
+            const bool externalRestore =
+                    filterExternalInput && sysCmd == SC_RESTORE && !OwnedBy(message.hwnd, target);
             TranslateMessage(&message);
             DispatchMessageW(&message);
+            if (externalRestore && IsWindow(target)) {
+                RestoreOwnedChain(target);
+            }
         }
     }
 
@@ -481,13 +564,42 @@ namespace exui {
                 m_inSizeMove = true;
                 m_resizedDuringMove = false;
                 return 0;
+            case WM_SIZING: {
+                if (m_resizable && !IsZoomed(m_hwnd) && !m_animator.IsActive() && !m_animator.IsOpeningPrepared() &&
+                    lp) {
+                    const auto& proposed = *reinterpret_cast<const RECT*>(lp);
+                    const int physW = proposed.right - proposed.left;
+                    const int physH = proposed.bottom - proposed.top;
+                    if (physW > 0 && physH > 0) {
+                        const bool changed = ApplyClientSize(physW, physH);
+                        if (changed) m_resizedDuringMove = true;
+                        if (changed || m_frameDirty || m_sceneDirty) {
+                            RenderFrame(true, false);
+                            POINT dst{proposed.left, proposed.top};
+                            PresentSurface(m_canvas, &dst);
+                            ValidateRect(m_hwnd, nullptr);
+                        }
+                    }
+                    return TRUE;
+                }
+                break;
+            }
             case WM_EXITSIZEMOVE:
                 m_inSizeMove = false;
                 if (m_resizedDuringMove) {
                     m_resizedDuringMove = false;
+                    RECT rc{};
+                    if (GetWindowRect(m_hwnd, &rc)) {
+                        ApplyClientSize(rc.right - rc.left, rc.bottom - rc.top);
+                    }
                     m_sceneDirty = true;
                     if (m_aeroEnabled) ApplyAero(true);
-                    RequestFrame();
+                    if (IsWindowVisible(m_hwnd) && !m_animator.IsActive() && !m_animator.IsOpeningPrepared()) {
+                        RenderFrame(true, true);
+                        ValidateRect(m_hwnd, nullptr);
+                    } else {
+                        RequestFrame();
+                    }
                 }
                 return 0;
             case WM_NCCALCSIZE: return 0;
@@ -507,25 +619,49 @@ namespace exui {
                     RenderFrame();
                 }
                 break;
+            case WM_WINDOWPOSCHANGING: {
+                if (lp && IsWindowVisible(m_hwnd) && !IsIconic(m_hwnd) && !m_inSizeMove && !m_presentingResize &&
+                    !m_animator.IsActive() && !m_animator.IsOpeningPrepared()) {
+                    const auto& pos = *reinterpret_cast<const WINDOWPOS*>(lp);
+                    if ((pos.flags & SWP_NOSIZE) == 0 && pos.cx > 0 && pos.cy > 0 && pos.x > -10000 && pos.y > -10000 &&
+                        (pos.cx != PhysicalWidth() || pos.cy != PhysicalHeight())) {
+                        // Pre-render at the target size before Windows moves/resizes the HWND (e.g. Maximize/Restore)
+                        // so the old smaller surface never jumps to the top-left corner while painting the new size.
+                        ApplyClientSize(pos.cx, pos.cy);
+                        m_lastZoomed = IsZoomed(m_hwnd) != FALSE;
+                        RenderFrame(true, false);
+                    }
+                }
+                break;
+            }
             case WM_SIZE:
                 if (wp == SIZE_MINIMIZED) {
                     StopAnimations();
                     return 0;
                 }
+                if (m_presentingResize) return 0;
                 {
-                    const int width = int(std::lround(LOWORD(lp) / m_scale)),
-                              height = int(std::lround(HIWORD(lp) / m_scale));
-                    if (m_width != width || m_height != height) {
-                        StopAnimations();
-                        if (m_inSizeMove) m_resizedDuringMove = true;
-                    }
-                    m_width = width;
-                    m_height = height;
+                    const int physW = LOWORD(lp);
+                    const int physH = HIWORD(lp);
+                    const bool changed = ApplyClientSize(physW, physH);
+                    if (changed && m_inSizeMove) m_resizedDuringMove = true;
                 }
-                LayoutCaption();
-                m_sceneDirty = true;
+                if (const bool zoomed = IsZoomed(m_hwnd) != FALSE; zoomed != m_lastZoomed) {
+                    m_lastZoomed = zoomed;
+                    for (auto* button : m_captionButtons) button->Invalidate();
+                }
                 if (m_aeroEnabled && !m_inSizeMove) ApplyAero(true);
-                RequestFrame();
+                if (IsWindowVisible(m_hwnd) && !m_animator.IsActive() && !m_animator.IsOpeningPrepared()) {
+                    if (m_frameDirty || m_sceneDirty || m_canvas.Width() != PhysicalWidth() ||
+                        m_canvas.Height() != PhysicalHeight()) {
+                        RenderFrame(true, true);
+                    } else {
+                        Present();
+                    }
+                    ValidateRect(m_hwnd, nullptr);
+                } else {
+                    RequestFrame();
+                }
                 return 0;
             case WM_SETTEXT: {
                 const LRESULT result = DefWindowProcW(m_hwnd, msg, wp, lp);
@@ -534,6 +670,42 @@ namespace exui {
                 return result;
             }
             case WM_CLOSE: CloseWindow(); return 0;
+            case WM_SYSCOMMAND: {
+                const UINT cmd = static_cast<UINT>(wp & 0xFFF0u);
+                if (!IsClosing() && (cmd == SC_MAXIMIZE || (cmd == SC_RESTORE && !IsIconic(m_hwnd)))) {
+                    BOOL disable = TRUE;
+                    DwmSetWindowAttribute(m_hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &disable, sizeof(disable));
+                    const LRESULT r = DefWindowProcW(m_hwnd, msg, wp, lp);
+                    if (!lifetime.expired() && m_hwnd) {
+                        disable = FALSE;
+                        DwmSetWindowAttribute(m_hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &disable, sizeof(disable));
+                    }
+                    if (cmd == SC_RESTORE && !lifetime.expired() && m_hwnd) {
+                        if (HWND modal = ActiveModalFor(m_hwnd)) {
+                            RestoreOwnedChain(modal);
+                        }
+                    }
+                    return r;
+                }
+                if (cmd == SC_RESTORE && !IsClosing()) {
+                    const LRESULT r = DefWindowProcW(m_hwnd, msg, wp, lp);
+                    if (!lifetime.expired() && m_hwnd) {
+                        if (HWND modal = ActiveModalFor(m_hwnd)) {
+                            RestoreOwnedChain(modal);
+                        }
+                    }
+                    return r;
+                }
+                break;
+            }
+            case WM_ACTIVATE:
+                if (LOWORD(wp) != WA_INACTIVE && !IsClosing()) {
+                    if (HWND modal = ActiveModalFor(m_hwnd)) {
+                        RestoreOwnedChain(modal);
+                        return 0;
+                    }
+                }
+                break;
             case WM_DPICHANGED:
                 if (m_requestedScale == 0) ApplyScale(LOWORD(wp) / 96.f, reinterpret_cast<const RECT*>(lp));
                 return 0;

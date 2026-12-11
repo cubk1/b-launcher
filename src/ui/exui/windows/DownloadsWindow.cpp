@@ -631,6 +631,43 @@ namespace ForgottenMelody {
                 showSection(0);
             }
 
+            void showNewSection() {
+                showSection(0);
+            }
+
+            void showDirectProject(const std::string& instanceKey, Addons::Source targetSource, Addons::Kind kind,
+                                   const Addons::Hit& hit) {
+                int sectionIndex = 1;
+                for (int i = 0; i < (int) std::size(KINDS); ++i) {
+                    if (KINDS[i].kind == kind) {
+                        sectionIndex = i + 1;
+                        break;
+                    }
+                }
+                showSection(sectionIndex);
+                source = targetSource;
+                UpdateOptions(SOURCE, {L"Modrinth", L"CurseForge"}, source == Addons::Source::CurseForge ? 1 : 0);
+                if (!instanceKey.empty()) {
+                    chooseTarget(instanceKey);
+                }
+                project = hit;
+                versionFilter = query.gameVersion;
+                loaderFilter = query.loaders.size() == 1 ? query.loaders.front() : std::string();
+                header->show(project);
+                auto& website = Control<exui::Hyperlink>(WEBSITE);
+                website.SetTargetUrl(Platform::widen(project.pageUrl));
+                website.OnOpenTarget = [](std::wstring_view url) {
+                    Platform::openUrl(Platform::narrow(std::wstring(url)));
+                };
+                SetText(WEBSITE, I18n::trwf("ui.downloads.view_on_site", Addons::sourceName(source)));
+                website.SetVisible(!project.pageUrl.empty());
+                shownVersions.clear();
+                versionKeys.clear();
+                Control<exui::ListView>(VERSIONS).ClearRows();
+                showView(true);
+                refresh();
+            }
+
         protected:
             void refresh() override {
                 // Followed in every section, so that an install that ends meanwhile is shown as it ended.
@@ -1495,11 +1532,28 @@ namespace ForgottenMelody {
         }
     }
 
+    void showNewInstance(HWND parent) {
+        DownloadsWindow window;
+        if (window.create(parent)) {
+            window.showNewSection();
+            runModal(window);
+        }
+    }
+
     void showModpack(HWND parent, const std::filesystem::path& file,
                      const b_launcher_base::modpack::pack_manifest& manifest) {
         DownloadsWindow window;
         if (window.create(parent)) {
             window.showPack(file, manifest);
+            runModal(window);
+        }
+    }
+
+    void showDownloadProject(HWND parent, const std::string& instanceKey, Addons::Source source, Addons::Kind kind,
+                             const Addons::Hit& hit) {
+        DownloadsWindow window;
+        if (window.create(parent)) {
+            window.showDirectProject(instanceKey, source, kind, hit);
             runModal(window);
         }
     }

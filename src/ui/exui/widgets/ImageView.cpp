@@ -14,6 +14,10 @@ namespace exui {
         image = std::move(value);
         SetTabStop(image != nullptr);
         if (resetView) ResetView();
+        else {
+            ClampPan();
+            NotifyViewChanged();
+        }
         Invalidate();
     }
 
@@ -21,7 +25,50 @@ namespace exui {
         zoom = 1;
         panX = panY = 0;
         dragging = false;
+        NotifyViewChanged();
         Invalidate();
+    }
+
+    float ImageView::FitScale() const {
+        if (!image || image->GetWidth() == 0 || image->GetHeight() == 0) return 1.0f;
+        float width = (float) std::max(1, GetWidth() - 20);
+        float height = (float) std::max(1, GetHeight() - 20);
+        return std::min(width / (float) image->GetWidth(), height / (float) image->GetHeight());
+    }
+
+    float ImageView::GetDisplayScale() const {
+        return FitScale() * zoom;
+    }
+
+    void ImageView::ToggleActualSize(int anchorX, int anchorY) {
+        if (!image || image->GetWidth() == 0 || image->GetHeight() == 0) return;
+        const float fit = FitScale();
+        const float oneToOneZoom = fit > 0.0f ? std::clamp(1.0f / fit, 1.0f, 32.0f) : 1.0f;
+        const float targetZoom = std::abs(zoom - 1.0f) < 0.05f
+                ? (oneToOneZoom > 1.05f ? oneToOneZoom : 2.0f)
+                : 1.0f;
+        if (targetZoom == 1.0f) {
+            ResetView();
+            return;
+        }
+        const float cx = anchorX >= 0 ? (float) anchorX : GetWidth() * 0.5f;
+        const float cy = anchorY >= 0 ? (float) anchorY : GetHeight() * 0.5f;
+        const float ratio = targetZoom / zoom;
+        panX = panX * ratio + (cx - GetWidth() * 0.5f) * (1.0f - ratio);
+        panY = panY * ratio + (cy - GetHeight() * 0.5f) * (1.0f - ratio);
+        zoom = targetZoom;
+        ClampPan();
+        NotifyViewChanged();
+        Invalidate();
+    }
+
+    void ImageView::NotifyViewChanged() {
+        if (OnViewChanged) OnViewChanged();
+    }
+
+    void ImageView::OnBoundsChanged() {
+        ClampPan();
+        NotifyViewChanged();
     }
 
     void ImageView::ClampPan() {
@@ -38,6 +85,13 @@ namespace exui {
         if (!image || button != VK_LBUTTON) return false;
         dragging = true;
         dragPoint = {x, y};
+        return true;
+    }
+
+    bool ImageView::OnMouseDoubleClick(int x, int y, UINT button) {
+        if (!image || button != VK_LBUTTON) return false;
+        dragging = false;
+        ToggleActualSize(x, y);
         return true;
     }
 
@@ -77,6 +131,7 @@ namespace exui {
         panY = panY * ratio + (y - GetHeight() * 0.5f) * (1 - ratio);
         zoom = next;
         ClampPan();
+        NotifyViewChanged();
         Invalidate();
         return true;
     }

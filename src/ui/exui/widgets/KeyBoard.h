@@ -14,6 +14,7 @@ namespace exui {
         void SetKeys(std::map<std::string, int> counts, std::string selected);
         static std::string KeyOf(UINT vk, LPARAM flags);
         std::function<void(const std::string&)> OnPick;
+        std::function<std::wstring(const std::string&)> TooltipForKey;
         void OnPaint(Gdiplus::Graphics& g) override;
         bool OnMouseMove(int x, int y, UINT flags) override;
         bool OnMouseDown(int x, int y, UINT button) override;

@@ -57,10 +57,13 @@ namespace exui {
 
         std::vector<Tab> m_tabs;
         std::vector<Gdiplus::Rect> m_rects;
+        std::vector<int> m_naturalWidths;
+        int m_sumNatural = 0;
         int m_active = 0;
         int m_hovered = -1;
         COLORREF m_themeColor = RGB(70, 130, 195);
         bool m_explicitThemeColor = false;
+        bool m_measureDirty = true;
         bool m_layoutDirty = true;
     };
 

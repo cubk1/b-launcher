@@ -29,6 +29,8 @@ namespace Exports {
     // The instance whose pack is written, and how far that has come.
     const std::string& runningKey();
     std::string status();
+    // 0..1 while progress is known, or negative when indeterminate.
+    float progress();
     // Tells how the writing ended and shows the pack in its folder.
     void poll();
     void shutdown();

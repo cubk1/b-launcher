@@ -64,10 +64,16 @@ namespace exui {
     void Widget::SetBounds(int x, int y, int width, int height) {
         const RECT bounds{x, y, x + std::max(0, width), y + std::max(0, height)};
         if (EqualRect(&bounds, &m_bounds)) return;
+        const bool sizeChanged = (bounds.right - bounds.left) != (m_bounds.right - m_bounds.left) ||
+                                 (bounds.bottom - bounds.top) != (m_bounds.bottom - m_bounds.top);
         FinishTransition();
         m_bounds = bounds;
         OnBoundsChanged();
-        Invalidate();
+        if (sizeChanged || RepaintsOnMove()) {
+            Invalidate();
+        } else if (m_window) {
+            m_window->RequestFrame();
+        }
     }
 
     POINT Widget::GetWindowOrigin() const noexcept {
@@ -110,6 +116,7 @@ namespace exui {
     }
 
     void Widget::SetOpacity(uint8_t opacity) {
+        if (m_opacity == opacity) return;
         FinishTransition();
         m_opacity = opacity;
         Invalidate();
@@ -132,6 +139,7 @@ namespace exui {
     // Appearance
 
     void Widget::SetCaption(std::wstring caption) {
+        if (m_caption == caption) return;
         FinishTransition();
         m_caption = std::move(caption);
         Invalidate();
@@ -151,6 +159,7 @@ namespace exui {
     }
 
     void Widget::SetFont(std::wstring family, float size, int style) {
+        if (m_fontFamily == family && m_fontSizePx == size && m_fontStyle == style) return;
         FinishTransition();
         m_fontFamily = std::move(family);
         m_fontSizePx = size;
@@ -159,23 +168,28 @@ namespace exui {
     }
 
     void Widget::SetTextColor(ARGB color) {
+        if (m_textColor == color) return;
         m_textColor = color;
         Invalidate();
     }
 
     void Widget::SetGlowColor(ARGB color) {
+        if (m_glowColor == color && !m_autoGlowColor) return;
         m_glowColor = color;
         m_autoGlowColor = false;
         Invalidate();
     }
 
     void Widget::SetAutoGlowColor(bool enabled) {
+        if (m_autoGlowColor == enabled) return;
         m_autoGlowColor = enabled;
         Invalidate();
     }
 
     void Widget::SetGlowScale(float scale) {
-        m_glowScale = std::max(1.f, scale);
+        const float clamped = std::max(1.f, scale);
+        if (m_glowScale == clamped) return;
+        m_glowScale = clamped;
         Invalidate();
     }
 
@@ -202,7 +216,8 @@ namespace exui {
         graphics.Clear(Color(0));
         if (scale != 1) {
             graphics.ScaleTransform(scale, scale);
-            graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            graphics.SetInterpolationMode(m_window && m_window->IsInSizeMove() ? InterpolationModeLowQuality
+                                                                               : InterpolationModeHighQualityBicubic);
         }
         graphics.SetSmoothingMode(SmoothingModeAntiAlias);
         graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
@@ -218,26 +233,31 @@ namespace exui {
         origin = {origin.x + m_bounds.left, origin.y + m_bounds.top};
         auto physical = [scale](LONG value) { return LONG(std::lround(value * scale)); };
         const int x = physical(origin.x), y = physical(origin.y);
-        if (m_paints && GetWidth() > 0 && GetHeight() > 0 && PrepareCache(scale)) {
-            const int saved = SaveDC(target);
-            IntersectClipRect(target, clip.left, clip.top, clip.right, clip.bottom);
-            const BYTE alpha = PaintAlpha();
-            if (m_fadeFrom) {
-                // The old look at target-current, then the new one at current.
-                Graphics graphics(target);
-                const int current = std::min(int(alpha), m_fadeAlpha);
-                DrawWithOpacity(graphics, *m_fadeFrom,
-                                Rect(x, y, int(m_fadeFrom->GetWidth()), int(m_fadeFrom->GetHeight())),
-                                BYTE(alpha - current));
-                DrawWithOpacity(graphics, *m_cache.GetBitmap(), Rect(x, y, m_cache.Width(), m_cache.Height()),
-                                BYTE(current));
-                graphics.Flush(FlushIntentionSync);
-            } else {
-                BLENDFUNCTION blend{AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA};
-                GdiAlphaBlend(target, x, y, m_cache.Width(), m_cache.Height(), m_cache.GetDC(), 0, 0, m_cache.Width(),
-                              m_cache.Height(), blend);
+        if (m_paints && GetWidth() > 0 && GetHeight() > 0) {
+            const auto paint = GetPaintSize();
+            const RECT paintRect{x, y, x + int(std::ceil(paint.cx * scale)), y + int(std::ceil(paint.cy * scale))};
+            RECT visiblePaint{};
+            if (IntersectRect(&visiblePaint, &paintRect, &clip) && PrepareCache(scale)) {
+                const int saved = SaveDC(target);
+                IntersectClipRect(target, clip.left, clip.top, clip.right, clip.bottom);
+                const BYTE alpha = PaintAlpha();
+                if (m_fadeFrom) {
+                    // The old look at target-current, then the new one at current.
+                    Graphics graphics(target);
+                    const int current = std::min(int(alpha), m_fadeAlpha);
+                    DrawWithOpacity(graphics, *m_fadeFrom,
+                                    Rect(x, y, int(m_fadeFrom->GetWidth()), int(m_fadeFrom->GetHeight())),
+                                    BYTE(alpha - current));
+                    DrawWithOpacity(graphics, *m_cache.GetBitmap(), Rect(x, y, m_cache.Width(), m_cache.Height()),
+                                    BYTE(current));
+                    graphics.Flush(FlushIntentionSync);
+                } else {
+                    BLENDFUNCTION blend{AC_SRC_OVER, 0, alpha, AC_SRC_ALPHA};
+                    GdiAlphaBlend(target, x, y, m_cache.Width(), m_cache.Height(), m_cache.GetDC(), 0, 0,
+                                  m_cache.Width(), m_cache.Height(), blend);
+                }
+                if (saved) RestoreDC(target, saved);
             }
-            if (saved) RestoreDC(target, saved);
         }
         if (m_children.empty()) return;
         RECT own{x, y, x + physical(GetWidth()), y + physical(GetHeight())};

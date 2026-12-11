@@ -35,7 +35,8 @@ namespace Exports {
         bool busy = false;
         std::string busyKey;
         std::mutex progressLock;
-        std::string progress;
+        std::string progressText;
+        float progressFraction = -1.0f;
 
         std::string fileName(const Options& options) {
             std::string base = options.name.empty() ? std::string("modpack") : options.name;
@@ -246,7 +247,8 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = std::string(I18n::tr("common.preparing"));
+            progressText = std::string(I18n::tr("common.preparing"));
+            progressFraction = -1.0f;
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -257,7 +259,8 @@ namespace Exports {
                             *job,
                             [](const std::string& line) {
                                 std::lock_guard<std::mutex> guard(progressLock);
-                                progress = line;
+                                progressText = line;
+                                progressFraction = -1.0f;
                             },
                             token);
                     Finished finished{job->output, error, {}, token.is_cancelled()};
@@ -294,7 +297,8 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = std::string(I18n::tr("common.preparing"));
+            progressText = std::string(I18n::tr("common.preparing"));
+            progressFraction = -1.0f;
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -303,16 +307,22 @@ namespace Exports {
             finished.file = output;
             blb::function_progress_sink sink([](const blb::progress_event& event) {
                 std::string text;
+                float fraction = -1.0f;
                 if (event.task == "export:hash") {
                     text = I18n::trf("common.resolving_file_sources", event.done_items, event.total_items);
+                    if (event.total_items > 0) {
+                        fraction = (float) event.done_items / (float) event.total_items;
+                    }
                 } else if (event.total_bytes > 0) {
+                    fraction = (float) event.done_bytes / (float) event.total_bytes;
                     text = I18n::trf("instances.exports.status_packing_percent",
                                      (int) (event.done_bytes * 100 / event.total_bytes));
                 } else {
                     text = std::string(I18n::tr("common.packing"));
                 }
                 std::lock_guard<std::mutex> guard(progressLock);
-                progress = std::move(text);
+                progressText = std::move(text);
+                progressFraction = fraction;
             });
             blb::install::install_options installOptions;
             installOptions.mirror = DownloadSources::provider();
@@ -348,7 +358,12 @@ namespace Exports {
 
     std::string status() {
         std::lock_guard<std::mutex> guard(progressLock);
-        return progress;
+        return progressText;
+    }
+
+    float progress() {
+        std::lock_guard<std::mutex> guard(progressLock);
+        return progressFraction;
     }
 
     void poll() {

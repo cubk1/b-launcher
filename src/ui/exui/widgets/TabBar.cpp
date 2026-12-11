@@ -22,6 +22,7 @@ namespace exui {
         else if (m_active < 0 || m_active >= static_cast<int>(m_tabs.size()))
             m_active = 0;
         m_hovered = -1;
+        m_measureDirty = true;
         m_layoutDirty = true;
         Invalidate();
     }
@@ -30,6 +31,7 @@ namespace exui {
         if (index < 0 || index >= static_cast<int>(m_tabs.size())) return;
         if (m_tabs[index].label == label) return;
         m_tabs[index].label = std::move(label);
+        m_measureDirty = true;
         m_layoutDirty = true;
         Invalidate();
     }
@@ -40,7 +42,10 @@ namespace exui {
         const bool widthChanged = m_tabs[index].badgeDot != visible;
         m_tabs[index].badgeDot = visible;
         m_tabs[index].badgeColor = color;
-        if (widthChanged) m_layoutDirty = true;
+        if (widthChanged) {
+            m_measureDirty = true;
+            m_layoutDirty = true;
+        }
         Invalidate();
     }
 
@@ -78,33 +83,42 @@ namespace exui {
     void TabBar::LayoutTabs() {
         m_layoutDirty = false;
         m_rects.clear();
-        if (m_tabs.empty()) return;
+        if (m_tabs.empty()) {
+            m_naturalWidths.clear();
+            m_sumNatural = 0;
+            m_measureDirty = false;
+            return;
+        }
         const int totalW = std::max(0, GetWidth());
         const int h = std::max(0, GetHeight());
-
-        Bitmap scratch(1, 1, PixelFormat32bppPARGB);
-        Graphics g(&scratch);
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        auto boldFont = widget_detail::MakeFont(*this, FontStyleBold);
-        StringFormat fmt(StringFormatFlagsNoWrap);
-        fmt.SetTrimming(StringTrimmingNone);
-
-        std::vector<int> naturalWidths;
-        naturalWidths.reserve(m_tabs.size());
-        int sumNatural = 0;
         const int gap = 1;
-        for (const auto& tab : m_tabs) {
-            float textW = 48.f;
-            if (boldFont && !tab.label.empty()) {
-                RectF measured;
-                if (g.MeasureString(tab.label.c_str(), static_cast<INT>(tab.label.size()), boldFont.get(),
-                                    PointF(0, 0), &fmt, &measured) == Ok) {
-                    textW = measured.Width;
+
+        if (m_measureDirty || m_naturalWidths.size() != m_tabs.size()) {
+            m_measureDirty = false;
+            m_naturalWidths.clear();
+            m_naturalWidths.reserve(m_tabs.size());
+            m_sumNatural = 0;
+
+            Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+            Graphics g(&scratch);
+            g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+            auto boldFont = widget_detail::MakeFont(*this, FontStyleBold);
+            StringFormat fmt(StringFormatFlagsNoWrap);
+            fmt.SetTrimming(StringTrimmingNone);
+
+            for (const auto& tab : m_tabs) {
+                float textW = 48.f;
+                if (boldFont && !tab.label.empty()) {
+                    RectF measured;
+                    if (g.MeasureString(tab.label.c_str(), static_cast<INT>(tab.label.size()), boldFont.get(),
+                                        PointF(0, 0), &fmt, &measured) == Ok) {
+                        textW = measured.Width;
+                    }
                 }
+                const int tw = std::clamp(int(std::ceil(textW)) + 24 + (tab.badgeDot ? 8 : 0), 56, 180);
+                m_naturalWidths.push_back(tw);
+                m_sumNatural += tw;
             }
-            const int tw = std::clamp(int(std::ceil(textW)) + 24 + (tab.badgeDot ? 8 : 0), 56, 180);
-            naturalWidths.push_back(tw);
-            sumNatural += tw;
         }
         const int totalGaps = gap * std::max(0, static_cast<int>(m_tabs.size()) - 1);
         const int avail = std::max(0, totalW - totalGaps);
@@ -112,9 +126,9 @@ namespace exui {
         // Shrink proportionally only when tabs exceed available width.
         int x = 0;
         for (size_t i = 0; i < m_tabs.size(); ++i) {
-            int tw = naturalWidths[i];
-            if (sumNatural > avail && sumNatural > 0 && avail > 0) {
-                tw = std::max(40, int(std::floor(double(tw) * avail / sumNatural)));
+            int tw = m_naturalWidths[i];
+            if (m_sumNatural > avail && m_sumNatural > 0 && avail > 0) {
+                tw = std::max(40, int(std::floor(double(tw) * avail / m_sumNatural)));
             }
             m_rects.emplace_back(x, 0, tw, h);
             x += tw + gap;

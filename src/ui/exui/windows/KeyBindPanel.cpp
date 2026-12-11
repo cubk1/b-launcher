@@ -14,6 +14,7 @@
 #include "ui/exui/widgets/Label.h"
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/windows/Dialogs.h"
+#include "ui/exui/windows/InstancesWindow.h"
 #include "ui/exui/windows/KeyBindCopyWindow.h"
 
 #include <core/base/i18n.hpp>
@@ -44,7 +45,7 @@ namespace ForgottenMelody {
     }
 
     KeyBindPanel::KeyBindPanel() {
-        m_paints = true;
+        m_paints = false;
         device = &Add<exui::ComboBox>(); device->SetId(DEVICE);
         group = &Add<exui::ComboBox>(); group->SetId(GROUP);
         search = &Add<exui::EditBox>(); search->SetId(SEARCH);
@@ -71,11 +72,56 @@ namespace ForgottenMelody {
             if (!capturing.empty()) Assign(key);
             else { keyFilter = keyFilter == key ? "" : key; Refresh(); }
         };
+        board->TooltipForKey = [this](const std::string& keyName) -> std::wstring {
+            if (file.empty() || keyName.empty()) return {};
+            const auto& table = KeyBinds::table(file);
+            std::wstring tip = Platform::widen(KeyBinds::keyLabel(keyName));
+            std::vector<std::wstring> actions;
+            for (const auto& binding : table.bindings) {
+                if (!groupKey.empty() && binding.group != groupKey) continue;
+                if (binding.key == keyName) {
+                    actions.push_back(Platform::widen(binding.name));
+                }
+            }
+            if (!actions.empty()) {
+                constexpr size_t MAX_SHOW = 6;
+                const size_t shownCount = std::min(actions.size(), MAX_SHOW);
+                for (size_t i = 0; i < shownCount; ++i) {
+                    tip += L"\n";
+                    tip += actions[i];
+                }
+                if (actions.size() > MAX_SHOW) {
+                    tip += L"\n… +" + std::to_wstring(actions.size() - MAX_SHOW);
+                }
+            }
+            return tip;
+        };
         bindings->InsertColumn(L"", 260);
         bindings->InsertColumn(L"", 155);
         bindings->InsertColumn(L"", 210);
         bindings->InsertColumn(L"", 55);
-        bindings->OnSelectionChanged = [this](int) { CancelCapture(); notice.clear(); savedNotice = false; Refresh(); };
+        bindings->OnSelectionChanged = [this](int) {
+            CancelCapture();
+            notice.clear();
+            savedNotice = false;
+            if (keyFilter.empty() && !file.empty()) {
+                std::string sel = Selected();
+                const auto& table = KeyBinds::table(file);
+                for (const auto& binding : table.bindings) {
+                    if (binding.id == sel && KeyBinds::bound(binding.key)) {
+                        bool isMouseKey = binding.key.starts_with("key.mouse.");
+                        int wantedDevice = isMouseKey ? 1 : 0;
+                        if (device->GetSelectedIndex() != wantedDevice) {
+                            device->SetSelectedIndex(wantedDevice);
+                            board->SetMouse(isMouseKey);
+                        }
+                        break;
+                    }
+                }
+            }
+            Refresh();
+        };
+        bindings->OnDoubleClick = [this](int) { Capture(); };
         change->OnClick = [this] { Capture(); };
         unbind->OnClick = [this] { capturing = Selected(); Assign(KeyBinds::UNBOUND); };
         cancel->OnClick = [this] { CancelCapture(); Refresh(); };
@@ -99,6 +145,7 @@ namespace ForgottenMelody {
         cancel->SetCaption(I18n::trw("ui.exui.keys.cancel_capture"));
         copy->SetCaption(I18n::trw("ui.exui.keys.copy_to"));
         onlyConflicts->SetCaption(I18n::trw("ui.exui.keys.conflicts_only"));
+        search->SetPlaceholder(I18n::trw("ui.exui.keys.search_tooltip"));
         search->SetTooltipText(I18n::trw("ui.exui.keys.search_tooltip"));
         int selectedDevice = device->GetSelectedIndex();
         device->SetItems({I18n::trw("ui.settings.keys.tab.keyboard"), I18n::trw("ui.settings.keys.tab.mouse")});
@@ -207,7 +254,11 @@ namespace ForgottenMelody {
         bool capture = !capturing.empty();
         change->SetEnabled(available && !locked && !Selected().empty() && !capture);
         unbind->SetEnabled(change->IsEnabled());
+        bool captureChanged = cancel->IsVisible() != capture;
         cancel->SetVisible(capture);
+        change->SetVisible(!capture);
+        unbind->SetVisible(!capture);
+        copy->SetVisible(!capture);
         allKeys->SetEnabled(!keyFilter.empty());
         copy->SetEnabled(available && !table.bindings.empty() && !capture);
         std::wstring text = locked ? I18n::trw("ui.exui.keys.in_use")
@@ -221,7 +272,7 @@ namespace ForgottenMelody {
                         : L"";
         if (status->GetCaption() != text) status->SetCaption(text);
         status->SetTooltipText(text.empty() ? file.wstring() : text);
-        Arrange();
+        if (captureChanged) Arrange();
     }
 
     bool KeyBindPanel::HandleInput(UINT msg, WPARAM wp, LPARAM lp) {
@@ -291,51 +342,9 @@ namespace ForgottenMelody {
         change->SetVisible(capturing.empty()); unbind->SetVisible(capturing.empty());
         copy->SetVisible(capturing.empty());
     }
-    void KeyBindPanel::OnPaint(Gdiplus::Graphics&) { Arrange(); }
+    void KeyBindPanel::OnBoundsChanged() { Arrange(); }
 
-    namespace {
-        class KeyBindWindow : public SectionedForm {
-        public:
-            explicit KeyBindWindow(std::string key) : instance(std::move(key)) {}
-            bool create(HWND parent) {
-                Frame frame; frame.width = 940; frame.height = 680; frame.bottom = 625; frame.listWidth = 0;
-                frame.done = I18n::trw("common.close_action");
-                std::wstring title = I18n::trw("system.features.section_keys");
-                if (!createFrame(parent, title, L"", {{title, FIRST_CONTROL}}, frame)) return false;
-                auto& panel = *FindControl(FIRST_CONTROL);
-                editor = &panel.Add<KeyBindPanel>();
-                editor->SetBounds(15, 12, panel.GetWidth() - 30, panel.GetHeight() - 24);
-                showSection(0); startRefreshing(); return true;
-            }
-        protected:
-            void OnLanguageChanged() override {
-                applyLanguage();
-            }
-            void refresh() override {
-                const auto* entry = Instances::find(instance);
-                if (!entry) { CloseWindow(); return; }
-                setSubject(Platform::widen(entry->info.id));
-                editor->SetFile(GameOptions::fileOf(*entry), KeyBinds::legacyVersion(entry->info.minecraft_version));
-                editor->Refresh();
-            }
-            LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
-                if (editor && editor->HandleInput(msg, wp, lp)) return 0;
-                return SectionedForm::HandleMessage(msg, wp, lp);
-            }
-        private:
-            void applyLanguage() {
-                std::wstring title = I18n::trw("system.features.section_keys");
-                const auto* entry = Instances::find(instance);
-                retranslateFrame(title, entry ? Platform::widen(entry->info.id) : L"", {{title, L""}},
-                                 I18n::trw("common.close_action"));
-                if (editor) editor->applyLanguage();
-            }
-            std::string instance;
-            KeyBindPanel* editor = nullptr;
-        };
-    }
     void showKeyBinds(HWND parent, const std::string& instance) {
-        KeyBindWindow window(instance);
-        if (window.create(parent)) runModal(window);
+        showInstances(parent, instance, InstanceTab::KeyBinds);
     }
 }

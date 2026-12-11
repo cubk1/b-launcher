@@ -159,6 +159,11 @@ namespace exui {
         if (counts == value && selected == key) return;
         counts = std::move(value);
         selected = std::move(key);
+        if (hovered >= 0 && hovered < (int) caps(mouse).size()) {
+            const auto& cap = caps(mouse)[hovered];
+            std::wstring tip = TooltipForKey ? TooltipForKey(cap.name) : std::wstring();
+            SetTooltipText(tip.empty() ? capLabel(cap) : tip);
+        }
         Invalidate();
     }
 
@@ -235,7 +240,13 @@ namespace exui {
         int key = Hit(x, y);
         if (hovered != key) {
             hovered = key;
-            SetTooltipText(key >= 0 ? capLabel(caps(mouse)[key]) : std::wstring());
+            if (key >= 0) {
+                const auto& cap = caps(mouse)[key];
+                std::wstring tip = TooltipForKey ? TooltipForKey(cap.name) : std::wstring();
+                SetTooltipText(tip.empty() ? capLabel(cap) : tip);
+            } else {
+                SetTooltipText(std::wstring());
+            }
             Invalidate();
         }
         return true;

@@ -26,7 +26,7 @@ namespace ForgottenMelody {
 
         class KeyBindCopyWindow : public SectionedForm {
         public:
-            enum : uint32_t { PAGE = FIRST_CONTROL, SOURCE, TARGETS, RESULT, COPY };
+            enum : uint32_t { PAGE = FIRST_CONTROL, SOURCE, TARGETS, RESULT, SELECT_ALL, COPY };
             explicit KeyBindCopyWindow(std::filesystem::path file) : source(std::move(file)) {}
             bool create(HWND parent) {
                 Frame frame; frame.width = 740; frame.height = 520; frame.top = 65; frame.bottom = 465;
@@ -37,6 +37,7 @@ namespace ForgottenMelody {
                         {SOURCE, exui::ControlKind::Label, {}, L""},
                         {TARGETS, exui::ControlKind::List, {}, L""},
                         {RESULT, exui::ControlKind::Label, {}, L""},
+                        {SELECT_ALL, exui::ControlKind::Button, {}, L""},
                         {COPY, exui::ControlKind::Button, {}, L""},
                 };
                 AddControls(controls);
@@ -95,6 +96,7 @@ namespace ForgottenMelody {
                 bool ready = !selected.empty() && !empty;
                 for (int row : selected)
                     ready = ready && row >= 0 && row < (int) destinations.size() && !GameOptions::inUse(destinations[row].file);
+                FindControl(SELECT_ALL)->SetEnabled(!empty);
                 FindControl(COPY)->SetEnabled(ready);
             }
             void OnSelection(uint32_t id, int index) override {
@@ -102,6 +104,16 @@ namespace ForgottenMelody {
                 else SectionedForm::OnSelection(id, index);
             }
             void OnAction(uint32_t id) override {
+                if (id == SELECT_ALL) {
+                    auto& list = Control<exui::ListView>(TARGETS);
+                    std::vector<int> all;
+                    for (int i = 0; i < (int) destinations.size(); ++i) {
+                        if (!GameOptions::inUse(destinations[i].file)) all.push_back(i);
+                    }
+                    list.SetSelectedRows(all);
+                    refresh();
+                    return;
+                }
                 if (id != COPY) { SectionedForm::OnAction(id); return; }
                 reloadTargets = true;
                 refresh();
@@ -120,14 +132,17 @@ namespace ForgottenMelody {
                 std::string sourceDisplay =
                         blb::path_to_utf8(source.parent_path().filename()) + "/" + blb::path_to_utf8(source.filename());
                 UpdateText(SOURCE, I18n::trwf("ui.exui.keys.copy.source", sourceDisplay));
+                UpdateText(SELECT_ALL, I18n::trw("ui.panel.edit.select_all"));
                 UpdateText(COPY, I18n::trw("ui.exui.keys.copy.copy_selected"));
                 auto& list = Control<exui::ListView>(TARGETS);
                 list.SetColumnTitle(0, I18n::trw("ui.exui.keys.copy.col_target"));
                 list.SetColumnTitle(1, I18n::trw("common.version"));
                 list.SetColumnTitle(2, I18n::trw("common.status"));
+                int selectAllWidth = std::max(
+                        72, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(SELECT_ALL))) + 24);
                 int copyWidth = std::max(
                         100, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(COPY))) + 24);
-                setFooterActions({exui::Layout::Row({}), cell(COPY, copyWidth)});
+                setFooterActions({cell(SELECT_ALL, selectAllWidth), exui::Layout::Row({}), cell(COPY, copyWidth)});
                 reloadTargets = true;
             }
 

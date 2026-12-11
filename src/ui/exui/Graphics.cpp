@@ -1,4 +1,5 @@
 #include "ui/exui/Resources.h"
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -18,15 +19,40 @@ namespace exui {
         m_previous = nullptr;
         m_bits = nullptr;
         m_width = m_height = 0;
+        m_allocWidth = m_allocHeight = 0;
     }
     bool Surface::Resize(int width, int height) {
         if (width == m_width && height == m_height && m_bitmap) return true;
+        if (width <= 0 || height <= 0 || width > (std::numeric_limits<int>::max)() / 4) {
+            Reset();
+            return false;
+        }
+        const bool fits = m_dib && m_bits && width <= m_allocWidth && height <= m_allocHeight;
+        const bool shrink = fits && m_allocWidth > 256 && m_allocHeight > 256 &&
+                (static_cast<int64_t>(width) * height * 4 < static_cast<int64_t>(m_allocWidth) * m_allocHeight);
+        if (fits && !shrink) {
+            m_width = width;
+            m_height = height;
+            m_bitmap = std::make_unique<Bitmap>(width, height, m_allocWidth * 4, PixelFormat32bppPARGB,
+                                                reinterpret_cast<BYTE*>(m_bits));
+            if (m_bitmap->GetLastStatus() != Ok) {
+                Reset();
+                return false;
+            }
+            return true;
+        }
         Reset();
-        if (width <= 0 || height <= 0 || width > (std::numeric_limits<int>::max)() / 4) return false;
+        auto bucket = [](int v) {
+            const int step = v >= 128 ? 128 : 32;
+            const int rounded = ((v + step - 1) / step) * step;
+            return rounded > 0 ? rounded : v;
+        };
+        const int allocW = std::min(bucket(width), (std::numeric_limits<int>::max)() / 4);
+        const int allocH = bucket(height);
         BITMAPINFO info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = width;
-        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biWidth = allocW;
+        info.bmiHeader.biHeight = -allocH;
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
@@ -45,8 +71,9 @@ namespace exui {
         }
         m_width = width;
         m_height = height;
-        std::fill(Pixels().begin(), Pixels().end(), 0U);
-        m_bitmap = std::make_unique<Bitmap>(width, height, width * 4, PixelFormat32bppPARGB,
+        m_allocWidth = allocW;
+        m_allocHeight = allocH;
+        m_bitmap = std::make_unique<Bitmap>(width, height, allocW * 4, PixelFormat32bppPARGB,
                                             reinterpret_cast<BYTE*>(m_bits));
         if (m_bitmap->GetLastStatus() != Ok) {
             Reset();
@@ -55,16 +82,25 @@ namespace exui {
         return true;
     }
     std::span<std::uint32_t> Surface::Pixels() noexcept {
-        return {m_bits, static_cast<size_t>(m_width) * m_height};
+        return {m_bits, static_cast<size_t>(m_allocWidth) * m_height};
     }
     std::span<const std::uint32_t> Surface::Pixels() const noexcept {
-        return {m_bits, static_cast<size_t>(m_width) * m_height};
+        return {m_bits, static_cast<size_t>(m_allocWidth) * m_height};
     }
     bool Surface::CopyFrom(const Surface& other) {
         if (this == &other) return m_bitmap != nullptr;
         if (!other.GetBitmap() || !Resize(other.Width(), other.Height())) return false;
         GdiFlush();
-        std::copy(other.Pixels().begin(), other.Pixels().end(), Pixels().begin());
+        if (m_allocWidth == other.m_allocWidth) {
+            std::memcpy(m_bits, other.m_bits,
+                        static_cast<size_t>(m_allocWidth) * m_height * sizeof(std::uint32_t));
+        } else {
+            const size_t rowBytes = static_cast<size_t>(m_width) * sizeof(std::uint32_t);
+            for (int y = 0; y < m_height; ++y) {
+                std::memcpy(m_bits + static_cast<size_t>(y) * m_allocWidth,
+                            other.m_bits + static_cast<size_t>(y) * other.m_allocWidth, rowBytes);
+            }
+        }
         return true;
     }
     void DrawWithOpacity(Graphics& g, Bitmap& bitmap, const Rect& destination, uint8_t opacity) {
@@ -249,7 +285,16 @@ namespace exui {
         if (text.empty() || r.Width <= 0 || r.Height <= 0) return;
         const auto saved = g.Save();
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        const int w = int(r.Width + 7), h = int(r.Height + 7);
+        float glowW = r.Width;
+        if (glow && format.GetAlignment() == StringAlignmentNear && (format.GetFormatFlags() & StringFormatFlagsNoWrap)) {
+            RectF measured;
+            if (g.MeasureString(text.data(), INT(text.size()), &font, RectF(0, 0, r.Width, r.Height), &format,
+                                &measured) == Ok &&
+                measured.Width > 0) {
+                glowW = std::min(r.Width, std::ceil(measured.Width) + 4.f);
+            }
+        }
+        const int w = int(glowW + 7), h = int(r.Height + 7);
         const int sw = scale > 0 ? int(w / scale) : 0, sh = scale > 0 ? int(h / scale) : 0;
         if (glow && sw > 0 && sh > 0) {
             Bitmap full(w, h, PixelFormat32bppARGB), shrunk(sw, sh, PixelFormat32bppARGB);
@@ -262,7 +307,7 @@ namespace exui {
                 constexpr int ox[]{5, 3, 4, 4, 4}, oy[]{4, 4, 3, 5, 4};
                 for (int i = 0; i < 5; ++i)
                     halo.DrawString(text.data(), INT(text.size()), &font,
-                                    RectF(float(ox[i]), float(oy[i]), r.Width, r.Height), &format, &brush);
+                                    RectF(float(ox[i]), float(oy[i]), glowW, r.Height), &format, &brush);
             }
             {
                 Graphics shrink(&shrunk);
@@ -272,7 +317,7 @@ namespace exui {
                 shrink.SetInterpolationMode(InterpolationModeHighQualityBilinear);
                 shrink.DrawImage(&full, RectF(0, 0, float(sw), float(sh)), 0, 0, float(w), float(h), UnitPixel);
             }
-            g.DrawImage(&shrunk, RectF(r.X - 4, r.Y - 4, r.Width + 7, r.Height + 7), 0, 0, float(sw), float(sh),
+            g.DrawImage(&shrunk, RectF(r.X - 4, r.Y - 4, glowW + 7, r.Height + 7), 0, 0, float(sw), float(sh),
                         UnitPixel);
         }
         SolidBrush brush{Color(foreground)};

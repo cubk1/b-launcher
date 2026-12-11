@@ -134,6 +134,10 @@ namespace exui {
         virtual bool AcceptsPointerInput() const noexcept {
             return m_tabStop;
         }
+        // Whether translating the widget without changing its size requires repainting its cache.
+        virtual bool RepaintsOnMove() const noexcept {
+            return m_autoGlowColor;
+        }
         // A container that draws nothing lets the pointer through to what lies below.
         virtual bool IsTransparentToPointer() const noexcept {
             return !m_paints;

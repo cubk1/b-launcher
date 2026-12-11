@@ -28,6 +28,9 @@ namespace exui {
             m_autoTextColor = automatic;
             Invalidate();
         }
+        bool RepaintsOnMove() const noexcept override {
+            return m_autoTextColor || m_autoGlowColor;
+        }
         Gdiplus::RectF GetTextBounds(Gdiplus::Graphics& g) const;
         std::function<void()> OnClick;
         void OnPaint(Gdiplus::Graphics& g) override;

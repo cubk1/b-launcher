@@ -35,6 +35,9 @@ namespace exui {
         bool IsAutoTextColor() const noexcept {
             return m_autoTextColor;
         }
+        bool RepaintsOnMove() const noexcept override {
+            return m_autoTextColor || m_autoGlowColor;
+        }
         Gdiplus::RectF GetTextBounds(Gdiplus::Graphics& g) const;
         void OnPaint(Gdiplus::Graphics& g) override;
 

@@ -38,6 +38,12 @@ namespace exui {
         int Height() const noexcept {
             return m_height;
         }
+        int Stride() const noexcept {
+            return m_allocWidth;
+        }
+        std::uint32_t PixelAt(int x, int y) const noexcept {
+            return m_bits[static_cast<size_t>(y) * m_allocWidth + x];
+        }
 
     private:
         HDC m_dc = nullptr;
@@ -45,6 +51,7 @@ namespace exui {
         HGDIOBJ m_previous = nullptr;
         std::uint32_t* m_bits = nullptr;
         int m_width = 0, m_height = 0;
+        int m_allocWidth = 0, m_allocHeight = 0;
         std::unique_ptr<Gdiplus::Bitmap> m_bitmap;
     };
 

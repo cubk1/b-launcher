@@ -15,7 +15,9 @@ namespace ForgottenMelody {
         void Refresh();
         void applyLanguage();
         bool HandleInput(UINT msg, WPARAM wp, LPARAM lp);
-        void OnPaint(Gdiplus::Graphics&) override;
+
+    protected:
+        void OnBoundsChanged() override;
 
     private:
         exui::ComboBox *device, *group;

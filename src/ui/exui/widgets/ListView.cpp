@@ -83,6 +83,9 @@ namespace exui {
     }
     void ListView::SetRowIcon(int row, std::shared_ptr<Bitmap> icon) {
         if (row < 0 || row >= GetRowCount()) return;
+        if (m_rowIcons[row] == icon) return;
+        if (m_rowIcons[row]) --m_iconCount;
+        if (icon) ++m_iconCount;
         m_rowIcons[row] = std::move(icon);
         Invalidate();
     }
@@ -105,6 +108,7 @@ namespace exui {
         m_rowTextColors.clear();
         m_cellTextColors.clear();
         m_rowIcons.clear();
+        m_iconCount = 0;
         m_selectedRow = m_hoveredRow = m_hoveredCol = m_anchorRow = -1;
         // Back to the top left; the columns stay.
         m_scrollX = m_scrollY = 0;
@@ -186,6 +190,7 @@ namespace exui {
         m_selectedColor = selected;
         m_hoverText = hoverText;
         m_selectedText = selectedText;
+        m_explicitRowColors = true;
         Invalidate();
     }
     void ListView::SetThemeColor(COLORREF value) {
@@ -243,16 +248,12 @@ namespace exui {
             const auto backgroundState = g.Save();
             // The white background stays out from under the translucent header.
             if (m_headerVisible) g.SetClip(headerClip, CombineModeExclude);
-            Bitmap background(GetWidth(), GetHeight(), PixelFormat32bppPARGB);
-            {
-                Graphics paint(&background);
-                paint.Clear(Color(m_background));
-                if (m_border) {
-                    DrawBorder(paint, all, m_border);
-                    DrawBorder(paint, {1, 1, all.Width - 2, all.Height - 2}, 0x33FFFFFF);
-                }
+            SolidBrush bgBrush{Color(m_background)};
+            g.FillRectangle(&bgBrush, all);
+            if (m_border) {
+                DrawBorder(g, all, m_border);
+                DrawBorder(g, {1, 1, all.Width - 2, all.Height - 2}, 0x33FFFFFF);
             }
-            g.DrawImage(&background, 0, 0);
             g.Restore(backgroundState);
         }
         auto font = widget_detail::MakeFont(*this, m_fontStyle);
@@ -333,12 +334,16 @@ namespace exui {
                             float(std::max(0, m_viewport.Width - 16)), float(std::max(0, m_viewport.Height - 16)));
             g.DrawString(m_emptyText.c_str(), -1, font.get(), emptyRect, &emptyFmt, &muted);
         }
+        const COLORREF themeBase = GetWindow() ? GetWindow()->GetBaseColor() : RGB(70, 130, 195);
+        const ARGB hoverFill = m_explicitRowColors ? m_hoverColor : ToArgb(themeBase, 51);
+        const ARGB selectedFill = m_explicitRowColors ? m_selectedColor : ToArgb(themeBase, 102);
         const int rowHeight = GetRowHeight(), start = m_scrollY / rowHeight;
+        const int iconSize = std::clamp(rowHeight - 4, 12, 18);
         for (int row = start; row < GetRowCount(); ++row) {
             const int y = m_viewport.Y + row * rowHeight - m_scrollY;
             if (y >= m_viewport.GetBottom()) break;
             const bool selected = m_rowStates[row] != 0, hover = !selected && row == m_hoveredRow;
-            const ARGB fill = selected ? m_selectedColor : hover ? m_hoverColor : 0;
+            const ARGB fill = selected ? selectedFill : hover ? hoverFill : 0;
             if (fill) {
                 SolidBrush brush{Color(fill)};
                 g.FillRectangle(&brush, 2, y, std::max(m_viewport.Width, m_contentWidth), rowHeight);
@@ -348,10 +353,11 @@ namespace exui {
             for (int col = 0; col < static_cast<int>(m_columns.size()); ++col) {
                 const auto width = m_columns[col].width;
                 int leftPad = 2;
-                if (col == 0 && m_rowIcons[row]) {
-                    const int iconSize = std::clamp(rowHeight - 4, 12, 18);
-                    const int iy = y + (rowHeight - iconSize) / 2;
-                    g.DrawImage(m_rowIcons[row].get(), Rect(x + 3, iy, iconSize, iconSize));
+                if (col == 0 && m_iconCount > 0) {
+                    if (m_rowIcons[row]) {
+                        const int iy = y + (rowHeight - iconSize) / 2;
+                        g.DrawImage(m_rowIcons[row].get(), Rect(x + 3, iy, iconSize, iconSize));
+                    }
                     leftPad = iconSize + 7;
                 }
                 const ARGB cellColor = m_cellTextColors[row][col] ? m_cellTextColors[row][col] : baseRowColor;

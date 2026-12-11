@@ -24,5 +24,7 @@ namespace exui {
     const Gdiplus::Font* DefaultFont();
     // Decoded once per Initialize.
     Gdiplus::Bitmap* SkinBitmap(Skin skin);
+    // Pre-multiplied 244-alpha copy of Skin::ComboButtonNormal, owned until Shutdown.
+    Gdiplus::Bitmap* ComboFrameBitmap();
 
 } // namespace exui

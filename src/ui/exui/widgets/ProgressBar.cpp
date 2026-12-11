@@ -30,6 +30,7 @@ namespace exui {
         Invalidate();
     }
     void ProgressBar::SetPosition(int position) {
+        if (m_pos == position) return;
         m_pos = position;
         Invalidate();
     }

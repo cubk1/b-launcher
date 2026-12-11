@@ -241,7 +241,7 @@ namespace ForgottenMelody {
     void MainWindow::applyLanguage() {
         UpdateText(DOWNLOADS, I18n::trw("system.features.downloads"));
         UpdateText(SETTINGS, I18n::trw("ui.shell.nav.settings"));
-        UpdateText(FOLDER, I18n::trw("common.open_folder"));
+        UpdateText(FOLDER, I18n::trw("ui.exui.main.open_directory"));
         if (auto* folder = FindControl(FOLDER)) {
             fitFontToWidth(*folder, L"", 15.0f, 11.0f, Gdiplus::FontStyleRegular, folder->GetWidth() - 4);
         }

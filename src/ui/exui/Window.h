@@ -160,9 +160,17 @@ namespace exui {
         uint64_t AnimationTime() const;
         void AdvanceAnimations();
 
+        bool IsInSizeMove() const noexcept {
+            return m_inSizeMove;
+        }
         // Rendering
         // Repaints the skin, frame and title (widgets invalidate themselves).
         void InvalidateBackground();
+        // Repaints only the cached scene (skin, frame, PaintClientBackground) without invalidating widgets.
+        void InvalidateScene() {
+            m_sceneDirty = true;
+            RequestFrame();
+        }
         std::unique_ptr<Gdiplus::Bitmap> RenderToBitmap();
         // What the window shows right now, an effect frame included.
         std::unique_ptr<Gdiplus::Bitmap> RenderPresentationToBitmap();
@@ -220,6 +228,7 @@ namespace exui {
         // the widgets: Background before the frame lines, Foreground after the title.
         virtual void PaintClientBackground(Gdiplus::Graphics&) {}
         virtual void PaintClientForeground(Gdiplus::Graphics&) {}
+        virtual void OnResized() {}
         virtual void OnLanguageChanged() {}
         bool CanReceiveInput(const Widget* widget) const;
         // Activates the widget, then notifies the window if it remains available here.
@@ -241,24 +250,26 @@ namespace exui {
         void ApplyAero(bool enabled);
         void ApplyBlurBehind(bool enabled, const RECT& bounds, int diameter);
         void LayoutCaption();
+        bool ApplyClientSize(int physW, int physH);
         // Loads the icons at the current scale and hands them to the window.
         void UpdateIcons();
         POINT ToLogical(LPARAM lp) const noexcept;
         int PhysicalWidth() const noexcept {
-            return ToPhysical(float(m_width));
+            return m_physWidth > 0 ? m_physWidth : ToPhysical(float(m_width));
         }
         int PhysicalHeight() const noexcept {
-            return ToPhysical(float(m_height));
+            return m_physHeight > 0 ? m_physHeight : ToPhysical(float(m_height));
         }
 
         // WindowPaint.cpp
         void RequestFrame();
         void RenderFrame(bool includeWidgets = true, bool present = true);
         void PaintScene(Gdiplus::Graphics& g, bool includeForeground);
-        void PaintSkin(Gdiplus::Graphics& g, float skinAlpha = 1.f, bool fastQuality = false);
+        void PaintSkin(Gdiplus::Graphics& g, Gdiplus::Bitmap* skinBitmap, bool fastQuality = false);
+        Gdiplus::Bitmap* ResolveSkinBitmap(int alpha);
         void PaintTitle(Gdiplus::Graphics& g);
         void Present();
-        void PresentSurface(const Surface& surface);
+        void PresentSurface(const Surface& surface, const POINT* destination = nullptr);
 
         // WindowInput.cpp
         LRESULT HandleMouseMove(WPARAM wp, LPARAM lp);
@@ -287,6 +298,7 @@ namespace exui {
         HWND m_hwnd = nullptr;
         std::wstring m_title;
         int m_width = 0, m_height = 0;
+        int m_physWidth = 0, m_physHeight = 0;
         float m_scale = 1, m_requestedScale = 0; // 0 = follow the monitor DPI
 
         // Appearance
@@ -297,6 +309,8 @@ namespace exui {
         RECT m_skinMargins{5, 5, 5, 5};
         std::vector<uint8_t> m_skinBytes;
         std::unique_ptr<Gdiplus::Bitmap> m_skin;
+        std::unique_ptr<Gdiplus::Bitmap> m_alphaSkin;
+        int m_alphaSkinValue = -1;
         HICON m_icon = nullptr;
         bool m_aeroEnabled = false;
 
@@ -318,6 +332,8 @@ namespace exui {
         bool m_escapeCloses = false;
         bool m_inSizeMove = false;
         bool m_resizedDuringMove = false;
+        bool m_presentingResize = false;
+        bool m_lastZoomed = false;
         int m_minWidth = 0, m_minHeight = 0;
 
         // Animation

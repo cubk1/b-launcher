@@ -135,6 +135,8 @@ namespace exui {
         Gdiplus::Rect m_viewport{};
         Gdiplus::ARGB m_background = 0xD2FFFFFF, m_border = 0x50000000;
         Gdiplus::ARGB m_hoverColor = 0x33FFFFFF, m_selectedColor = 0x66FFFFFF, m_hoverText = 0, m_selectedText = 0;
+        bool m_explicitRowColors = false;
+        int m_iconCount = 0;
         ScrollBar* m_vScrollBar = nullptr;
         ScrollBar* m_hScrollBar = nullptr;
     };

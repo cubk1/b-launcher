@@ -254,10 +254,16 @@ namespace ForgottenMelody {
 
     LRESULT LiveForm::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_TIMER && wp == REFRESH_TIMER) {
-            refresh();
+            if (!IsInSizeMove()) {
+                refresh();
+            }
             return 0;
         }
-        return Form::HandleMessage(msg, wp, lp);
+        const LRESULT result = Form::HandleMessage(msg, wp, lp);
+        if (msg == WM_EXITSIZEMOVE) {
+            refresh();
+        }
+        return result;
     }
 
     bool SectionedForm::createFrame(HWND parent, const std::wstring& caption, const std::wstring& title,

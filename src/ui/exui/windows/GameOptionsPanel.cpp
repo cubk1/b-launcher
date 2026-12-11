@@ -18,7 +18,7 @@
 
 namespace ForgottenMelody {
     GameOptionsPanel::GameOptionsPanel() {
-        m_paints = true;
+        m_paints = false;
         localeGeneration = I18n::generation();
         uint32_t nextSliderId = 1;
         for (const auto& spec : GameOptions::OPTIONS) {
@@ -111,8 +111,10 @@ namespace ForgottenMelody {
         std::wstring text = running ? I18n::trw("ui.settings.game.options.in_use_note") : error;
         if (status->GetCaption() != text) status->SetCaption(text);
         status->SetTooltipText(text);
-        status->SetVisible(!text.empty());
-        Arrange();
+        bool statusVisible = !text.empty();
+        bool changedVisibility = status->IsVisible() != statusVisible;
+        status->SetVisible(statusVisible);
+        if (changedVisibility) Arrange();
     }
 
     int GameOptionsPanel::PreferredHeight() const { return BASE_HEIGHT + (status->IsVisible() ? 30 : 0); }
@@ -140,5 +142,5 @@ namespace ForgottenMelody {
         Layout::Column(std::move(rows), 7).Apply({0, 0, GetWidth(), BASE_HEIGHT});
         status->SetBounds(0, BASE_HEIGHT + 6, GetWidth(), 24);
     }
-    void GameOptionsPanel::OnPaint(Gdiplus::Graphics&) { Arrange(); }
+    void GameOptionsPanel::OnBoundsChanged() { Arrange(); }
 }

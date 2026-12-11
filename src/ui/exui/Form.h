@@ -86,6 +86,7 @@ namespace exui {
 
         virtual void OnAction(uint32_t) {}
         virtual void OnSelection(uint32_t, int) {}
+        void OnResized() override;
         LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override;
 
     private:

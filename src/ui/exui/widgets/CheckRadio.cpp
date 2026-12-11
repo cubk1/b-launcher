@@ -56,6 +56,7 @@ namespace exui {
     }
     CheckBox::CheckBox(int x, int y, int w, int h, std::wstring caption) : Button(x, y, w, h, std::move(caption)) {}
     void CheckBox::SetChecked(bool checked) {
+        if (m_checked == checked) return;
         m_checked = checked;
         FinishTransition();
         Invalidate();

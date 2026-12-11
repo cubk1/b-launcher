@@ -155,46 +155,45 @@ namespace exui {
         m_items = std::move(items);
     }
 
-    // Text width plus 50, measured in 12px menu font.
+    // Measured with the exact same GDI+ 12px menu font and StringFormat used in Paint().
     Size Menu::Measure() const {
-        HDC dc = GetDC(nullptr);
-        const std::wstring& defaultFace = DefaultFontFamily();
-        const wchar_t* face = defaultFace.empty() ? L"Segoe UI" : defaultFace.c_str();
-        HFONT font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, face);
-        const auto previous = SelectObject(dc, font);
-        int w = 50, h = 16;
+        Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+        Graphics g(&scratch);
+        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        FontFamily preferred(DefaultFontFamily().c_str());
+        const FontFamily* family = preferred.GetLastStatus() == Ok ? &preferred : FontFamily::GenericSansSerif();
+        Font font(family, 12, FontStyleRegular, UnitPixel);
+        StringFormat format;
+        format.SetFormatFlags(StringFormatFlagsNoFitBlackBox | StringFormatFlagsMeasureTrailingSpaces |
+                              StringFormatFlagsNoWrap);
+        format.SetHotkeyPrefix(HotkeyPrefixShow);
+        int w = 96, h = 16;
         for (const auto& item : m_items) {
-            SIZE s{};
-            GetTextExtentPoint32W(dc, item.text.data(), int(item.text.size()), &s);
-            w = std::max(w, int(s.cx) + 50);
+            if (!item.separator && !item.text.empty()) {
+                RectF bounds;
+                if (g.MeasureString(item.text.data(), INT(item.text.size()), &font, PointF(0, 0), &format, &bounds) ==
+                    Ok) {
+                    // Left border/shadow (8) + icon rail & gap (30) + right padding (18) + right border/shadow (8) = 64.
+                    w = std::max(w, int(std::ceil(bounds.Width)) + 64);
+                }
+            }
             h += item.separator ? 3 : 22;
         }
-        SelectObject(dc, previous);
-        DeleteObject(font);
-        ReleaseDC(nullptr, dc);
         return {w, h};
     }
 
     void Menu::Paint(Graphics& g, int width, int highlighted) const {
         const auto saved = g.Save();
-        const auto size = Measure();
+        const int totalHeight = m_list && m_list->GetHeight() > 0 ? m_list->GetHeight() : Measure().Height;
         Matrix transform;
         g.GetTransform(&transform);
         REAL elements[6] = {};
         transform.GetElements(elements);
         const float scale = std::max(1.f, elements[0]);
+        PaintMenuBackground(g, width, totalHeight);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         const int bgW = std::max(1, int(std::lround(width * scale)));
-        const int bgH = std::max(1, int(std::lround(size.Height * scale)));
-        Bitmap background(bgW, bgH, PixelFormat32bppPARGB);
-        {
-            Graphics frame(&background);
-            if (scale != 1.f) frame.ScaleTransform(scale, scale);
-            PaintMenuBackground(frame, width, size.Height);
-        }
-        g.DrawImage(&background, RectF(0, 0, float(width), float(size.Height)), 0, 0, float(bgW), float(bgH),
-                    UnitPixel);
         FontFamily preferred(DefaultFontFamily().c_str());
         const FontFamily* family = preferred.GetLastStatus() == Ok ? &preferred : FontFamily::GenericSansSerif();
         Font font(family, 12, FontStyleRegular, UnitPixel);
@@ -214,20 +213,27 @@ namespace exui {
                     g.FillRectangle(&fill, r.X, r.Y, r.Width - 1, r.Height - 1);
                     DrawBorder(g, r, 0xC33086C6);
                 }
-                // The whole item is drawn first so that a disabled one fades evenly.
-                const int inkH = std::max(1, int(std::lround(h * scale)));
-                Bitmap ink(bgW, inkH, PixelFormat32bppPARGB);
-                {
-                    Graphics ig(&ink);
-                    ig.Clear(Color(0));
-                    if (scale != 1.f) ig.ScaleTransform(scale, scale);
-                    ig.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-                    DrawItemText(ig, item.text, font,
-                                 {r.X + 30, float(int((22 - font.GetHeight(&g)) / 2)), r.Width - 30, r.Height},
+                const float textTop = float(int((22 - font.GetHeight(&g)) / 2));
+                if (item.enabled) {
+                    DrawItemText(g, item.text, font, {r.X + 30, r.Y + textTop, r.Width - 30, r.Height},
                                  hot ? 0xF0FFFFFF : 0xD2000000);
-                    if (item.checked && check) ig.DrawImage(check, RectF(r.X + 4, 1, 20, 20), 0, 0, 20, 20, UnitPixel);
+                    if (item.checked && check)
+                        g.DrawImage(check, RectF(r.X + 4, r.Y + 1, 20, 20), 0, 0, 20, 20, UnitPixel);
+                } else {
+                    // Disabled items fade text and checkmark evenly together.
+                    const int inkH = std::max(1, int(std::lround(h * scale)));
+                    Bitmap ink(bgW, inkH, PixelFormat32bppPARGB);
+                    {
+                        Graphics ig(&ink);
+                        ig.Clear(Color(0));
+                        if (scale != 1.f) ig.ScaleTransform(scale, scale);
+                        ig.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+                        DrawItemText(ig, item.text, font, {r.X + 30, textTop, r.Width - 30, r.Height}, 0xD2000000);
+                        if (item.checked && check)
+                            ig.DrawImage(check, RectF(r.X + 4, 1, 20, 20), 0, 0, 20, 20, UnitPixel);
+                    }
+                    DrawWithOpacity(g, ink, Rect(0, y, width, h), 127);
                 }
-                DrawWithOpacity(g, ink, Rect(0, y, width, h), item.enabled ? 255 : 127);
             }
             y += h;
         }
@@ -235,7 +241,8 @@ namespace exui {
     }
 
     int Menu::HitTest(int x, int y) const {
-        if (x < 8 || x >= Measure().Width - 8) return -1;
+        const int w = m_list && m_list->GetWidth() > 0 ? m_list->GetWidth() : Measure().Width;
+        if (x < 8 || x >= w - 8) return -1;
         int top = 8;
         for (int i = 0; i < int(m_items.size()); ++i) {
             const int h = m_items[i].separator ? 3 : 22;

@@ -17,7 +17,9 @@ namespace ForgottenMelody {
         void Refresh();
         void applyLanguage();
         int PreferredHeight() const;
-        void OnPaint(Gdiplus::Graphics&) override;
+
+    protected:
+        void OnBoundsChanged() override;
 
     private:
         struct SliderRow {

@@ -15,6 +15,7 @@ namespace exui {
         std::unique_ptr<Font> defaultFont;
         const wchar_t* appIconResource = nullptr;
         std::unique_ptr<Bitmap> skinCache[int(Skin::MenuCheckmark) + 1];
+        std::unique_ptr<Bitmap> comboFrameCache;
 
         bool fontAvailable(const wchar_t* name) {
             FontFamily family(name);
@@ -93,6 +94,7 @@ namespace exui {
         defaultFont.reset();
         for (auto& cached : skinCache)
             cached.reset();
+        comboFrameCache.reset();
         if (token) {
             GdiplusShutdown(token);
             token = 0;
@@ -128,6 +130,37 @@ namespace exui {
         auto& cached = skinCache[int(skin)];
         if (!cached && token) cached = DecodeImage(SkinBytes(skin));
         return cached.get();
+    }
+    Bitmap* ComboFrameBitmap() {
+        if (!comboFrameCache && token) {
+            if (Bitmap* src = SkinBitmap(Skin::ComboButtonNormal)) {
+                const int w = static_cast<int>(src->GetWidth());
+                const int h = static_cast<int>(src->GetHeight());
+                if (w > 0 && h > 0) {
+                    auto copy = std::make_unique<Bitmap>(w, h, PixelFormat32bppPARGB);
+                    Rect rect(0, 0, w, h);
+                    BitmapData in{}, out{};
+                    if (src->LockBits(&rect, ImageLockModeRead, PixelFormat32bppPARGB, &in) == Ok) {
+                        if (copy->LockBits(&rect, ImageLockModeWrite, PixelFormat32bppPARGB, &out) == Ok) {
+                            for (int y = 0; y < h; ++y) {
+                                const auto* inRow = reinterpret_cast<const uint8_t*>(in.Scan0) +
+                                        static_cast<ptrdiff_t>(y) * in.Stride;
+                                auto* outRow = reinterpret_cast<uint8_t*>(out.Scan0) +
+                                        static_cast<ptrdiff_t>(y) * out.Stride;
+                                for (int x = 0; x < w * 4; ++x) {
+                                    outRow[x] = static_cast<uint8_t>((static_cast<uint32_t>(inRow[x]) * 244u + 127u) /
+                                                                     255u);
+                                }
+                            }
+                            copy->UnlockBits(&out);
+                            comboFrameCache = std::move(copy);
+                        }
+                        src->UnlockBits(&in);
+                    }
+                }
+            }
+        }
+        return comboFrameCache ? comboFrameCache.get() : SkinBitmap(Skin::ComboButtonNormal);
     }
     HICON AppIcon(int size) {
         if (!appIconResource) return nullptr;

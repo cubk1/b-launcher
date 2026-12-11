@@ -199,6 +199,7 @@ namespace ForgottenMelody {
             PROJECT,
             THANKS,
             CREDITS,
+            OPEN_WORKBENCH,
             // The links of 关于 take two ids each from here on.
             LINKS,
         };
@@ -393,6 +394,7 @@ namespace ForgottenMelody {
                 {PROJECT, I18n::key("ui.settings.about.section.project")},
                 {THANKS, I18n::key("ui.settings.about.section.thanks")},
                 {CREDITS, I18n::key("ui.settings.about.section.credits")},
+                {OPEN_WORKBENCH, I18n::key("ui.exui.instances.title")},
         };
 
         // The sections of the default interface in the frame of Downloads. Every change applies at once, as in the
@@ -541,6 +543,7 @@ namespace ForgottenMelody {
                         {PROJECT, ControlKind::Group, {}},
                         {THANKS, ControlKind::Group, {}},
                         {CREDITS, ControlKind::Group, {}},
+                        {OPEN_WORKBENCH, ControlKind::Button, {}},
                 };
                 std::vector<Section> initialSections;
                 initialSections.reserve(std::size(SECTION_SPECS));
@@ -709,7 +712,8 @@ namespace ForgottenMelody {
                 }
                 switch (id) {
                     case REFRESH: Instances::refresh(); break;
-                    case MANAGE: showInstances(GetHwnd()); break;
+                    case MANAGE:
+                    case OPEN_WORKBENCH: showInstances(GetHwnd()); break;
                     case START_DOWNLOAD:
                     case PICK_FOLDER:
                     case OPEN_FOLDER:
@@ -1272,6 +1276,7 @@ namespace ForgottenMelody {
                 for (const ControlCaption& item : CONTROL_CAPTIONS) {
                     UpdateText(item.id, I18n::trw(item.key));
                 }
+                setFooterActions({cell(OPEN_WORKBENCH, buttonWidthFor(OPEN_WORKBENCH, 96)), exui::Layout::Row({})});
                 FindControl(PRODUCT)->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
                 FindControl(DOWNLOAD_NOTE)->SetTooltipText(Text(DOWNLOAD_NOTE));
                 FindControl(PCL_NOTE)->SetTooltipText(Text(PCL_NOTE));

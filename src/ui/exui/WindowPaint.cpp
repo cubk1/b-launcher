@@ -22,21 +22,14 @@ namespace exui {
             DeleteObject(region);
         }
 
-        void DrawCover(Graphics& g, Bitmap& bitmap, const RectF& bounds, float alpha = 1.f, bool fastQuality = false) {
+        void DrawCover(Graphics& g, Bitmap& bitmap, const RectF& bounds, bool fastQuality = false) {
             if (bounds.Width <= 0 || bounds.Height <= 0 || bitmap.GetWidth() == 0 || bitmap.GetHeight() == 0) return;
             float scale = std::max(bounds.Width / bitmap.GetWidth(), bounds.Height / bitmap.GetHeight());
             float width = bounds.Width / scale, height = bounds.Height / scale;
             ImageAttributes attributes;
             attributes.SetWrapMode(WrapModeTileFlipXY);
-            if (alpha < 1.f) {
-                ColorMatrix matrix{};
-                for (int i = 0; i < 5; ++i)
-                    matrix.m[i][i] = 1.f;
-                matrix.m[3][3] = alpha;
-                attributes.SetColorMatrix(&matrix);
-            }
             auto saved = g.Save();
-            g.SetInterpolationMode(fastQuality ? InterpolationModeBilinear : InterpolationModeHighQualityBilinear);
+            g.SetInterpolationMode(fastQuality ? InterpolationModeLowQuality : InterpolationModeBilinear);
             g.DrawImage(&bitmap, bounds, (bitmap.GetWidth() - width) * 0.5f, (bitmap.GetHeight() - height) * 0.5f,
                         width, height, UnitPixel, &attributes);
             g.Restore(saved);
@@ -51,65 +44,89 @@ namespace exui {
         }
     } // namespace
 
+    // Pre-multiplies m_skin by alpha ONCE so resizing/repainting never pays the GDI+ ColorMatrix penalty.
+    Bitmap* Window::ResolveSkinBitmap(int alpha) {
+        if (!m_skin) return nullptr;
+        if (alpha >= 255) return m_skin.get();
+        if (m_alphaSkin && m_alphaSkinValue == alpha) return m_alphaSkin.get();
+        const int w = static_cast<int>(m_skin->GetWidth());
+        const int h = static_cast<int>(m_skin->GetHeight());
+        if (w <= 0 || h <= 0) return m_skin.get();
+        auto scaled = std::make_unique<Bitmap>(w, h, PixelFormat32bppPARGB);
+        Rect rect(0, 0, w, h);
+        BitmapData src{}, dst{};
+        if (m_skin->LockBits(&rect, ImageLockModeRead, PixelFormat32bppPARGB, &src) != Ok) return m_skin.get();
+        if (scaled->LockBits(&rect, ImageLockModeWrite, PixelFormat32bppPARGB, &dst) != Ok) {
+            m_skin->UnlockBits(&src);
+            return m_skin.get();
+        }
+        const uint32_t factor = static_cast<uint32_t>(std::clamp(alpha, 0, 255));
+        for (int y = 0; y < h; ++y) {
+            const auto* inRow = reinterpret_cast<const uint8_t*>(src.Scan0) + static_cast<ptrdiff_t>(y) * src.Stride;
+            auto* outRow = reinterpret_cast<uint8_t*>(dst.Scan0) + static_cast<ptrdiff_t>(y) * dst.Stride;
+            for (int x = 0; x < w * 4; ++x) {
+                outRow[x] = static_cast<uint8_t>((static_cast<uint32_t>(inRow[x]) * factor + 127u) / 255u);
+            }
+        }
+        scaled->UnlockBits(&dst);
+        m_skin->UnlockBits(&src);
+        m_alphaSkin = std::move(scaled);
+        m_alphaSkinValue = alpha;
+        return m_alphaSkin.get();
+    }
+
     // Base color and skin, before the window alpha is applied.
-    void Window::PaintSkin(Graphics& g, float skinAlpha, bool fastQuality) {
+    void Window::PaintSkin(Graphics& g, Bitmap* skinBitmap, bool fastQuality) {
         const auto saved = g.Save();
         g.SetSmoothingMode(SmoothingModeAntiAlias);
-        const Rect whole(0, 0, m_skin ? int(m_skin->GetWidth()) : 0, m_skin ? int(m_skin->GetHeight()) : 0);
+        const Rect whole(0, 0, skinBitmap ? int(skinBitmap->GetWidth()) : 0,
+                         skinBitmap ? int(skinBitmap->GetHeight()) : 0);
         if (m_cornerRadius == 1) {
             // A bare popup surface: no base fill and no frame inset.
-            if (m_skin && m_skinMode == SkinBackgroundMode::NineGrid)
-                DrawNineGrid(g, m_skin.get(), whole, {0, 0, m_width, m_height}, m_skinMargins.left, m_skinMargins.top,
+            if (skinBitmap && m_skinMode == SkinBackgroundMode::NineGrid)
+                DrawNineGrid(g, skinBitmap, whole, {0, 0, m_width, m_height}, m_skinMargins.left, m_skinMargins.top,
                              m_skinMargins.right, m_skinMargins.bottom);
-            else if (m_skin && m_skinMode == SkinBackgroundMode::Cover)
-                DrawCover(g, *m_skin, RectF(0, 0, (REAL) m_width, (REAL) m_height), 1.f, fastQuality);
-            else if (m_skin)
-                g.DrawImage(m_skin.get(), 0, 0);
+            else if (skinBitmap && m_skinMode == SkinBackgroundMode::Cover)
+                DrawCover(g, *skinBitmap, RectF(0, 0, (REAL) m_width, (REAL) m_height), fastQuality);
+            else if (skinBitmap)
+                g.DrawImage(skinBitmap, 0, 0);
             g.Restore(saved);
             return;
         }
         ClipToFrame(g, m_width, m_height, m_cornerRadius);
         const RectF content(5, 5, float(m_width - 10), float(m_height - 10));
         const bool directAlphaSkin =
-                m_skin && (m_skinMode == SkinBackgroundMode::Cover || m_skinMode == SkinBackgroundMode::Stretch);
+                skinBitmap && (m_skinMode == SkinBackgroundMode::Cover || m_skinMode == SkinBackgroundMode::Stretch);
         if (!directAlphaSkin) {
             // Without a skin the base color carries the window alpha itself.
-            SolidBrush base{Color(ToArgb(m_baseColor, m_skin ? 255 : uint8_t(m_windowAlpha)))};
+            SolidBrush base{Color(ToArgb(m_baseColor, skinBitmap ? 255 : uint8_t(m_windowAlpha)))};
             g.FillRectangle(&base, content);
         }
-        if (m_skin) {
+        if (skinBitmap) {
             switch (m_skinMode) {
                 case SkinBackgroundMode::Stretch: {
                     ImageAttributes attributes;
                     attributes.SetWrapMode(WrapModeTileFlipXY);
-                    if (skinAlpha < 1.f) {
-                        ColorMatrix matrix{};
-                        for (int i = 0; i < 5; ++i)
-                            matrix.m[i][i] = 1.f;
-                        matrix.m[3][3] = skinAlpha;
-                        attributes.SetColorMatrix(&matrix);
-                    }
-                    g.SetInterpolationMode(fastQuality ? InterpolationModeBilinear
-                                                       : InterpolationModeHighQualityBilinear);
-                    g.DrawImage(m_skin.get(), content, 0.f, 0.f, float(whole.Width), float(whole.Height), UnitPixel,
+                    g.SetInterpolationMode(fastQuality ? InterpolationModeLowQuality : InterpolationModeBilinear);
+                    g.DrawImage(skinBitmap, content, 0.f, 0.f, float(whole.Width), float(whole.Height), UnitPixel,
                                 &attributes);
                     break;
                 }
-                case SkinBackgroundMode::Cover: DrawCover(g, *m_skin, content, skinAlpha, fastQuality); break;
+                case SkinBackgroundMode::Cover: DrawCover(g, *skinBitmap, content, fastQuality); break;
                 case SkinBackgroundMode::Tile: {
-                    TextureBrush brush(m_skin.get(), WrapModeTile);
+                    TextureBrush brush(skinBitmap, WrapModeTile);
                     brush.TranslateTransform(5, 5);
                     g.FillRectangle(&brush, content);
                     break;
                 }
                 case SkinBackgroundMode::NineGrid:
-                    DrawNineGrid(g, m_skin.get(), whole, Rect(5, 5, m_width - 10, m_height - 10), m_skinMargins.left,
+                    DrawNineGrid(g, skinBitmap, whole, Rect(5, 5, m_width - 10, m_height - 10), m_skinMargins.left,
                                  m_skinMargins.top, m_skinMargins.right, m_skinMargins.bottom);
                     break;
                 case SkinBackgroundMode::EdgeFade: {
                     // Natural size at the top left; the bottom and right edges fade into the base color.
                     const RectF natural(5, 5, float(whole.Width), float(whole.Height));
-                    g.DrawImage(m_skin.get(), natural);
+                    g.DrawImage(skinBitmap, natural);
                     DrawEdgeFade(g, RectF(0, 0, natural.Width, natural.Height), m_baseColor, 100, 6, false, false, true,
                                  true);
                     break;
@@ -123,9 +140,9 @@ namespace exui {
     // Skin, icon, frame, shadow and title: everything under the widgets.
     void Window::PaintScene(Graphics& g, bool includeForeground) {
         g.Clear(Color(0));
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
         const bool framed = m_cornerRadius != 1;
         const bool fastQuality = m_inSizeMove;
+        g.SetSmoothingMode(fastQuality ? SmoothingModeHighSpeed : SmoothingModeAntiAlias);
         const bool singlePassAlpha =
                 m_skin && (m_skinMode == SkinBackgroundMode::Cover || m_skinMode == SkinBackgroundMode::Stretch);
         if (m_windowAlpha < 255 && framed && m_skin && !singlePassAlpha) {
@@ -136,10 +153,9 @@ namespace exui {
                 lg.Clear(Color(0));
                 if (m_scale != 1) {
                     lg.ScaleTransform(m_scale, m_scale);
-                    lg.SetInterpolationMode(fastQuality ? InterpolationModeBilinear
-                                                        : InterpolationModeHighQualityBilinear);
+                    lg.SetInterpolationMode(fastQuality ? InterpolationModeLowQuality : InterpolationModeBilinear);
                 }
-                PaintSkin(lg, 1.f, fastQuality);
+                PaintSkin(lg, m_skin.get(), fastQuality);
             }
             ColorMatrix matrix{};
             for (int i = 0; i < 5; ++i)
@@ -150,8 +166,9 @@ namespace exui {
             g.DrawImage(&layer, RectF(0, 0, float(m_width), float(m_height)), 0, 0, float(PhysicalWidth()),
                         float(PhysicalHeight()), UnitPixel, &attributes);
         } else {
-            const float skinAlpha = (m_windowAlpha < 255 && framed && singlePassAlpha) ? (m_windowAlpha / 255.f) : 1.f;
-            PaintSkin(g, skinAlpha, fastQuality);
+            Bitmap* skinBitmap =
+                    (m_windowAlpha < 255 && framed && singlePassAlpha) ? ResolveSkinBitmap(m_windowAlpha) : m_skin.get();
+            PaintSkin(g, skinBitmap, fastQuality);
         }
         const auto frame = g.Save();
         if (framed) ClipToFrame(g, m_width, m_height, m_cornerRadius);
@@ -172,13 +189,15 @@ namespace exui {
         g.Restore(frame);
         if (m_windowAlpha < 255 && framed) {
             const auto shadow = g.Save();
-            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            g.SetSmoothingMode(fastQuality ? SmoothingModeHighSpeed : SmoothingModeAntiAlias);
             PaintShadow(g, m_width, m_height, m_cornerRadius != 0);
             g.Restore(shadow);
         }
-        // Flush so ContrastTextColor can sample m_scene directly without copying millions of pixels.
-        g.Flush(FlushIntentionSync);
-        PaintTitle(g);
+        if ((m_captionMask & CaptionButtonMask::Title) && !m_title.empty()) {
+            // Flush so ContrastTextColor can sample m_scene directly without copying millions of pixels.
+            g.Flush(FlushIntentionSync);
+            PaintTitle(g);
+        }
         if (includeForeground) PaintClientForeground(g);
     }
 
@@ -195,14 +214,12 @@ namespace exui {
     ARGB Window::ContrastTextColor(const RectF& rect, ARGB color) const {
         int dark = 0;
         const int width = m_scene.Width(), height = m_scene.Height();
-        const auto pixels = m_scene.Pixels();
-        if (width > 0 && height > 0 && pixels.size() == static_cast<size_t>(width) * height) {
+        if (width > 0 && height > 0 && m_scene.GetBitmap() && m_scene.Stride() >= width) {
             for (double fy : {0.2, 0.5, 0.8})
                 for (double fx : {0.2, 0.5, 0.8}) {
                     const int x = ToPhysical(float(static_cast<int>(rect.X + rect.Width * fx)));
                     const int y = ToPhysical(float(static_cast<int>(rect.Y + rect.Height * fy)));
-                    if (x >= 0 && y >= 0 && x < width && y < height &&
-                        IsDark(Unpremultiply(pixels[static_cast<size_t>(y) * width + x])))
+                    if (x >= 0 && y >= 0 && x < width && y < height && IsDark(Unpremultiply(m_scene.PixelAt(x, y))))
                         ++dark;
                 }
         }
@@ -230,7 +247,8 @@ namespace exui {
                 Graphics g(m_scene.GetBitmap());
                 if (m_scale != 1) {
                     g.ScaleTransform(m_scale, m_scale);
-                    g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+                    g.SetInterpolationMode(m_inSizeMove ? InterpolationModeLowQuality
+                                                        : InterpolationModeHighQualityBicubic);
                 }
                 PaintScene(g, includeWidgets);
                 g.Flush(FlushIntentionSync);
@@ -242,8 +260,10 @@ namespace exui {
         const RECT all{0, 0, m_canvas.Width(), m_canvas.Height()};
         m_chrome->Composite(m_canvas.GetDC(), m_scale, {0, 0}, all);
         if (includeWidgets) m_root->Composite(m_canvas.GetDC(), m_scale, {0, 0}, all);
-        GdiFlush();
-        if (present) Present();
+        if (present)
+            Present();
+        else
+            GdiFlush();
         m_rendering = false;
     }
 
@@ -263,14 +283,22 @@ namespace exui {
         PresentSurface(*source);
     }
 
-    void Window::PresentSurface(const Surface& surface) {
+    void Window::PresentSurface(const Surface& surface, const POINT* destination) {
         GdiFlush();
         if (!m_hwnd) return;
         // A null destination keeps the position; no screen DC is needed per frame.
         POINT origin{};
+        POINT dst = destination ? *destination : POINT{};
         SIZE size{surface.Width(), surface.Height()};
         BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-        UpdateLayeredWindow(m_hwnd, nullptr, nullptr, &size, surface.GetDC(), &origin, 0, &blend, ULW_ALPHA);
+        struct Guard {
+            bool& flag;
+            bool prev;
+            explicit Guard(bool& f) : flag(f), prev(f) { flag = true; }
+            ~Guard() { flag = prev; }
+        } guard(m_presentingResize);
+        UpdateLayeredWindow(m_hwnd, nullptr, destination ? &dst : nullptr, &size, surface.GetDC(), &origin, 0, &blend,
+                            ULW_ALPHA);
     }
 
     std::unique_ptr<Bitmap> Window::RenderToBitmap() {
