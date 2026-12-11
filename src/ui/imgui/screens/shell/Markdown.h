@@ -23,10 +23,10 @@ namespace Markdown {
     struct Span {
         enum class Kind { Text, Image, Break };
         Kind kind = Kind::Text;
-        std::string text;
+        std::string text{};
         uint16_t style = 0;
         int link = -1;
-        std::string src;
+        std::string src{};
         float width = 0.0f;
         float height = 0.0f;
         float percent = 0.0f;

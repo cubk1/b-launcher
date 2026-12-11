@@ -672,6 +672,7 @@ namespace Onboarding {
                 case STEP_THEME: themeStep(colX, controlsY); break;
                 case STEP_ZOOM: zoomStep(colX, controlsY, leftW); break;
                 case STEP_BACKGROUND: backgroundStep(colX, controlsY, leftW); break;
+                case STEP_HOME:
                 default: homeStep(colX, controlsY, leftW); break;
             }
         });

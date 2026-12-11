@@ -42,7 +42,9 @@ namespace WebImages {
 
     namespace {
         constexpr unsigned MAX_SIDE = 2048;
+#if defined(_WIN32)
         constexpr uint64_t MAX_SOURCE_PIXELS = 16384ull * 16384ull;
+#endif
         constexpr size_t MAX_TEXTURES = 128;
         constexpr auto CACHE_AGE = std::chrono::hours(24 * 7);
 

@@ -98,8 +98,8 @@ namespace Drops {
         struct Item {
             std::filesystem::path file;
             Kind kind = Kind::Unknown;
-            blb::modpack::pack_manifest manifest;
-            std::string problem;
+            blb::modpack::pack_manifest manifest{};
+            std::string problem{};
         };
 
 #if !defined(_WIN32)

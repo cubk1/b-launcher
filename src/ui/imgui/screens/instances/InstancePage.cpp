@@ -234,6 +234,7 @@ namespace InstancePage {
             });
         }
 
+#if !defined(__APPLE__)
         void openShortcut(const std::string& key) {
             if (Instances::find(key) == nullptr) {
                 return;
@@ -244,6 +245,7 @@ namespace InstancePage {
                 sections.go(SECTION_SHORTCUT);
             }
         }
+#endif
 
         bool sameFolder(const std::string& id) {
             const Instances::Entry* entry = Instances::find(id);

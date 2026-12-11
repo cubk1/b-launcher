@@ -19,7 +19,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Install tools
         run: |
@@ -37,7 +37,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build --config MinSizeRel
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: b-launcher-windows-x86_64
           path: build/MinSizeRel/b-launcher.exe
@@ -48,12 +48,12 @@ jobs:
       # Checkout gives the zig wrappers a new mtime on every run; hash their content instead.
       CCACHE_COMPILERCHECK: content
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The zig toolchain, appimagetool and the sysroot are pinned, so they are fetched only once.
       # ~/.cache/zig keeps the runtime that zig builds for every -m flag combination the
       # configure probes use; without it each probe costs ~18s on the runner.
       - name: Cache toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/zig
@@ -96,7 +96,7 @@ jobs:
         run: cmake --build build --target b-launcher
       - name: Package
         run: cmake/package/appimage.sh build/b-launcher build/B_Launcher-x86_64.AppImage "$RUNNER_TEMP/appimagetool"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: b-launcher-linux-x86_64
           path: build/B_Launcher-x86_64.AppImage
@@ -114,12 +114,12 @@ jobs:
       # Checkout gives the zig wrappers a new mtime on every run; hash their content instead.
       CCACHE_COMPILERCHECK: content
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The zig toolchain, rcodesign and the macOS SDK are pinned, so they are fetched only once.
       # ~/.cache/zig keeps the runtime that zig builds for every -m flag combination the
       # configure probes use; without it each probe costs ~18s on the runner.
       - name: Cache toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/zig
@@ -171,7 +171,7 @@ jobs:
         run: |
           cmake/package/macos-app.sh build/b-launcher build/app "$(sed -n 's/^project(b-launcher VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           cd build/app && zip -qry ../B_Launcher-macos-${{ matrix.arch }}.zip "B Launcher.app"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: b-launcher-macos-${{ matrix.arch }}
           path: build/B_Launcher-macos-${{ matrix.arch }}.zip

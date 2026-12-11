@@ -59,8 +59,8 @@ namespace Installer {
         struct Tracked {
             Part part;
             std::string key;
-            std::map<std::string, std::pair<uint64_t, uint64_t>> downloads;
-            std::map<std::string, double> speeds;
+            std::map<std::string, std::pair<uint64_t, uint64_t>> downloads{};
+            std::map<std::string, double> speeds{};
             std::pair<uint64_t, uint64_t> checked{0, 0};
             uint64_t copied = 0;
         };

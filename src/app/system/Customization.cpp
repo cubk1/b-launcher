@@ -103,11 +103,13 @@ namespace Customization {
             return value;
         }
 
+#if !defined(__APPLE__)
         void writeU64(std::string& out, std::uint64_t value) {
             for (int i = 0; i < 8; i++) {
                 out.push_back((char) ((value >> (i * 8)) & 0xFF));
             }
         }
+#endif
 
         bool trailerOf(const std::filesystem::path& file, std::uint64_t& offset, std::uint64_t& length,
                        std::string* digest) {
@@ -412,6 +414,7 @@ namespace Customization {
             return true;
         }
 
+#if defined(_WIN32)
         bool upxPacked(const std::filesystem::path& exe) {
             std::ifstream in(exe, std::ios::binary);
             std::string head(4096, '\0');
@@ -420,7 +423,6 @@ namespace Customization {
             return head.find("UPX!") != std::string::npos;
         }
 
-#if defined(_WIN32)
 #pragma pack(push, 2)
         struct IconEntry {
             BYTE width;
@@ -534,6 +536,7 @@ namespace Customization {
         }
 #endif
 
+#if !defined(__APPLE__)
         bool copyProgram(const std::filesystem::path& output, const std::string& ico, std::string& error) {
             std::filesystem::path exe = selfPath();
             std::error_code ec;
@@ -565,6 +568,7 @@ namespace Customization {
 #endif
             return true;
         }
+#endif
 
         int makePack(const std::filesystem::path& source, const std::filesystem::path& output, std::string& error) {
             std::filesystem::path pack;
@@ -718,8 +722,8 @@ namespace Customization {
             code = makePack(blb::path_from_utf8(source), blb::path_from_utf8(target), error);
         }
         std::string message = code == 0 ? "已生成定制版：" + target : "生成定制版失败：" + error;
-        bool quiet = std::find(args.begin(), args.end(), "--quiet") != args.end();
 #if defined(_WIN32)
+        bool quiet = std::find(args.begin(), args.end(), "--quiet") != args.end();
         int size = MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, nullptr, 0);
         std::wstring wide((size_t) std::max(size, 1), L'\0');
         MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, wide.data(), size);

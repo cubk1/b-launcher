@@ -16,8 +16,8 @@ namespace ThemeStore {
         std::string name;
         bool builtIn = false;
         bool packed = false;
-        std::filesystem::path zip;
-        std::string prefix;
+        std::filesystem::path zip{};
+        std::string prefix{};
     };
 
     struct Source {
