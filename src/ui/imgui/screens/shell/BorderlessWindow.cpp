@@ -488,6 +488,7 @@ bool BorderlessWindow::createGlContext(HGLRC share) {
 }
 
 void BorderlessWindow::destroy() {
+    imguiContext = nullptr;
     releaseResize();
     shadow.reset();
     if (glContext != nullptr) {
@@ -816,8 +817,7 @@ LRESULT WINAPI BorderlessWindow::windowProc(HWND hwnd, UINT msg, WPARAM wParam, 
     }
     auto* self = reinterpret_cast<BorderlessWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     ImGuiContext* previous = ImGui::GetCurrentContext();
-    ImGuiContext* target =
-            self != nullptr && self->imguiContext != nullptr ? (ImGuiContext*) self->imguiContext : previous;
+    ImGuiContext* target = self != nullptr ? (ImGuiContext*) self->imguiContext : nullptr;
     if (target != nullptr) {
         ImGui::SetCurrentContext(target);
         bool handled = ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam) != 0;

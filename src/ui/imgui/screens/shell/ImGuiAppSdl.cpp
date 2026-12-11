@@ -491,6 +491,7 @@ namespace ImGuiApp {
         shutdownSubsystems();
         window.makeCurrent();
         ShaderUtil::shutdown();
+        window.imguiContext = nullptr;
         window.shutdownImGui();
         ImGui::DestroyContext();
         UiFont::shutdown();

@@ -405,6 +405,7 @@ namespace ImGuiApp {
             wglMakeCurrent(window.deviceContext, window.glContext);
         }
         ShaderUtil::shutdown();
+        window.imguiContext = nullptr;
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
