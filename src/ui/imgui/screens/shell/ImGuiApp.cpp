@@ -253,7 +253,16 @@ namespace ImGuiApp {
         WindowIcons icons;
         FramePacer pacer(refreshMs(window.hwnd));
 
+        bool inFrame = false;
         auto frame = [&]() {
+            if (inFrame) {
+                return;
+            }
+            struct FrameGuard {
+                bool& active;
+                explicit FrameGuard(bool& active) : active(active) { active = true; }
+                ~FrameGuard() { active = false; }
+            } frameGuard(inFrame);
             syncThemeFrame();
             window.setCornerRadius((int) std::lround(ThemeStyle::current().windowRadius));
             float next = dpiScale * Appearance::zoom() / 100.0f;
@@ -332,12 +341,15 @@ namespace ImGuiApp {
         int modalWidth = 0;
         int modalHeight = 0;
         window.onModalFrame = [&]() {
+            if (inFrame) {
+                return;
+            }
             bool resized = window.width != modalWidth || window.height != modalHeight;
             double gap = UiState::animating() || Notifications::active() ? std::max(pacer.frameMs, MODAL_FRAME_MS)
                                                                          : MODAL_IDLE_MS;
-            // A proposed size needs a complete frame before the native sizing
-            // loop moves the window. Only throttle frames with no resize.
-            if (!window.preparingResize() && !resized && sinceMs(lastModal) < gap) {
+            // A proposed size or resize handoff needs a complete frame immediately.
+            // Only throttle modal timer frames when the size has not changed.
+            if (!window.mustDrawModal() && !resized && sinceMs(lastModal) < gap) {
                 return;
             }
             modalWidth = window.width;

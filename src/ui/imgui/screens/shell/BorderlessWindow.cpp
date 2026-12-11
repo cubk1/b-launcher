@@ -74,9 +74,15 @@ namespace {
     // notifications from drawing again or deleting a surface still in use.
     struct ModalFrameGuard {
         bool& active;
-        explicit ModalFrameGuard(bool& active) : active(active) { active = true; }
-        ~ModalFrameGuard() { active = false; }
+        bool previous;
+        explicit ModalFrameGuard(bool& active, bool next = true) : active(active), previous(active) { active = next; }
+        ~ModalFrameGuard() { active = previous; }
     };
+
+    bool covers(const RECT& outer, const RECT& inner) {
+        return outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right &&
+                outer.bottom >= inner.bottom;
+    }
 
     int queryWindowDpi(HWND hwnd, HDC dc) {
         using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
@@ -222,7 +228,7 @@ void BorderlessWindow::cloak(bool on) {
     }
 }
 
-void BorderlessWindow::applyRegion() {
+void BorderlessWindow::applyRegion(bool redraw) {
     if (!regionCorners) {
         return;
     }
@@ -243,14 +249,15 @@ void BorderlessWindow::applyRegion() {
         }
         return;
     }
+    BOOL paint = redraw ? TRUE : FALSE;
     // A maximized window is square to the screen; a region of another size would cut the window off.
     if (IsZoomed(hwnd)) {
-        SetWindowRgn(hwnd, nullptr, TRUE);
+        SetWindowRgn(hwnd, nullptr, paint);
         return;
     }
     int radius = cornerRadius();
     HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
-    if (region != nullptr && !SetWindowRgn(hwnd, region, TRUE)) {
+    if (region != nullptr && !SetWindowRgn(hwnd, region, paint)) {
         DeleteObject(region);
     }
 }
@@ -347,6 +354,22 @@ int BorderlessWindow::dpi() const {
 
 int BorderlessWindow::cornerRadius() const {
     return MulDiv(logicalRadius, dpi(), 96);
+}
+
+int BorderlessWindow::layerCornerRadius() const {
+    if (framed || IsZoomed(hwnd) || logicalRadius <= 0) {
+        return 0;
+    }
+    if (alphaCorners) {
+        return cornerRadius();
+    }
+    if (regionCorners) {
+        // The host region is suspended to a rectangle during drag; keeping the
+        // overlay opaque prevents the host's square corners from showing through.
+        return 0;
+    }
+    // Windows 11 DWM rounded corners (DWMWCP_ROUNDSMALL = 4dp, DWMWCP_ROUND = 8dp).
+    return MulDiv(logicalRadius <= 4 ? 4 : 8, dpi(), 96);
 }
 
 int BorderlessWindow::cornerPreference() const {
@@ -496,6 +519,7 @@ void BorderlessWindow::destroy() {
 }
 
 void BorderlessWindow::show(bool maximized) {
+    ModalFrameGuard guard(showing);
     ShowWindow(hwnd, maximized && resizable ? SW_SHOWMAXIMIZED : SW_SHOW);
     UpdateWindow(hwnd);
 }
@@ -624,6 +648,10 @@ bool BorderlessWindow::preparingResize() const {
     return resizeSurface && resizeSurface->preparing();
 }
 
+bool BorderlessWindow::mustDrawModal() const {
+    return preparingResize() || forceModal;
+}
+
 void BorderlessWindow::prepareResize(int clientWidth, int clientHeight, bool refresh) {
     if (!onModalFrame || inModalFrame || clientWidth <= 0 || clientHeight <= 0 ||
         (!refresh && clientWidth == width && clientHeight == height &&
@@ -657,20 +685,62 @@ void BorderlessWindow::prepareResize(int clientWidth, int clientHeight, bool ref
     }
 }
 
-void BorderlessWindow::showResizeLayer(const RECT& position) {
+void BorderlessWindow::stageResizeLayer() {
     if (!inSizeMove || inModalFrame || !resizeSurface) {
         return;
     }
     {
         ModalFrameGuard guard(inModalFrame);
-        if (resizeSurface->updateLayer(hwnd, position)) {
+        resizeSurface->stageLayer(layerCornerRadius());
+    }
+    if (!inSizeMove) {
+        releaseResize();
+    }
+}
+
+void BorderlessWindow::commitResizeLayer(const RECT& position) {
+    if (!inSizeMove || inModalFrame || !resizeSurface) {
+        return;
+    }
+    bool updated = false;
+    bool revealed = false;
+    {
+        ModalFrameGuard guard(inModalFrame);
+        updated = resizeSurface->commitLayer(hwnd, position, &revealed);
+        if (updated) {
             lastResizeFrame = GetTickCount64();
         }
     }
-    // Follow the temporary layer, which moves before the window itself.
-    syncShadow(&position);
+    if (updated) {
+        // Keep the shadow synchronized with the temporary layer.
+        syncShadow(&position);
+        if (revealed && inSizeMove && resizeSurface) {
+            if (alphaCorners && !framed && !IsZoomed(hwnd)) {
+                ModalFrameGuard guard(inModalFrame);
+                resizeSurface->clearHost();
+            }
+            // Wait for DWM to latch the overlay (and transparent host on Win10)
+            // before the native resize loop moves or resizes the host window.
+            DwmFlush();
+        }
+    }
     if (!inSizeMove) {
         releaseResize();
+    }
+}
+
+void BorderlessWindow::handleResizeStep(const RECT& proposed) {
+    prepareResize(proposed.right - proposed.left, proposed.bottom - proposed.top);
+    if (!resizeSurface) {
+        return;
+    }
+    stageResizeLayer();
+    RECT current;
+    // When growing, commit the overlay before SetWindowPos so it covers the
+    // expanded host area immediately. When shrinking any edge, keep the larger
+    // overlay covering the host until WM_WINDOWPOSCHANGED shrinks the host first.
+    if (GetWindowRect(hwnd, &current) && covers(proposed, current)) {
+        commitResizeLayer(proposed);
     }
 }
 
@@ -687,10 +757,15 @@ void BorderlessWindow::modalFrame() {
     if (!onModalFrame || inModalFrame || IsIconic(hwnd)) {
         return;
     }
+    bool hadLayer = resizeSurface && resizeSurface->layerVisible();
     {
         ModalFrameGuard guard(inModalFrame);
         if (!resizeSurface || !resizeSurface->present(width, height, inSizeMove, [this] { cutCorners(); })) {
+            ModalFrameGuard force(forceModal, !inSizeMove || hadLayer);
             onModalFrame();
+            if (hadLayer && resizeSurface && resizeSurface->layerVisible()) {
+                resizeSurface->finishHandoff();
+            }
         }
     }
     if (!inSizeMove) {
@@ -784,8 +859,7 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             if (inSizeMove && resizable && !framed && !IsZoomed(hwnd)) {
                 // This precedes SetWindowPos, before the compositor sees the new
                 // position. WM_WINDOWPOSCHANGING is also kept for programmatic sizes.
-                prepareResize(proposed->right - proposed->left, proposed->bottom - proposed->top);
-                showResizeLayer(*proposed);
+                handleResizeStep(*proposed);
             }
             return TRUE;
         }
@@ -794,7 +868,6 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             auto* position = reinterpret_cast<WINDOWPOS*>(lParam);
             if (inSizeMove && resizable && !framed && !IsZoomed(hwnd) && (position->flags & SWP_NOSIZE) == 0) {
                 // Render the next size while the previous position is still on screen.
-                prepareResize(position->cx, position->cy);
                 RECT proposed;
                 GetWindowRect(hwnd, &proposed);
                 if ((position->flags & SWP_NOMOVE) == 0) {
@@ -803,17 +876,26 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
                 }
                 proposed.right = proposed.left + position->cx;
                 proposed.bottom = proposed.top + position->cy;
-                showResizeLayer(proposed);
+                handleResizeStep(proposed);
             }
             return result;
         }
         case WM_WINDOWPOSCHANGED: {
             LRESULT result = DefWindowProcW(hwnd, msg, wParam, lParam);
             const auto* position = reinterpret_cast<const WINDOWPOS*>(lParam);
-            if (inSizeMove && !inModalFrame && (position->flags & SWP_NOSIZE) == 0) {
-                // WM_SIZE invalidated the client. Present after both its size and
-                // position notifications have completed, before the next resize.
-                UpdateWindow(hwnd);
+            bool sized = (position->flags & SWP_NOSIZE) == 0;
+            if (inSizeMove && !inModalFrame) {
+                if (resizeSurface && resizeSurface->hasStagedLayer() && (sized || resizeSurface->layerVisible())) {
+                    RECT actual;
+                    if (GetWindowRect(hwnd, &actual)) {
+                        commitResizeLayer(actual);
+                    }
+                }
+                if (sized) {
+                    // WM_SIZE invalidated the client. Present after both its size and
+                    // position notifications have completed, before the next resize.
+                    UpdateWindow(hwnd);
+                }
             }
             syncShadow(nullptr, (position->flags & SWP_HIDEWINDOW) != 0);
             return result;
@@ -884,19 +966,26 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         case WM_SIZE:
             if (resizable && wParam != SIZE_MINIMIZED) {
-                width = LOWORD(lParam);
-                height = HIWORD(lParam);
+                int nextWidth = LOWORD(lParam);
+                int nextHeight = HIWORD(lParam);
+                bool changed = nextWidth != width || nextHeight != height;
+                width = nextWidth;
+                height = nextHeight;
                 applyRegion();
                 if (inSizeMove) {
                     // Wait until the native position/size operation has returned
                     // before submitting the prepared image to the window drawable.
                     InvalidateRect(hwnd, nullptr, FALSE);
                     lastResizeFrame = GetTickCount64();
+                } else if (changed && !showing && onModalFrame && IsWindowVisible(hwnd)) {
+                    pendingPaint = true;
+                    InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }
             break;
         case WM_PAINT:
-            if (inSizeMove && onModalFrame) {
+            if ((inSizeMove || pendingPaint) && onModalFrame) {
+                pendingPaint = false;
                 PAINTSTRUCT paint;
                 BeginPaint(hwnd, &paint);
                 modalFrame();
@@ -913,7 +1002,7 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             KillTimer(hwnd, 1);
             if (regionSuspended) {
                 regionSuspended = false;
-                applyRegion();
+                applyRegion(false);
             }
             modalFrame();
             releaseResize();
@@ -925,9 +1014,10 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (inSizeMove && GetTickCount64() - lastResizeFrame >= 50) {
                     if (resizeSurface && resizeSurface->hasLayer() && !inModalFrame) {
                         prepareResize(width, height, true);
+                        stageResizeLayer();
                         RECT position;
                         if (GetWindowRect(hwnd, &position)) {
-                            showResizeLayer(position);
+                            commitResizeLayer(position);
                         }
                     }
                     modalFrame();

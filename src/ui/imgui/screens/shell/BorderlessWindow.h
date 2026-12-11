@@ -60,6 +60,7 @@ public:
     bool maximized() const;
     bool sizing() const;
     bool preparingResize() const;
+    bool mustDrawModal() const;
     void close();
     void setDarkMode(bool dark);
     void setCornerRadius(int logical);
@@ -76,11 +77,12 @@ private:
     LRESULT handle(UINT msg, WPARAM wParam, LPARAM lParam);
     DWORD style() const;
     void applyFrame();
-    void applyRegion();
+    void applyRegion(bool redraw = true);
     bool composeAlpha(bool on);
     bool alphaPixels() const;
     int dpi() const;
     int cornerRadius() const;
+    int layerCornerRadius() const;
     int cornerPreference() const;
     void cutCorners();
     void syncShadow(const RECT* bounds, bool hiding = false);
@@ -92,11 +94,16 @@ private:
     HICON smallIcon = nullptr;
     bool inSizeMove = false;
     bool inModalFrame = false;
+    bool forceModal = false;
+    bool pendingPaint = false;
+    bool showing = false;
     ULONGLONG lastResizeFrame = 0;
 
     void modalFrame();
     void prepareResize(int clientWidth, int clientHeight, bool refresh = false);
-    void showResizeLayer(const RECT& position);
+    void stageResizeLayer();
+    void commitResizeLayer(const RECT& position);
+    void handleResizeStep(const RECT& proposed);
     void releaseResize();
 
     std::unique_ptr<ResizeSurface> resizeSurface;

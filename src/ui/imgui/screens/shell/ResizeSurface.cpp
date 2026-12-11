@@ -5,8 +5,56 @@
 #include <GL/gl.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 namespace {
+    constexpr DWORD DWMWA_TRANSITIONS_FORCEDISABLED_ = 3;
+
+    void applyRoundedAlpha(void* bits, int stride, int width, int height, int radius) {
+        auto* data = static_cast<uint32_t*>(bits);
+        // Ensure the interior is fully opaque so UpdateLayeredWindow(ULW_ALPHA)
+        // never bleeds the desktop through.
+        for (int y = 0; y < height; y++) {
+            uint32_t* row = data + (size_t) y * stride;
+            for (int x = 0; x < width; x++) {
+                row[x] |= 0xFF000000u;
+            }
+        }
+        float halfW = (float) width * 0.5f;
+        float halfH = (float) height * 0.5f;
+        float r = std::min((float) radius, std::min(halfW, halfH));
+        int side = std::min({(int) std::ceil(r) + 1, width, height});
+        auto maskBox = [&](int x0, int y0) {
+            for (int dy = 0; dy < side; dy++) {
+                int y = y0 + dy;
+                uint32_t* row = data + (size_t) y * stride;
+                float qy = std::fabs((float) y + 0.5f - halfH) - halfH + r;
+                for (int dx = 0; dx < side; dx++) {
+                    int x = x0 + dx;
+                    float qx = std::fabs((float) x + 0.5f - halfW) - halfW + r;
+                    float dist = std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) +
+                            std::min(std::max(qx, qy), 0.0f) - r;
+                    float coverage = std::clamp(0.5f - dist, 0.0f, 1.0f);
+                    uint32_t a = (uint32_t) std::lround(coverage * 255.0f);
+                    if (a == 0u) {
+                        row[x] = 0u;
+                    } else if (a < 255u) {
+                        uint32_t c = row[x];
+                        uint32_t b = ((c & 0xFFu) * a + 127u) / 255u;
+                        uint32_t g = (((c >> 8) & 0xFFu) * a + 127u) / 255u;
+                        uint32_t red = (((c >> 16) & 0xFFu) * a + 127u) / 255u;
+                        row[x] = (a << 24) | (red << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        };
+        maskBox(0, 0);
+        maskBox(width - side, 0);
+        maskBox(0, height - side);
+        maskBox(width - side, height - side);
+    }
+
     struct CurrentGl {
         HDC previousDc = wglGetCurrentDC();
         HGLRC previous = wglGetCurrentContext();
@@ -70,6 +118,21 @@ bool ResizeSurface::hasLayer() const {
     return layer != nullptr;
 }
 
+bool ResizeSurface::layerVisible() const {
+    return layer != nullptr && IsWindowVisible(layer) != FALSE;
+}
+
+bool ResizeSurface::hasStagedLayer() const {
+    return staged;
+}
+
+void ResizeSurface::hideLayer() {
+    if (layer != nullptr && IsWindowVisible(layer)) {
+        ShowWindow(layer, SW_HIDE);
+    }
+    layerCurrent = false;
+}
+
 void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::function<void()>& drawFrame, bool refresh) {
     if (drawing || !drawFrame || clientWidth <= 0 || clientHeight <= 0 || !UiGL::loaded() ||
         !UiGL::BlitFramebuffer || !UiGL::CheckFramebufferStatus) {
@@ -125,6 +188,7 @@ void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::functi
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     };
     ready = false;
+    staged = false;
     layerCurrent = false;
     if (complete) {
         width = clientWidth;
@@ -140,13 +204,13 @@ void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::functi
     restore();
 }
 
-bool ResizeSurface::updateLayer(HWND owner, const RECT& position) {
-    if (drawing || !ready || !IsWindowVisible(owner) ||
-        width != position.right - position.left || height != position.bottom - position.top) {
+bool ResizeSurface::stageLayer(int cornerRadius) {
+    if (drawing || !ready || width <= 0 || height <= 0) {
         return false;
     }
-    if (layerCurrent && EqualRect(&layerRect, &position)) {
-        return false;
+    cornerRadius = std::max(0, cornerRadius);
+    if (staged && stagedCornerRadius == cornerRadius) {
+        return true;
     }
     CurrentGl context(deviceContext, glContext);
     if (!context.valid) {
@@ -186,6 +250,7 @@ bool ResizeSurface::updateLayer(HWND owner, const RECT& position) {
         bitmapHeight = textureHeight;
     }
 
+    GdiFlush();
     // WGL and DWM can briefly disagree about a resized drawable's origin. A
     // layered window commits its image, position and size together, so the
     // opposite edge stays fixed. Read back only during interactive resizing.
@@ -213,6 +278,27 @@ bool ResizeSurface::updateLayer(HWND owner, const RECT& position) {
     UiGL::BindBuffer(pixelPackBuffer, buffer);
     UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, read);
 
+    layerAlpha = cornerRadius > 0;
+    if (layerAlpha) {
+        applyRoundedAlpha(pixels, bitmapWidth, width, height, cornerRadius);
+    }
+    staged = true;
+    stagedCornerRadius = cornerRadius;
+    layerCurrent = false;
+    return true;
+}
+
+bool ResizeSurface::commitLayer(HWND owner, const RECT& position, bool* revealed) {
+    if (revealed != nullptr) {
+        *revealed = false;
+    }
+    if (drawing || !ready || !staged || !IsWindowVisible(owner) ||
+        width != position.right - position.left || height != position.bottom - position.top) {
+        return false;
+    }
+    if (layerCurrent && EqualRect(&layerRect, &position)) {
+        return false;
+    }
     if (!layer) {
         // This window must have no CS_OWNDC, unlike the OpenGL host. It is owned
         // by the host and passes mouse input through without taking focus.
@@ -221,27 +307,85 @@ bool ResizeSurface::updateLayer(HWND owner, const RECT& position) {
         if (!layer) {
             return false;
         }
+        BOOL disableTransitions = TRUE;
+        DwmSetWindowAttribute(layer, DWMWA_TRANSITIONS_FORCEDISABLED_, &disableTransitions, sizeof(disableTransitions));
     }
+    bool wasVisible = IsWindowVisible(layer) != FALSE;
     POINT destination = {position.left, position.top};
     POINT source = {0, bitmapHeight - height};
     SIZE size = {width, height};
-    if (!UpdateLayeredWindow(layer, nullptr, &destination, &size, layerDc, &source, 0, nullptr, ULW_OPAQUE)) {
-        ShowWindow(layer, SW_HIDE);
-        layerCurrent = false;
+    BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    BOOL updated = layerAlpha
+            ? UpdateLayeredWindow(layer, nullptr, &destination, &size, layerDc, &source, 0, &blend, ULW_ALPHA)
+            : UpdateLayeredWindow(layer, nullptr, &destination, &size, layerDc, &source, 0, nullptr, ULW_OPAQUE);
+    if (!updated) {
+        hideLayer();
         return false;
     }
-    ShowWindow(layer, SW_SHOWNOACTIVATE);
+    if (!wasVisible) {
+        ShowWindow(layer, SW_SHOWNOACTIVATE);
+        if (revealed != nullptr) {
+            *revealed = true;
+        }
+    }
     layerRect = position;
     layerCurrent = true;
     return true;
 }
 
+void ResizeSurface::clearHost() {
+    CurrentGl context(deviceContext, glContext);
+    if (!context.valid) {
+        return;
+    }
+    GLint draw = 0;
+    GLfloat clearColor[4] = {};
+    GLboolean colorMask[4] = {};
+    glGetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
+    glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
+    GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    UiGL::BindFramebuffer(UGL_DRAW_FRAMEBUFFER, 0);
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    UiGL::BindFramebuffer(UGL_DRAW_FRAMEBUFFER, draw);
+    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
+    if (scissor) {
+        glEnable(GL_SCISSOR_TEST);
+    }
+
+    using SwapInterval = BOOL(WINAPI*)(int);
+    using GetSwapInterval = int(WINAPI*)();
+    auto setInterval = reinterpret_cast<SwapInterval>(UiGL::extensionProc("wglSwapIntervalEXT"));
+    auto getInterval = reinterpret_cast<GetSwapInterval>(UiGL::extensionProc("wglGetSwapIntervalEXT"));
+    int interval = getInterval ? getInterval() : 0;
+    if (setInterval && interval != 0) {
+        setInterval(0);
+    }
+    SwapBuffers(deviceContext);
+    glFinish();
+    if (setInterval && interval != 0) {
+        setInterval(interval);
+    }
+}
+
+void ResizeSurface::finishHandoff() {
+    if (!layerVisible()) {
+        return;
+    }
+    CurrentGl context(deviceContext, glContext);
+    if (context.valid) {
+        glFinish();
+    }
+    DwmFlush();
+    hideLayer();
+}
+
 bool ResizeSurface::present(int clientWidth, int clientHeight, bool keepLayer, const std::function<void()>& finish) {
     if (!ready || width != clientWidth || height != clientHeight) {
-        if (layer) {
-            ShowWindow(layer, SW_HIDE);
-        }
-        layerCurrent = false;
         return false;
     }
     if (keepLayer && layerCurrent) {
@@ -251,25 +395,26 @@ bool ResizeSurface::present(int clientWidth, int clientHeight, bool keepLayer, c
     if (!context.valid) {
         return false;
     }
-    bool hadLayer = layer && IsWindowVisible(layer);
-    if (hadLayer) {
-        ShowWindow(layer, SW_HIDE);
-    }
+    bool hadLayer = layerVisible();
     GLint read = 0, draw = 0;
     glGetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &read);
     glGetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &draw);
     GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
     glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, width, height);
     UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, framebuffer);
     UiGL::BindFramebuffer(UGL_DRAW_FRAMEBUFFER, 0);
     UiGL::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (finish) {
+        finish();
+    }
     UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, read);
     UiGL::BindFramebuffer(UGL_DRAW_FRAMEBUFFER, draw);
     if (scissor) {
         glEnable(GL_SCISSOR_TEST);
     }
-    // Restore the OpenGL host in the same turn that removes the temporary
-    // surface. Only this handoff needs a compositor wait, not every resize step.
+    // Commit the resized OpenGL host frame to DWM while the temporary layer
+    // still covers it, then remove the layer once the host is visible in DWM.
     using SwapInterval = BOOL(WINAPI*)(int);
     using GetSwapInterval = int(WINAPI*)();
     auto setInterval = reinterpret_cast<SwapInterval>(UiGL::extensionProc("wglSwapIntervalEXT"));
@@ -278,17 +423,16 @@ bool ResizeSurface::present(int clientWidth, int clientHeight, bool keepLayer, c
     if (setInterval && interval != 0) {
         setInterval(0);
     }
-    if (finish) {
-        finish();
-    }
     SwapBuffers(deviceContext);
     if (hadLayer) {
         glFinish();
         DwmFlush();
+        hideLayer();
     }
     if (setInterval && interval != 0) {
         setInterval(interval);
     }
     ready = false;
+    staged = false;
     return true;
 }
