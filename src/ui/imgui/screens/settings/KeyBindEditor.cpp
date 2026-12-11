@@ -2,6 +2,7 @@
 #include "app/instances/Instances.h"
 #include "app/launch/GameOptions.h"
 #include "app/launch/KeyBinds.h"
+#include "app/launch/KeyboardLayout.h"
 #include "app/system/Notices.h"
 #include "ui/imgui/screens/shell/Dialog.h"
 #include "ui/imgui/screens/shell/MainWindow.h"
@@ -45,12 +46,9 @@ namespace KeyBindEditor {
     namespace blb = b_launcher_base;
 
     namespace {
-        constexpr int MAIN = 0;
-        constexpr int NAV = 1;
-        constexpr int PAD = 2;
         constexpr float BOARD_PAD = 14.0f;
-        constexpr float BOARD_ROWS = 6.25f;
-        constexpr float KEYBOARD_UNITS = 23.0f;
+        constexpr float BOARD_ROWS = KeyboardLayout::HEIGHT_UNITS;
+        constexpr float KEYBOARD_UNITS = KeyboardLayout::WIDTH_UNITS;
         constexpr float DESK_GAP = 3.0f;
         constexpr float RAIL_ROW = 36.0f;
         constexpr float RAIL_MIN = 170.0f;
@@ -77,13 +75,6 @@ namespace KeyBindEditor {
             float y;
             float w;
             float h;
-            ImGuiKey key;
-        };
-
-        struct Item {
-            const char* name;
-            const char* label;
-            float w;
             ImGuiKey key;
         };
 
@@ -133,161 +124,124 @@ namespace KeyBindEditor {
         std::vector<CopyRow> copyRows;
         std::filesystem::path copyFrom;
 
-        const Item SPACER{nullptr, nullptr, 1.0f, ImGuiKey_None};
-        const Item HALF{nullptr, nullptr, 0.5f, ImGuiKey_None};
-
-        void addRow(std::vector<Cap>& caps, float y, std::initializer_list<Item> items, float h = 1.0f) {
-            float x = 0.0f;
-            for (const Item& item : items) {
-                if (item.name != nullptr) {
-                    caps.push_back(Cap{item.name, item.label, x, y, item.w, h, item.key});
-                }
-                x += item.w;
-            }
-        }
-
-        std::vector<Cap> build(int section) {
-            std::vector<Cap> caps;
-            if (section == MAIN) {
-                addRow(caps, 0.0f,
-                       {{"key.keyboard.escape", "Esc", 1, ImGuiKey_Escape},
-                        SPACER,
-                        {"key.keyboard.f1", "F1", 1, ImGuiKey_F1},
-                        {"key.keyboard.f2", "F2", 1, ImGuiKey_F2},
-                        {"key.keyboard.f3", "F3", 1, ImGuiKey_F3},
-                        {"key.keyboard.f4", "F4", 1, ImGuiKey_F4},
-                        HALF,
-                        {"key.keyboard.f5", "F5", 1, ImGuiKey_F5},
-                        {"key.keyboard.f6", "F6", 1, ImGuiKey_F6},
-                        {"key.keyboard.f7", "F7", 1, ImGuiKey_F7},
-                        {"key.keyboard.f8", "F8", 1, ImGuiKey_F8},
-                        HALF,
-                        {"key.keyboard.f9", "F9", 1, ImGuiKey_F9},
-                        {"key.keyboard.f10", "F10", 1, ImGuiKey_F10},
-                        {"key.keyboard.f11", "F11", 1, ImGuiKey_F11},
-                        {"key.keyboard.f12", "F12", 1, ImGuiKey_F12}});
-                addRow(caps, 1.25f,
-                       {{"key.keyboard.grave.accent", "`", 1, ImGuiKey_GraveAccent},
-                        {"key.keyboard.1", "1", 1, ImGuiKey_1},
-                        {"key.keyboard.2", "2", 1, ImGuiKey_2},
-                        {"key.keyboard.3", "3", 1, ImGuiKey_3},
-                        {"key.keyboard.4", "4", 1, ImGuiKey_4},
-                        {"key.keyboard.5", "5", 1, ImGuiKey_5},
-                        {"key.keyboard.6", "6", 1, ImGuiKey_6},
-                        {"key.keyboard.7", "7", 1, ImGuiKey_7},
-                        {"key.keyboard.8", "8", 1, ImGuiKey_8},
-                        {"key.keyboard.9", "9", 1, ImGuiKey_9},
-                        {"key.keyboard.0", "0", 1, ImGuiKey_0},
-                        {"key.keyboard.minus", "-", 1, ImGuiKey_Minus},
-                        {"key.keyboard.equal", "=", 1, ImGuiKey_Equal},
-                        {"key.keyboard.backspace", "Backspace", 2, ImGuiKey_Backspace}});
-                addRow(caps, 2.25f,
-                       {{"key.keyboard.tab", "Tab", 1.5f, ImGuiKey_Tab},
-                        {"key.keyboard.q", "Q", 1, ImGuiKey_Q},
-                        {"key.keyboard.w", "W", 1, ImGuiKey_W},
-                        {"key.keyboard.e", "E", 1, ImGuiKey_E},
-                        {"key.keyboard.r", "R", 1, ImGuiKey_R},
-                        {"key.keyboard.t", "T", 1, ImGuiKey_T},
-                        {"key.keyboard.y", "Y", 1, ImGuiKey_Y},
-                        {"key.keyboard.u", "U", 1, ImGuiKey_U},
-                        {"key.keyboard.i", "I", 1, ImGuiKey_I},
-                        {"key.keyboard.o", "O", 1, ImGuiKey_O},
-                        {"key.keyboard.p", "P", 1, ImGuiKey_P},
-                        {"key.keyboard.left.bracket", "[", 1, ImGuiKey_LeftBracket},
-                        {"key.keyboard.right.bracket", "]", 1, ImGuiKey_RightBracket},
-                        {"key.keyboard.backslash", "\\", 1.5f, ImGuiKey_Backslash}});
-                addRow(caps, 3.25f,
-                       {{"key.keyboard.caps.lock", "Caps Lock", 1.75f, ImGuiKey_CapsLock},
-                        {"key.keyboard.a", "A", 1, ImGuiKey_A},
-                        {"key.keyboard.s", "S", 1, ImGuiKey_S},
-                        {"key.keyboard.d", "D", 1, ImGuiKey_D},
-                        {"key.keyboard.f", "F", 1, ImGuiKey_F},
-                        {"key.keyboard.g", "G", 1, ImGuiKey_G},
-                        {"key.keyboard.h", "H", 1, ImGuiKey_H},
-                        {"key.keyboard.j", "J", 1, ImGuiKey_J},
-                        {"key.keyboard.k", "K", 1, ImGuiKey_K},
-                        {"key.keyboard.l", "L", 1, ImGuiKey_L},
-                        {"key.keyboard.semicolon", ";", 1, ImGuiKey_Semicolon},
-                        {"key.keyboard.apostrophe", "'", 1, ImGuiKey_Apostrophe},
-                        {"key.keyboard.enter", "Enter", 2.25f, ImGuiKey_Enter}});
-                addRow(caps, 4.25f,
-                       {{"key.keyboard.left.shift", "Shift", 2.25f, ImGuiKey_LeftShift},
-                        {"key.keyboard.z", "Z", 1, ImGuiKey_Z},
-                        {"key.keyboard.x", "X", 1, ImGuiKey_X},
-                        {"key.keyboard.c", "C", 1, ImGuiKey_C},
-                        {"key.keyboard.v", "V", 1, ImGuiKey_V},
-                        {"key.keyboard.b", "B", 1, ImGuiKey_B},
-                        {"key.keyboard.n", "N", 1, ImGuiKey_N},
-                        {"key.keyboard.m", "M", 1, ImGuiKey_M},
-                        {"key.keyboard.comma", ",", 1, ImGuiKey_Comma},
-                        {"key.keyboard.period", ".", 1, ImGuiKey_Period},
-                        {"key.keyboard.slash", "/", 1, ImGuiKey_Slash},
-                        {"key.keyboard.right.shift", "Shift", 2.75f, ImGuiKey_RightShift}});
-                addRow(caps, 5.25f,
-                       {{"key.keyboard.left.control", "Ctrl", 1.25f, ImGuiKey_LeftCtrl},
-                        {"key.keyboard.left.win", "Win", 1.25f, ImGuiKey_LeftSuper},
-                        {"key.keyboard.left.alt", "Alt", 1.25f, ImGuiKey_LeftAlt},
-                        {"key.keyboard.space", "", 6.25f, ImGuiKey_Space},
-                        {"key.keyboard.right.alt", "Alt", 1.25f, ImGuiKey_RightAlt},
-                        {"key.keyboard.right.win", "Win", 1.25f, ImGuiKey_RightSuper},
-                        {"key.keyboard.menu", "Menu", 1.25f, ImGuiKey_Menu},
-                        {"key.keyboard.right.control", "Ctrl", 1.25f, ImGuiKey_RightCtrl}});
-            } else if (section == NAV) {
-                addRow(caps, 0.0f,
-                       {{"key.keyboard.print.screen", "PrtSc", 1, ImGuiKey_PrintScreen},
-                        {"key.keyboard.scroll.lock", "ScrLk", 1, ImGuiKey_ScrollLock},
-                        {"key.keyboard.pause", "Pause", 1, ImGuiKey_Pause}});
-                addRow(caps, 1.25f,
-                       {{"key.keyboard.insert", "Ins", 1, ImGuiKey_Insert},
-                        {"key.keyboard.home", "Home", 1, ImGuiKey_Home},
-                        {"key.keyboard.page.up", "PgUp", 1, ImGuiKey_PageUp}});
-                addRow(caps, 2.25f,
-                       {{"key.keyboard.delete", "Del", 1, ImGuiKey_Delete},
-                        {"key.keyboard.end", "End", 1, ImGuiKey_End},
-                        {"key.keyboard.page.down", "PgDn", 1, ImGuiKey_PageDown}});
-                addRow(caps, 4.25f, {SPACER, {"key.keyboard.up", "↑", 1, ImGuiKey_UpArrow}, SPACER});
-                addRow(caps, 5.25f,
-                       {{"key.keyboard.left", "←", 1, ImGuiKey_LeftArrow},
-                        {"key.keyboard.down", "↓", 1, ImGuiKey_DownArrow},
-                        {"key.keyboard.right", "→", 1, ImGuiKey_RightArrow}});
-            } else if (section == PAD) {
-                addRow(caps, 1.25f,
-                       {{"key.keyboard.num.lock", "Num", 1, ImGuiKey_NumLock},
-                        {"key.keyboard.keypad.divide", "/", 1, ImGuiKey_KeypadDivide},
-                        {"key.keyboard.keypad.multiply", "*", 1, ImGuiKey_KeypadMultiply},
-                        {"key.keyboard.keypad.subtract", "-", 1, ImGuiKey_KeypadSubtract}});
-                addRow(caps, 2.25f,
-                       {{"key.keyboard.keypad.7", "7", 1, ImGuiKey_Keypad7},
-                        {"key.keyboard.keypad.8", "8", 1, ImGuiKey_Keypad8},
-                        {"key.keyboard.keypad.9", "9", 1, ImGuiKey_Keypad9}});
-                caps.push_back(Cap{"key.keyboard.keypad.add", "+", 3.0f, 2.25f, 1.0f, 2.0f, ImGuiKey_KeypadAdd});
-                addRow(caps, 3.25f,
-                       {{"key.keyboard.keypad.4", "4", 1, ImGuiKey_Keypad4},
-                        {"key.keyboard.keypad.5", "5", 1, ImGuiKey_Keypad5},
-                        {"key.keyboard.keypad.6", "6", 1, ImGuiKey_Keypad6}});
-                addRow(caps, 4.25f,
-                       {{"key.keyboard.keypad.1", "1", 1, ImGuiKey_Keypad1},
-                        {"key.keyboard.keypad.2", "2", 1, ImGuiKey_Keypad2},
-                        {"key.keyboard.keypad.3", "3", 1, ImGuiKey_Keypad3}});
-                caps.push_back(
-                        Cap{"key.keyboard.keypad.enter", "Enter", 3.0f, 4.25f, 1.0f, 2.0f, ImGuiKey_KeypadEnter});
-                addRow(caps, 5.25f,
-                       {{"key.keyboard.keypad.0", "0", 2, ImGuiKey_Keypad0},
-                        {"key.keyboard.keypad.decimal", ".", 1, ImGuiKey_KeypadDecimal}});
-            }
-            return caps;
+        ImGuiKey imguiKeyOf(std::string_view name) {
+            static const std::unordered_map<std::string_view, ImGuiKey> map = {
+                    {"key.keyboard.escape", ImGuiKey_Escape},
+                    {"key.keyboard.f1", ImGuiKey_F1},
+                    {"key.keyboard.f2", ImGuiKey_F2},
+                    {"key.keyboard.f3", ImGuiKey_F3},
+                    {"key.keyboard.f4", ImGuiKey_F4},
+                    {"key.keyboard.f5", ImGuiKey_F5},
+                    {"key.keyboard.f6", ImGuiKey_F6},
+                    {"key.keyboard.f7", ImGuiKey_F7},
+                    {"key.keyboard.f8", ImGuiKey_F8},
+                    {"key.keyboard.f9", ImGuiKey_F9},
+                    {"key.keyboard.f10", ImGuiKey_F10},
+                    {"key.keyboard.f11", ImGuiKey_F11},
+                    {"key.keyboard.f12", ImGuiKey_F12},
+                    {"key.keyboard.grave.accent", ImGuiKey_GraveAccent},
+                    {"key.keyboard.1", ImGuiKey_1},
+                    {"key.keyboard.2", ImGuiKey_2},
+                    {"key.keyboard.3", ImGuiKey_3},
+                    {"key.keyboard.4", ImGuiKey_4},
+                    {"key.keyboard.5", ImGuiKey_5},
+                    {"key.keyboard.6", ImGuiKey_6},
+                    {"key.keyboard.7", ImGuiKey_7},
+                    {"key.keyboard.8", ImGuiKey_8},
+                    {"key.keyboard.9", ImGuiKey_9},
+                    {"key.keyboard.0", ImGuiKey_0},
+                    {"key.keyboard.minus", ImGuiKey_Minus},
+                    {"key.keyboard.equal", ImGuiKey_Equal},
+                    {"key.keyboard.backspace", ImGuiKey_Backspace},
+                    {"key.keyboard.tab", ImGuiKey_Tab},
+                    {"key.keyboard.q", ImGuiKey_Q},
+                    {"key.keyboard.w", ImGuiKey_W},
+                    {"key.keyboard.e", ImGuiKey_E},
+                    {"key.keyboard.r", ImGuiKey_R},
+                    {"key.keyboard.t", ImGuiKey_T},
+                    {"key.keyboard.y", ImGuiKey_Y},
+                    {"key.keyboard.u", ImGuiKey_U},
+                    {"key.keyboard.i", ImGuiKey_I},
+                    {"key.keyboard.o", ImGuiKey_O},
+                    {"key.keyboard.p", ImGuiKey_P},
+                    {"key.keyboard.left.bracket", ImGuiKey_LeftBracket},
+                    {"key.keyboard.right.bracket", ImGuiKey_RightBracket},
+                    {"key.keyboard.backslash", ImGuiKey_Backslash},
+                    {"key.keyboard.caps.lock", ImGuiKey_CapsLock},
+                    {"key.keyboard.a", ImGuiKey_A},
+                    {"key.keyboard.s", ImGuiKey_S},
+                    {"key.keyboard.d", ImGuiKey_D},
+                    {"key.keyboard.f", ImGuiKey_F},
+                    {"key.keyboard.g", ImGuiKey_G},
+                    {"key.keyboard.h", ImGuiKey_H},
+                    {"key.keyboard.j", ImGuiKey_J},
+                    {"key.keyboard.k", ImGuiKey_K},
+                    {"key.keyboard.l", ImGuiKey_L},
+                    {"key.keyboard.semicolon", ImGuiKey_Semicolon},
+                    {"key.keyboard.apostrophe", ImGuiKey_Apostrophe},
+                    {"key.keyboard.enter", ImGuiKey_Enter},
+                    {"key.keyboard.left.shift", ImGuiKey_LeftShift},
+                    {"key.keyboard.z", ImGuiKey_Z},
+                    {"key.keyboard.x", ImGuiKey_X},
+                    {"key.keyboard.c", ImGuiKey_C},
+                    {"key.keyboard.v", ImGuiKey_V},
+                    {"key.keyboard.b", ImGuiKey_B},
+                    {"key.keyboard.n", ImGuiKey_N},
+                    {"key.keyboard.m", ImGuiKey_M},
+                    {"key.keyboard.comma", ImGuiKey_Comma},
+                    {"key.keyboard.period", ImGuiKey_Period},
+                    {"key.keyboard.slash", ImGuiKey_Slash},
+                    {"key.keyboard.right.shift", ImGuiKey_RightShift},
+                    {"key.keyboard.left.control", ImGuiKey_LeftCtrl},
+                    {"key.keyboard.left.win", ImGuiKey_LeftSuper},
+                    {"key.keyboard.left.alt", ImGuiKey_LeftAlt},
+                    {"key.keyboard.space", ImGuiKey_Space},
+                    {"key.keyboard.right.alt", ImGuiKey_RightAlt},
+                    {"key.keyboard.right.win", ImGuiKey_RightSuper},
+                    {"key.keyboard.menu", ImGuiKey_Menu},
+                    {"key.keyboard.right.control", ImGuiKey_RightCtrl},
+                    {"key.keyboard.print.screen", ImGuiKey_PrintScreen},
+                    {"key.keyboard.scroll.lock", ImGuiKey_ScrollLock},
+                    {"key.keyboard.pause", ImGuiKey_Pause},
+                    {"key.keyboard.insert", ImGuiKey_Insert},
+                    {"key.keyboard.home", ImGuiKey_Home},
+                    {"key.keyboard.page.up", ImGuiKey_PageUp},
+                    {"key.keyboard.delete", ImGuiKey_Delete},
+                    {"key.keyboard.end", ImGuiKey_End},
+                    {"key.keyboard.page.down", ImGuiKey_PageDown},
+                    {"key.keyboard.up", ImGuiKey_UpArrow},
+                    {"key.keyboard.left", ImGuiKey_LeftArrow},
+                    {"key.keyboard.down", ImGuiKey_DownArrow},
+                    {"key.keyboard.right", ImGuiKey_RightArrow},
+                    {"key.keyboard.num.lock", ImGuiKey_NumLock},
+                    {"key.keyboard.keypad.divide", ImGuiKey_KeypadDivide},
+                    {"key.keyboard.keypad.multiply", ImGuiKey_KeypadMultiply},
+                    {"key.keyboard.keypad.subtract", ImGuiKey_KeypadSubtract},
+                    {"key.keyboard.keypad.7", ImGuiKey_Keypad7},
+                    {"key.keyboard.keypad.8", ImGuiKey_Keypad8},
+                    {"key.keyboard.keypad.9", ImGuiKey_Keypad9},
+                    {"key.keyboard.keypad.add", ImGuiKey_KeypadAdd},
+                    {"key.keyboard.keypad.4", ImGuiKey_Keypad4},
+                    {"key.keyboard.keypad.5", ImGuiKey_Keypad5},
+                    {"key.keyboard.keypad.6", ImGuiKey_Keypad6},
+                    {"key.keyboard.keypad.1", ImGuiKey_Keypad1},
+                    {"key.keyboard.keypad.2", ImGuiKey_Keypad2},
+                    {"key.keyboard.keypad.3", ImGuiKey_Keypad3},
+                    {"key.keyboard.keypad.enter", ImGuiKey_KeypadEnter},
+                    {"key.keyboard.keypad.0", ImGuiKey_Keypad0},
+                    {"key.keyboard.keypad.decimal", ImGuiKey_KeypadDecimal},
+            };
+            auto found = map.find(name);
+            return found == map.end() ? ImGuiKey_None : found->second;
         }
 
         const std::vector<Cap>& keyboard() {
             static const std::vector<Cap> all = [] {
-                std::vector<Cap> out = build(MAIN);
-                for (Cap cap : build(NAV)) {
-                    cap.x += 15.5f;
-                    out.push_back(cap);
-                }
-                for (Cap cap : build(PAD)) {
-                    cap.x += 19.0f;
-                    out.push_back(cap);
+                std::vector<Cap> out;
+                const auto& layout = KeyboardLayout::keys();
+                out.reserve(layout.size());
+                for (const KeyboardLayout::Cap& cap : layout) {
+                    out.push_back(Cap{cap.name, cap.label, cap.x, cap.y, cap.w, cap.h, imguiKeyOf(cap.name)});
                 }
                 return out;
             }();
@@ -300,12 +254,7 @@ namespace KeyBindEditor {
                         key == "key.mouse.4" || key == "key.mouse.5" || key == "key.mouse.6" || key == "key.mouse.7" ||
                         key == "key.mouse.8";
             }
-            for (const Cap& cap : keyboard()) {
-                if (key == cap.name) {
-                    return true;
-                }
-            }
-            return false;
+            return KeyboardLayout::contains(key);
         }
 
         Search& searchOf(const std::string& owner, const char* placeholder) {
@@ -335,24 +284,12 @@ namespace KeyBindEditor {
             return ((uint32_t) Ui::round((float) base * std::clamp(alpha, 0.0f, 1.0f)) << 24) | (rgba & 0x00FFFFFFu);
         }
 
-        std::string keyText(const KeyBinds::Binding& binding) {
-            std::string modifier = KeyBinds::modifierLabel(binding.modifier);
-            std::string key = KeyBinds::keyLabel(binding.key);
-            return modifier.empty() ? key : modifier + " + " + key;
-        }
-
         std::string keyTitle(const std::string& key) {
             std::string label = KeyBinds::keyLabel(key);
             return label.rfind("鼠标", 0) == 0 ? label : label + " 键";
         }
 
-        bool matches(const KeyBinds::Binding& binding, const std::string& query) {
-            return query.empty() || blb::icontains(binding.name, query) || blb::icontains(binding.category, query) ||
-                    blb::icontains(binding.id, query) || blb::icontains(KeyBinds::keyLabel(binding.key), query);
-        }
-
         using Index = std::unordered_map<std::string, std::vector<const KeyBinds::Binding*>>;
-        using Conflicts = std::unordered_set<const KeyBinds::Binding*>;
 
         Index indexOf(const KeyBinds::Table& table) {
             Index index;
@@ -362,37 +299,6 @@ namespace KeyBindEditor {
                 }
             }
             return index;
-        }
-
-        Conflicts findConflicts(const Index& index) {
-            Conflicts out;
-            auto compare = [&out](const KeyBinds::Binding* first, const KeyBinds::Binding* second) {
-                if (first != second && KeyBinds::conflicts(*first, *second)) {
-                    out.insert(first);
-                    out.insert(second);
-                }
-            };
-            for (const auto& [key, bindings] : index) {
-                for (size_t i = 0; i < bindings.size(); ++i) {
-                    for (size_t j = i + 1; j < bindings.size(); ++j) {
-                        compare(bindings[i], bindings[j]);
-                    }
-                    if (bindings[i]->modifier.empty() || bindings[i]->modifier == "NONE") {
-                        continue;
-                    }
-                    for (const char* modifier : {"key.keyboard.left.shift", "key.keyboard.right.shift",
-                                                  "key.keyboard.left.control", "key.keyboard.right.control",
-                                                  "key.keyboard.left.alt", "key.keyboard.right.alt"}) {
-                        auto found = index.find(modifier);
-                        if (found != index.end()) {
-                            for (const KeyBinds::Binding* other : found->second) {
-                                compare(bindings[i], other);
-                            }
-                        }
-                    }
-                }
-            }
-            return out;
         }
 
         float keyDepth(float unit) {
@@ -416,17 +322,16 @@ namespace KeyBindEditor {
                                  UiTheme::isLight() ? 0.32f : 0.42f);
         }
 
-        bool clashes(const std::vector<const KeyBinds::Binding*>& list, const Conflicts& conflicts) {
-            return std::any_of(list.begin(), list.end(),
-                               [&](const auto* binding) { return conflicts.contains(binding); });
+        bool clashes(const std::vector<const KeyBinds::Binding*>& list) {
+            return std::any_of(list.begin(), list.end(), [](const auto* binding) { return binding->conflict; });
         }
 
-        int levelOf(const Index& index, const Conflicts& conflicts, const std::string& key) {
+        int levelOf(const Index& index, const std::string& key) {
             auto found = index.find(key);
             if (found == index.end() || found->second.empty()) {
                 return 0;
             }
-            return clashes(found->second, conflicts) ? 2 : 1;
+            return clashes(found->second) ? 2 : 1;
         }
 
         void centredLabel(const std::string& text, float x, float y, float w, float h, uint32_t color, float size) {
@@ -468,7 +373,7 @@ namespace KeyBindEditor {
             UiRender::alphaMul = saved;
         }
 
-        void mouseShape(const std::string& id, const State& state, const Index& index, const Conflicts& conflicts,
+        void mouseShape(const std::string& id, const State& state, const Index& index,
                         const std::unordered_set<std::string>& matched, bool searching, float x, float y, float unit,
                         std::vector<Spot>& spots) {
             float w = MOUSE_W * unit;
@@ -495,14 +400,14 @@ namespace KeyBindEditor {
 
             for (const Spot* side : {&forward, &back, &six, &seven, &eight}) {
                 keycap(id + "#key#" + side->name, {}, side->x, side->y, side->w, side->h, side->w * 0.5f, unit,
-                       levelOf(index, conflicts, side->name), state.selected == side->name, false, dim(side->name), false);
+                       levelOf(index, side->name), state.selected == side->name, false, dim(side->name), false);
             }
             uint32_t face = UiTheme::surfaceRaised();
             UiRender::roundRect(x, y + depth, w, bodyH, radius, shade(face));
             UiRender::roundRect(x, y, w, bodyH, radius, face);
             UiRender::outline(x, y, w, bodyH, radius, UiTheme::border(UiTheme::outlineSoft()));
             for (const Spot* zone : {&left, &right}) {
-                int count = levelOf(index, conflicts, zone->name);
+                int count = levelOf(index, zone->name);
                 bool selected = state.selected == zone->name;
                 float press = UiState::motion(id + "#key#" + zone->name, selected ? 1.0f : 0.0f, 26.0f);
                 float saved = UiRender::alphaMul;
@@ -527,7 +432,7 @@ namespace KeyBindEditor {
             UiRender::rect(x + w * 0.5f - split * 0.5f, y, split, buttonsH, seam);
             UiRender::rect(x, y + buttonsH, w, split, seam);
             keycap(id + "#key#" + wheel.name, {}, wheel.x, wheel.y, wheel.w, wheel.h, wheel.w * 0.5f, unit,
-                   levelOf(index, conflicts, wheel.name), state.selected == wheel.name, false, dim(wheel.name), false);
+                   levelOf(index, wheel.name), state.selected == wheel.name, false, dim(wheel.name), false);
             for (const Spot* spot : {&wheel, &forward, &back, &six, &seven, &eight, &left, &right}) {
                 spots.push_back(*spot);
             }
@@ -756,7 +661,8 @@ namespace KeyBindEditor {
             for (const KeyBinds::Binding& binding : table.bindings) {
                 if (binding.key == popover.key) {
                     here.push_back(&binding);
-                } else if (state.adding && !choosing && binding.group == state.addGroup && matches(binding, wanted)) {
+                } else if (state.adding && !choosing && binding.group == state.addGroup &&
+                           KeyBinds::matches(binding, wanted)) {
                     candidates.push_back(&binding);
                 }
             }
@@ -849,7 +755,7 @@ namespace KeyBindEditor {
                 UiRender::alphaMul = savedNote * noteShown;
                 float noteW = UiFont::width(popover.note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(popover.note, innerR - noteW, y, POP_HEAD,
-                                clashes(here, findConflicts(indexOf(table))) ? warningInk() : UiTheme::textMuted(),
+                                clashes(here) ? warningInk() : UiTheme::textMuted(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::alphaMul = savedNote;
             }
@@ -1096,29 +1002,15 @@ namespace KeyBindEditor {
             }
         }
 
-        std::filesystem::path normal(const std::filesystem::path& file) {
-            return blb::fs::path_key(blb::fs::absolute(file));
-        }
-
         void openCopy(const std::filesystem::path& file) {
             copyFrom = file;
             copyRows.clear();
-            std::set<std::filesystem::path> seen{normal(file)};
-            for (const Instances::Entry& entry : Instances::list()) {
-                std::filesystem::path target = GameOptions::fileOf(entry);
-                if (!seen.insert(normal(target)).second) {
-                    continue;
-                }
+            for (const KeyBinds::CopyTarget& item : KeyBinds::copyTargets(file)) {
                 CopyRow row;
-                row.file = target;
-                row.legacy = KeyBinds::legacyVersion(entry.info.minecraft_version);
-                if (GameOptions::ownFile(entry)) {
-                    row.label = entry.info.id;
-                    row.detail = entry.info.minecraft_version;
-                } else {
-                    const Instances::Source* source = Instances::source(entry.source);
-                    row.label = (source != nullptr ? source->label : std::string("游戏目录")) + " 共用设置";
-                }
+                row.file = item.file;
+                row.legacy = item.legacy;
+                row.label = item.label;
+                row.detail = item.ownFile ? item.version : std::string();
                 copyRows.push_back(std::move(row));
             }
             Dialog::open("keybinds#copy", 460.0f, 440.0f, copyBody);
@@ -1139,7 +1031,7 @@ namespace KeyBindEditor {
         const KeyBinds::Table& table = KeyBinds::table(file);
         bool typing = !NewUi::textEditing.empty() || !UiInput::focused.empty();
         int frame = ImGui::GetFrameCount();
-        std::filesystem::path target = normal(file);
+        std::filesystem::path target = blb::fs::path_key(blb::fs::absolute(file));
         if (state.file != target || state.lastFrame + 1 < frame) {
             state.capturing.clear();
             state.selected.clear();
@@ -1206,10 +1098,9 @@ namespace KeyBindEditor {
         }
 
         Index byKey = indexOf(table);
-        Conflicts clashing = findConflicts(byKey);
         int conflicts = 0;
         for (const auto& item : byKey) {
-            conflicts += clashes(item.second, clashing) ? 1 : 0;
+            conflicts += clashes(item.second) ? 1 : 0;
         }
         Search& search = searchOf(id + "#search", "搜索按键绑定");
         std::string query = liveText(search);
@@ -1217,7 +1108,7 @@ namespace KeyBindEditor {
         std::unordered_set<std::string> matched;
         std::unordered_map<std::string, int> hits;
         for (const KeyBinds::Binding& binding : table.bindings) {
-            if (matches(binding, query)) {
+            if (KeyBinds::matches(binding, query)) {
                 hits[binding.group]++;
                 if (searching && KeyBinds::bound(binding.key)) {
                     matched.insert(binding.key);
@@ -1237,7 +1128,7 @@ namespace KeyBindEditor {
         }
         std::vector<const KeyBinds::Binding*> shown;
         for (const KeyBinds::Binding& binding : table.bindings) {
-            if (binding.group == state.group && matches(binding, query)) {
+            if (binding.group == state.group && KeyBinds::matches(binding, query)) {
                 shown.push_back(&binding);
             }
         }
@@ -1307,7 +1198,7 @@ namespace KeyBindEditor {
             }
             bool physical = !typing && cap.key != ImGuiKey_None && ImGui::IsKeyDown(cap.key);
             keycap(id + "#key#" + cap.name, cap.label, spot.x, spot.y, spot.w, spot.h, radius, unit,
-                   levelOf(byKey, clashing, cap.name), state.selected == cap.name, physical,
+                   levelOf(byKey, cap.name), state.selected == cap.name, physical,
                    searching && matched.count(cap.name) == 0, true);
             if (state.page == 0) {
                 spots.push_back(std::move(spot));
@@ -1316,7 +1207,7 @@ namespace KeyBindEditor {
         UiRender::alphaMul = saved * UiRender::lerp(0.3f, 1.0f, eased);
         std::vector<Spot> mouse;
         if (originX + mouseWorld - mouseUnit < left + width) {
-            mouseShape(id, state, byKey, clashing, matched, searching, originX + mouseWorld, keysY, mouseUnit, mouse);
+            mouseShape(id, state, byKey, matched, searching, originX + mouseWorld, keysY, mouseUnit, mouse);
         }
         if (state.page == 1) {
             spots.insert(spots.end(), mouse.begin(), mouse.end());
@@ -1432,8 +1323,8 @@ namespace KeyBindEditor {
                 }
                 bool capturing = state.capturing == binding.id;
                 bool isBound = KeyBinds::bound(binding.key);
-                bool clash = isBound && clashing.contains(&binding);
-                std::string cap = capturing ? std::string("按下按键，Esc 解除绑定") : keyText(binding);
+                bool clash = isBound && binding.conflict;
+                std::string cap = capturing ? std::string("按下按键，Esc 解除绑定") : KeyBinds::bindingLabel(binding);
                 float capW = std::max(64.0f, UiFont::width(cap, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 20.0f);
                 float capX = listX + rowW - 12.0f - capW;
                 float capY = rowY + (Page::ROW_H - 24.0f) * 0.5f;

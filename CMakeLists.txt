@@ -90,6 +90,8 @@ if (MSVC)
             src/core/base/fs_win.cpp
             src/core/base/thread_pool.cpp
             src/core/network/download_client.cpp
+            src/core/network/download_transfer.cpp
+            src/core/network/download_split.cpp
             src/core/installer/integrity.cpp
             src/core/meta/asset_index.cpp
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:/O2>)
@@ -102,6 +104,8 @@ else ()
             src/core/base/fs_posix.cpp
             src/core/base/thread_pool.cpp
             src/core/network/download_client.cpp
+            src/core/network/download_transfer.cpp
+            src/core/network/download_split.cpp
             src/core/installer/integrity.cpp
             src/core/meta/asset_index.cpp
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:-O2>)

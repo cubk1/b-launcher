@@ -1,4 +1,5 @@
 #include "app/launch/KeyBinds.h"
+#include "app/instances/Instances.h"
 #include "app/launch/GameOptions.h"
 #include "app/system/AsyncTasks.h"
 
@@ -583,6 +584,45 @@ namespace KeyBinds {
             }
             return blb::to_lower(a.name) < blb::to_lower(b.name);
         });
+        std::unordered_map<std::string_view, std::vector<size_t>> byKey;
+        std::unordered_map<std::string_view, std::vector<size_t>> byModKey;
+        for (size_t i = 0; i < fresh.bindings.size(); ++i) {
+            const Binding& binding = fresh.bindings[i];
+            if (!bound(binding.key)) {
+                continue;
+            }
+            byKey[binding.key].push_back(i);
+            std::string_view modKey = modifierKey(binding.key);
+            if (!modKey.empty()) {
+                byModKey[modKey].push_back(i);
+            }
+        }
+        auto checkPair = [&](size_t i, size_t j) {
+            if (i != j && conflicts(fresh.bindings[i], fresh.bindings[j])) {
+                fresh.bindings[i].conflict = true;
+                fresh.bindings[j].conflict = true;
+            }
+        };
+        for (const auto& [key, indices] : byKey) {
+            (void) key;
+            for (size_t i = 0; i < indices.size(); ++i) {
+                for (size_t j = i + 1; j < indices.size(); ++j) {
+                    checkPair(indices[i], indices[j]);
+                }
+            }
+        }
+        for (size_t i = 0; i < fresh.bindings.size(); ++i) {
+            const Binding& binding = fresh.bindings[i];
+            if (!bound(binding.key) || binding.modifier.empty() || binding.modifier == "NONE") {
+                continue;
+            }
+            auto modBucket = byModKey.find(binding.modifier);
+            if (modBucket != byModKey.end()) {
+                for (size_t j : modBucket->second) {
+                    checkPair(i, j);
+                }
+            }
+        }
         std::map<std::string, Group> grouped;
         for (const Binding& binding : fresh.bindings) {
             Group& group = grouped[binding.group];
@@ -660,8 +700,19 @@ namespace KeyBinds {
         return {};
     }
 
+    std::string bindingLabel(const Binding& binding) {
+        std::string modifier = modifierLabel(binding.modifier);
+        std::string key = keyLabel(binding.key);
+        return modifier.empty() ? key : modifier + " + " + key;
+    }
+
     bool bound(const std::string& key) {
         return !key.empty() && key != UNBOUND;
+    }
+
+    bool matches(const Binding& binding, std::string_view query) {
+        return query.empty() || blb::icontains(binding.name, query) || blb::icontains(binding.category, query) ||
+                blb::icontains(binding.id, query) || blb::icontains(bindingLabel(binding), query);
     }
 
     bool conflicts(const Binding& first, const Binding& second) {
@@ -684,6 +735,46 @@ namespace KeyBinds {
             return blb::compare_versions(minecraft, "1.13") < 0;
         }
         return minecraft.rfind("b1.", 0) == 0 || minecraft.rfind("a1.", 0) == 0;
+    }
+
+    std::vector<CopyTarget> copyTargets(const std::filesystem::path& source) {
+        std::vector<CopyTarget> out;
+        std::vector<std::filesystem::path> seen;
+        std::set<std::filesystem::path> seenKeys;
+        auto remember = [&](const std::filesystem::path& path) {
+            if (path.empty()) {
+                return false;
+            }
+            std::filesystem::path key = blb::fs::path_key(blb::fs::absolute(path));
+            if (seenKeys.count(key) != 0 || std::any_of(seen.begin(), seen.end(), [&](const auto& previous) {
+                    return blb::fs::same_file(previous, path);
+                })) {
+                return false;
+            }
+            seenKeys.insert(std::move(key));
+            seen.push_back(path);
+            return true;
+        };
+        remember(source);
+        for (const Instances::Entry& entry : Instances::list()) {
+            std::filesystem::path target = GameOptions::fileOf(entry);
+            if (!remember(target)) {
+                continue;
+            }
+            CopyTarget row;
+            row.file = std::move(target);
+            row.version = entry.info.minecraft_version;
+            row.ownFile = GameOptions::ownFile(entry);
+            row.legacy = legacyVersion(entry.info.minecraft_version);
+            if (row.ownFile) {
+                row.label = entry.info.id;
+            } else {
+                const Instances::Source* dir = Instances::source(entry.source);
+                row.label = (dir != nullptr ? dir->label : std::string("游戏目录")) + " 共用设置";
+            }
+            out.push_back(std::move(row));
+        }
+        return out;
     }
 
     std::string assign(const std::filesystem::path& file, const std::string& id, const std::string& key,
@@ -739,10 +830,10 @@ namespace KeyBinds {
                 }
                 std::string value;
                 if (!encode(binding.key, binding.modifier, suffixed, legacy, value)) {
-                    std::string combination = keyLabel(binding.key);
-                    if (bound(binding.key) && !binding.modifier.empty() && binding.modifier != "NONE") {
-                        std::string label = modifierLabel(binding.modifier);
-                        combination = (label.empty() ? binding.modifier : label) + " + " + combination;
+                    std::string combination = bound(binding.key) ? bindingLabel(binding) : keyLabel(binding.key);
+                    if (bound(binding.key) && !binding.modifier.empty() && binding.modifier != "NONE" &&
+                        modifierLabel(binding.modifier).empty()) {
+                        combination = binding.modifier + " + " + keyLabel(binding.key);
                     }
                     return blb::path_to_utf8(target.file) + "：无法完整复制 " + binding.name + "（" + combination + "）";
                 }

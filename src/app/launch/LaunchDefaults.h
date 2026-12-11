@@ -2,12 +2,37 @@
 
 #include <core/launcher/arguments.hpp>
 
+#include <array>
 #include <filesystem>
 #include <string>
 
 namespace LaunchDefaults {
 
     enum class Language { None, Chinese, English };
+
+    struct LanguageOption {
+        Language value;
+        const char* label;
+    };
+
+    inline constexpr std::array<LanguageOption, 3> LANGUAGE_OPTIONS = {{
+            {Language::None, "不设置"},
+            {Language::Chinese, "中文"},
+            {Language::English, "英文"},
+    }};
+
+    struct GcOption {
+        b_launcher_base::launch::gc_mode value;
+        const char* label;
+    };
+
+    inline constexpr std::array<GcOption, 5> GC_OPTIONS = {{
+            {b_launcher_base::launch::gc_mode::zgc, "尽量使用 ZGC"},
+            {b_launcher_base::launch::gc_mode::generational_zgc, "尽量使用分代 ZGC"},
+            {b_launcher_base::launch::gc_mode::g1, "标准 G1GC"},
+            {b_launcher_base::launch::gc_mode::tuned_g1, "调优 G1GC"},
+            {b_launcher_base::launch::gc_mode::none, "不指定（可自定义）"},
+    }};
 
     Language language();
     void setLanguage(Language language);

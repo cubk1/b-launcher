@@ -2,6 +2,7 @@
 
 #include <core/instance/instance_manager.hpp>
 
+#include <array>
 #include <filesystem>
 #include <cstdint>
 #include <functional>
@@ -52,6 +53,17 @@ namespace Instances {
     const std::string& selected();
     void select(const std::string& key);
     void arrange(const std::string& source, const std::vector<std::string>& keys);
+
+    struct IsolationOption {
+        blb::instance::isolation_mode value;
+        const char* label;
+    };
+
+    inline constexpr std::array<IsolationOption, 3> ISOLATION_OPTIONS = {{
+            {blb::instance::isolation_mode::none, "不隔离"},
+            {blb::instance::isolation_mode::modded, "仅隔离 Mod 实例"},
+            {blb::instance::isolation_mode::all, "全部隔离"},
+    }};
 
     blb::instance::isolation_mode isolation();
     void setIsolation(blb::instance::isolation_mode mode);

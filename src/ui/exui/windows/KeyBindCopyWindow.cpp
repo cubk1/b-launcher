@@ -69,16 +69,10 @@ namespace ForgottenMelody {
                     reloadTargets = false;
                     previousInput = std::move(input);
                     destinations.clear(); targetRows.clear(); targetKeys.clear();
-                    std::vector<std::filesystem::path> seen{source};
-                    for (const auto& [file, label, version] : previousInput) {
-                        std::string key = pathKey(file);
-                        if (std::any_of(seen.begin(), seen.end(), [&](const auto& previous) {
-                                return pathKey(previous) == key || blb::fs::same_file(previous, file);
-                            })) continue;
-                        seen.push_back(file);
-                        targetRows.push_back({Platform::widen(label), Platform::widen(version), L""});
-                        targetKeys.push_back(std::move(key));
-                        destinations.push_back({file, KeyBinds::legacyVersion(version)});
+                    for (const KeyBinds::CopyTarget& item : KeyBinds::copyTargets(source)) {
+                        targetRows.push_back({Platform::widen(item.label), Platform::widen(item.version), L""});
+                        targetKeys.push_back(pathKey(item.file));
+                        destinations.push_back({item.file, item.legacy});
                     }
                 }
                 Rows rows = targetRows;

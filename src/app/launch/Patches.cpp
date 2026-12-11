@@ -1,5 +1,6 @@
 #include "app/launch/Patches.h"
 #include "app/system/Config.h"
+#include "app/system/Platform.h"
 #include "app/launch/EmbeddedAgent.h"
 
 #include <core/base/fs.hpp>
@@ -263,6 +264,21 @@ namespace Patches {
         out.push_back("-javaagent:" + blb::path_to_native(jar) + (options.empty() ? "" : "=" + options));
         out.insert(out.end(), properties.begin(), properties.end());
         return out;
+    }
+
+    std::optional<std::filesystem::path> pickImage(const std::string& current, bool png,
+                                                   const std::filesystem::path& fallbackDirectory) {
+        bool local = !current.empty() && current.find(',') == std::string::npos &&
+                current.find("://") == std::string::npos;
+        std::filesystem::path start = local ? blb::path_from_utf8(current).parent_path() : fallbackDirectory;
+        if (png) {
+            std::vector<std::filesystem::path> files = Platform::pickFiles(start, L"选择图片", L"PNG 图片", L"*.png");
+            if (!files.empty()) {
+                return files.front();
+            }
+            return std::nullopt;
+        }
+        return Platform::pickImage(start);
     }
 
     std::string extract(const std::filesystem::path& jar) {

@@ -263,6 +263,15 @@ namespace Mods {
         tasks.poll();
     }
 
+    const Mod* find(const std::string& instanceKey, const std::filesystem::path& file) {
+        for (const Mod& mod : of(instanceKey).mods) {
+            if (mod.info.file == file) {
+                return &mod;
+            }
+        }
+        return nullptr;
+    }
+
     void shutdown() {
         tasks.stop();
     }

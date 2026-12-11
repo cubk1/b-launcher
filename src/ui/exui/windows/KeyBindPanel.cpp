@@ -16,18 +16,12 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/KeyBindCopyWindow.h"
 
-#include <core/base/strings.hpp>
 #include <algorithm>
 #include <map>
 #include <utility>
 
 namespace ForgottenMelody {
     namespace {
-        namespace blb = b_launcher_base;
-        std::string keyText(const KeyBinds::Binding& binding) {
-            std::string modifier = KeyBinds::modifierLabel(binding.modifier);
-            return (modifier.empty() ? "" : modifier + " + ") + KeyBinds::keyLabel(binding.key);
-        }
         bool inside(const exui::Widget& widget, POINT point) {
             auto origin = widget.GetWindowOrigin();
             return widget.IsEffectivelyVisible() && widget.Contains(point.x - origin.x, point.y - origin.y);
@@ -121,7 +115,6 @@ namespace ForgottenMelody {
         bool available = !file.empty();
         static const KeyBinds::Table empty;
         const auto& table = available ? KeyBinds::table(file) : empty;
-        FindConflicts(table);
         bool locked = available && GameOptions::inUse(file);
         if (locked) CancelCapture();
         std::vector<std::wstring> labels{L"全部分类"};
@@ -131,23 +124,25 @@ namespace ForgottenMelody {
         if (chosen == groupKeys.end()) { groupKey.clear(); chosen = groupKeys.begin(); }
         group->SetItems(labels); group->SetSelectedIndex((int) (chosen - groupKeys.begin()));
         std::string query = trimmed(search->GetText()), selected = Selected(), selectedKey;
+        bool selectedConflict = false;
         std::vector<std::vector<std::wstring>> rows;
         std::vector<std::string> keys;
         std::map<std::string, int> counts;
         for (const auto& binding : table.bindings) {
-            if (binding.id == selected) selectedKey = binding.key;
+            if (binding.id == selected) {
+                selectedKey = binding.key;
+                selectedConflict = binding.conflict;
+            }
             if (!groupKey.empty() && binding.group != groupKey) continue;
-            bool conflict = conflicts.contains(binding.id);
             if (KeyBinds::bound(binding.key)) {
                 auto& count = counts[binding.key];
-                if (conflict) count = -1;
+                if (binding.conflict) count = -1;
                 else if (count >= 0) ++count;
             }
-            if (onlyConflicts->IsChecked() && !conflict) continue;
-            if ((!keyFilter.empty() && binding.key != keyFilter) ||
-                (!query.empty() && !blb::icontains(binding.name, query) && !blb::icontains(binding.id, query) &&
-                 !blb::icontains(binding.category, query) && !blb::icontains(keyText(binding), query))) continue;
-            rows.push_back({Platform::widen(binding.name), Platform::widen(keyText(binding)), Platform::widen(binding.category), conflict ? L"冲突" : L""});
+            if (onlyConflicts->IsChecked() && !binding.conflict) continue;
+            if ((!keyFilter.empty() && binding.key != keyFilter) || !KeyBinds::matches(binding, query)) continue;
+            rows.push_back({Platform::widen(binding.name), Platform::widen(KeyBinds::bindingLabel(binding)),
+                            Platform::widen(binding.category), binding.conflict ? L"冲突" : L""});
             keys.push_back(binding.id);
         }
         bool any = !keys.empty();
@@ -157,6 +152,9 @@ namespace ForgottenMelody {
             rowKeys = std::move(keys);
             auto at = std::find(rowKeys.begin(), rowKeys.end(), selected);
             bindings->SetSelectedRow(!selected.empty() && at != rowKeys.end() ? (int) (at - rowKeys.begin()) : -1);
+            if (Selected() != selected) {
+                selectedConflict = false;
+            }
         }
         board->SetKeys(std::move(counts), keyFilter.empty() ? selectedKey : keyFilter);
         bool capture = !capturing.empty();
@@ -169,27 +167,11 @@ namespace ForgottenMelody {
                 : capture ? L"请按键或点键帽，Esc 解除绑定"
                 : !notice.empty() ? Platform::widen(notice)
                 : table.naming ? L"正在读取模组按键名称…"
-                : conflicts.contains(Selected()) ? L"此按键与其他操作冲突"
+                : selectedConflict ? L"此按键与其他操作冲突"
                 : !keyFilter.empty() ? L"按键：" + Platform::widen(KeyBinds::keyLabel(keyFilter)) : L"";
         if (status->GetCaption() != text) status->SetCaption(text);
         status->SetTooltipText(text.empty() ? file.wstring() : text);
         Arrange();
-    }
-
-    void KeyBindPanel::FindConflicts(const KeyBinds::Table& table) {
-        decltype(conflictInput) input;
-        for (const auto& binding : table.bindings) input.emplace_back(binding.id, binding.key, binding.modifier, binding.group);
-        if (input == conflictInput) return;
-        conflictInput = std::move(input);
-        conflicts.clear();
-        for (size_t i = 0; i < table.bindings.size(); ++i) {
-            for (size_t j = i + 1; j < table.bindings.size(); ++j) {
-                if (KeyBinds::conflicts(table.bindings[i], table.bindings[j])) {
-                    conflicts.insert(table.bindings[i].id);
-                    conflicts.insert(table.bindings[j].id);
-                }
-            }
-        }
     }
 
     bool KeyBindPanel::HandleInput(UINT msg, WPARAM wp, LPARAM lp) {

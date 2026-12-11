@@ -4,6 +4,7 @@
 
 #include <core/java/java_detect.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -13,6 +14,34 @@
 
 // The parts of an instance's settings that are typed or chosen, shared by both interfaces.
 namespace InstanceSettings {
+
+    struct Choice {
+        const char* label;
+        const char* key;
+    };
+
+    inline constexpr std::array<Choice, 4> VISIBILITY_OPTIONS = {{
+            {"保持不变", ""},
+            {"最小化", "minimize"},
+            {"隐藏，游戏退出后恢复", "hide"},
+            {"关闭启动器", "close"},
+    }};
+
+    inline constexpr std::array<Choice, 5> PRIORITY_OPTIONS = {{
+            {"低", "low"},
+            {"低于正常", "below-normal"},
+            {"正常", ""},
+            {"高于正常", "above-normal"},
+            {"高", "high"},
+    }};
+
+    inline constexpr std::array<Choice, 5> LOGIN_OPTIONS = {{
+            {"任意账户", ""},
+            {"仅微软账户", "microsoft"},
+            {"仅离线账户", "offline"},
+            {"第三方登录：Authlib Injector", "yggdrasil"},
+            {"第三方登录：统一通行证", "nide8"},
+    }};
 
     // Editable arguments: quote empty/whitespace values and double literal quotes inside quoted values.
     // NAME=value items in one line, quoted like arguments; items without a name are dropped.

@@ -94,14 +94,7 @@ namespace ModVersionPicker {
                 search.file = mod.info.file;
                 search.source.reset();
             }
-            if (search.source) {
-                return *search.source;
-            }
-            if (const ModManager::Change* change = ModManager::changeFor(key, mod.info.file)) {
-                return change->target.source;
-            }
-            const ModManager::Remote* remote = ModManager::remote(mod);
-            return remote != nullptr ? remote->source : Addons::Source::Modrinth;
+            return search.source ? *search.source : ModManager::preferredSource(key, mod);
         }
 
         void sourceSwitch(Search& search, Addons::Source active, float x, float y, bool blocked) {
@@ -131,17 +124,8 @@ namespace ModVersionPicker {
             }
         }
 
-        const Mods::Mod* current() {
-            for (const Mods::Mod& mod : Mods::of(pickerKey).mods) {
-                if (mod.info.file == pickerFile) {
-                    return &mod;
-                }
-            }
-            return nullptr;
-        }
-
         void body(float x, float y, float w, float h) {
-            const Mods::Mod* mod = current();
+            const Mods::Mod* mod = Mods::find(pickerKey, pickerFile);
             if (mod == nullptr) {
                 Dialog::close();
                 return;
@@ -167,7 +151,6 @@ namespace ModVersionPicker {
         float bottom = y + h;
         float middle = top + (bottom - top) * 0.35f;
         Addons::Source source = sourceFor(key, mod, search);
-        std::string site = Addons::sourceName(source);
         auto searchField = [&](float width) {
             float fieldW = width - SWITCH_W - 8.0f;
             TextFieldWidget field(search.binding);
@@ -176,53 +159,24 @@ namespace ModVersionPicker {
             sourceSwitch(search, source, x + width - SWITCH_W, y, blocked);
         };
 
-        const ModManager::Remote* remote = ModManager::remote(mod, source);
-        if (remote == nullptr) {
+        ModManager::VersionView view = ModManager::versionView(key, mod, source, query);
+        if (view.state != ModManager::VersionState::Ready) {
             searchField(w);
-            std::string error = ModManager::identifyError(key, source);
-            if (ModManager::identifying(key, source)) {
-                message("正在从 " + site + " 识别…", x, middle, w, true);
-            } else if (!error.empty()) {
-                message("无法连接 " + site + "：" + error, x, middle, w, false);
-            } else {
-                message("没有在 " + site + " 上找到这个模组", x, middle, w, false);
+            bool failed = view.state == ModManager::VersionState::Failed;
+            message(view.message, x, failed ? middle - 18.0f : middle, w, view.loading);
+            if (failed) {
+                float retryW = Page::buttonWidth("重试", 0xf2f1);
+                if (Page::button(id + "#retry", "重试", x + (w - retryW) * 0.5f, middle + 14.0f, retryW, false,
+                                 blocked, 0xf2f1)) {
+                    ModManager::refreshVersions(key, view.projectId);
+                }
             }
             return false;
         }
-        const Addons::Versions& versions = ModManager::versions(key, remote->projectId);
-        if (versions.status == Addons::Status::Loading) {
-            searchField(w);
-            message("正在获取版本…", x, middle, w, true);
-            return false;
-        }
-        if (versions.status == Addons::Status::Failed) {
-            searchField(w);
-            message("无法获取版本：" + versions.error, x, middle - 18.0f, w, false);
-            float retryW = Page::buttonWidth("重试", 0xf2f1);
-            if (Page::button(id + "#retry", "重试", x + (w - retryW) * 0.5f, middle + 14.0f, retryW, false, blocked,
-                             0xf2f1)) {
-                ModManager::refreshVersions(key, remote->projectId);
-            }
-            return false;
-        }
-        std::vector<const Addons::Version*> shown;
-        for (const Addons::Version& version : versions.list) {
-            if (query.empty() || blb::icontains(version.number, query) || blb::icontains(version.name, query)) {
-                shown.push_back(&version);
-            }
-        }
-        if (shown.empty()) {
-            searchField(w);
-            message(versions.list.empty() ? "没有适用于 " + ModManager::gameVersion(key) + " 的版本" : "没有匹配的版本",
-                    x, middle, w, false);
-            return false;
-        }
-        int count = (int) shown.size();
+        int count = (int) view.options.size();
         float listW = (float) count * ROW > bottom - top ? w - 10.0f : w;
         searchField(listW);
 
-        const ModManager::Change* change = ModManager::changeFor(key, mod.info.file);
-        std::string chosen = change != nullptr ? change->target.id : remote->versionId;
         Page::Scroll scroll(id + "#scroll", top, bottom, count * ROW, x, listW);
         bool outside = scroll.begin();
         const Addons::Version* picked = nullptr;
@@ -231,8 +185,9 @@ namespace ModVersionPicker {
             if (rowY + ROW < top || rowY > bottom) {
                 continue;
             }
-            const Addons::Version& version = *shown[i];
-            bool selected = version.id == chosen;
+            const ModManager::VersionOption& option = view.options[i];
+            const Addons::Version& version = *option.version;
+            bool selected = view.hasStaged ? option.staged : option.installed;
             bool hovered = !outside && !blocked && NewUi::hit(x, rowY, listW, ROW);
             float lit = UiState::motion(id + "#" + version.id, hovered ? 1.0f : 0.0f, 20.0f);
             if (lit > 0.001f) {
@@ -247,23 +202,20 @@ namespace ModVersionPicker {
                 UiWidgets::icon(Ui::glyph(0xf00c), right - 6.0f, cy, UiTheme::accentText(), 11.0f);
                 right -= 22.0f;
             }
-            std::string date = version.published.substr(0, std::min<size_t>(10, version.published.size()));
-            float dateW = UiFont::width(date, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-            UiRender::textY(date, right - dateW, rowY, ROW, UiTheme::textMuted(), UiFont::MEDIUM,
+            float dateW = UiFont::width(option.date, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            UiRender::textY(option.date, right - dateW, rowY, ROW, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
             float textX = x + 10.0f;
-            bool prerelease = version.type == "beta" || version.type == "alpha";
-            bool installed = version.id == remote->versionId;
-            float tagsW = (prerelease ? 58.0f : 0.0f) + (installed ? 42.0f : 0.0f);
+            bool prerelease = option.channel[0] != '\0';
+            float tagsW = (prerelease ? 58.0f : 0.0f) + (option.installed ? 42.0f : 0.0f);
             std::string number = UiFont::fitEnd(version.number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
                                                 std::max(40.0f, right - dateW - 12.0f - textX - tagsW));
             UiRender::textY(number, textX, rowY, ROW, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float tagX = textX + UiFont::width(number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
             if (prerelease) {
-                tagX += pill(version.type == "beta" ? "测试版" : "预览版", tagX, cy, tint(warningInk()), warningInk()) +
-                        4.0f;
+                tagX += pill(option.channel, tagX, cy, tint(warningInk()), warningInk()) + 4.0f;
             }
-            if (installed) {
+            if (option.installed) {
                 pill("当前", tagX, cy, UiTheme::surfaceRaised(), UiTheme::textSecondary());
             }
             if (!outside && !blocked && NewUi::click(x, rowY, listW, ROW)) {

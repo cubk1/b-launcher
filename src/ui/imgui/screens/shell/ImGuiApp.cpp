@@ -1,44 +1,25 @@
 #include "ui/imgui/screens/shell/ImGuiApp.h"
 #include "ui/imgui/screens/shell/Appearance.h"
-#include "ui/imgui/screens/shell/Background.h"
-#include "ui/imgui/screens/theme/ThemeAssets.h"
 #include "ui/imgui/screens/shell/BorderlessWindow.h"
 #include "ui/imgui/screens/shell/Compact.h"
-#include "ui/imgui/screens/shell/TrayPanel.h"
-#include "app/system/Config.h"
 #include "ui/imgui/screens/shell/Drop.h"
-#include "app/launch/GameLog.h"
-#include "ui/imgui/screens/home/Homepage.h"
-#include "ui/imgui/screens/launch/LogWindow.h"
-#include "app/launch/Game.h"
-#include "app/launch/ShortcutLaunch.h"
-#include "app/multiplayer/Multiplayer.h"
-#include "app/system/Notices.h"
+#include "ui/imgui/screens/shell/ImGuiAppCommon.h"
 #include "ui/imgui/screens/shell/Logo.h"
 #include "ui/imgui/screens/shell/MainWindow.h"
-#include "ui/imgui/screens/theme/ThemeFonts.h"
-#include "ui/imgui/screens/theme/ThemeSounds.h"
-#include "ui/imgui/screens/theme/ThemeRuntime.h"
-#include "ui/imgui/screens/theme/ThemeEffects.h"
-#include "ui/imgui/screens/theme/ThemeCatalog.h"
-#include "ui/imgui/screens/theme/ThemeImport.h"
-#include "ui/imgui/screens/theme/ThemeShaders.h"
+#include "ui/imgui/screens/shell/TrayPanel.h"
+#include "ui/imgui/screens/launch/LogWindow.h"
 #include "ui/imgui/theme/ThemeStyle.h"
-#include "ui/imgui/screens/shell/Page.h"
+#include "app/launch/GameLog.h"
+#include "app/launch/ShortcutLaunch.h"
+#include "app/system/Config.h"
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
 #include "ui/imgui/gl/ShaderUtil.h"
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/NewUi.h"
-#include "ui/imgui/panel/UiIme.h"
-#include "ui/imgui/panel/UiFont.h"
-#include "ui/imgui/panel/UiImages.h"
-#include "ui/imgui/panel/UiSound.h"
-#include "ui/imgui/screens/shell/SvgPath.h"
-#include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/panel/Notifications.h"
-#include "ui/imgui/panel/UiRender.h"
+#include "ui/imgui/panel/UiFont.h"
+#include "ui/imgui/panel/UiIme.h"
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
 
@@ -46,7 +27,6 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_win32.h"
 
-#include <core/base/json.hpp>
 #include <GL/gl.h>
 
 #include <algorithm>
@@ -138,10 +118,6 @@ namespace {
         }
     };
 
-    constexpr double BACKGROUND_FRAME_MS = 1000.0 / 30.0;
-    constexpr double IDLE_FRAME_MS = 100.0;
-    constexpr double ROOM_CLOSE_MS = 10000.0;
-    constexpr double INPUT_GRACE_MS = 600.0;
     constexpr double MODAL_FRAME_MS = 1000.0 / 60.0;
     constexpr double MODAL_IDLE_MS = 100.0;
 
@@ -152,12 +128,8 @@ namespace {
         return active != nullptr && process == GetCurrentProcessId();
     }
 
-    double sinceMs(std::chrono::steady_clock::time_point started) {
-        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-    }
-
     void idleUntil(std::chrono::steady_clock::time_point started, double frameMs) {
-        double wait = frameMs - sinceMs(started);
+        double wait = frameMs - ImGuiAppCommon::sinceMs(started);
         if (wait >= 1.0) {
             MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD) wait, QS_INPUT | QS_POSTMESSAGE | QS_SENDMESSAGE,
                                         MWMO_INPUTAVAILABLE);
@@ -165,7 +137,7 @@ namespace {
     }
 
     void sleepUntil(std::chrono::steady_clock::time_point started, double frameMs) {
-        double wait = frameMs - sinceMs(started);
+        double wait = frameMs - ImGuiAppCommon::sinceMs(started);
         if (wait < 0.5) {
             return;
         }
@@ -180,12 +152,6 @@ namespace {
             }
         }
         Sleep((DWORD) wait);
-    }
-
-    void holdUntil(std::chrono::steady_clock::time_point started, double frameMs) {
-        if (sinceMs(started) < frameMs * 0.75) {
-            sleepUntil(started, frameMs - 0.3);
-        }
     }
 
     double refreshMs(HWND hwnd) {
@@ -210,37 +176,6 @@ namespace {
         SetProcessWorkingSetSizeEx(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1, 0);
     }
 
-    bool interacted() {
-        ImGuiIO& io = ImGui::GetIO();
-        if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f ||
-            io.InputQueueCharacters.Size > 0) {
-            return true;
-        }
-        for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; key++) {
-            if (ImGui::IsKeyDown((ImGuiKey) key)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    int pixels(float layout, float scale) {
-        return (int) (layout * scale + 0.5f);
-    }
-
-    float storedSize(const char* key, float fallback) {
-        const nlohmann::json& doc = Config::data();
-        if (auto it = doc.find(key); it != doc.end() && it->is_number()) {
-            float size = it->get<float>();
-            if (std::isfinite(size)) return std::max(fallback, size);
-        }
-        return fallback;
-    }
-
-    bool storedMaximized() {
-        return b_launcher_base::json_bool(Config::data(), "windowMaximized");
-    }
-
     bool storeWindow(const BorderlessWindow& window, float scale) {
         WINDOWPLACEMENT placement = {sizeof(placement)};
         if (!GetWindowPlacement(window.hwnd, &placement)) {
@@ -248,30 +183,18 @@ namespace {
         }
         const RECT& normal = placement.rcNormalPosition;
         SIZE extra = window.frameSize();
-        float w = std::round(std::max(MainWindow::MIN_WIDTH, (normal.right - normal.left - extra.cx) / scale));
-        float h = std::round(std::max(MainWindow::MIN_HEIGHT, (normal.bottom - normal.top - extra.cy) / scale));
         bool maximized =
                 IsZoomed(window.hwnd) || (IsIconic(window.hwnd) && (placement.flags & WPF_RESTORETOMAXIMIZED) != 0);
-        nlohmann::json& doc = Config::data();
-        auto matches = [&](const char* key, const auto& value) {
-            auto found = doc.find(key);
-            return found != doc.end() && *found == value;
-        };
-        if (matches("windowWidth", w) && matches("windowHeight", h) && matches("windowMaximized", maximized)) {
-            return false;
-        }
-        doc["windowWidth"] = w;
-        doc["windowHeight"] = h;
-        doc["windowMaximized"] = maximized;
-        return true;
+        return ImGuiAppCommon::storeWindowRect((normal.right - normal.left - extra.cx) / scale,
+                                               (normal.bottom - normal.top - extra.cy) / scale, maximized);
     }
 }
 
 namespace ImGuiApp {
 
     int run(const std::string& pendingLaunch, bool headless) {
-        bool launchSent = false;
-        bool launchFailed = false;
+        using namespace ImGuiAppCommon;
+        HeadlessLaunch headlessState(headless);
         SetProcessDPIAware();
         HDC screen = GetDC(nullptr);
         float dpiScale = GetDeviceCaps(screen, LOGPIXELSX) / 96.0f;
@@ -282,15 +205,11 @@ namespace ImGuiApp {
         window.resizable = true;
         window.framed = Appearance::systemFrameRunning();
         window.isDragArea = [&scale](int x, int y) { return MainWindow::isDragArea(x / scale, y / scale); };
-        bool remember = Appearance::rememberWindow();
-        float startW = std::min(remember ? storedSize("windowWidth", MainWindow::MIN_WIDTH) : MainWindow::MIN_WIDTH,
-                                std::max(MainWindow::MIN_WIDTH, GetSystemMetrics(SM_CXVIRTUALSCREEN) / scale));
-        float startH = std::min(remember ? storedSize("windowHeight", MainWindow::MIN_HEIGHT) : MainWindow::MIN_HEIGHT,
-                                std::max(MainWindow::MIN_HEIGHT, GetSystemMetrics(SM_CYVIRTUALSCREEN) / scale));
-        bool startMaximized = remember && storedMaximized();
+        InitialWindow initial =
+                initialWindow(GetSystemMetrics(SM_CXVIRTUALSCREEN) / scale, GetSystemMetrics(SM_CYVIRTUALSCREEN) / scale);
         std::string shownTitle = Appearance::windowTitle();
         LogWindow::setTitle(Platform::widen(shownTitle));
-        if (!window.create(Platform::widen(shownTitle), pixels(startW, scale), pixels(startH, scale))) {
+        if (!window.create(Platform::widen(shownTitle), pixels(initial.width, scale), pixels(initial.height, scale))) {
             return 1;
         }
         window.setVsync(true);
@@ -309,62 +228,33 @@ namespace ImGuiApp {
             return panel.message(msg, wParam, lParam, result);
         };
         if (Compact::stored()) {
-            panel.enter(scale, false, startMaximized);
+            panel.enter(scale, false, initial.maximized);
         }
         auto reveal = [&]() {
             if (panel.active()) {
                 panel.show();
             } else {
-                window.show(startMaximized);
+                window.show(initial.maximized);
             }
         };
         auto follow = [&]() {
-            bool compact = false;
-            if (Compact::takeRequest(compact)) {
-                if (compact) {
-                    panel.enter(scale, true);
-                } else {
-                    toFull();
-                }
-            }
-            if (Compact::takeDismiss()) {
-                panel.hide();
-            }
-            if (Compact::takeReveal()) {
-                panel.show();
-            }
+            dispatchCompact([&] { panel.enter(scale, true); }, toFull, [&] { panel.hide(); }, [&] { panel.show(); });
         };
 
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
-        ImGui::GetIO().IniFilename = nullptr;
+        initImGuiContext();
         ImGui_ImplWin32_InitForOpenGL(window.hwnd);
         ImGui_ImplOpenGL3_Init("#version 130");
-        UiGL::load();
-        UiFont::init();
-        Appearance::load();
-        ThemeShaders::startup();
-        MainWindow::init();
-        Services::start();
-        if (!pendingLaunch.empty()) {
-            ShortcutLaunch::request(pendingLaunch, headless);
-        }
+        startSubsystems(pendingLaunch, headless);
         window.imguiContext = ImGui::GetCurrentContext();
         LogWindow::init(&window);
         Drop::attach(window.hwnd);
         bool shown = false;
         bool windowLight = false;
         WindowIcons icons;
-        auto lastInput = std::chrono::steady_clock::now();
-        auto lastCompact = std::chrono::steady_clock::now();
-        bool released = false;
-        double frameMs = refreshMs(window.hwnd);
-        int framesSinceRefresh = 0;
+        FramePacer pacer(refreshMs(window.hwnd));
 
         auto frame = [&]() {
-            ThemeRuntime::commit();
-            ThemeFonts::sync();
-            ThemeSounds::sync();
+            syncThemeFrame();
             window.setCornerRadius((int) std::lround(ThemeStyle::current().windowRadius));
             float next = dpiScale * Appearance::zoom() / 100.0f;
             if (!window.preparingResize() && next != scale) {
@@ -390,30 +280,10 @@ namespace ImGuiApp {
             }
             ImGui::NewFrame();
             UiState::beginFrame();
-            if (interacted()) {
-                lastInput = std::chrono::steady_clock::now();
-            }
-            Services::poll();
-            Background::poll();
-            ThemeAssets::poll();
-            ThemeShaders::frame();
-            ThemeImport::poll();
-            ThemeCatalog::poll();
-            ThemeEffects::frame();
-            Logo::poll();
-            Homepage::poll();
-            if (std::optional<ShortcutLaunch::Outcome> outcome = ShortcutLaunch::take()) {
-                launchSent = outcome->launched;
-                launchFailed = !outcome->launched;
-                if (!outcome->launched && outcome->quiet && !headless) {
-                    Platform::showWindow();
-                }
-            }
-            UiRender::uiScale = scale / (float) UiRender::guiScale();
-            UiRender::begin(ImGui::GetForegroundDrawList());
-            NewUi::render(panel.active() ? Compact::draw : MainWindow::draw);
-            Page::forgetHidden();
-            UiRender::end();
+            pacer.noteInput();
+            pollFrame();
+            headlessState.pollOutcome([] { Platform::showWindow(); });
+            renderUi(scale, panel.active());
             if (NewUi::caretFrame == NewUi::frameCounter) {
                 window.setTextArea(NewUi::caretScreenX, NewUi::caretScreenY, NewUi::caretScreenH, UiIme::wanted());
             } else {
@@ -432,7 +302,7 @@ namespace ImGuiApp {
             panel.presented();
             if (!shown) {
                 shown = true;
-                if (!headless) {
+                if (!headlessState.active) {
                     reveal();
                 }
             }
@@ -451,18 +321,7 @@ namespace ImGuiApp {
                 window.setDarkMode(!windowLight);
             }
 
-            if (MainWindow::minimizeRequested) {
-                MainWindow::minimizeRequested = false;
-                window.minimize();
-            }
-            if (MainWindow::maximizeRequested) {
-                MainWindow::maximizeRequested = false;
-                window.toggleMaximize();
-            }
-            if (MainWindow::closeRequested) {
-                MainWindow::closeRequested = false;
-                window.close();
-            }
+            applyWindowRequests(window);
             follow();
             if (Appearance::rememberWindow() && !panel.active() && IsWindowVisible(window.hwnd) && !window.sizing() &&
                 storeWindow(window, scale)) {
@@ -474,8 +333,8 @@ namespace ImGuiApp {
         int modalHeight = 0;
         window.onModalFrame = [&]() {
             bool resized = window.width != modalWidth || window.height != modalHeight;
-            double gap =
-                    UiState::animating() || Notifications::active() ? std::max(frameMs, MODAL_FRAME_MS) : MODAL_IDLE_MS;
+            double gap = UiState::animating() || Notifications::active() ? std::max(pacer.frameMs, MODAL_FRAME_MS)
+                                                                         : MODAL_IDLE_MS;
             // A proposed size needs a complete frame before the native sizing
             // loop moves the window. Only throttle frames with no resize.
             if (!window.preparingResize() && !resized && sinceMs(lastModal) < gap) {
@@ -486,41 +345,23 @@ namespace ImGuiApp {
             frame();
             lastModal = std::chrono::steady_clock::now();
         };
-        bool closingRoom = false;
-        bool exiting = false;
-        auto closingSince = std::chrono::steady_clock::now();
+        CloseGuard closeGuard;
         auto finishClose = [&]() {
-            closingRoom = false;
             if (Appearance::rememberWindow() && !panel.active() && IsWindowVisible(window.hwnd)) {
                 storeWindow(window, scale);
             }
             panel.removeIcon();
             ShowWindow(window.hwnd, SW_HIDE);
-            exiting = true;
         };
-        window.onClose = [&]() {
-            if (!closingRoom && Multiplayer::active()) {
-                closingRoom = true;
-                closingSince = std::chrono::steady_clock::now();
-                Multiplayer::leave();
-                Notices::add(Notices::Kind::Info, "正在关闭房间，关闭后启动器会退出", 4000);
-                return;
-            }
-            finishClose();
-        };
+        window.onClose = [&]() { closeGuard.requestClose(finishClose); };
 
-        while (window.pumpMessages() && !exiting) {
-            if (closingRoom &&
-                (Multiplayer::state().role == Multiplayer::Role::None || sinceMs(closingSince) > ROOM_CLOSE_MS)) {
-                finishClose();
+        while (window.pumpMessages() && !closeGuard.exiting) {
+            if (closeGuard.poll(finishClose)) {
                 continue;
             }
             GameLog::poll();
-            if (window.minimized() || (shown && !headless && !IsWindowVisible(window.hwnd))) {
-                if (!released) {
-                    released = true;
-                    releaseMemory();
-                }
+            if (window.minimized() || (shown && !headlessState.active && !IsWindowVisible(window.hwnd))) {
+                pacer.onMinimized(releaseMemory);
                 Services::poll();
                 follow();
                 LogWindow::frame(scale);
@@ -529,48 +370,10 @@ namespace ImGuiApp {
             }
             auto started = std::chrono::steady_clock::now();
             frame();
-            // Another launcher process showed the window during a headless launch, so keep it open.
-            if (ShortcutLaunch::takeShown() && headless) {
-                headless = false;
-                Game::setQuiet(false);
-            }
-            if (headless) {
-                if (launchSent && Game::running()) {
-                    headless = false;
-                    window.close();
-                } else if (launchFailed || (launchSent && !Game::active())) {
-                    headless = false;
-                    Game::setQuiet(false);
-                    reveal();
-                }
-            }
-            if (sinceMs(lastInput) > 20000.0 && sinceMs(lastCompact) > 180000.0) {
-                lastCompact = std::chrono::steady_clock::now();
-                UiFont::compact();
-            }
-            if (foreground()) {
-                released = false;
-            } else if (!released && sinceMs(lastInput) > 30000.0) {
-                released = true;
-                releaseMemory();
-            }
-            if (++framesSinceRefresh >= 120) {
-                framesSinceRefresh = 0;
-                frameMs = refreshMs(window.hwnd);
-            }
-            bool lively = UiState::animating() || Notifications::active() || sinceMs(lastInput) < INPUT_GRACE_MS ||
-                    Game::preparing();
-            double themeMs = ThemeRuntime::frameInterval(foreground(), IsWindowVisible(window.hwnd) != FALSE);
-            if (lively && foreground()) {
-                holdUntil(started, frameMs);
-            } else if (themeMs > 0.0) {
-                sleepUntil(started, std::max(frameMs, themeMs));
-            } else {
-                sleepUntil(started, BACKGROUND_FRAME_MS);
-                if (!lively) {
-                    idleUntil(started, IDLE_FRAME_MS);
-                }
-            }
+            headlessState.afterFrame([&] { window.close(); }, reveal);
+            pacer.pace(
+                    started, foreground(), IsWindowVisible(window.hwnd) != FALSE,
+                    [&] { return refreshMs(window.hwnd); }, releaseMemory, sleepUntil, idleUntil);
         }
 
         window.onModalFrame = nullptr;
@@ -585,17 +388,7 @@ namespace ImGuiApp {
         }
         LogWindow::shutdown();
         icons.release();
-        UiSound::shutdown();
-        Homepage::shutdown();
-        Background::shutdown();
-        ThemeAssets::shutdown();
-        ThemeShaders::shutdown();
-        ThemeImport::shutdown();
-        ThemeCatalog::shutdown();
-        Logo::shutdown();
-        SvgPath::shutdown();
-        Textures::shutdown();
-        Services::stop();
+        shutdownSubsystems();
         if (window.deviceContext != nullptr && window.glContext != nullptr) {
             wglMakeCurrent(window.deviceContext, window.glContext);
         }

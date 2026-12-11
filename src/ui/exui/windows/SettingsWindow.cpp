@@ -209,56 +209,26 @@ namespace ForgottenMelody {
                 {SOURCE_MODRINTH_LABEL, SOURCE_MODRINTH, DownloadSources::Kind::Modrinth},
                 {SOURCE_CURSEFORGE_LABEL, SOURCE_CURSEFORGE, DownloadSources::Kind::CurseForge},
         };
-        const blb::net::source_order SOURCE_ORDERS[] = {
-                blb::net::source_order::mirror_first, blb::net::source_order::official_first, blb::net::source_order::official_only,
-        };
-        const std::vector<std::wstring> SOURCE_ORDER_LABELS = {L"镜像源优先", L"官方源优先", L"仅官方源"};
 
-        struct Isolation {
-            blb::instance::isolation_mode mode;
-            const wchar_t* label;
-        };
-        const Isolation ISOLATIONS[] = {
-                {blb::instance::isolation_mode::none, L"不隔离"},
-                {blb::instance::isolation_mode::modded, L"仅隔离 Mod 实例"},
-                {blb::instance::isolation_mode::all, L"全部隔离"},
-        };
+        template <class Range>
+        std::vector<std::wstring> optionLabels(const Range& list) {
+            std::vector<std::wstring> out;
+            out.reserve(list.size());
+            for (const auto& item : list) {
+                out.push_back(Platform::widen(item.label));
+            }
+            return out;
+        }
 
-        struct Language {
-            LaunchDefaults::Language language;
-            const wchar_t* label;
-        };
-        const Language LANGUAGES[] = {
-                {LaunchDefaults::Language::None, L"不设置"},
-                {LaunchDefaults::Language::Chinese, L"中文"},
-                {LaunchDefaults::Language::English, L"英文"},
-        };
-
-        struct Collector {
-            blb::launch::gc_mode mode;
-            const wchar_t* label;
-        };
-        const Collector COLLECTORS[] = {
-                {blb::launch::gc_mode::zgc, L"尽量使用 ZGC"},
-                {blb::launch::gc_mode::generational_zgc, L"尽量使用分代 ZGC"},
-                {blb::launch::gc_mode::g1, L"标准 G1GC"},
-                {blb::launch::gc_mode::tuned_g1, L"调优 G1GC"},
-                {blb::launch::gc_mode::none, L"不指定（可自定义）"},
-        };
-
-        struct Choice {
-            const char* value;
-            const wchar_t* label;
-        };
-        const Choice SKIN_MODES[] = {
-                {"fallback", L"只补全没有皮肤的玩家"},
-                {"override", L"强制使用自定义皮肤"},
-        };
-        const Choice SKIN_SOURCES[] = {
-                {"mojang", L"Mojang"},
-                {"littleskin", L"LittleSkin"},
-                {"custom", L"自定义"},
-        };
+        template <class Range, class Value>
+        int optionIndex(const Range& list, const Value& current) {
+            for (int i = 0; i < (int) list.size(); i++) {
+                if (current == list[i].value) {
+                    return i;
+                }
+            }
+            return 0;
+        }
 
         struct Flag {
             uint32_t id;
@@ -293,16 +263,6 @@ namespace ForgottenMelody {
 
         // Text that says less than the text around it.
         constexpr Gdiplus::ARGB MUTED = 0x96000000;
-
-        const wchar_t* archName(blb::cpu_arch arch) {
-            switch (arch) {
-                case blb::cpu_arch::x86: return L"x86";
-                case blb::cpu_arch::x86_64: return L"x64";
-                case blb::cpu_arch::arm32: return L"ARM32";
-                case blb::cpu_arch::arm64: return L"ARM64";
-                default: return L"";
-            }
-        }
 
         // The section shown last and the Java shown for download, for the rest of the run.
         int lastSection = 0;
@@ -556,7 +516,9 @@ namespace ForgottenMelody {
                 }
                 for (const auto& source : DOWNLOAD_SOURCES) {
                     if (id == source.control) {
-                        if (index < (int) std::size(SOURCE_ORDERS)) DownloadSources::setOrder(source.kind, SOURCE_ORDERS[index]);
+                        if (index < (int) DownloadSources::ORDERS.size()) {
+                            DownloadSources::setOrder(source.kind, DownloadSources::ORDERS[index].value);
+                        }
                         refresh();
                         return;
                     }
@@ -566,18 +528,42 @@ namespace ForgottenMelody {
                     case KEYS_SOURCE:
                         if (index < (int) sharedSources.size()) sharedSource = sharedSources[index];
                         break;
-                    case ISOLATION: Instances::setIsolation(ISOLATIONS[index].mode); break;
-                    case LANGUAGE: LaunchDefaults::setLanguage(LANGUAGES[index].language); break;
-                    case GC: LaunchDefaults::setGc(COLLECTORS[index].mode); break;
+                    case ISOLATION:
+                        if (index < (int) Instances::ISOLATION_OPTIONS.size()) {
+                            Instances::setIsolation(Instances::ISOLATION_OPTIONS[index].value);
+                        }
+                        break;
+                    case LANGUAGE:
+                        if (index < (int) LaunchDefaults::LANGUAGE_OPTIONS.size()) {
+                            LaunchDefaults::setLanguage(LaunchDefaults::LANGUAGE_OPTIONS[index].value);
+                        }
+                        break;
+                    case GC:
+                        if (index < (int) LaunchDefaults::GC_OPTIONS.size()) {
+                            LaunchDefaults::setGc(LaunchDefaults::GC_OPTIONS[index].value);
+                        }
+                        break;
                     case ASK_AI:
                         AskAi::setChosen(index > 0 && index <= (int) AskAi::services().size()
                                                  ? AskAi::services()[index - 1].key
                                                  : "");
                         break;
-                    case SKIN_MODE: Patches::setValue("skin.mode", SKIN_MODES[index].value); break;
-                    case SKIN_SOURCE: Patches::setValue("skin.source", SKIN_SOURCES[index].value); break;
+                    case SKIN_MODE:
+                        if (index < (int) Patches::SKIN_MODES.size()) {
+                            Patches::setValue("skin.mode", Patches::SKIN_MODES[index].value);
+                        }
+                        break;
+                    case SKIN_SOURCE:
+                        if (index < (int) Patches::SKIN_SOURCES.size()) {
+                            Patches::setValue("skin.source", Patches::SKIN_SOURCES[index].value);
+                        }
+                        break;
                     case STYLE: UiStyles::set(UiStyles::all()[index].key); break;
-                    case AVATAR: Avatars::setStyle((Avatars::Style) index); break;
+                    case AVATAR:
+                        if (index < (int) Avatars::STYLE_OPTIONS.size()) {
+                            Avatars::setStyle(Avatars::STYLE_OPTIONS[index].value);
+                        }
+                        break;
                     case MAJOR:
                         if (index < (int) shownMajors.size()) {
                             javaMajor = shownMajors[index];
@@ -894,11 +880,6 @@ namespace ForgottenMelody {
                         message(GetHwnd(), L"无法打开保存文件夹，请确认路径存在。", L"自定义下载");
                 } else if (id == UNLOCK_PCL) {
                     PclThemes::unlock();
-                    const auto& result = PclThemes::status();
-                    if (result.state == PclThemes::State::Done)
-                        Notices::add(Notices::Kind::Done, "PCL 主题已解锁，重启 PCL 后生效", 4000);
-                    else if (result.state == PclThemes::State::Failed)
-                        Notices::add(Notices::Kind::Failed, "解锁失败：" + result.error, 5000);
                 }
             }
 
@@ -952,33 +933,18 @@ namespace ForgottenMelody {
             }
 
             void fillGame() {
-                std::vector<std::wstring> options;
-                int selected = 0;
-                for (int i = 0; i < (int) std::size(ISOLATIONS); i++) {
-                    options.push_back(ISOLATIONS[i].label);
-                    selected = ISOLATIONS[i].mode == Instances::isolation() ? i : selected;
-                }
-                choose(ISOLATION, options, selected);
+                choose(ISOLATION, optionLabels(Instances::ISOLATION_OPTIONS),
+                       optionIndex(Instances::ISOLATION_OPTIONS, Instances::isolation()));
                 SetChecked(INHERIT, Instances::inheritVanilla());
 
-                options.clear();
-                selected = 0;
-                for (int i = 0; i < (int) std::size(LANGUAGES); i++) {
-                    options.push_back(LANGUAGES[i].label);
-                    selected = LANGUAGES[i].language == LaunchDefaults::language() ? i : selected;
-                }
-                choose(LANGUAGE, options, selected);
+                choose(LANGUAGE, optionLabels(LaunchDefaults::LANGUAGE_OPTIONS),
+                       optionIndex(LaunchDefaults::LANGUAGE_OPTIONS, LaunchDefaults::language()));
 
-                options.clear();
-                selected = 0;
-                for (int i = 0; i < (int) std::size(COLLECTORS); i++) {
-                    options.push_back(COLLECTORS[i].label);
-                    selected = COLLECTORS[i].mode == LaunchDefaults::gc() ? i : selected;
-                }
-                choose(GC, options, selected);
+                choose(GC, optionLabels(LaunchDefaults::GC_OPTIONS),
+                       optionIndex(LaunchDefaults::GC_OPTIONS, LaunchDefaults::gc()));
 
-                options = {L"每次选择"};
-                selected = 0;
+                std::vector<std::wstring> options = {L"每次选择"};
+                int selected = 0;
                 for (const AskAi::Service& service : AskAi::services()) {
                     options.push_back(Platform::widen(service.name));
                     selected = service.key == AskAi::chosen() ? (int) options.size() - 1 : selected;
@@ -999,24 +965,15 @@ namespace ForgottenMelody {
                 FindControl(REFRESH)->SetEnabled(!Instances::loading());
             }
 
-            void choosePatch(uint32_t id, const char* key, std::span<const Choice> choices) {
-                std::string current = Patches::value(key);
-                std::vector<std::wstring> options;
-                int selected = 0;
-                for (int i = 0; i < (int) choices.size(); i++) {
-                    options.push_back(choices[i].label);
-                    selected = current == choices[i].value ? i : selected;
-                }
-                choose(id, options, selected);
-            }
-
             void fillPatch() {
                 SetChecked(ALL, Patches::all());
                 for (const Flag& flag : FLAGS) {
                     SetChecked(flag.id, Patches::flag(flag.key));
                 }
-                choosePatch(SKIN_MODE, "skin.mode", SKIN_MODES);
-                choosePatch(SKIN_SOURCE, "skin.source", SKIN_SOURCES);
+                choose(SKIN_MODE, optionLabels(Patches::SKIN_MODES),
+                       optionIndex(Patches::SKIN_MODES, Patches::value("skin.mode")));
+                choose(SKIN_SOURCE, optionLabels(Patches::SKIN_SOURCES),
+                       optionIndex(Patches::SKIN_SOURCES, Patches::value("skin.source")));
                 for (const Value& value : VALUES) {
                     const char* key = value.key;
                     text(value.id, Patches::value(key),
@@ -1063,22 +1020,7 @@ namespace ForgottenMelody {
             // Like the default interface: PNG files for the skin and the cape, and the dialog opens where the
             // current file is.
             void pickImage(uint32_t id, bool png) {
-                std::string current = trimmed(Text(id));
-                bool local = !current.empty() && current.find(',') == std::string::npos &&
-                        current.find("://") == std::string::npos;
-                std::filesystem::path start = local ? std::filesystem::path(Platform::widen(current)).parent_path()
-                                                    : Platform::exeDirectory();
-                std::optional<std::filesystem::path> picked;
-                if (png) {
-                    std::vector<std::filesystem::path> files =
-                            Platform::pickFiles(start, L"选择图片", L"PNG 图片", L"*.png");
-                    if (!files.empty()) {
-                        picked = files.front();
-                    }
-                } else {
-                    picked = Platform::pickImage(start);
-                }
-                if (picked) {
+                if (auto picked = Patches::pickImage(trimmed(Text(id)), png, Platform::exeDirectory())) {
                     // Saved by the edit box, as if typed.
                     SetText(id, picked->wstring());
                 }
@@ -1093,7 +1035,8 @@ namespace ForgottenMelody {
                     selected = &styles[i] == &UiStyles::current() ? i : selected;
                 }
                 choose(STYLE, options, selected);
-                choose(AVATAR, {L"上半身", L"头部", L"立体头部"}, (int) Avatars::style());
+                choose(AVATAR, optionLabels(Avatars::STYLE_OPTIONS),
+                       optionIndex(Avatars::STYLE_OPTIONS, Avatars::style()));
                 SetChecked(SYSTEM_PROXY, Network::systemProxy());
                 SetChecked(OFFLINE_LAUNCH, Network::offlineLaunch());
                 FindControl(RESET_SETTINGS)->SetTextColor(0xD2C00000);
@@ -1109,10 +1052,10 @@ namespace ForgottenMelody {
                 FindControl(RESET_SETTINGS)->SetEnabled(!busy);
                 SetChecked(SYSTEM_PROXY, Network::systemProxy());
                 SetChecked(OFFLINE_LAUNCH, Network::offlineLaunch());
+                static const std::vector<std::wstring> orderLabels = optionLabels(DownloadSources::ORDERS);
                 for (const auto& source : DOWNLOAD_SOURCES) {
-                    auto order = DownloadSources::order(source.kind);
-                    auto at = std::find(std::begin(SOURCE_ORDERS), std::end(SOURCE_ORDERS), order);
-                    UpdateOptions(source.control, SOURCE_ORDER_LABELS, at == std::end(SOURCE_ORDERS) ? 0 : (int) (at - std::begin(SOURCE_ORDERS)));
+                    UpdateOptions(source.control, orderLabels,
+                                  optionIndex(DownloadSources::ORDERS, DownloadSources::order(source.kind)));
                 }
             }
 
@@ -1139,7 +1082,8 @@ namespace ForgottenMelody {
                 std::vector<std::string> keys;
                 for (const blb::java::java_installation& java : javas.list) {
                     rows.push_back({Platform::widen(JavaVendors::title(java)), java.jdk ? L"JDK" : L"JRE",
-                                    archName(java.arch), Platform::widen(Platform::display(java.home)),
+                                    Platform::widen(JavaVendors::archLabel(java.arch)),
+                                    Platform::widen(Platform::display(java.home)),
                                     Catalog::addedByHand(java.executable) ? L"手动添加" : L"自动查找"});
                     keys.push_back(Platform::narrow(java.executable.wstring()));
                 }

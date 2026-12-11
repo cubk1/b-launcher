@@ -284,26 +284,22 @@ namespace ForgottenMelody {
             }
 
             void refreshChanges() {
-                bool busy = ModManager::busy(key);
-                if (!busy) cancelling = false;
-                std::vector<ModManager::Issue> issues = !busy && !ModManager::changes(key).empty() ? ModManager::check(key) : std::vector<ModManager::Issue>();
+                ModManager::Summary sum = ModManager::summary(key);
+                if (!sum.busy) cancelling = false;
                 const auto& changes = ModManager::changes(key);
                 const auto& progress = ModManager::progress(key);
-                bool showPanel = !changes.empty() || busy || progress.phase == ModManager::Phase::Failed;
                 Rows rows;
                 std::vector<std::string> ids;
                 pending.clear();
                 for (const auto& change : changes) {
                     std::string id = change.file.empty() ? "project:" + change.projectId : "file:" + keyOf(change.file);
-                    std::string version = change.file.empty() ? "新增 " + change.target.number : change.from + " → " + change.target.number;
+                    std::string version = ModManager::changeDetail(change);
                     rows.push_back({Platform::widen(change.name), Platform::widen(version), Platform::widen(Addons::sourceName(change.target.source))});
                     ids.push_back(id);
                     pending.push_back({std::move(id), change.name + " " + version, change, {}});
                 }
-                int errors = 0, warnings = 0;
-                for (const auto& issue : issues) {
+                for (const auto& issue : sum.issues) {
                     bool error = issue.severity == ModManager::Severity::Error;
-                    error ? ++errors : ++warnings;
                     std::string text = (error ? "错误 - " : "警告 - ") + issue.text;
                     rows.push_back({Platform::widen(text), {}, {}});
                     ids.push_back("issue:" + text);
@@ -325,28 +321,25 @@ namespace ForgottenMelody {
                 const auto* chosen = chosenChange();
                 FindControl(CHANGES)->SetTooltipText(chosen ? Platform::widen(chosen->text) : L"");
                 bool adding = chosen && !chosen->missing.empty() && ModManager::adding(key, chosen->missing);
-                FindControl(UNDO)->SetEnabled(!busy && chosen && chosen->change.has_value());
-                FindControl(ADD_DEPENDENCY)->SetEnabled(!busy && chosen && !chosen->missing.empty() && !adding);
+                FindControl(UNDO)->SetEnabled(!sum.busy && chosen && chosen->change.has_value());
+                FindControl(ADD_DEPENDENCY)->SetEnabled(!sum.busy && chosen && !chosen->missing.empty() && !adding);
                 UpdateText(ADD_DEPENDENCY, adding ? L"正在添加…" : L"添加前置");
-                FindControl(DISCARD)->SetEnabled(!busy);
-                bool checking = showPanel && !busy && ModManager::checking(key);
+                FindControl(DISCARD)->SetEnabled(!sum.busy);
                 bool game = Game::state(key) != Game::State::Idle;
-                FindControl(APPLY)->SetEnabled(!busy && !checking && !game && !changes.empty() && errors == 0);
-                bool cancellable = progress.phase == ModManager::Phase::Downloading || progress.phase == ModManager::Phase::Verifying;
-                FindControl(CANCEL)->SetEnabled(busy && cancellable && !cancelling);
+                FindControl(APPLY)->SetEnabled(sum.ready && !game);
+                FindControl(CANCEL)->SetEnabled(sum.cancellable && !cancelling);
                 UpdateText(CANCEL, cancelling ? L"正在取消…" : L"取消");
-                std::wstring status = checking ? L"正在检查依赖…" : game ? L"请先关闭游戏再应用" : errors ? std::to_wstring(errors) + L" 个错误"
-                        : warnings ? std::to_wstring(warnings) + L" 个警告" : L"";
-                if (busy) status = progress.phase == ModManager::Phase::Verifying ? L"正在校验新文件…"
-                        : progress.phase == ModManager::Phase::Replacing ? L"正在替换文件…" : L"正在下载…";
+                std::wstring status = sum.checking ? L"正在检查依赖…" : game ? L"请先关闭游戏再应用" : sum.errors ? std::to_wstring(sum.errors) + L" 个错误"
+                        : sum.warnings ? std::to_wstring(sum.warnings) + L" 个警告" : L"";
+                if (sum.busy) status = Platform::widen(ModManager::phaseText(progress.phase)) + L"…";
                 UpdateText(CHANGE_STATUS, status);
                 FindControl(CHANGE_STATUS)->SetTooltipText(status);
                 auto& bar = Control<exui::ProgressBar>(PROGRESS);
                 bool known = std::isfinite(progress.fraction) && progress.fraction >= 0;
-                bar.SetIndeterminate(busy && !known);
+                bar.SetIndeterminate(sum.busy && !known);
                 int position = known ? (int) (std::clamp(progress.fraction, 0.0f, 1.0f) * 1000) : 0;
                 if (bar.GetPosition() != position) bar.SetPosition(position);
-                layout(showPanel, busy);
+                layout(sum.active, sum.busy);
             }
 
             void changeAction(uint32_t id) {

@@ -27,6 +27,7 @@ namespace Accounts {
     const blb::auth::account* current();
     void select(const std::string& key);
     void remove(const std::string& key);
+    bool canAddOffline();
     std::string addOffline(const std::string& name);
 
     enum class Login { Idle, Browser, SigningIn };

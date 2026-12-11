@@ -129,13 +129,8 @@ namespace ModManager {
         const Progress IDLE;
 
         std::string stem(const std::filesystem::path& file) {
-            std::string name = blb::path_to_utf8(file);
-            const std::string disabled = ".disabled";
-            if (name.size() > disabled.size() &&
-                blb::to_lower(name.substr(name.size() - disabled.size())) == disabled) {
-                name.resize(name.size() - disabled.size());
-            }
-            return name;
+            std::filesystem::path base = blb::modpack::is_disabled_file(file) ? file.parent_path() / file.stem() : file;
+            return blb::path_to_utf8(base);
         }
 
         std::string fileKey(const blb::modpack::mod_info& info) {
@@ -1544,6 +1539,118 @@ namespace ModManager {
 
     bool busy() {
         return std::any_of(instances.begin(), instances.end(), [](const auto& item) { return item.second.busy; });
+    }
+
+    bool cancellable(Phase phase) {
+        return phase == Phase::Downloading || phase == Phase::Verifying;
+    }
+
+    std::string changeDetail(const Change& change) {
+        if (change.file.empty()) {
+            return "新增 " + change.target.number;
+        }
+        return (change.from.empty() ? std::string("?") : change.from) + " → " + change.target.number;
+    }
+
+    std::string phaseText(Phase phase, size_t count) {
+        if (phase == Phase::Verifying) {
+            return "正在校验新文件";
+        }
+        if (phase == Phase::Replacing) {
+            return "正在替换文件";
+        }
+        return count > 0 ? "正在下载 " + std::to_string(count) + " 个文件" : std::string("正在下载");
+    }
+
+    Summary summary(const std::string& key) {
+        Summary out;
+        const std::vector<Change>& staged = changes(key);
+        const Progress& current = progress(key);
+        out.busy = busy(key);
+        out.active = !staged.empty() || out.busy || current.phase == Phase::Failed;
+        out.cancellable = out.busy && cancellable(current.phase);
+        if (!out.active || out.busy) {
+            return out;
+        }
+        out.checking = checking(key);
+        if (!staged.empty()) {
+            out.issues = check(key);
+            for (const Issue& issue : out.issues) {
+                (issue.severity == Severity::Error ? out.errors : out.warnings)++;
+            }
+        }
+        out.ready = !staged.empty() && !out.checking && out.errors == 0;
+        return out;
+    }
+
+    Addons::Source preferredSource(const std::string& key, const Mods::Mod& mod) {
+        if (const Change* change = changeFor(key, mod.info.file)) {
+            return change->target.source;
+        }
+        const Remote* found = remote(mod);
+        return found != nullptr ? found->source : Addons::Source::Modrinth;
+    }
+
+    VersionView versionView(const std::string& key, const Mods::Mod& mod, Addons::Source source,
+                            std::string_view query) {
+        VersionView out;
+        std::string site = Addons::sourceName(source);
+        const Remote* found = remote(mod, source);
+        if (found == nullptr) {
+            std::string error = identifyError(key, source);
+            if (identifying(key, source)) {
+                out.state = VersionState::Identifying;
+                out.message = "正在从 " + site + " 识别…";
+                out.loading = true;
+            } else if (!error.empty()) {
+                out.state = VersionState::IdentifyFailed;
+                out.message = "无法连接 " + site + "：" + error;
+                out.retryable = true;
+            } else {
+                out.state = VersionState::NotFound;
+                out.message = "没有在 " + site + " 上找到这个模组";
+            }
+            return out;
+        }
+        out.projectId = found->projectId;
+        const Addons::Versions& list = versions(key, found->projectId);
+        if (list.status == Addons::Status::Loading) {
+            out.state = VersionState::Loading;
+            out.message = "正在获取版本…";
+            out.loading = true;
+            return out;
+        }
+        if (list.status == Addons::Status::Failed) {
+            out.state = VersionState::Failed;
+            out.message = "无法获取版本：" + list.error;
+            out.retryable = true;
+            return out;
+        }
+        const Change* staged = changeFor(key, mod.info.file);
+        out.hasStaged = staged != nullptr && staged->target.source == source;
+        for (const Addons::Version& version : list.list) {
+            if (!query.empty() && !blb::icontains(version.number, query) && !blb::icontains(version.name, query)) {
+                continue;
+            }
+            VersionOption option;
+            option.version = &version;
+            option.date = version.published.substr(0, std::min<size_t>(10, version.published.size()));
+            option.channel = version.type == "beta" ? "测试版" : version.type == "alpha" ? "预览版" : "";
+            option.installed = version.source == source && version.id == found->versionId;
+            option.staged = out.hasStaged && staged->target.id == version.id;
+            out.options.push_back(std::move(option));
+        }
+        if (list.list.empty()) {
+            out.state = VersionState::Empty;
+            out.message = "没有适用于 " + gameVersion(key) + " 的版本";
+        } else if (out.options.empty()) {
+            out.state = VersionState::NoMatch;
+            out.message = "没有匹配的版本";
+        } else {
+            out.state = VersionState::Ready;
+            out.message = "共 " + std::to_string(out.options.size()) + " 个版本";
+        }
+        return out;
     }
 
     void poll() {

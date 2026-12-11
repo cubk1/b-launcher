@@ -289,13 +289,6 @@ namespace ToolboxTab {
             if (Page::button("settings#tools#pcl", unlockLabel, unlockX, y + Page::FIELD_Y, unlockW, false, blocked,
                              0xf09c)) {
                 PclThemes::unlock();
-                const PclThemes::Status& result = PclThemes::status();
-                if (result.state == PclThemes::State::Done) {
-                    Notices::add(Notices::Kind::Done, "PCL 主题已解锁，重启 PCL 后生效", 4000);
-                } else if (result.state == PclThemes::State::Failed) {
-                    Notices::add(Notices::Kind::Failed,
-                                 "解锁失败：" + (result.error.empty() ? std::string("未知错误") : result.error), 5000);
-                }
             }
 #endif
 

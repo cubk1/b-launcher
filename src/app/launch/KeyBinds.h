@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KeyBinds {
@@ -20,6 +21,7 @@ namespace KeyBinds {
         std::string key;
         std::string modifier;
         bool suffixed = false;
+        bool conflict = false;
         std::string name;
         std::string category;
         std::string group;
@@ -45,12 +47,23 @@ namespace KeyBinds {
         bool legacy = false;
     };
 
+    struct CopyTarget {
+        std::filesystem::path file;
+        std::string label;
+        std::string version;
+        bool ownFile = false;
+        bool legacy = false;
+    };
+
     const Table& table(const std::filesystem::path& file);
     std::string keyLabel(const std::string& key);
     std::string modifierLabel(const std::string& modifier);
+    std::string bindingLabel(const Binding& binding);
     bool bound(const std::string& key);
+    bool matches(const Binding& binding, std::string_view query);
     bool conflicts(const Binding& first, const Binding& second);
     bool legacyVersion(const std::string& minecraft);
+    std::vector<CopyTarget> copyTargets(const std::filesystem::path& source);
 
     std::string assign(const std::filesystem::path& file, const std::string& id, const std::string& key,
                        bool legacyHint = false);

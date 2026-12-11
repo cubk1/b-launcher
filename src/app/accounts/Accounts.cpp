@@ -259,44 +259,13 @@ namespace Accounts {
             };
         }
 
-        std::filesystem::path skinFile(const std::string& url) {
-            std::filesystem::path cache = Platform::cacheDirectory();
-            size_t slash = url.find_last_of('/');
-            std::string hash = slash == std::string::npos ? url : url.substr(slash + 1);
-            if (cache.empty() || hash.empty() || hash.size() > 128 ||
-                hash.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
-                return {};
-            }
-            return cache / "skins" / (hash + ".png");
-        }
-
-        std::shared_ptr<const Pixels> faceOf(const std::string& skin) {
-            std::shared_ptr<const Pixels> decoded = Pixels::decode(skin.data(), skin.size());
-            return decoded != nullptr ? Avatars::extractFace(*decoded) : nullptr;
-        }
-
         void fetchFace(const std::string& url) {
             tasks.run(
                     [url](blb::cancellation_token token) -> Continuation {
-                        std::filesystem::path file = skinFile(url);
-                        std::shared_ptr<const Pixels> face;
-                        if (!file.empty()) {
-                            if (auto cached = blb::fs::read_file(file)) {
-                                face = faceOf(*cached);
-                            }
-                        }
+                        std::shared_ptr<const Pixels> skin = Avatars::loadSkinImage(url, token);
+                        std::shared_ptr<const Pixels> face = skin != nullptr ? Avatars::extractFace(*skin) : nullptr;
                         if (face == nullptr) {
-                            auto data = blb::net::http_get(url, token);
-                            if (!data) {
-                                return nullptr;
-                            }
-                            face = faceOf(*data);
-                            if (face == nullptr) {
-                                return nullptr;
-                            }
-                            if (!file.empty() && blb::fs::create_directories(file.parent_path())) {
-                                (void) blb::fs::write_file_atomic(file, *data);
-                            }
+                            return nullptr;
                         }
                         return [url, face] { faces[url].pixels = face; };
                     },
@@ -414,16 +383,24 @@ namespace Accounts {
         }
     }
 
+    bool canAddOffline() {
+        if (!Customization::loginAllowed("offline", "")) {
+            return false;
+        }
+        bool offlineOnly = !Customization::logins().empty() && !Customization::loginAllowed("microsoft", "");
+        if (offlineOnly) {
+            return true;
+        }
+        return std::any_of(accounts.begin(), accounts.end(), [](const blb::auth::account& a) {
+            return a.type != blb::auth::account_type::offline;
+        });
+    }
+
     std::string addOffline(const std::string& typed) {
-        std::string name = typed;
-        name.erase(0, name.find_first_not_of(" \t"));
-        name.erase(name.find_last_not_of(" \t") + 1);
-        bool offlineOnly = !Customization::logins().empty() && !Customization::loginAllowed("microsoft", "") &&
-                Customization::loginAllowed("offline", "");
-        if (!offlineOnly && std::none_of(accounts.begin(), accounts.end(), [](const blb::auth::account& a) {
-                return a.type != blb::auth::account_type::offline;
-            })) {
-            return "先登录一个微软账户才能添加离线账户";
+        std::string name(blb::trim(typed));
+        if (!canAddOffline()) {
+            return Customization::loginAllowed("offline", "") ? "先登录一个微软账户才能添加离线账户"
+                                                              : "当前已禁止添加离线账户";
         }
         if (name.empty()) {
             return "请输入玩家名";

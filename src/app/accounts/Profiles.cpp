@@ -4,6 +4,7 @@
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
 
+#include <core/auth/offline.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
@@ -471,12 +472,7 @@ namespace Profiles {
     }
 
     bool validName(const std::string& name) {
-        if (name.size() < 3 || name.size() > 16) {
-            return false;
-        }
-        return std::all_of(name.begin(), name.end(), [](char c) {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-        });
+        return blb::auth::valid_player_name(name);
     }
 
     const Profile& of(const std::string& key) {

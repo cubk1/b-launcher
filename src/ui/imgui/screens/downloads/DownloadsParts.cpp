@@ -1,8 +1,19 @@
 #include "ui/imgui/screens/downloads/DownloadsParts.h"
-#include "app/system/Catalog.h"
+#include "ui/imgui/screens/downloads/DownloadsScreenInternal.h"
+#include "ui/imgui/screens/downloads/Prerequisites.h"
 #include "ui/imgui/screens/downloads/SourceMarks.h"
 #include "ui/imgui/screens/home/WebImages.h"
+#include "ui/imgui/screens/instances/NewInstanceScreen.h"
+#include "ui/imgui/screens/shell/MainWindow.h"
 #include "ui/imgui/screens/shell/Page.h"
+#include "app/downloads/ModNames.h"
+#include "app/downloads/Modrinth.h"
+#include "app/downloads/ProjectBrowser.h"
+#include "app/downloads/ProjectInstaller.h"
+#include "app/instances/Instances.h"
+#include "app/instances/ModManager.h"
+#include "app/system/Catalog.h"
+#include "app/system/Platform.h"
 
 #include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/panel/NewUi.h"
@@ -13,12 +24,18 @@
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
+#include "ui/imgui/value/Bind.h"
+
+#include <core/base/strings.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <map>
+#include <optional>
 
 namespace DownloadsParts {
 
@@ -352,5 +369,289 @@ namespace DownloadsParts {
         UiRender::textY(UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w), x, y, 24.0f,
                         UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         return 28.0f;
+    }
+
+    using Addons::Kind;
+    using Addons::Source;
+
+    float mainX() {
+        return DownloadsScreen::detail::mainX();
+    }
+
+    float mainW() {
+        return DownloadsScreen::detail::mainW();
+    }
+
+    float tag(const std::string& text, float x, float centreY, float limit, uint32_t fill, uint32_t ink) {
+        return DownloadsScreen::detail::tag(text, x, centreY, limit, fill, ink);
+    }
+
+    void message(const std::string& text, uint32_t color, float top, float bottom, bool loading) {
+        DownloadsScreen::detail::message(text, color, top, bottom, loading);
+    }
+
+    void projectIcon(const std::string& url, float x, float y, float size, Kind kind) {
+        DownloadsScreen::detail::projectIcon(url, x, y, size, kind);
+    }
+
+    uint32_t loaderImage(const std::string& loader) {
+        return DownloadsScreen::detail::loaderImage(loader);
+    }
+
+    void progressRing(const std::string& id, float cx, float cy, float fraction) {
+        DownloadsScreen::detail::progressRing(id, cx, cy, fraction);
+    }
+
+    void select(const std::string& id, const std::shared_ptr<Choice>& choice, float x, float y, float w, bool blocked) {
+        DownloadsScreen::detail::select(id, choice, x, y, w, blocked);
+    }
+
+    void instancePicker(float x, float y, float w, bool blocked) {
+        DownloadsScreen::detail::instancePicker(x, y, w, blocked);
+    }
+
+    std::shared_ptr<Choice> versionChoice() {
+        return DownloadsScreen::detail::versionChoice("downloads#versionFilter",
+                                                      &DownloadsScreen::detail::state.versionFilter, false);
+    }
+
+    std::shared_ptr<Choice> loaderChoice(Source source, Kind kind) {
+        auto choice = std::make_shared<ModeBinding>(
+                "downloads#loaderFilter",
+                [] {
+                    return DownloadsScreen::detail::state.loaderFilter.empty()
+                            ? std::string(DownloadsScreen::detail::ANY_LOADER)
+                            : Modrinth::label(DownloadsScreen::detail::state.loaderFilter);
+                },
+                [source, kind](const std::string& option) {
+                    DownloadsScreen::detail::state.loaderFilter.clear();
+                    for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
+                        if (Modrinth::label(loader) == option) {
+                            DownloadsScreen::detail::state.loaderFilter = loader;
+                        }
+                    }
+                },
+                [source, kind] {
+                    std::vector<std::string> labels = {DownloadsScreen::detail::ANY_LOADER};
+                    for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
+                        labels.push_back(Modrinth::label(loader));
+                    }
+                    return labels;
+                });
+        choice->icon(DownloadsScreen::detail::ANY_LOADER, 0xf12e);
+        for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
+            if (uint32_t image = loaderImage(loader)) {
+                choice->image(Modrinth::label(loader), image);
+            } else {
+                choice->icon(Modrinth::label(loader), 0xf12e);
+            }
+        }
+        return choice;
+    }
+
+    std::string& versionFilter() {
+        return DownloadsScreen::detail::state.versionFilter;
+    }
+
+    std::string& loaderFilter() {
+        return DownloadsScreen::detail::state.loaderFilter;
+    }
+
+    const std::string& target() {
+        return DownloadsScreen::detail::state.target;
+    }
+
+    std::string displayTitle(const std::string& title, Kind kind) {
+        std::string chinese = ModNames::applies(kind) ? ModNames::zh(title) : std::string();
+        return chinese.empty() || ModNames::original() ? title : chinese;
+    }
+
+    std::string otherTitle(const std::string& title, Kind kind) {
+        std::string chinese = ModNames::applies(kind) ? ModNames::zh(title) : std::string();
+        if (chinese.empty()) {
+            return std::string();
+        }
+        return ModNames::original() ? chinese : title;
+    }
+
+    void versionAction(const Addons::Version& version, const Route& route, float right, float rowY, float rowH,
+                       bool primary, bool blocked) {
+        const std::string& owner = DownloadsScreen::detail::state.target;
+        float centreY = rowY + rowH * 0.5f;
+        Kind kind = route.kind;
+        std::string taskTarget = kind == Kind::World ? owner : std::string();
+        ProjectInstaller::State state = ProjectInstaller::state(version.id, taskTarget);
+        if (state == ProjectInstaller::State::Running) {
+            progressRing(version.id, right - 20.0f, centreY, ProjectInstaller::progress(version.id, taskTarget));
+            return;
+        }
+        bool intoInstance = !ProjectInstaller::folder(kind).empty() || kind == Kind::World;
+        bool saveAs = intoInstance && Instances::find(owner) == nullptr;
+        if (!saveAs &&
+            ((intoInstance && ProjectInstaller::installed(version, kind, owner)) ||
+             ((kind == Kind::Modpack || kind == Kind::World) && state == ProjectInstaller::State::Done))) {
+            std::string done = "已安装";
+            float doneW = UiFont::width(done, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(done, right - doneW, rowY, rowH, UiTheme::textMuted(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+            UiWidgets::check(right - doneW - 12.0f, centreY, UiTheme::accent(), 9.0f);
+            return;
+        }
+        bool replace = false;
+        if (!saveAs && kind == Kind::Mod && Instances::find(owner) != nullptr) {
+            ModManager::prepare(owner);
+            replace = Prerequisites::installed(owner, version.source, version.projectId, nullptr);
+        }
+        std::string text = saveAs ? "另存为" : kind == Kind::Datapack ? "下载" : replace ? "替换" : "安装";
+        int glyph = saveAs ? 0xf0c7 : replace ? 0xf2f1 : 0xf019;
+        float w = Page::buttonWidth(text, glyph);
+        float x = right - w;
+        std::string id = std::string("downloads#install#") + (primary ? "head#" : "") + version.id;
+        if (!Page::button(id, text, x, rowY + (rowH - Page::FIELD_H) * 0.5f, w, primary, blocked, glyph)) {
+            return;
+        }
+        const std::string& title = route.hit.title;
+        const std::string& icon = route.hit.iconUrl;
+        if (kind == Kind::Mod && Prerequisites::needed(version)) {
+            Prerequisites::open(version, title, saveAs, owner, icon);
+            return;
+        }
+        if (saveAs) {
+            ProjectInstaller::saveAs(version, title, icon);
+            return;
+        }
+        switch (kind) {
+            case Kind::Modpack: {
+                auto setup = ModpackSetup::fromProject(version, title);
+                if (setup) {
+                    setup->pack.iconUrl = icon;
+                    NewInstanceScreen::openModpack(*setup);
+                    MainWindow::showNewInstance();
+                }
+                break;
+            }
+            case Kind::Datapack: {
+                const Instances::Entry* entry = Instances::find(owner);
+                std::filesystem::path start =
+                        entry != nullptr ? entry->gameDirectory / "saves" : Platform::userDirectory();
+                if (std::optional<std::filesystem::path> folder = Platform::pickFolder(start)) {
+                    ProjectInstaller::saveTo(version, *folder, title, icon);
+                }
+                break;
+            }
+            case Kind::World: ProjectInstaller::installWorld(version, title, owner, icon); break;
+            default: ProjectInstaller::install(version, kind, title, owner, std::nullopt, icon); break;
+        }
+    }
+
+    bool projectRow(const std::string& id, const Addons::Hit& hit, Kind kind, Source source, float x, float y, float w,
+                    int index, int count, bool blocked) {
+        return DownloadsScreen::detail::projectRow(id, hit, kind, source, x, y, w, index, count, blocked);
+    }
+
+    void push(const Route& route) {
+        DownloadsScreen::detail::pushRoute(route);
+    }
+
+    void back() {
+        DownloadsScreen::detail::popRoute();
+    }
+
+    void openProject(Source source, Kind kind, const Addons::Hit& hit) {
+        Route route;
+        route.source = source;
+        route.kind = kind;
+        route.hit = hit;
+        push(route);
+    }
+
+    void openAuthor(Authors::Kind kind, const std::string& id, const std::string& name, const std::string& avatar,
+                    Source source) {
+        if (id.empty()) {
+            return;
+        }
+        Route route;
+        route.view = View::Author;
+        route.source = source;
+        route.author = kind;
+        route.authorId = id;
+        route.authorName = name;
+        route.authorAvatar = avatar;
+        push(route);
+    }
+
+    void openMcmod(const Mcmod::Ref& ref) {
+        if (ref.id > 0) {
+            DownloadsScreen::detail::state.pendingMcmod = ref;
+        }
+    }
+
+    void follow(const std::string& url) {
+        std::string rest = url;
+        size_t scheme = rest.find("://");
+        if (scheme != std::string::npos) {
+            rest = rest.substr(scheme + 3);
+        }
+        rest = rest.substr(0, rest.find_first_of("?#"));
+        size_t slash = rest.find('/');
+        std::string host = b_launcher_base::to_lower(rest.substr(0, slash));
+        std::vector<std::string> parts;
+        if (slash != std::string::npos) {
+            std::string path = rest.substr(slash + 1);
+            size_t start = 0;
+            while (start <= path.size()) {
+                size_t end = path.find('/', start);
+                std::string part = path.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                if (!part.empty()) {
+                    parts.push_back(part);
+                }
+                if (end == std::string::npos) {
+                    break;
+                }
+                start = end + 1;
+            }
+        }
+        if ((host == "modrinth.com" || host == "www.modrinth.com") && parts.size() >= 2) {
+            const std::string& type = parts[0];
+            if (type == "user") {
+                openAuthor(Authors::Kind::ModrinthUser, parts[1], parts[1], std::string(), Source::Modrinth);
+                return;
+            }
+            if (type == "organization") {
+                openAuthor(Authors::Kind::ModrinthOrganization, parts[1], parts[1], std::string(), Source::Modrinth);
+                return;
+            }
+            if (type == "mod" || type == "modpack" || type == "resourcepack" || type == "shader" ||
+                type == "datapack" || type == "plugin" || type == "project") {
+                DownloadsScreen::detail::openSlug(Source::Modrinth, Modrinth::kindOf(type), parts[1]);
+                return;
+            }
+        }
+        if ((host == "curseforge.com" || host == "www.curseforge.com") && parts.size() >= 3 &&
+            parts[0] == "minecraft") {
+            static const std::map<std::string, Kind> classes = {
+                    {"mc-mods", Kind::Mod},    {"modpacks", Kind::Modpack},    {"texture-packs", Kind::ResourcePack},
+                    {"shaders", Kind::Shader}, {"data-packs", Kind::Datapack}, {"worlds", Kind::World},
+            };
+            auto found = classes.find(parts[1]);
+            if (found != classes.end()) {
+                DownloadsScreen::detail::state.pendingSlug = parts[2];
+                DownloadsScreen::detail::state.pendingKind = found->second;
+                DownloadsScreen::detail::state.pendingUrl = url;
+                return;
+            }
+        }
+        if ((host == "mcmod.cn" || host == "www.mcmod.cn") && parts.size() >= 2 &&
+            (parts[0] == "class" || parts[0] == "modpack")) {
+            Mcmod::Ref ref;
+            ref.id = std::atoll(parts[1].c_str());
+            ref.type = parts[0] == "class" ? "mod" : "modpack";
+            ref.url = url;
+            if (ref.id > 0) {
+                openMcmod(ref);
+                return;
+            }
+        }
+        Platform::openUrl(url);
     }
 }

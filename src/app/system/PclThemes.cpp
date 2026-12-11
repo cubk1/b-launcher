@@ -1,4 +1,5 @@
 #include "app/system/PclThemes.h"
+#include "app/system/Notices.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -192,25 +193,29 @@ namespace PclThemes {
 
     void unlock() {
         current = Status();
+        auto fail = [](const char* message) {
+            current.state = State::Failed;
+            current.error = message;
+            Notices::add(Notices::Kind::Failed,
+                         "解锁失败：" + (current.error.empty() ? std::string("未知错误") : current.error), 5000);
+        };
         std::string id = hardwareId();
         if (id.empty()) {
-            current.state = State::Failed;
-            current.error = "无法获取 PCL 识别码，请确保 PCL 已经运行过至少一次";
+            fail("无法获取 PCL 识别码，请确保 PCL 已经运行过至少一次");
             return;
         }
         current.id = id;
         std::string value = secretEncrypt("0|1|2|3|4|5|6|7|8|9|10|11|12|13|14", "PCL" + id);
         if (value.empty()) {
-            current.state = State::Failed;
-            current.error = "加密失败";
+            fail("加密失败");
             return;
         }
         if (!writeReg("UiLauncherThemeHide2", value)) {
-            current.state = State::Failed;
-            current.error = "写入注册表失败";
+            fail("写入注册表失败");
             return;
         }
         writeReg("HintBuy", "True");
         current.state = State::Done;
+        Notices::add(Notices::Kind::Done, "PCL 主题已解锁，重启 PCL 后生效", 4000);
     }
 }

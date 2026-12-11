@@ -43,6 +43,7 @@
 #include "ui/imgui/panel/UiWidgets.h"
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/SelectWidget.h"
+#include <span>
 #include "ui/imgui/widget/TextFieldWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
@@ -114,30 +115,6 @@ namespace InstancePage {
         float memoryBarX() {
             return Page::left() + 100.0f;
         }
-
-        struct Option {
-            const char* label;
-            const char* key;
-        };
-
-        const std::vector<Option> VISIBILITY = {
-                {"保持不变", ""},
-                {"最小化", "minimize"},
-                {"隐藏，游戏退出后恢复", "hide"},
-                {"关闭启动器", "close"},
-        };
-
-        const std::vector<Option> PRIORITY = {
-                {"低", "low"}, {"低于正常", "below-normal"}, {"正常", ""}, {"高于正常", "above-normal"}, {"高", "high"},
-        };
-
-        const std::vector<Option> LOGIN = {
-                {"任意账户", ""},
-                {"仅微软账户", "microsoft"},
-                {"仅离线账户", "offline"},
-                {"第三方登录：Authlib Injector", "yggdrasil"},
-                {"第三方登录：统一通行证", "nide8"},
-        };
 
         std::string fitEnd(const std::string& text, float available, float size) {
             return UiFont::fitEnd(text, UiFont::MEDIUM, size, available);
@@ -344,34 +321,35 @@ namespace InstancePage {
         }
 
         std::shared_ptr<ModeBinding> optionSetting(const std::string& id, const char* field,
-                                                   const std::vector<Option>& options, std::string Settings::* member) {
+                                                   std::span<const InstanceSettings::Choice> options,
+                                                   std::string Settings::* member) {
             return std::make_shared<ModeBinding>(
                     owner(id, field),
-                    [id, &options, member] {
+                    [id, options, member] {
                         const Settings* settings = settingsOf(id);
                         std::string key = settings != nullptr ? settings->*member : std::string();
-                        for (const Option& option : options) {
+                        for (const InstanceSettings::Choice& option : options) {
                             if (key == option.key) {
                                 return std::string(option.label);
                             }
                         }
-                        for (const Option& option : options) {
+                        for (const InstanceSettings::Choice& option : options) {
                             if (*option.key == 0) {
                                 return std::string(option.label);
                             }
                         }
                         return std::string(options.front().label);
                     },
-                    [id, &options, member](const std::string& label) {
-                        for (const Option& option : options) {
+                    [id, options, member](const std::string& label) {
+                        for (const InstanceSettings::Choice& option : options) {
                             if (label == option.label) {
                                 edit(id, [&](Settings& settings) { settings.*member = option.key; });
                             }
                         }
                     },
-                    [&options] {
+                    [options] {
                         std::vector<std::string> labels;
-                        for (const Option& option : options) {
+                        for (const InstanceSettings::Choice& option : options) {
                             labels.push_back(option.label);
                         }
                         return labels;
@@ -734,12 +712,15 @@ namespace InstancePage {
             rowY += Page::ROW_H;
 
             Page::label("启动器可见性", rowY);
-            select("instance#visibility", optionSetting(id, "visibility", VISIBILITY, &Settings::launcher_visibility),
+            select("instance#visibility",
+                   optionSetting(id, "visibility", InstanceSettings::VISIBILITY_OPTIONS,
+                                 &Settings::launcher_visibility),
                    Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
             rowY += Page::ROW_H;
 
             Page::label("进程优先级", rowY);
-            select("instance#priority", optionSetting(id, "priority", PRIORITY, &Settings::process_priority),
+            select("instance#priority",
+                   optionSetting(id, "priority", InstanceSettings::PRIORITY_OPTIONS, &Settings::process_priority),
                    Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
             rowY += Page::ROW_H;
 
@@ -870,15 +851,15 @@ namespace InstancePage {
                     [id] {
                         const Settings* settings = settingsOf(id);
                         std::string key = settings != nullptr ? settings->login : std::string();
-                        for (const Option& option : LOGIN) {
+                        for (const InstanceSettings::Choice& option : InstanceSettings::LOGIN_OPTIONS) {
                             if (key == option.key) {
                                 return std::string(option.label);
                             }
                         }
-                        return std::string(LOGIN.front().label);
+                        return std::string(InstanceSettings::LOGIN_OPTIONS.front().label);
                     },
                     [id](const std::string& label) {
-                        for (const Option& option : LOGIN) {
+                        for (const InstanceSettings::Choice& option : InstanceSettings::LOGIN_OPTIONS) {
                             if (label != option.label) {
                                 continue;
                             }
@@ -892,7 +873,7 @@ namespace InstancePage {
                     },
                     [] {
                         std::vector<std::string> labels;
-                        for (const Option& option : LOGIN) {
+                        for (const InstanceSettings::Choice& option : InstanceSettings::LOGIN_OPTIONS) {
                             labels.push_back(option.label);
                         }
                         return labels;

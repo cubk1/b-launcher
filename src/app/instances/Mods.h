@@ -28,6 +28,7 @@ namespace Mods {
     };
 
     const List& of(const std::string& instanceKey);
+    const Mod* find(const std::string& instanceKey, const std::filesystem::path& file);
     bool matches(const Mod& mod, std::string_view query);
     // Dropped mods exclude ZIP packs and old backups, which the directory scanner may accept.
     bool acceptsDrop(std::string_view filename);

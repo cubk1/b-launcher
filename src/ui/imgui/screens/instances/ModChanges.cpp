@@ -35,10 +35,8 @@ namespace ModChanges {
         };
 
         struct Layout {
-            bool shown = false;
+            ModManager::Summary summary;
             std::vector<Line> lines;
-            int errors = 0;
-            int warnings = 0;
         };
 
         std::map<std::string, bool> collapsed;
@@ -49,18 +47,13 @@ namespace ModChanges {
 
         Layout layoutOf(const std::string& key) {
             Layout layout;
-            const std::vector<ModManager::Change>& changes = ModManager::changes(key);
-            const ModManager::Progress& progress = ModManager::progress(key);
-            bool busy = ModManager::busy(key);
-            layout.shown = !changes.empty() || busy || progress.phase == ModManager::Phase::Failed;
-            if (!layout.shown) {
+            layout.summary = ModManager::summary(key);
+            if (!layout.summary.active) {
                 return layout;
             }
-            std::vector<ModManager::Issue> issues = busy ? std::vector<ModManager::Issue>() : ModManager::check(key);
-            for (const ModManager::Issue& issue : issues) {
-                (issue.severity == ModManager::Severity::Error ? layout.errors : layout.warnings)++;
-            }
-            if (!busy && !collapsed[key]) {
+            const std::vector<ModManager::Change>& changes = ModManager::changes(key);
+            const ModManager::Progress& progress = ModManager::progress(key);
+            if (!layout.summary.busy && !collapsed[key]) {
                 for (const ModManager::Change& change : changes) {
                     Line line;
                     line.kind = Kind::Change;
@@ -68,13 +61,13 @@ namespace ModChanges {
                     layout.lines.push_back(std::move(line));
                 }
             }
-            for (const ModManager::Issue& issue : issues) {
+            for (const ModManager::Issue& issue : layout.summary.issues) {
                 Line line;
                 line.kind = Kind::Issue;
                 line.issue = issue;
                 layout.lines.push_back(std::move(line));
             }
-            if (!busy && progress.phase == ModManager::Phase::Failed) {
+            if (!layout.summary.busy && progress.phase == ModManager::Phase::Failed) {
                 for (const std::string& problem : progress.problems) {
                     Line line;
                     line.kind = Kind::Problem;
@@ -94,7 +87,7 @@ namespace ModChanges {
         }
 
         float heightOf(const Layout& layout) {
-            if (!layout.shown) {
+            if (!layout.summary.active) {
                 return 0.0f;
             }
             float panel = layout.lines.empty() ? 0.0f : (float) layout.lines.size() * LINE_H + 8.0f + GAP;
@@ -115,9 +108,7 @@ namespace ModChanges {
                     ModManager::unstage(key, change);
                     return true;
                 }
-                std::string detail = added
-                        ? "新增 " + change.target.number
-                        : (change.from.empty() ? std::string("?") : change.from) + " → " + change.target.number;
+                std::string detail = ModManager::changeDetail(change);
                 float detailW =
                         std::min(UiFont::width(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL), (undoX - textX) * 0.5f);
                 std::string name = UiFont::fitEnd(change.name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
@@ -162,15 +153,13 @@ namespace ModChanges {
         }
 
         void progressBlock(const ModManager::Progress& progress, size_t count, float x, float y, float w) {
-            std::string status = progress.phase == ModManager::Phase::Verifying ? "正在检查新文件"
-                    : progress.phase == ModManager::Phase::Replacing            ? "正在替换文件"
-                                                                     : "正在下载 " + std::to_string(count) + " 个文件";
+            std::string status = ModManager::phaseText(progress.phase, count);
             UiRender::textY(status, x, y + 7.0f, 16.0f, UiTheme::textSecondary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
             float barY = y + 28.0f;
             UiRender::roundRect(x, barY, w, 6.0f, 3.0f, UiTheme::surfaceRaised());
-            if (progress.fraction >= 0.0f) {
-                float fill = std::max(6.0f, w * progress.fraction);
+            if (std::isfinite(progress.fraction) && progress.fraction >= 0.0f) {
+                float fill = std::max(6.0f, w * std::clamp(progress.fraction, 0.0f, 1.0f));
                 UiRender::roundRect(x, barY, fill, 6.0f, 3.0f, UiTheme::accent());
             } else {
                 UiState::keepAnimating();
@@ -192,7 +181,7 @@ namespace ModChanges {
 
     void draw(const std::string& key, float x, float y, float w, bool blocked) {
         Layout layout = layoutOf(key);
-        if (!layout.shown) {
+        if (!layout.summary.active) {
             return;
         }
         if (!layout.lines.empty()) {
@@ -211,11 +200,9 @@ namespace ModChanges {
         const std::vector<ModManager::Change>& changes = ModManager::changes(key);
         float buttonY = y + (BAR_H - Page::FIELD_H) * 0.5f;
         float right = x + w - 12.0f;
-        if (ModManager::busy(key)) {
-            bool cancellable =
-                    progress.phase == ModManager::Phase::Downloading || progress.phase == ModManager::Phase::Verifying;
+        if (layout.summary.busy) {
             float cancelW = Page::buttonWidth("取消");
-            if (cancellable &&
+            if (layout.summary.cancellable &&
                 Page::button("mods#changes#cancel", "取消", right - cancelW, buttonY, cancelW, false, blocked)) {
                 ModManager::cancel(key);
             }
@@ -226,9 +213,8 @@ namespace ModChanges {
         std::string apply = "应用更改";
         float applyW = Page::buttonWidth(apply, 0xf00c);
         float applyX = right - applyW;
-        bool checking = ModManager::checking(key);
-        bool ready = !changes.empty() && layout.errors == 0 && !checking;
-        if (Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, true, blocked || !ready, 0xf00c)) {
+        if (Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, true, blocked || !layout.summary.ready,
+                         0xf00c)) {
             ModManager::apply(key);
         }
         std::string discard = "放弃";
@@ -259,16 +245,16 @@ namespace ModChanges {
         if (progress.phase == ModManager::Phase::Failed) {
             UiRender::textY(UiFont::fitEnd(progress.error, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room), textX, y,
                             BAR_H, UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-        } else if (checking) {
+        } else if (layout.summary.checking) {
             Page::spinner(textX + 7.0f, y + BAR_H * 0.5f, 6.0f, UiTheme::accent());
             UiRender::textY("正在检查", textX + 20.0f, y, BAR_H, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
-        } else if (layout.errors > 0) {
-            UiRender::textY(std::to_string(layout.errors) + " 个冲突", textX, y, BAR_H, UiTheme::danger(),
+        } else if (layout.summary.errors > 0) {
+            UiRender::textY(std::to_string(layout.summary.errors) + " 个冲突", textX, y, BAR_H, UiTheme::danger(),
                             UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-        } else if (layout.warnings > 0) {
-            UiRender::textY(std::to_string(layout.warnings) + " 个提醒", textX, y, BAR_H, warningInk(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+        } else if (layout.summary.warnings > 0) {
+            UiRender::textY(std::to_string(layout.summary.warnings) + " 个提醒", textX, y, BAR_H, warningInk(),
+                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         }
     }
 }

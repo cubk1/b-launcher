@@ -308,7 +308,7 @@ namespace ProfilePage {
                     float buyW = Page::buttonWidth(buy, 0xf35d);
                     if (Page::button("accounts#profile#optifine#buy", buy, Page::controlRight() - buyW,
                                      y + Page::FIELD_Y, buyW, false, blocked, 0xf35d)) {
-                        Platform::openUrl("https://optifine.net/donate");
+                        Platform::openUrl(Profiles::OPTIFINE_DONATE_URL);
                     }
                 }
                 return y + Page::ROW_H;

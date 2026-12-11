@@ -14,8 +14,6 @@ namespace DownloadSources {
 
     namespace {
         const char* const KEY = "downloadSources";
-        const source_order ORDERS[] = {source_order::mirror_first, source_order::official_first,
-                                       source_order::official_only};
 
         std::mutex lock;
         std::shared_ptr<blb::net::mirror_provider> current;
@@ -52,9 +50,9 @@ namespace DownloadSources {
         const nlohmann::json& settings = Config::data();
         if (auto group = settings.find(KEY); group != settings.end() && group->is_object()) {
             std::string stored = blb::json_text(*group, keyOf(kind));
-            for (source_order candidate : ORDERS) {
-                if (stored == nameOf(candidate)) {
-                    return candidate;
+            for (const OrderOption& candidate : ORDERS) {
+                if (stored == nameOf(candidate.value)) {
+                    return candidate.value;
                 }
             }
         }

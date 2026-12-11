@@ -41,6 +41,8 @@ namespace Profiles {
         std::string error;
     };
 
+    inline constexpr const char* OPTIFINE_DONATE_URL = "https://optifine.net/donate";
+
     bool validName(const std::string& name);
 
     const Profile& of(const std::string& key);

@@ -597,6 +597,10 @@ namespace Avatars {
         return avatar(account, CUBE);
     }
 
+    std::shared_ptr<const Pixels> loadSkinImage(const std::string& url, blb::cancellation_token token) {
+        return image(url, token);
+    }
+
     std::shared_ptr<const Pixels> extractFace(const Pixels& skin) {
         return faceOf(skin);
     }

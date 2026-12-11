@@ -77,13 +77,6 @@ namespace AccountsScreen {
         std::string serverPassword;
         std::string focusNext;
 
-        bool hasOnline() {
-            const std::vector<blb::auth::account>& accounts = Accounts::list();
-            return std::any_of(accounts.begin(), accounts.end(), [](const blb::auth::account& account) {
-                return account.type != blb::auth::account_type::offline;
-            });
-        }
-
         void openAccountMenu(const std::string& key, float x, float y) {
             NewUi::openMenu(
                     "accounts#menu#" + key,
@@ -393,14 +386,6 @@ namespace AccountsScreen {
             }));
         }
 
-        bool canCreateOffline() {
-            if (!Customization::loginAllowed("offline", "")) {
-                return false;
-            }
-            bool offlineOnly = !Customization::logins().empty() && !Customization::loginAllowed("microsoft", "");
-            return hasOnline() || offlineOnly;
-        }
-
         void openAddMenu(float x, float y) {
             NewUi::openMenu(
                     "accounts#add",
@@ -411,10 +396,10 @@ namespace AccountsScreen {
                         }
                         addServerItems(items);
                         if (Customization::loginAllowed("offline", "")) {
-                            bool allowed = canCreateOffline();
+                            bool allowed = Accounts::canAddOffline();
                             items.push_back(ActionMenuItem::make(allowed ? "离线账户" : "离线账户（先登录微软账户）",
                                                                  0xf007, [] { openOffline(); })
-                                                    ->enabledIf([] { return canCreateOffline(); }));
+                                                    ->enabledIf([] { return Accounts::canAddOffline(); }));
                         }
                         return items;
                     },
@@ -628,7 +613,7 @@ namespace AccountsScreen {
             std::string offline = "添加离线账户";
             bool showMicrosoft = Customization::loginAllowed("microsoft", "");
             bool showOther = Customization::loginAllowed("yggdrasil", "");
-            bool showOffline = !showMicrosoft && canCreateOffline();
+            bool showOffline = !showMicrosoft && Accounts::canAddOffline();
             float microsoftW = showMicrosoft ? Page::buttonWidth(microsoft, SIGN_IN_GLYPH) : 0.0f;
             float otherW = showOther ? Page::buttonWidth(other, 0xf0c1) : 0.0f;
             float offlineW = showOffline ? Page::buttonWidth(offline, 0xf007) : 0.0f;
@@ -1414,7 +1399,7 @@ namespace AccountsScreen {
         }
 
         void offlineBody(float x, float y, float w, float h) {
-            if (!canCreateOffline()) {
+            if (!Accounts::canAddOffline()) {
                 Dialog::close();
                 return;
             }

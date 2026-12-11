@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ModManager {
@@ -50,6 +51,37 @@ namespace ModManager {
         std::vector<std::string> problems;
     };
 
+    struct Summary {
+        bool active = false;
+        bool busy = false;
+        bool checking = false;
+        bool cancellable = false;
+        bool ready = false;
+        int errors = 0;
+        int warnings = 0;
+        std::vector<Issue> issues;
+    };
+
+    enum class VersionState { Identifying, IdentifyFailed, NotFound, Loading, Failed, Empty, NoMatch, Ready };
+
+    struct VersionOption {
+        const Addons::Version* version = nullptr;
+        std::string date;
+        const char* channel = "";
+        bool installed = false;
+        bool staged = false;
+    };
+
+    struct VersionView {
+        VersionState state = VersionState::NotFound;
+        std::string projectId;
+        std::string message;
+        bool loading = false;
+        bool retryable = false;
+        bool hasStaged = false;
+        std::vector<VersionOption> options;
+    };
+
     void prepare(const std::string& key);
     bool identifying(const std::string& key, Addons::Source source);
     std::string identifyError(const std::string& key, Addons::Source source);
@@ -68,6 +100,9 @@ namespace ModManager {
 
     const Addons::Versions& versions(const std::string& key, const std::string& projectId);
     void refreshVersions(const std::string& key, const std::string& projectId);
+    Addons::Source preferredSource(const std::string& key, const Mods::Mod& mod);
+    VersionView versionView(const std::string& key, const Mods::Mod& mod, Addons::Source source,
+                            std::string_view query = {});
 
     const std::vector<Change>& changes(const std::string& key);
     const Change* changeFor(const std::string& key, const std::filesystem::path& file);
@@ -78,6 +113,10 @@ namespace ModManager {
     void discard(const std::string& key);
     std::vector<Issue> check(const std::string& key);
     bool checking(const std::string& key);
+    Summary summary(const std::string& key);
+    bool cancellable(Phase phase);
+    std::string changeDetail(const Change& change);
+    std::string phaseText(Phase phase, size_t count = 0);
 
     bool apply(const std::string& key);
     void cancel(const std::string& key);

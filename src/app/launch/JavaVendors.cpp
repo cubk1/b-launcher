@@ -96,4 +96,14 @@ namespace JavaVendors {
     std::string title(const blb::java::java_installation& java) {
         return of(java).name + " " + (java.version.empty() ? std::to_string(java.major) : java.version);
     }
+
+    const char* archLabel(blb::cpu_arch arch) {
+        switch (arch) {
+            case blb::cpu_arch::x86: return "x86";
+            case blb::cpu_arch::x86_64: return "x64";
+            case blb::cpu_arch::arm32: return "ARM32";
+            case blb::cpu_arch::arm64: return "ARM64";
+            default: return "";
+        }
+    }
 }

@@ -30,6 +30,7 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <span>
 
 namespace ForgottenMelody {
 
@@ -119,38 +120,22 @@ namespace ForgottenMelody {
             NO_INTEGRITY_CHECK,
         };
 
-        struct Option {
-            const wchar_t* label;
-            const char* key;
-        };
-
-        const Option VISIBILITIES[] = {
-                {L"保持不变", ""},
-                {L"最小化", "minimize"},
-                {L"隐藏，游戏退出后恢复", "hide"},
-                {L"关闭启动器", "close"},
-        };
-
-        const Option PRIORITIES[] = {
-                {L"低", "low"},  {L"低于正常", "below-normal"}, {L"正常", ""}, {L"高于正常", "above-normal"},
-                {L"高", "high"},
-        };
-
-        const Option LOGINS[] = {
-                {L"任意账户", ""},
-                {L"仅微软账户", "microsoft"},
-                {L"仅离线账户", "offline"},
-                {L"第三方登录：Authlib Injector", "yggdrasil"},
-                {L"第三方登录：统一通行证", "nide8"},
-        };
-
-        int optionOf(const Option* options, size_t count, const std::string& key) {
-            for (size_t i = 0; i < count; i++) {
+        int optionOf(std::span<const InstanceSettings::Choice> options, const std::string& key) {
+            for (size_t i = 0; i < options.size(); i++) {
                 if (key == options[i].key) {
                     return (int) i;
                 }
             }
             return 0;
+        }
+
+        std::vector<std::wstring> optionLabels(std::span<const InstanceSettings::Choice> options) {
+            std::vector<std::wstring> out;
+            out.reserve(options.size());
+            for (const InstanceSettings::Choice& option : options) {
+                out.push_back(Platform::widen(option.label));
+            }
+            return out;
         }
 
         // A setting left unset follows the default, the first choice; then on or off.
@@ -325,12 +310,26 @@ namespace ForgottenMelody {
                     case DIR: edit([index](Settings& s) { s.isolated = fromTristate(index); }); break;
                     case JAVA: chooseJava(index); break;
                     case VISIBILITY:
-                        edit([index](Settings& s) { s.launcher_visibility = VISIBILITIES[index].key; });
+                        if (index < (int) InstanceSettings::VISIBILITY_OPTIONS.size()) {
+                            edit([index](Settings& s) {
+                                s.launcher_visibility = InstanceSettings::VISIBILITY_OPTIONS[index].key;
+                            });
+                        }
                         break;
-                    case PRIORITY: edit([index](Settings& s) { s.process_priority = PRIORITIES[index].key; }); break;
+                    case PRIORITY:
+                        if (index < (int) InstanceSettings::PRIORITY_OPTIONS.size()) {
+                            edit([index](Settings& s) {
+                                s.process_priority = InstanceSettings::PRIORITY_OPTIONS[index].key;
+                            });
+                        }
+                        break;
                     case LOGS: edit([index](Settings& s) { s.show_logs = fromTristate(index); }); break;
                     case PATCH: edit([index](Settings& s) { s.patch = fromTristate(index); }); break;
-                    case LOGIN: edit([index](Settings& s) { s.login = LOGINS[index].key; }); break;
+                    case LOGIN:
+                        if (index < (int) InstanceSettings::LOGIN_OPTIONS.size()) {
+                            edit([index](Settings& s) { s.login = InstanceSettings::LOGIN_OPTIONS[index].key; });
+                        }
+                        break;
                 }
                 refresh();
             }
@@ -528,17 +527,10 @@ namespace ForgottenMelody {
                        tristate(settings.isolated));
                 fillJava(settings);
 
-                std::vector<std::wstring> options;
-                for (const Option& option : VISIBILITIES) {
-                    options.push_back(option.label);
-                }
-                choose(VISIBILITY, options,
-                       optionOf(VISIBILITIES, std::size(VISIBILITIES), settings.launcher_visibility));
-                options.clear();
-                for (const Option& option : PRIORITIES) {
-                    options.push_back(option.label);
-                }
-                choose(PRIORITY, options, optionOf(PRIORITIES, std::size(PRIORITIES), settings.process_priority));
+                choose(VISIBILITY, optionLabels(InstanceSettings::VISIBILITY_OPTIONS),
+                       optionOf(InstanceSettings::VISIBILITY_OPTIONS, settings.launcher_visibility));
+                choose(PRIORITY, optionLabels(InstanceSettings::PRIORITY_OPTIONS),
+                       optionOf(InstanceSettings::PRIORITY_OPTIONS, settings.process_priority));
                 choose(LOGS,
                        {std::wstring(L"跟随全局（") + (LaunchDefaults::showLogs() ? L"显示" : L"不显示") + L"）",
                         L"显示", L"不显示"},
@@ -567,11 +559,8 @@ namespace ForgottenMelody {
                      });
                 SetChecked(FULLSCREEN, settings.fullscreen);
 
-                options.clear();
-                for (const Option& option : LOGINS) {
-                    options.push_back(option.label);
-                }
-                choose(LOGIN, options, optionOf(LOGINS, std::size(LOGINS), settings.login));
+                choose(LOGIN, optionLabels(InstanceSettings::LOGIN_OPTIONS),
+                       optionOf(InstanceSettings::LOGIN_OPTIONS, settings.login));
                 text(AUTH, settings.auth_server,
                      [](Settings& s, const std::wstring& typed) { s.auth_server = trimmed(typed); });
                 text(JOIN, settings.server, [](Settings& s, const std::wstring& typed) { s.server = trimmed(typed); });

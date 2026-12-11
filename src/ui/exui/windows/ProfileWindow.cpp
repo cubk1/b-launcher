@@ -193,7 +193,7 @@ namespace ForgottenMelody {
                     } else if (id == MANAGE_OPTIFINE) {
                         if (currentProfile()->optifine == Profiles::OptiFine::Owned) Profiles::manageOptiFine(key);
                     } else if (id == BUY_OPTIFINE) {
-                        if (currentProfile()->optifine == Profiles::OptiFine::None) Platform::openUrl("https://optifine.net/donate");
+                        if (currentProfile()->optifine == Profiles::OptiFine::None) Platform::openUrl(Profiles::OPTIFINE_DONATE_URL);
                     } else if (id == CHECK_NAME) {
                         std::string name = typedName();
                         if (canCheck(name)) Profiles::checkName(key, name);
