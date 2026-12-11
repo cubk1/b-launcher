@@ -14,6 +14,8 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/SelectWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -40,30 +42,34 @@ namespace JavaPage {
         }
 
         std::shared_ptr<ModeBinding> majorChoice(const std::vector<JavaDownloads::Package>& packages) {
-            std::vector<std::string> options = {"全部版本"};
+            std::vector<std::string> options = {"*"};
             for (const JavaDownloads::Package& package : packages) {
                 std::string label = "Java " + std::to_string(package.major);
                 if (std::find(options.begin(), options.end(), label) == options.end()) {
                     options.push_back(label);
                 }
             }
-            return std::make_shared<ModeBinding>(
+            auto choice = std::make_shared<ModeBinding>(
                     "downloads#java#major",
-                    [] { return javaMajor == 0 ? std::string("全部版本") : "Java " + std::to_string(javaMajor); },
+                    [] { return javaMajor == 0 ? std::string("*") : "Java " + std::to_string(javaMajor); },
                     [](const std::string& value) {
                         javaMajor = value.rfind("Java ", 0) == 0 ? std::atoi(value.c_str() + 5) : 0;
                     },
                     [options] { return options; });
+            choice->labelWith([](const std::string& option) {
+                return option == "*" ? std::string(I18n::tr("ui.downloads.filter.all_versions")) : option;
+            });
+            return choice;
         }
 
         void list(bool covered) {
             const JavaDownloads::List& list = JavaDownloads::list();
             bool loading = list.status == JavaDownloads::Status::Loading;
-            UiRender::textY("下载 Java", mainX() + 2.0f, Page::top(), NAV_ITEM_H, UiTheme::textPrimary(),
-                            UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+            UiRender::textY(std::string(I18n::tr("ui.downloads.java.title")), mainX() + 2.0f, Page::top(), NAV_ITEM_H,
+                            UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             float refreshX = Page::right() - 28.0f;
-            if (Page::iconButton("downloads#java#reload", 0xf2f1, "刷新列表", refreshX, Page::top() + 1.0f,
-                                 covered || loading)) {
+            if (Page::iconButton("downloads#java#reload", 0xf2f1, std::string(I18n::tr("ui.downloads.java.refresh")),
+                                 refreshX, Page::top() + 1.0f, covered || loading)) {
                 JavaDownloads::refresh();
             }
             SelectWidget major("downloads#java#major", majorChoice(list.packages));
@@ -80,11 +86,11 @@ namespace JavaPage {
             }
             if (shown.empty()) {
                 // Without nix-ld on NixOS the list is blocked, not failed, so show only the reason.
-                std::string text = loading                             ? "正在获取 Java 列表…"
+                std::string text = loading                             ? std::string(I18n::tr("ui.downloads.java.loading"))
                         : !JavaDownloads::available()                  ? list.error
-                        : list.status == JavaDownloads::Status::Failed ? "获取 Java 列表失败：" + list.error
-                        : list.packages.empty()                        ? "列表是空的"
-                                                                       : "没有这个版本的 Java";
+                        : list.status == JavaDownloads::Status::Failed ? I18n::trf("ui.downloads.java.load_failed", list.error)
+                        : list.packages.empty()                        ? std::string(I18n::tr("ui.downloads.java.empty"))
+                                                                       : std::string(I18n::tr("ui.downloads.java.none_for_version"));
                 text = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, mainW() - 40.0f);
                 float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 float lead = loading ? 24.0f : 0.0f;
@@ -122,14 +128,14 @@ namespace JavaPage {
                     Page::progressRing(right - 10.0f, cy, JavaDownloads::progress(package.folder));
                     actionX = right - 24.0f;
                 } else if (done) {
-                    std::string text = "已安装";
+                    std::string text = std::string(I18n::tr("ui.downloads.status.installed"));
                     float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                     UiRender::textY(text, right - w, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_CONTROL);
                     UiWidgets::check(right - w - 12.0f, cy, UiTheme::accent(), 9.0f);
                     actionX = right - w - 22.0f;
                 } else {
-                    std::string text = "安装";
+                    std::string text = std::string(I18n::tr("ui.instances.new.install"));
                     float w = Page::buttonWidth(text, 0xf019);
                     if (Page::button(id + "#install", text, right - w, rowY + Page::FIELD_Y, w, false, blocked,
                                      0xf019)) {
@@ -146,8 +152,9 @@ namespace JavaPage {
                                     UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 }
                 float x = mainX() + 44.0f;
+                std::string previewLabel = package.preview ? std::string(I18n::tr("ui.downloads.java.preview")) : std::string();
                 float tags = UiFont::width(package.version, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 16.0f +
-                        (package.preview ? UiFont::width("预览", UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 16.0f : 0.0f);
+                        (package.preview ? UiFont::width(previewLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 16.0f : 0.0f);
                 float room = std::max(40.0f, actionX - 24.0f - sizeW - x - tags);
                 std::string name =
                         UiFont::fitEnd(JavaDownloads::name(package), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room);
@@ -156,7 +163,7 @@ namespace JavaPage {
                 x += UiFont::width(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
                 x += Page::tag(package.version, x, rowY, UiTheme::surfaceRaised(), UiTheme::textSecondary()) + 4.0f;
                 if (package.preview) {
-                    Page::tag("预览", x, rowY, UiTheme::accentSoft(40), UiTheme::accentText());
+                    Page::tag(previewLabel, x, rowY, UiTheme::accentSoft(40), UiTheme::accentText());
                 }
             }
             body.end();

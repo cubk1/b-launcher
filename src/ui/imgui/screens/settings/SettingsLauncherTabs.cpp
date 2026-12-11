@@ -113,7 +113,8 @@ namespace SettingsScreen::detail {
                 }
                 right = resetX - 8.0f;
             }
-            if (Page::iconButton(id + "Pick", 0xf07c, "选择图片", pickX, y + 6.0f, blocked)) {
+            if (Page::iconButton(id + "Pick", 0xf07c, std::string(I18n::tr("launch.patch.pick_image_title")), pickX,
+                                 y + 6.0f, blocked)) {
                 std::filesystem::path start =
                         file.path.empty() ? Platform::userDirectory() : blb::path_from_utf8(file.path);
                 if (std::optional<std::filesystem::path> picked = file.pick(start)) {
@@ -133,15 +134,20 @@ namespace SettingsScreen::detail {
         }
 
         void backgroundFileRow(float y, bool blocked) {
-            imageFileRow({"settings#background", "背景图片文件", Background::themeImage() ? "主题图片" : "默认图片",
-                          "恢复默认图片", Background::path(), Background::preparing(), Platform::pickImage,
-                          Background::setPath},
+            imageFileRow({"settings#background", I18n::tr("ui.settings.launcher.background_file").data(),
+                          I18n::tr(Background::themeImage() ? I18n::key("ui.onboarding.background.theme_image")
+                                                            : I18n::key("ui.onboarding.background.default_image"))
+                                  .data(),
+                          I18n::tr("ui.settings.launcher.reset_background").data(), Background::path(),
+                          Background::preparing(), Platform::pickImage, Background::setPath},
                          y, blocked);
         }
 
         void logoFileRow(float y, bool blocked) {
-            imageFileRow({"settings#logo", "启动器标志", "默认标志", "恢复默认标志", Logo::customPath(),
-                          Logo::preparing(), Platform::pickLogo, Logo::setCustomPath},
+            imageFileRow({"settings#logo", I18n::tr("ui.settings.launcher.logo").data(),
+                          I18n::tr("ui.settings.launcher.default_logo").data(),
+                          I18n::tr("ui.settings.launcher.reset_logo").data(), Logo::customPath(), Logo::preparing(),
+                          Platform::pickLogo, Logo::setCustomPath},
                          y, blocked);
         }
 
@@ -156,14 +162,15 @@ namespace SettingsScreen::detail {
         float restartControls(const std::string& id, float right, float labelEnd, float y, bool blocked,
                               std::string& unshown) {
             bool busy = Services::busy();
-            std::string text = "立即重启";
+            std::string text(I18n::tr("ui.settings.launcher.restart_now"));
             float w = Page::buttonWidth(text, 0xf2f1);
             float x = right - w;
             if (Page::button(id, text, x, y + Page::FIELD_Y, w, true, blocked || busy, 0xf2f1) &&
                 !Platform::restart()) {
-                Notices::add(Notices::Kind::Failed, "重启失败，请手动重新打开启动器", 5000);
+                Notices::add(Notices::Kind::Failed, std::string(I18n::tr("ui.settings.launcher.restart_failed")), 5000);
             }
-            std::string hint = busy ? "任务进行中，暂不能重启" : "重启后生效";
+            std::string hint(I18n::tr(busy ? I18n::key("ui.settings.launcher.restart_busy")
+                                           : I18n::key("ui.settings.launcher.restart_to_apply")));
             float hintX = x - 12.0f - UiFont::width(hint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             if (hintX >= labelEnd) {
                 UiRender::textY(hint, hintX, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -175,7 +182,7 @@ namespace SettingsScreen::detail {
         }
 
         void systemFrameRow(float y, bool blocked) {
-            const std::string label = "使用系统窗口边框";
+            const std::string label(I18n::tr("ui.settings.launcher.system_frame"));
             if (Appearance::systemFrame() != Appearance::systemFrameRunning()) {
                 float labelEnd =
                         mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
@@ -204,7 +211,7 @@ namespace SettingsScreen::detail {
             select("settings#language", language, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("主题色", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.accent_color")), y);
             auto accent = std::make_shared<ColorBinding>(
                     "settings#accent", [] { return Appearance::accent(); },
                     [](uint32_t argb) { Appearance::setAccent(argb); });
@@ -227,7 +234,7 @@ namespace SettingsScreen::detail {
             UiRender::alphaMul = savedAlpha;
             y += Page::ROW_H;
 
-            Page::label("界面缩放", y);
+            Page::label(std::string(I18n::tr("ui.onboarding.step.zoom")), y);
             select("settings#zoom",
                    std::make_shared<ModeBinding>(
                            "settings#zoom", [] { return std::to_string(Appearance::zoom()) + "%"; },
@@ -242,23 +249,22 @@ namespace SettingsScreen::detail {
                    y, blocked);
             y += Page::ROW_H;
 
-            Page::label("模组名称", y);
-            select("settings#modNames",
-                   std::make_shared<ModeBinding>(
-                           "settings#modNames", [] { return std::string(ModNames::original() ? "原名" : "中文名"); },
-                           [](const std::string& value) { ModNames::setOriginal(value == "原名"); },
-                           [] { return std::vector<std::string>{"中文名", "原名"}; }),
-                   y, blocked);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.mod_names")), y);
+            static auto modNames = ModeBinding::mappedTranslated<bool>(
+                    "settings#modNames", ModNames::original, ModNames::setOriginal,
+                    {{false, std::string(I18n::trKey("ui.settings.launcher.mod_names_chinese"))},
+                     {true, std::string(I18n::trKey("ui.settings.launcher.mod_names_original"))}});
+            select("settings#modNames", modNames, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("账户头像", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.account_avatar")), y);
             static auto avatars = ModeBinding::mappedTranslated<Avatars::Style>(
                     "settings#avatars", Avatars::style, Avatars::setStyle,
                     optionPairs<Avatars::Style>(Avatars::STYLE_OPTIONS));
             select("settings#avatars", avatars, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("背景图片", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.background_image")), y);
             toggle(
                     "settings#background", [] { return Appearance::backgroundImage(); },
                     [](bool on) { Appearance::setBackgroundImage(on); }, y, blocked);
@@ -269,18 +275,18 @@ namespace SettingsScreen::detail {
                 y += Page::ROW_H;
             }
 
-            Page::label("界面音效", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.ui_sounds")), y);
             toggle(
                     "settings#sounds", [] { return Appearance::uiSounds(); },
                     [](bool on) { Appearance::setUiSounds(on); }, y, blocked);
         }
 
         void compactRow(float y, bool blocked) {
-            const std::string label = "紧凑模式";
+            const std::string label(I18n::tr("ui.settings.launcher.compact_mode"));
             Page::label(label, y);
             float labelEnd = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 10.0f;
             Page::tag("Ctrl+M", labelEnd, y, UiTheme::surfaceRaised(), UiTheme::textSecondary(), 7.0f);
-            std::string text = "切换";
+            std::string text(I18n::tr("ui.settings.launcher.compact_switch"));
             float w = Page::buttonWidth(text, 0xf422);
             if (Page::button("settings#compact", text, Page::controlRight() - w, y + Page::FIELD_Y, w, false, blocked,
                              0xf422)) {
@@ -292,13 +298,13 @@ namespace SettingsScreen::detail {
             compactRow(y, blocked);
             y += Page::ROW_H;
 
-            Page::label("记住窗口大小", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.remember_window")), y);
             toggle(
                     "settings#rememberWindow", [] { return Appearance::rememberWindow(); },
                     [](bool on) { Appearance::setRememberWindow(on); }, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("允许多个启动器同时开启", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.allow_multiple_instances")), y);
             toggle(
                     "settings#allowMultipleInstances",
                     [] { return Config::data().value("allowMultipleInstances", true); },
@@ -314,7 +320,8 @@ namespace SettingsScreen::detail {
             y += Page::ROW_H;
 
             textRow(
-                    "settings#windowTitle", "窗口标题", [] { return Appearance::customWindowTitle(); },
+                    "settings#windowTitle", I18n::tr("ui.settings.builder.window_title").data(),
+                    [] { return Appearance::customWindowTitle(); },
                     [](const std::string& value) { Appearance::setWindowTitle(value); }, y, blocked,
                     Appearance::defaultWindowTitle());
             y += Page::ROW_H;
@@ -324,7 +331,8 @@ namespace SettingsScreen::detail {
 
             if (!Appearance::systemFrameRunning()) {
                 textRow(
-                        "settings#brandTitle", "侧栏标题", [] { return Appearance::customBrandTitle(); },
+                        "settings#brandTitle", I18n::tr("ui.settings.builder.brand_title").data(),
+                        [] { return Appearance::customBrandTitle(); },
                         [](const std::string& value) { Appearance::setBrandTitle(value); }, y, blocked,
                         Appearance::defaultBrandTitle());
             }
@@ -355,7 +363,10 @@ namespace SettingsScreen::detail {
                 if (const ServerList::Server* server = find(blb::to_lower(Ui::trim(HomeWidgets::serverAddress())))) {
                     return server->name.empty() ? server->address : server->name;
                 }
-                return ServerList::loading() ? "正在读取…" : keys.empty() ? "没有保存的服务器" : "选择服务器";
+                return std::string(I18n::tr(
+                        ServerList::loading() ? I18n::key("ui.settings.launcher.servers_loading")
+                        : keys.empty()        ? I18n::key("ui.settings.launcher.no_saved_servers")
+                                              : I18n::key("ui.settings.launcher.select_server")));
             }
 
             std::string optionLabel(const std::string& option) override {
@@ -412,7 +423,7 @@ namespace SettingsScreen::detail {
 
         void savedServerRow(float y, bool blocked) {
             static auto saved = std::make_shared<SavedServers>();
-            Page::label("已保存的服务器", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.saved_servers")), y);
             select("settings#savedServers", saved, y, blocked || ServerList::servers().empty());
         }
 
@@ -427,15 +438,19 @@ namespace SettingsScreen::detail {
         }
 
         void homepageFileRow(float y, bool blocked) {
-            const std::string label = "主页文件";
+            const std::string label(I18n::tr("ui.settings.builder.homepage_file"));
             Page::label(label, y);
             std::string path = Homepage::file();
             float pickX = Page::controlRight() - 27.0f;
-            if (Page::iconButton("settings#homepagePick", 0xf07c, "选择 XAML 文件", pickX, y + 6.0f, blocked)) {
+            if (Page::iconButton("settings#homepagePick", 0xf07c,
+                                 std::string(I18n::tr("ui.settings.launcher.pick_xaml_file")), pickX, y + 6.0f,
+                                 blocked)) {
                 std::filesystem::path start =
                         path.empty() ? Platform::userDirectory() : blb::path_from_utf8(path).parent_path();
+                std::wstring dialogTitle = I18n::trw("ui.settings.launcher.pick_homepage_title");
+                std::wstring filterName = I18n::trw("ui.settings.launcher.xaml_files_filter");
                 std::vector<std::filesystem::path> picked =
-                        Platform::pickFiles(start, L"选择主页文件", L"XAML 文件", L"*.xaml;*.xml;*.txt");
+                        Platform::pickFiles(start, dialogTitle.c_str(), filterName.c_str(), L"*.xaml;*.xml;*.txt");
                 if (!picked.empty()) {
                     Homepage::setFile(blb::path_to_utf8(picked.front()));
                 }
@@ -443,7 +458,7 @@ namespace SettingsScreen::detail {
             float right = pickX - 8.0f;
             float labelRight = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
             std::string shown = path.empty()
-                    ? std::string("未选择")
+                    ? std::string(I18n::tr("common.not_selected"))
                     : fitTail(Platform::display(blb::path_from_utf8(path)), std::max(0.0f, right - labelRight));
             float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(shown, right - shownW, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -453,7 +468,7 @@ namespace SettingsScreen::detail {
         void homepageRows(float y, bool blocked) {
             bool homeLocked = Customization::homepageLocked();
             bool lockBlocked = blocked || homeLocked;
-            Page::label("主页内容", y);
+            Page::label(std::string(I18n::tr("ui.settings.builder.homepage_content")), y);
             float savedAlpha = UiRender::alphaMul;
             if (homeLocked) {
                 UiRender::alphaMul = savedAlpha * 0.45f;
@@ -467,22 +482,20 @@ namespace SettingsScreen::detail {
             UiRender::alphaMul = savedAlpha;
             y += Page::ROW_H;
             if (Homepage::source() == Homepage::SOURCE_NONE) {
-                Page::label("主页组件", y);
+                Page::label(std::string(I18n::tr("ui.onboarding.step.home")), y);
                 select("settings#homeWidgets", HomeWidgets::choice(), y, blocked);
                 if (HomeWidgets::enabled(HomeWidgets::LAUNCH)) {
                     y += Page::ROW_H;
-                    Page::label("组件位置", y);
-                    select("settings#homeAlign",
-                           std::make_shared<ModeBinding>(
-                                   "settings#homeAlign",
-                                   [] { return std::string(HomeWidgets::alignBottom() ? "靠下" : "垂直居中"); },
-                                   [](const std::string& value) { HomeWidgets::setAlignBottom(value == "靠下"); },
-                                   [] { return std::vector<std::string>{"垂直居中", "靠下"}; }),
-                           y, blocked);
+                    Page::label(std::string(I18n::tr("ui.settings.launcher.widget_position")), y);
+                    static auto homeAlign = ModeBinding::mappedTranslated<bool>(
+                            "settings#homeAlign", HomeWidgets::alignBottom, HomeWidgets::setAlignBottom,
+                            {{false, std::string(I18n::trKey("ui.settings.launcher.align_center"))},
+                             {true, std::string(I18n::trKey("ui.settings.launcher.align_bottom"))}});
+                    select("settings#homeAlign", homeAlign, y, blocked);
                 }
                 if (HomeWidgets::enabled(HomeWidgets::QUICK)) {
                     y += Page::ROW_H;
-                    Page::label("快捷操作", y);
+                    Page::label(std::string(I18n::tr("launch.keys.vanilla.quick_actions")), y);
                     select("settings#quickActions", QuickActions::choice(), y, blocked);
                 }
                 if (HomeWidgets::enabled(HomeWidgets::SERVER)) {
@@ -490,14 +503,16 @@ namespace SettingsScreen::detail {
                     savedServerRow(y, blocked);
                     y += Page::ROW_H;
                     textRow(
-                            "settings#serverAddress", "服务器地址", [] { return HomeWidgets::serverAddress(); },
+                            "settings#serverAddress", I18n::tr("ui.multiplayer.server_address").data(),
+                            [] { return HomeWidgets::serverAddress(); },
                             [](const std::string& value) { HomeWidgets::setServerAddress(value); }, y, blocked,
-                            "例如 mc.example.com");
+                            I18n::tr("ui.settings.launcher.server_address_hint").data());
                     y += Page::ROW_H;
                     textRow(
-                            "settings#serverName", "服务器名称", [] { return HomeWidgets::serverName(); },
+                            "settings#serverName", I18n::tr("ui.settings.launcher.server_name").data(),
+                            [] { return HomeWidgets::serverName(); },
                             [](const std::string& value) { HomeWidgets::setServerName(value); }, y, blocked,
-                            "使用服务器地址");
+                            I18n::tr("ui.settings.launcher.server_name_hint").data());
                 }
             } else if (Homepage::source() == Homepage::SOURCE_FILE) {
                 if (homeLocked) {
@@ -510,8 +525,10 @@ namespace SettingsScreen::detail {
                     UiRender::alphaMul = savedAlpha * 0.45f;
                 }
                 textRow(
-                        "settings#homepageUrl", "联网主页网址", [] { return Homepage::url(); },
-                        [](const std::string& value) { Homepage::setUrl(value); }, y, lockBlocked);
+                        "settings#homepageUrl", I18n::tr("ui.settings.launcher.homepage_url").data(),
+                        [] { return Homepage::url(); },
+                        [](const std::string& value) { Homepage::setUrl(value); }, y, lockBlocked,
+                        I18n::tr("common.none").data());
                 UiRender::alphaMul = savedAlpha;
             }
         }
@@ -532,12 +549,12 @@ namespace SettingsScreen::detail {
         }
 
         void networkRows(float y, bool blocked) {
-            Page::label("使用系统代理", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.system_proxy")), y);
             toggle(
                     "settings#systemProxy", [] { return Network::systemProxy(); },
                     [](bool on) { Network::setSystemProxy(on); }, y, blocked);
             y += Page::ROW_H;
-            Page::label("以离线模式启动", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.offline_launch")), y);
             toggle(
                     "settings#offlineLaunch", [] { return Network::offlineLaunch(); },
                     [](bool on) { Network::setOfflineLaunch(on); }, y, blocked);
@@ -545,34 +562,49 @@ namespace SettingsScreen::detail {
 
         void confirmReset() {
             Dialog::open("settings#resetAll", 480.0f, 186.0f, [](float x, float y, float w, float h) {
-                UiRender::textY("重置启动器选项？", x + 20.0f, y + 20.0f, 26.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
-                                16.0f);
-                UiRender::textY("外观、主页、窗口等设置恢复默认，启动器会重启。", x + 20.0f, y + 56.0f, 20.0f,
-                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY("账户、实例和下载的文件不受影响。", x + 20.0f, y + 76.0f, 20.0f,
-                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(std::string(I18n::tr("ui.settings.launcher.reset_dialog_title")), x + 20.0f, y + 20.0f,
+                                26.0f, UiTheme::textPrimary(), UiFont::MEDIUM, 16.0f);
+                float lineY = y + 56.0f;
+                for (I18n::key_id lineKey : {I18n::key("ui.settings.launcher.reset_dialog_line1"),
+                                             I18n::key("ui.settings.launcher.reset_dialog_line2")}) {
+                    for (const std::string& wrapped :
+                         UiFont::wrap(std::string(I18n::tr(lineKey)), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                      w - 40.0f)) {
+                        UiRender::textY(wrapped, x + 20.0f, lineY, 20.0f, UiTheme::textMuted(), UiFont::MEDIUM,
+                                        UiWidgets::TEXT_CONTROL);
+                        lineY += 20.0f;
+                    }
+                }
                 float buttonY = y + h - 20.0f - Page::FIELD_H;
-                if (Page::button("settings#resetAll#cancel", "取消", x + w - 212.0f, buttonY, 72.0f, false, false)) {
+                std::string cancelText(I18n::tr("common.cancel"));
+                std::string confirmText(I18n::tr("ui.settings.launcher.reset_and_restart"));
+                float confirmW = std::max(104.0f, Page::buttonWidth(confirmText, 0xf2f1));
+                float cancelW = std::max(72.0f, Page::buttonWidth(cancelText));
+                float confirmX = x + w - 20.0f - confirmW;
+                float cancelX = confirmX - 12.0f - cancelW;
+                if (Page::button("settings#resetAll#cancel", cancelText, cancelX, buttonY, cancelW, false, false)) {
                     Dialog::close();
                     return;
                 }
-                if (dangerButton("settings#resetAll#confirm", "重置并重启", x + w - 124.0f, buttonY, 104.0f, 0xf2f1,
+                if (dangerButton("settings#resetAll#confirm", confirmText, confirmX, buttonY, confirmW, 0xf2f1,
                                  false)) {
                     Dialog::close();
                     if (!Config::reset()) {
-                        Notices::add(Notices::Kind::Failed, "无法保存重置后的设置，请稍后重试", 5000);
+                        Notices::add(Notices::Kind::Failed,
+                                     std::string(I18n::tr("ui.settings.launcher.reset_save_failed")), 5000);
                         return;
                     }
                     if (!Platform::restart()) {
-                        Notices::add(Notices::Kind::Failed, "重启失败，请手动重新打开启动器", 5000);
+                        Notices::add(Notices::Kind::Failed,
+                                     std::string(I18n::tr("ui.settings.launcher.restart_failed")), 5000);
                     }
                 }
             });
         }
 
         void guideRow(float y, bool blocked) {
-            const std::string label = "使用启动引导";
-            const std::string text = "开始引导";
+            const std::string label(I18n::tr("ui.settings.launcher.onboarding_guide"));
+            const std::string text(I18n::tr("ui.settings.launcher.start_guide"));
             Page::label(label, y);
             float w = Page::buttonWidth(text, 0xf0d0);
             float x = Page::controlRight() - w;
@@ -582,8 +614,8 @@ namespace SettingsScreen::detail {
         }
 
         void resetRow(float y, bool blocked) {
-            const std::string label = "重置启动器选项";
-            const std::string text = "重置并重启";
+            const std::string label(I18n::tr("ui.settings.launcher.reset_launcher_options"));
+            const std::string text(I18n::tr("ui.settings.launcher.reset_and_restart"));
             Page::label(label, y);
             float w = Page::buttonWidth(text, 0xf2f1);
             float x = Page::controlRight() - w;
@@ -593,15 +625,16 @@ namespace SettingsScreen::detail {
         }
 
         void deleteModeRow(float y, bool blocked) {
-            Page::label("默认删除方式", y);
-            static auto mode = ModeBinding::mapped<Deletion::Mode>(
+            Page::label(std::string(I18n::tr("ui.settings.launcher.delete_mode")), y);
+            static auto mode = ModeBinding::mappedTranslated<Deletion::Mode>(
                     "settings#deleteMode", Deletion::mode, Deletion::setMode,
-                    {{Deletion::Mode::Recycle, "移到系统回收站"}, {Deletion::Mode::Permanent, "直接永久删除"}});
+                    {{Deletion::Mode::Recycle, std::string(I18n::trKey("ui.settings.launcher.delete_recycle"))},
+                     {Deletion::Mode::Permanent, std::string(I18n::trKey("ui.settings.launcher.delete_permanent"))}});
             select("settings#deleteMode", mode, y, blocked);
         }
 
         void deleteConfirmRow(float y, bool blocked) {
-            Page::label("永久删除前再次确认", y);
+            Page::label(std::string(I18n::tr("ui.settings.launcher.delete_confirm")), y);
             toggle(
                     "settings#deleteConfirm", [] { return Deletion::confirmPermanent(); },
                     [](bool on) { Deletion::setConfirmPermanent(on); }, y, blocked);
@@ -624,13 +657,13 @@ namespace SettingsScreen::detail {
         lookRows(y, blocked);
         y += look * Page::ROW_H + Page::GAP;
         if (theme > 0) {
-            Page::caption("主题设置", y);
+            Page::caption(std::string(I18n::tr("ui.settings.launcher.theme_settings")), y);
             y += Page::CAPTION_H;
             Page::card(y, theme);
             ThemeManager::settingRows(mainX(), mainW(), y, blocked);
             y += theme * Page::ROW_H + Page::GAP;
         }
-        Page::caption("主题偏好", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.theme_preferences")), y);
         y += Page::CAPTION_H;
         Page::card(y, display);
         ThemeManager::displayRows(mainX(), mainW(), y, blocked);
@@ -651,11 +684,11 @@ namespace SettingsScreen::detail {
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
-        Page::caption("下载源", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.download_sources")), y);
         Page::card(y + Page::CAPTION_H, 4);
         downloadRows(y + Page::CAPTION_H, blocked);
         y += Page::CAPTION_H + 4 * Page::ROW_H + Page::GAP;
-        Page::caption("网络", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.network")), y);
         Page::card(y + Page::CAPTION_H, 2);
         networkRows(y + Page::CAPTION_H, blocked);
         body.end();
@@ -668,12 +701,12 @@ namespace SettingsScreen::detail {
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
-        Page::caption("资源删除设置", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.deletion_settings")), y);
         Page::card(y + Page::CAPTION_H, rows);
         deleteModeRow(y + Page::CAPTION_H, blocked);
         deleteConfirmRow(y + Page::CAPTION_H + Page::ROW_H, blocked);
         y += Page::CAPTION_H + rows * Page::ROW_H + Page::GAP;
-        Page::caption("引导与重置", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.guide_and_reset")), y);
         Page::card(y + Page::CAPTION_H, rows);
         guideRow(y + Page::CAPTION_H, blocked);
         resetRow(y + Page::CAPTION_H + Page::ROW_H, blocked);
@@ -681,7 +714,11 @@ namespace SettingsScreen::detail {
     }
 
     void drawFeatures(bool covered) {
-        const char* const captions[3] = {"页面", "功能", "设置分区"};
+        static constexpr I18n::key_id captions[3] = {
+                I18n::key("ui.settings.launcher.features_pages"),
+                I18n::key("ui.settings.builder.section_features"),
+                I18n::key("ui.settings.launcher.features_sections"),
+        };
         std::vector<const Features::Info*> groups[3];
         for (const Features::Info& info : Features::all()) {
             groups[info.group].push_back(&info);
@@ -695,14 +732,14 @@ namespace SettingsScreen::detail {
         bool blocked = outside || covered;
         float y = body.top - body.offset;
         for (int g = 0; g < 3; g++) {
-            Page::caption(captions[g], y);
+            Page::caption(std::string(I18n::tr(captions[g])), y);
             y += Page::CAPTION_H;
             Page::card(y, (int) groups[g].size());
             for (const Features::Info* info : groups[g]) {
                 Page::label(std::string(I18n::tr(info->label)), y);
                 Features::Feature id = info->id;
                 if (Features::locked(id)) {
-                    std::string tag = "已锁定";
+                    std::string tag(I18n::tr("ui.settings.launcher.locked"));
                     float w = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
                     Page::tag(tag, Page::controlRight() - w, y, UiTheme::surfaceRaised(), UiTheme::textMuted());
                 } else {
@@ -714,10 +751,11 @@ namespace SettingsScreen::detail {
             }
             y += Page::GAP;
         }
-        Page::caption("定制版", y);
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.custom_edition")), y);
         y += Page::CAPTION_H;
         Page::card(y, 1);
-        if (Page::navRow("settings#makePack", "定制启动器", "", y, blocked, Page::rowCorners(0, 1), 0xf552)) {
+        if (Page::navRow("settings#makePack", std::string(I18n::tr("ui.settings.builder.title")), "", y,
+                         blocked, Page::rowCorners(0, 1), 0xf552)) {
             showLauncherBuilder();
         }
         body.end();

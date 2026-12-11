@@ -20,6 +20,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include "imgui.h"
@@ -256,7 +257,9 @@ namespace ModGraph {
                         "mods#graph#menu",
                         [id, open] {
                             MenuItems items;
-                            items.push_back(ActionMenuItem::make("查看详情", 0xf05a, [id, open] { open(id); }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.instances.mods.graph_view_details")), 0xf05a,
+                                    [id, open] { open(id); }));
                             return items;
                         },
                         x, y, 150.0f);
@@ -272,7 +275,8 @@ namespace ModGraph {
                         [key, projectId] {
                             MenuItems items;
                             items.push_back(ActionMenuItem::make(
-                                    "添加前置", 0xf067, [key, projectId] { ModManager::addProject(key, projectId); }));
+                                    std::string(I18n::tr("ui.instances.mods.add_dependency")), 0xf067,
+                                    [key, projectId] { ModManager::addProject(key, projectId); }));
                             return items;
                         },
                         x, y, 150.0f);
@@ -285,7 +289,8 @@ namespace ModGraph {
                         "mods#graph#menu",
                         [key, change] {
                             MenuItems items;
-                            items.push_back(ActionMenuItem::make("撤销", 0xf0e2,
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.panel.edit.undo")),
+                                                                 0xf0e2,
                                                                  [key, change] { ModManager::unstage(key, change); }));
                             return items;
                         },
@@ -304,30 +309,38 @@ namespace ModGraph {
                     "mods#graph#menu",
                     [key, id, file, name, homepage, hasChange, change] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make("切换版本", 0xf021, [key, id] {
-                            View& view = detail::views[key];
-                            if (view.selected == id && view.expanded == id) {
-                                view.picking = true;
-                                return;
-                            }
-                            view.selected = id;
-                            view.pickNext = true;
-                        }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.mods.switch_version")),
+                                                             0xf021, [key, id] {
+                                                                 View& view = detail::views[key];
+                                                                 if (view.selected == id && view.expanded == id) {
+                                                                     view.picking = true;
+                                                                     return;
+                                                                 }
+                                                                 view.selected = id;
+                                                                 view.pickNext = true;
+                                                             }));
                         if (hasChange) {
-                            items.push_back(ActionMenuItem::make("撤销更改", 0xf0e2,
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.mods.undo_change")),
+                                                                 0xf0e2,
                                                                  [key, change] { ModManager::unstage(key, change); }));
                         }
-                        items.push_back(
-                                ActionMenuItem::make("在文件夹中显示", 0xf07c, [file] { Platform::reveal(file); }));
+                        items.push_back(ActionMenuItem::make(
+                                std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), 0xf07c,
+                                [file] { Platform::reveal(file); }));
                         if (homepage.rfind("http", 0) == 0) {
-                            items.push_back(ActionMenuItem::make("打开主页", 0xf35d,
-                                                                 [homepage] { Platform::openUrl(homepage); }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.instances.mods.open_homepage")), 0xf35d,
+                                    [homepage] { Platform::openUrl(homepage); }));
                         }
-                        items.push_back(ActionMenuItem::make("删除", 0xf2ed, [key, file, name] {
-                            DeleteDialogs::removeResourceFile(name, file, [key, file](bool permanently) {
-                                return Mods::remove(key, file, permanently);
-                            });
-                        })->dangerous());
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf2ed,
+                                                             [key, file, name] {
+                                                                 DeleteDialogs::removeResourceFile(
+                                                                         name, file, [key, file](bool permanently) {
+                                                                             return Mods::remove(key, file,
+                                                                                                 permanently);
+                                                                         });
+                                                             })
+                                                ->dangerous());
                         return items;
                     },
                     x, y, 160.0f);
@@ -394,7 +407,7 @@ namespace ModGraph {
                         : root                     ? UiTheme::accentText()
                                                    : UiTheme::textMuted();
             } else if (node.kind == Kind::Missing) {
-                version = "缺少";
+                version = std::string(I18n::tr("ui.downloads.graph.missing"));
                 versionInk = UiTheme::danger();
             } else if (node.kind == Kind::Added) {
                 for (const ModManager::Change& pending : ModManager::changes(key)) {
@@ -515,8 +528,9 @@ namespace ModGraph {
             if (source == nullptr && list.mods.empty()) {
                 float saved = UiRender::alphaMul;
                 UiRender::alphaMul = saved * frame.nodes;
-                message(list.loading ? "正在读取模组…" : "还没有模组", fitArea.x, fitArea.y, fitArea.w, fitArea.h,
-                        list.loading);
+                message(std::string(I18n::tr(list.loading ? I18n::key("ui.instances.mods.loading")
+                                                          : I18n::key("ui.instances.mods.empty"))),
+                        fitArea.x, fitArea.y, fitArea.w, fitArea.h, list.loading);
                 UiRender::alphaMul = saved;
                 return;
             }
@@ -760,14 +774,19 @@ namespace ModGraph {
                                   absent ? detail::withAlpha(UiTheme::danger(), 0.45f)
                                          : UiTheme::border(UiTheme::outlineSoft()));
                 if (cluster.hub < 0) {
-                    std::string title = (cluster.title.empty() ? std::string("无前置依赖") : cluster.title) + "  " +
-                            std::to_string(cluster.members.size());
+                    std::string title =
+                            (cluster.title.empty() ? std::string(I18n::tr("ui.instances.mods.graph_no_deps"))
+                                                   : cluster.title) +
+                            "  " + std::to_string(cluster.members.size());
                     zoomText(UiFont::fitEnd(title, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, cluster.w - 2.0f * PAD),
                              cx + (PAD + 4.0f) * zoom, cy + PAD * zoom, TITLE_H * zoom, UiTheme::textMuted(),
                              UiWidgets::TEXT_SMALL, zoom, view.zoomTarget);
                 } else if (cluster.lanes >= 2) {
-                    std::string caption =
-                            "被 " + std::to_string(view.nodes[(size_t) cluster.hub].dependents) + " 个模组依赖";
+                    int dependents = view.nodes[(size_t) cluster.hub].dependents;
+                    std::string caption = I18n::trf(dependents == 1
+                                                            ? I18n::key("ui.instances.mods.graph_required_by_one")
+                                                            : I18n::key("ui.instances.mods.graph_required_by_other"),
+                                                    dependents);
                     float captionOffset = PAD + NODE_W + 14.0f;
                     zoomText(UiFont::fitEnd(caption, UiFont::MEDIUM, UiWidgets::TEXT_SMALL,
                                             cluster.w - captionOffset - PAD),
@@ -920,19 +939,24 @@ namespace ModGraph {
             float toolY = toolsY + 4.0f;
             float middleX = fitArea.x - originX + fitArea.w * 0.5f;
             float middleY = fitArea.y - originY + fitArea.h * 0.5f;
-            if (Page::iconButton("mods#graph#out", 0xf068, "缩小", toolX, toolY, blocked)) {
+            if (Page::iconButton("mods#graph#out", 0xf068, std::string(I18n::tr("ui.instances.mods.graph_zoom_out")),
+                                 toolX, toolY, blocked)) {
                 detail::zoomAt(view, view.zoomTarget / 1.25f, middleX, middleY);
                 view.touched = true;
             }
-            if (Page::iconButton("mods#graph#in", 0xf067, "放大", toolX + TOOL_STEP, toolY, blocked)) {
+            if (Page::iconButton("mods#graph#in", 0xf067, std::string(I18n::tr("ui.instances.mods.graph_zoom_in")),
+                                 toolX + TOOL_STEP, toolY, blocked)) {
                 detail::zoomAt(view, view.zoomTarget * 1.25f, middleX, middleY);
                 view.touched = true;
             }
-            if (Page::iconButton("mods#graph#fit", 0xf065, "适应视图", toolX + 2.0f * TOOL_STEP, toolY, blocked)) {
+            if (Page::iconButton("mods#graph#fit", 0xf065, std::string(I18n::tr("ui.instances.mods.graph_fit_view")),
+                                 toolX + 2.0f * TOOL_STEP, toolY, blocked)) {
                 detail::fit(view, fitArea.x - originX, fitArea.y - originY, fitArea.w, fitArea.h, false);
                 view.touched = false;
             }
-            if (Page::iconButton("mods#graph#layout", 0xf0e2, "重新排列", toolX + 3.0f * TOOL_STEP, toolY, blocked)) {
+            if (Page::iconButton("mods#graph#layout", 0xf0e2,
+                                 std::string(I18n::tr("ui.instances.mods.graph_reset_layout")),
+                                 toolX + 3.0f * TOOL_STEP, toolY, blocked)) {
                 view.touched = false;
                 view.moved.clear();
                 view.pinned.clear();
@@ -943,8 +967,10 @@ namespace ModGraph {
                 detail::touch(view);
             }
             if (Page::iconButton("mods#graph#lock", detail::movable ? 0xf3c1 : 0xf023,
-                                 detail::movable ? "锁定分组" : "允许拖动分组", toolX + 4.0f * TOOL_STEP, toolY,
-                                 blocked)) {
+                                 std::string(I18n::tr(detail::movable
+                                                              ? I18n::key("ui.instances.mods.graph_lock_groups")
+                                                              : I18n::key("ui.instances.mods.graph_unlock_groups"))),
+                                 toolX + 4.0f * TOOL_STEP, toolY, blocked)) {
                 detail::movable = !detail::movable;
             }
             UiRender::alphaMul = savedTools;

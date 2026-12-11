@@ -11,6 +11,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -64,33 +65,33 @@ namespace FileTreeView {
         std::string name = blb::to_lower(node.name);
         if (node.directory) {
             if (name == "mods") {
-                return {"模组"};
+                return {std::string(I18n::tr("ui.downloads.kind.mod"))};
             }
             if (name == "config") {
-                return {"模组配置"};
+                return {std::string(I18n::tr("ui.instances.tree.purpose_config"))};
             }
             if (name == "defaultconfigs") {
-                return {"默认配置"};
+                return {std::string(I18n::tr("ui.instances.tree.purpose_default_configs"))};
             }
             if (name == "resourcepacks") {
-                return {"资源包"};
+                return {std::string(I18n::tr("ui.instances.tree.purpose_resource_packs"))};
             }
             if (name == "shaderpacks") {
-                return {"光影包"};
+                return {std::string(I18n::tr("ui.instances.tree.purpose_shader_packs"))};
             }
             if (name == "saves") {
-                return {"存档"};
+                return {std::string(I18n::tr("ui.instances.tree.purpose_saves"))};
             }
             if (name == "screenshots") {
-                return {"截图"};
+                return {std::string(I18n::tr("ui.instances.screenshots.title"))};
             }
             return {};
         }
         if (name == "options.txt") {
-            return {"游戏选项"};
+            return {std::string(I18n::tr("ui.instances.tree.purpose_game_options"))};
         }
         if (name == "servers.dat") {
-            return {"服务器列表"};
+            return {std::string(I18n::tr("ui.instances.tree.purpose_server_list"))};
         }
         return {};
     }
@@ -108,8 +109,9 @@ namespace FileTreeView {
         float h = (float) std::max<size_t>(rows.size(), 1) * ROW;
         Page::card(x, y, w, h);
         if (rows.empty()) {
-            UiRender::textY("游戏目录里没有文件", x + 16.0f, y, ROW, UiTheme::textMuted(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.instances.tree.empty")), UiFont::MEDIUM,
+                                           UiWidgets::TEXT_CONTROL, std::max(0.0f, w - 32.0f)),
+                            x + 16.0f, y, ROW, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             return false;
         }
         bool changed = false;

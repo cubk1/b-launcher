@@ -17,6 +17,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -39,7 +41,6 @@ namespace DeleteDialogs {
         constexpr float BUTTON_GAP = 10.0f;
         constexpr float CANCEL_MIN_W = 72.0f;
         constexpr float HOLD_SECONDS = 1.5f;
-        const char* const HOLD_TEXT = "长按删除";
 
         struct Request {
             std::string title;
@@ -156,8 +157,9 @@ namespace DeleteDialogs {
                 UiRender::roundRect(x, y, fill, BUTTON_H, 7.0f, red | 0x66000000u, fill >= w - 0.5f ? 0xF : (1 | 4));
             }
             UiRender::outline(x, y, w, BUTTON_H, 7.0f, red | (held > 0.0f ? 0xD0000000u : 0x9A000000u));
-            float textW = UiFont::width(HOLD_TEXT, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-            UiRender::textY(HOLD_TEXT, x + (w - textW) * 0.5f, y, BUTTON_H, UiTheme::danger(), UiFont::MEDIUM,
+            std::string holdText(I18n::tr("ui.instances.delete.hold_to_delete"));
+            float textW = UiFont::width(holdText, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(holdText, x + (w - textW) * 0.5f, y, BUTTON_H, UiTheme::danger(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
             return done;
         }
@@ -169,8 +171,8 @@ namespace DeleteDialogs {
             float right = left + inner;
 
             float titleY = y + PAD;
-            UiRender::textY(request.title, left, titleY, TITLE_H, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            Page::TITLE_SIZE);
+            UiRender::textY(UiFont::fitEnd(request.title, UiFont::MEDIUM, Page::TITLE_SIZE, inner), left, titleY,
+                            TITLE_H, UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             float cursor = titleY + TITLE_H + SECTION_GAP;
             for (const std::string& line : layout.lead) {
                 UiRender::textY(line, left, cursor, LINE, UiTheme::textSecondary(), UiFont::MEDIUM,
@@ -201,11 +203,13 @@ namespace DeleteDialogs {
             }
 
             float buttonY = y + h - PAD - BUTTON_H;
-            float cancelW = std::max(CANCEL_MIN_W, Page::buttonWidth("取消"));
+            std::string cancelText(I18n::tr("common.cancel"));
+            float cancelW = std::max(CANCEL_MIN_W, Page::buttonWidth(cancelText));
             if (request.hold) {
-                float holdW = Page::buttonWidth(HOLD_TEXT);
-                if (Page::button("delete#cancel", "取消", right - holdW - BUTTON_GAP - cancelW, buttonY, cancelW, false,
-                                 false, 0, BUTTON_H)) {
+                std::string holdText(I18n::tr("ui.instances.delete.hold_to_delete"));
+                float holdW = Page::buttonWidth(holdText);
+                if (Page::button("delete#cancel", cancelText, right - holdW - BUTTON_GAP - cancelW, buttonY, cancelW,
+                                 false, false, 0, BUTTON_H)) {
                     Dialog::close();
                     return;
                 }
@@ -219,8 +223,9 @@ namespace DeleteDialogs {
                 return;
             }
 
-            float permanentW = std::max(CANCEL_MIN_W, Page::buttonWidth("永久删除"));
-            if (dangerButton("delete#permanent", "永久删除", right - permanentW, buttonY, permanentW)) {
+            std::string permanentText(I18n::tr("ui.instances.delete.permanent_button"));
+            float permanentW = std::max(CANCEL_MIN_W, Page::buttonWidth(permanentText));
+            if (dangerButton("delete#permanent", permanentText, right - permanentW, buttonY, permanentW)) {
                 std::function<void()> confirmed = request.confirmed;
                 Dialog::close();
                 if (confirmed) {
@@ -229,7 +234,8 @@ namespace DeleteDialogs {
                 return;
             }
             float next = right - permanentW - BUTTON_GAP;
-            if (Page::button("delete#cancel", "取消", next - cancelW, buttonY, cancelW, false, false, 0, BUTTON_H)) {
+            if (Page::button("delete#cancel", cancelText, next - cancelW, buttonY, cancelW, false, false, 0,
+                             BUTTON_H)) {
                 Dialog::close();
             }
         }
@@ -243,9 +249,9 @@ namespace DeleteDialogs {
 
     void openInstance(const std::string& name, const std::vector<std::string>& notes, std::function<void()> confirmed) {
         reset();
-        request.title = "永久删除实例";
-        request.lead = "“" + name + "”及其模组、存档、日志和设置都会被永久删除。";
-        request.detail = "文件将被直接删除，无法从系统回收站恢复。";
+        request.title = std::string(I18n::tr("ui.instances.delete.instance_title"));
+        request.lead = I18n::trf("ui.instances.delete.instance_lead", name);
+        request.detail = std::string(I18n::tr("ui.instances.delete.permanent_detail"));
         request.notes = notes;
         request.confirmed = std::move(confirmed);
         request.hold = true;
@@ -256,11 +262,11 @@ namespace DeleteDialogs {
         std::vector<std::string> recycleNotes(const std::string& reason, bool tooLarge,
                                               const std::filesystem::path& file) {
             std::vector<std::string> notes;
-            notes.push_back(reason + "。");
+            notes.push_back(I18n::trf("ui.instances.delete.note_sentence", reason));
             if (tooLarge) {
                 Deletion::Space space = Deletion::space(file);
                 if (space.limitBytes > 0) {
-                    notes.push_back("这个磁盘的回收站容量为 " + bytes(space.limitBytes) + "。");
+                    notes.push_back(I18n::trf("ui.instances.delete.recycle_limit", bytes(space.limitBytes)));
                 }
             }
             return notes;
@@ -274,9 +280,9 @@ namespace DeleteDialogs {
 
     void openResource(const std::string& name, std::function<void()> confirmed) {
         reset();
-        request.title = "永久删除文件";
-        request.lead = "“" + name + "”将被直接永久删除。";
-        request.detail = "文件将被直接删除，无法从系统回收站恢复。";
+        request.title = std::string(I18n::tr("ui.instances.delete.file_title"));
+        request.lead = I18n::trf("ui.instances.delete.file_lead", name);
+        request.detail = std::string(I18n::tr("ui.instances.delete.permanent_detail"));
         request.confirmed = std::move(confirmed);
         present();
     }
@@ -284,7 +290,8 @@ namespace DeleteDialogs {
     void removeResourceFile(const std::string& name, const std::filesystem::path& file, Erase erase) {
         auto failed = [name](const Deletion::Outcome& outcome) {
             if (!outcome.ok && !outcome.needsPermanent) {
-                Notices::add(Notices::Kind::Failed, "无法删除 " + name + "：" + outcome.reason, 4000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("ui.instances.delete.delete_failed", name, outcome.reason), 4000);
             }
         };
         if (Deletion::mode() == Deletion::Mode::Permanent && Deletion::confirmPermanent()) {
@@ -305,9 +312,9 @@ namespace DeleteDialogs {
     void openRecycleFailed(const std::string& name, const std::string& reason, bool tooLarge,
                            const std::filesystem::path& file, std::function<void()> confirmed) {
         reset();
-        request.title = "无法移到系统回收站";
-        request.lead = "“" + name + "”删除失败。";
-        request.detail = "可以改为永久删除，删除后无法恢复。";
+        request.title = std::string(I18n::tr("ui.instances.delete.recycle_failed_title"));
+        request.lead = I18n::trf("ui.instances.delete.recycle_failed_lead", name);
+        request.detail = std::string(I18n::tr("ui.instances.delete.recycle_failed_detail"));
         request.notes = recycleNotes(reason, tooLarge, file);
         request.confirmed = std::move(confirmed);
         present();

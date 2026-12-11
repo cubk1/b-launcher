@@ -26,12 +26,14 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace HomeWidgets {
@@ -55,11 +57,45 @@ namespace HomeWidgets {
         using Kind = HomeOptions::Item;
 
         const Kind KINDS[] = {
-                {ACCOUNT, "当前账号", 0xf007},  {LAUNCH, "启动游戏", 0xf04b}, {QUICK, "快捷操作", 0xf0e7},
-                {SERVER, "服务器状态", 0xf233}, {SHOTS, "最近截图", 0xf030},
+                {ACCOUNT, I18n::trKey("ui.home.widget.account").data(), 0xf007},
+                {LAUNCH, I18n::trKey("ui.home.launch.start").data(), 0xf04b},
+                {QUICK, I18n::trKey("launch.keys.vanilla.quick_actions").data(), 0xf0e7},
+                {SERVER, I18n::trKey("ui.home.widget.server").data(), 0xf233},
+                {SHOTS, I18n::trKey("ui.home.widget.shots").data(), 0xf030},
         };
 
-        HomeOptions options(SECTION, KINDS, {ACCOUNT, LAUNCH, SHOTS}, "只显示标志");
+        HomeOptions options(SECTION, KINDS, {ACCOUNT, LAUNCH, SHOTS},
+                            std::string(I18n::trKey("ui.home.widget.logo_only")));
+
+        class TranslatedChoice final : public Choice {
+        public:
+            TranslatedChoice(HomeOptions& targetGroup, std::shared_ptr<Choice> wrapped, I18n::key_id fallbackKey)
+                : Choice(wrapped->owner), group_(targetGroup), inner_(std::move(wrapped)), emptyKey_(fallbackKey) {}
+
+            std::vector<std::string> options() override { return inner_->options(); }
+            bool multi() override { return inner_->multi(); }
+            bool selected(const std::string& option) override { return inner_->selected(option); }
+            void choose(const std::string& option) override { inner_->choose(option); }
+            bool reorderable() override { return inner_->reorderable(); }
+            void reorder(int from, int to) override { inner_->reorder(from, to); }
+            std::string optionIcon(const std::string& option) override { return inner_->optionIcon(option); }
+
+            std::string optionLabel(const std::string& option) override { return std::string(I18n::tr(option)); }
+
+            std::string label() override {
+                std::string sep(I18n::tr("common.list_separator"));
+                std::string out;
+                for (const Kind* item : group_.shown()) {
+                    out += (out.empty() ? std::string() : sep) + std::string(I18n::tr(item->label));
+                }
+                return out.empty() ? std::string(I18n::tr(emptyKey_)) : out;
+            }
+
+        private:
+            HomeOptions& group_;
+            std::shared_ptr<Choice> inner_;
+            I18n::key_id emptyKey_;
+        };
 
         constexpr float SHOTS_PAD = 12.0f;
         constexpr float SHOTS_GAP = 8.0f;
@@ -134,13 +170,13 @@ namespace HomeWidgets {
             panel(x, y, w, shotsHeight(w));
             float left = x + SHOTS_PAD;
             float right = x + w - SHOTS_PAD;
-            UiRender::textY("最近截图", left, y + 9.0f, 22.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
-
-            std::string more = "查看全部";
+            std::string more(I18n::tr("ui.home.shots.view_all"));
             float moreW = UiFont::width(more, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             float linkX = right - 14.0f - moreW;
             float linkW = x + w - linkX + 6.0f;
+            UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.home.widget.shots")), UiFont::MEDIUM,
+                                           UiWidgets::TEXT_CONTROL, std::max(0.0f, linkX - 8.0f - left)),
+                            left, y + 9.0f, 22.0f, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             bool linkHovered = !blocked && NewUi::hit(linkX - 6.0f, y, linkW, SHOTS_HEADER - 4.0f);
             float linkLit = UiState::motion("home#shots#more", linkHovered ? 1.0f : 0.0f, 20.0f);
             uint32_t linkColor = UiRender::mix(UiTheme::textMuted(), UiTheme::accentText(), linkLit);
@@ -245,11 +281,17 @@ namespace HomeWidgets {
                     "home#server#menu",
                     [address] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make("刷新", 0xf2f1, [] { ServerStatus::refresh(); }));
-                        items.push_back(ActionMenuItem::make("复制地址", 0xf0c5, [address] {
-                            UiInput::setClipboard(address);
-                            Notifications::add(Notifications::INFO, "已复制服务器地址", 2500);
-                        }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.refresh")), 0xf2f1,
+                                                             [] { ServerStatus::refresh(); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.home.server.copy_address")),
+                                                             0xf0c5, [address] {
+                                                                 UiInput::setClipboard(address);
+                                                                 Notifications::add(
+                                                                         Notifications::INFO,
+                                                                         std::string(I18n::tr(
+                                                                                 "ui.multiplayer.address_copied")),
+                                                                         2500);
+                                                             }));
                         return items;
                     },
                     x, y, 160.0f);
@@ -269,11 +311,13 @@ namespace HomeWidgets {
             if (address.empty()) {
                 float topY = y + (h - TITLE_LINE - SMALL_LINE) * 0.5f;
                 placeholder(0xf233, iconX, iconY, SERVER_ICON, 10.0f);
-                UiRender::textY(
-                        fit(name.empty() ? std::string("服务器状态") : name, UiWidgets::TEXT_CONTROL, right - textX),
-                        textX, topY, TITLE_LINE, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(fit("在设置的主页一栏填写服务器地址", UiWidgets::TEXT_SMALL, right - textX), textX,
-                                topY + TITLE_LINE, SMALL_LINE, UiTheme::textMuted(), UiFont::MEDIUM,
+                UiRender::textY(fit(name.empty() ? std::string(I18n::tr("ui.home.widget.server")) : name,
+                                    UiWidgets::TEXT_CONTROL, right - textX),
+                                textX, topY, TITLE_LINE, UiTheme::textPrimary(), UiFont::MEDIUM,
+                                UiWidgets::TEXT_CONTROL);
+                UiRender::textY(fit(std::string(I18n::tr("ui.home.server.setup_hint")), UiWidgets::TEXT_SMALL,
+                                    right - textX),
+                                textX, topY + TITLE_LINE, SMALL_LINE, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
                 return;
             }
@@ -290,8 +334,8 @@ namespace HomeWidgets {
             std::string version;
             if (state.done && result.ok) {
                 if (result.online >= 0) {
-                    players = std::to_string(result.online) +
-                            (result.max >= 0 ? " / " + std::to_string(result.max) : std::string()) + " 人在线";
+                    players = result.max >= 0 ? I18n::trf("ui.home.server.players_of", result.online, result.max)
+                                              : I18n::trf("ui.home.server.players", result.online);
                 }
                 version = result.version;
             } else if (!name.empty()) {
@@ -313,7 +357,7 @@ namespace HomeWidgets {
                 UiWidgets::icon(Ui::glyph(0xf012), right - textW - 12.0f, titleY + TITLE_LINE * 0.5f, tint, 10.0f);
                 titleRight = right - textW - 26.0f;
             } else {
-                std::string text = "离线";
+                std::string text(I18n::tr("accounts.kind.offline"));
                 float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(text, right - textW, titleY, TITLE_LINE, UiTheme::danger(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
@@ -322,7 +366,7 @@ namespace HomeWidgets {
             UiRender::textY(fit(name.empty() ? address : name, UiWidgets::TEXT_CONTROL, titleRight - 8.0f - textX),
                             textX, titleY, TITLE_LINE, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
 
-            std::string detail = !state.done ? std::string("正在连接…")
+            std::string detail = !state.done ? std::string(I18n::tr("ui.home.server.connecting"))
                     : result.ok              ? oneLine(result.motd)
                                              : result.error;
             UiRender::textY(fit(detail, UiWidgets::TEXT_SMALL, right - textX), textX, detailY, SMALL_LINE,
@@ -384,7 +428,7 @@ namespace HomeWidgets {
     }
 
     std::shared_ptr<Choice> choice() {
-        return options.choice();
+        return std::make_shared<TranslatedChoice>(options, options.choice(), I18n::key("ui.home.widget.logo_only"));
     }
 
     bool enabled(const std::string& id) {

@@ -1290,7 +1290,7 @@ struct MarkdownView::State {
         bool hovered = !ctx.blocked && NewUi::hit(x, std::max(y, ctx.clipTop), b.w, b.h);
         if (hovered && y + 4.0f >= ctx.clipTop) {
             if (Page::iconButton("markdown#copy#" + id + "#" + std::to_string((long long) (b.y * 10.0f)), 0xf0c5,
-                                 std::string(I18n::tr("ui.panel.edit.copy")), x + b.w - 32.0f, y + 4.0f,
+                                 std::string(I18n::tr("common.copy")), x + b.w - 32.0f, y + 4.0f,
                                  ctx.blocked)) {
                 UiInput::setClipboard(b.code);
                 Notifications::add(Notifications::INFO, std::string(I18n::tr("ui.shell.markdown.code_copied")), 1500);

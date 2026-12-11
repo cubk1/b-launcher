@@ -28,12 +28,15 @@
 #include "ui/imgui/panel/UiWidgets.h"
 #include "ui/imgui/value/Bind.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
 #include <memory>
+#include <string_view>
 
 namespace ProjectPage {
 
@@ -76,7 +79,17 @@ namespace ProjectPage {
         float clipTop = 0.0f;
         float clipBottom = 0.0f;
 
-        const char* const ANY_TYPE = "全部类型";
+        float versionActionWidth() {
+            float w = 96.0f;
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("ui.instances.new.install")), 0xf019));
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("common.download")), 0xf019));
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("ui.theme.import.replace_ok")), 0xf2f1));
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("system.platform.dialog.save_as")), 0xf0c7));
+            w = std::max(w, UiFont::width(std::string(I18n::tr("ui.downloads.status.installed")), UiFont::MEDIUM,
+                                          UiWidgets::TEXT_CONTROL) +
+                                    22.0f);
+            return std::ceil(w);
+        }
 
         std::string keyOf(const Route& route) {
             return std::to_string((int) route.source) + ":" + route.hit.id;
@@ -215,7 +228,8 @@ namespace ProjectPage {
             SourceMarks::mcmod(mx, my, mark, UiTheme::textSecondary());
             SourceMarks::mcmodColored(mx, my, mark, lit);
             if (hovered) {
-                Page::tooltip("在 MC 百科上查看", x, y, size, size);
+                Page::tooltip(I18n::trf("ui.downloads.view_on_site", I18n::tr("system.about.thanks.mcmod_name")), x, y,
+                              size, size);
                 UiCursor::hand();
             }
             if (!covered && NewUi::click(x, y, size, size)) {
@@ -244,7 +258,8 @@ namespace ProjectPage {
                     bool covered) {
             float x0 = mainX();
             float right = Page::right();
-            if (Page::back("downloads#back", "返回", x0 - 4.0f, Page::top() - 2.0f + (ICON - 28.0f) * 0.5f, covered)) {
+            if (Page::back("downloads#back", std::string(I18n::tr("common.back")), x0 - 4.0f,
+                           Page::top() - 2.0f + (ICON - 28.0f) * 0.5f, covered)) {
                 DownloadsParts::back();
                 return false;
             }
@@ -253,7 +268,7 @@ namespace ProjectPage {
                                         ICON, route.kind);
             float textX = iconX + ICON + 12.0f;
             float linkX = right - 28.0f;
-            std::string site = std::string("在 ") + Addons::sourceName(route.source) + " 上查看";
+            std::string site = I18n::trf("ui.downloads.view_on_site", Addons::sourceName(route.source));
             std::string pageUrl = !d.pageUrl.empty() ? d.pageUrl : route.hit.pageUrl;
             if (Page::iconButton("downloads#open", 0xf35d, site, linkX, Page::top() - 6.0f, covered) &&
                 !pageUrl.empty()) {
@@ -281,7 +296,7 @@ namespace ProjectPage {
             float actionRight = right;
             float actionW = 0.0f;
             if (install != nullptr) {
-                actionW = 96.0f;
+                actionW = versionActionWidth();
                 DownloadsParts::versionAction(*install, route, actionRight, Page::top() + 26.0f, 26.0f, true, covered);
             }
             float lineRight = right - actionW - 12.0f;
@@ -327,7 +342,8 @@ namespace ProjectPage {
                            16.0f, lineRight);
             }
             if (!d.updated.empty()) {
-                sx += stat(0xf017, DownloadsParts::relativeTime(d.updated) + "更新", sx, statY, 16.0f, lineRight);
+                sx += stat(0xf017, I18n::trf("ui.downloads.project.updated", DownloadsParts::relativeTime(d.updated)),
+                           sx, statY, 16.0f, lineRight);
             }
             return true;
         }
@@ -426,8 +442,9 @@ namespace ProjectPage {
         float detailRow(const std::string& label, const std::string& value, float x, float y, float w, bool paint) {
             if (paint) {
                 UiRender::textY(label, x, y, LINK_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                float labelW = UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 float valueW = UiFont::width(value, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                float room = w - 70.0f;
+                float room = std::max(40.0f, w - labelW - 12.0f);
                 std::string shown = fitEnd(value, room, UiWidgets::TEXT_SMALL);
                 UiRender::textY(shown, x + w - std::min(valueW, room), y, LINK_H, UiTheme::textSecondary(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
@@ -463,18 +480,21 @@ namespace ProjectPage {
                 cy += 22.0f;
             };
             std::vector<Chip> environment;
-            auto side = [&](const std::string& value, const char* name, int glyph) {
+            auto side = [&](const std::string& value, I18n::key_id nameKey, int glyph) {
                 if (value == "required" || value == "optional") {
                     Chip chip;
-                    chip.text = std::string(name) + (value == "optional" ? "（可选）" : "");
+                    std::string name(I18n::tr(nameKey));
+                    chip.text = value == "optional"
+                            ? I18n::trf("common.paren_note", name, I18n::tr("ui.downloads.dep.optional"))
+                            : name;
                     chip.glyph = glyph;
                     environment.push_back(chip);
                 }
             };
-            side(d.client, "客户端", 0xf108);
-            side(d.server, "服务端", 0xf233);
+            side(d.client, I18n::key("ui.downloads.filter.client"), 0xf108);
+            side(d.server, I18n::key("ui.downloads.filter.server"), 0xf233);
             if (!d.gameVersions.empty() || !loaders.empty() || !environment.empty()) {
-                title("兼容性");
+                title(std::string(I18n::tr("ui.downloads.project.compatibility")));
                 if (!d.gameVersions.empty()) {
                     sub("Minecraft");
                     std::vector<std::string> ranges = DownloadsParts::gameRanges(d.gameVersions);
@@ -483,22 +503,22 @@ namespace ProjectPage {
                         versionChips.push_back(Chip{ranges[i]});
                     }
                     if (ranges.size() > 8) {
-                        versionChips.push_back(Chip{"其余 " + std::to_string(ranges.size() - 8) + " 段"});
+                        versionChips.push_back(Chip{I18n::trf("ui.downloads.project.more_ranges", ranges.size() - 8)});
                     }
                     cy += chips(versionChips, x, y + cy, w, paint) + 10.0f;
                 }
                 if (!loaders.empty()) {
-                    sub("加载器");
+                    sub(std::string(I18n::tr("ui.instances.new.loaders")));
                     cy += chips(loaders, x, y + cy, w, paint) + 10.0f;
                 }
                 if (!environment.empty()) {
-                    sub("运行环境");
+                    sub(std::string(I18n::tr("ui.downloads.project.environment")));
                     cy += chips(environment, x, y + cy, w, paint) + 10.0f;
                 }
                 cy -= 10.0f;
             }
             if (!d.links.empty() || mcmod != nullptr) {
-                title("链接");
+                title(std::string(I18n::tr("ui.downloads.project.links")));
                 for (size_t i = 0; i < d.links.size(); i++) {
                     bool clicked = false;
                     cy += linkRow(base + "link#" + std::to_string(i), d.links[i].glyph, d.links[i].label, x, y + cy, w,
@@ -509,14 +529,15 @@ namespace ProjectPage {
                 }
                 if (mcmod != nullptr && !mcmod->url.empty()) {
                     bool clicked = false;
-                    cy += linkRow(base + "link#mcmod", 0, "MC百科", x, y + cy, w, paint, blocked, clicked);
+                    cy += linkRow(base + "link#mcmod", 0, std::string(I18n::tr("system.about.thanks.mcmod_name")), x,
+                                  y + cy, w, paint, blocked, clicked);
                     if (clicked) {
                         Platform::openUrl(mcmod->url);
                     }
                 }
             }
             if (!d.members.empty() || !d.membersLoaded) {
-                title("创作者");
+                title(std::string(I18n::tr("ui.downloads.project.creators")));
                 if (!d.membersLoaded && d.members.empty()) {
                     if (paint) {
                         Page::spinner(x + 10.0f, y + cy + 12.0f, 6.0f, UiTheme::accent());
@@ -527,9 +548,9 @@ namespace ProjectPage {
                     const Projects::Member& member = d.members[i];
                     std::string role = member.role;
                     if (role == "Owner") {
-                        role = "所有者";
+                        role = std::string(I18n::tr("ui.downloads.project.role_owner"));
                     } else if (role == "Member") {
-                        role = "成员";
+                        role = std::string(I18n::tr("ui.downloads.project.role_member"));
                     }
                     float h = person(base + "member#" + std::to_string(i), member.avatar, member.name, role, x, y + cy,
                                      w, paint, blocked);
@@ -543,7 +564,7 @@ namespace ProjectPage {
             if (mcmod != nullptr) {
                 const Mcmod::Mod& wiki = Mcmod::mod(*mcmod);
                 if (wiki.status == Status::Ready) {
-                    title("MC百科");
+                    title(std::string(I18n::tr("system.about.thanks.mcmod_name")));
                     std::vector<Chip> tags;
                     if (!wiki.state.empty()) {
                         Chip state;
@@ -570,10 +591,11 @@ namespace ProjectPage {
                             continue;
                         }
                         if (paint) {
-                            UiRender::textY(std::string(type == std::string("requires") ? "前置" : "联动") + "  " +
-                                                    std::to_string(list.size()),
-                                            x, y + cy, 20.0f, UiTheme::textMuted(), UiFont::MEDIUM,
-                                            UiWidgets::TEXT_SMALL);
+                            std::string heading(I18n::tr(std::string_view(type) == "requires"
+                                                                 ? I18n::key("ui.downloads.relation.requires")
+                                                                 : I18n::key("ui.downloads.relation.integrates")));
+                            UiRender::textY(heading + "  " + std::to_string(list.size()), x, y + cy, 20.0f,
+                                            UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                         }
                         cy += 20.0f;
                         size_t shown = std::min<size_t>(list.size(), 6);
@@ -600,12 +622,15 @@ namespace ProjectPage {
                     }
                 }
             }
-            title("详情");
+            title(std::string(I18n::tr("ui.shell.markdown.details")));
             if (!d.license.empty()) {
+                std::string licenseLabel(I18n::tr("ui.downloads.project.license"));
                 if (paint && !d.licenseUrl.empty()) {
-                    UiRender::textY("许可证", x, y + cy, LINK_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                    UiRender::textY(licenseLabel, x, y + cy, LINK_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_SMALL);
-                    std::string shown = fitEnd(d.license, w - 70.0f, UiWidgets::TEXT_SMALL);
+                    float licenseLabelW = UiFont::width(licenseLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                    std::string shown =
+                            fitEnd(d.license, std::max(40.0f, w - licenseLabelW - 12.0f), UiWidgets::TEXT_SMALL);
                     float lw = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                     if (textLink(base + "license", shown, x + w - lw, y + cy, LINK_H, UiWidgets::TEXT_SMALL,
                                  UiTheme::textSecondary(), blocked)) {
@@ -613,19 +638,21 @@ namespace ProjectPage {
                     }
                     cy += LINK_H;
                 } else {
-                    cy += detailRow("许可证", d.license, x, y + cy, w, paint);
+                    cy += detailRow(licenseLabel, d.license, x, y + cy, w, paint);
                 }
             }
             if (!d.published.empty()) {
-                cy += detailRow("发布于", DownloadsParts::shortDate(d.published), x, y + cy, w, paint);
+                cy += detailRow(std::string(I18n::tr("ui.downloads.project.published")),
+                                DownloadsParts::shortDate(d.published), x, y + cy, w, paint);
             }
             if (!d.updated.empty()) {
-                cy += detailRow("更新于", DownloadsParts::shortDate(d.updated), x, y + cy, w, paint);
+                cy += detailRow(std::string(I18n::tr("ui.downloads.project.updated_date")),
+                                DownloadsParts::shortDate(d.updated), x, y + cy, w, paint);
             }
             if (!d.id.empty()) {
                 if (paint) {
-                    UiRender::textY("项目 ID", x, y + cy, LINK_H, UiTheme::textMuted(), UiFont::MEDIUM,
-                                    UiWidgets::TEXT_SMALL);
+                    UiRender::textY(std::string(I18n::tr("ui.downloads.project.project_id")), x, y + cy, LINK_H,
+                                    UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                     float iw = UiFont::width(d.id, UiFont::CODE, UiWidgets::TEXT_SMALL);
                     bool hovered = !blocked && NewUi::hit(x + w - iw - 4.0f, y + cy, iw + 4.0f, LINK_H);
                     UiRender::textY(d.id, x + w - iw, y + cy, LINK_H,
@@ -633,10 +660,12 @@ namespace ProjectPage {
                                     UiWidgets::TEXT_SMALL);
                     if (hovered) {
                         UiCursor::hand();
-                        Page::tooltip("复制", x + w - iw, y + cy, iw, LINK_H);
+                        Page::tooltip(std::string(I18n::tr("common.copy")), x + w - iw, y + cy, iw,
+                                      LINK_H);
                         if (NewUi::click(x + w - iw - 4.0f, y + cy, iw + 4.0f, LINK_H)) {
                             UiInput::setClipboard(d.id);
-                            Notifications::add(Notifications::INFO, "已复制项目 ID", 1500);
+                            Notifications::add(Notifications::INFO,
+                                               std::string(I18n::tr("ui.downloads.project.copied_id")), 1500);
                         }
                     }
                 }
@@ -648,7 +677,7 @@ namespace ProjectPage {
         void retry(const std::string& id, const std::string& text, float top, float bottom, bool covered,
                    const std::function<void()>& again) {
             DownloadsParts::message(text, UiTheme::danger(), top, bottom, false);
-            std::string label = "重试";
+            std::string label = std::string(I18n::tr("common.retry"));
             float w = Page::buttonWidth(label);
             if (Page::button(id, label, mainX() + (mainW() - w) * 0.5f, (top + bottom) * 0.5f + 20.0f, w, false,
                              covered)) {
@@ -659,12 +688,13 @@ namespace ProjectPage {
         void description(Route& route, const Projects::Detail& d, State& st, const Mcmod::Ref* mcmod, float top,
                          float bottom, bool covered) {
             if (d.status == Status::Failed && !d.bodyLoaded) {
-                retry("downloads#detail#retry", "获取项目详情失败：" + d.error, top, bottom, covered,
-                      [&] { Projects::refresh(route.source, route.hit.id); });
+                retry("downloads#detail#retry", I18n::trf("ui.downloads.project.load_failed", d.error), top, bottom,
+                      covered, [&] { Projects::refresh(route.source, route.hit.id); });
                 return;
             }
             if (!d.bodyLoaded || mcmodPending(route, d)) {
-                DownloadsParts::message("正在获取项目详情", UiTheme::textMuted(), top, bottom, true);
+                DownloadsParts::message(std::string(I18n::tr("ui.downloads.project.loading")), UiTheme::textMuted(),
+                                        top, bottom, true);
                 return;
             }
             float x0 = mainX();
@@ -703,7 +733,9 @@ namespace ProjectPage {
             if (view != nullptr) {
                 view->draw(x0, y, scroll.top, scroll.bottom, blocked);
             } else {
-                std::string empty = waiting ? "正在获取 MC百科 介绍" : "暂无介绍";
+                std::string empty = waiting
+                        ? I18n::trf("ui.downloads.project.loading_wiki", I18n::tr("system.about.thanks.mcmod_name"))
+                        : std::string(I18n::tr("ui.downloads.project.no_description"));
                 if (waiting) {
                     Page::spinner(x0 + 8.0f, y + 20.0f, 7.0f, UiTheme::accent());
                 }
@@ -724,20 +756,16 @@ namespace ProjectPage {
 
         std::shared_ptr<Choice> typeChoice(State& st) {
             State* state = &st;
-            return std::make_shared<ModeBinding>(
-                    "downloads#typeFilter",
-                    [state] {
-                        return state->typeFilter.empty()
-                                ? std::string(ANY_TYPE)
-                                : std::string(DownloadsParts::versionTypeLabel(state->typeFilter));
+            return ModeBinding::mappedTranslated<std::string>(
+                    "downloads#typeFilter", [state] { return state->typeFilter; },
+                    [state](const std::string& value) { state->typeFilter = value; },
+                    {
+                            {"", "ui.downloads.version_type.all"},
+                            {"release", "ui.instances.new.kind_release"},
+                            {"beta", "instances.mod_manager.channel_beta"},
+                            {"alpha", "ui.downloads.version_type.alpha"},
                     },
-                    [state](const std::string& option) {
-                        state->typeFilter = option == "正式版" ? "release"
-                                : option == "测试版"           ? "beta"
-                                : option == "早期版"           ? "alpha"
-                                                               : "";
-                    },
-                    [] { return std::vector<std::string>{ANY_TYPE, "正式版", "测试版", "早期版"}; });
+                    "ui.downloads.version_type.all");
         }
 
         float filters(Route& route, State& st, float top, bool covered) {
@@ -765,12 +793,13 @@ namespace ProjectPage {
 
         bool versionsReady(Route& route, const Addons::Versions& versions, float top, float bottom, bool covered) {
             if (versions.status == Status::Loading) {
-                DownloadsParts::message("正在获取版本列表", UiTheme::textMuted(), top, bottom, true);
+                DownloadsParts::message(std::string(I18n::tr("ui.downloads.versions.loading")), UiTheme::textMuted(),
+                                        top, bottom, true);
                 return false;
             }
             if (versions.status == Status::Failed) {
-                retry("downloads#versions#retry", "获取版本失败：" + versions.error, top, bottom, covered,
-                      [&] { Addons::refreshVersions(route.source, route.hit.id); });
+                retry("downloads#versions#retry", I18n::trf("ui.downloads.versions.load_failed", versions.error), top,
+                      bottom, covered, [&] { Addons::refreshVersions(route.source, route.hit.id); });
                 return false;
             }
             return true;
@@ -791,10 +820,14 @@ namespace ProjectPage {
         Columns columns(float x, float w) {
             Columns c;
             c.right = x + w - 12.0f;
-            c.actionX = c.right - 92.0f;
-            c.dateW = 72.0f;
+            c.actionX = c.right - versionActionWidth();
+            float pubW = UiFont::width(std::string(I18n::tr("ui.downloads.versions.col_published")), UiFont::MEDIUM,
+                                       UiWidgets::TEXT_SMALL);
+            c.dateW = std::max(76.0f, std::ceil(pubW + 12.0f));
             c.dateX = c.actionX - 16.0f - c.dateW;
-            c.downloadsW = w >= 600.0f ? 60.0f : 0.0f;
+            float dlW = UiFont::width(std::string(I18n::tr("ui.downloads.versions.col_downloads")), UiFont::MEDIUM,
+                                      UiWidgets::TEXT_SMALL);
+            c.downloadsW = w >= 600.0f ? std::max(60.0f, std::ceil(dlW)) : 0.0f;
             c.downloadsX = c.dateX - (c.downloadsW > 0.0f ? c.downloadsW + 24.0f : 0.0f);
             c.gameW = w >= 500.0f ? std::min(150.0f, w * 0.22f) : 0.0f;
             c.gameX = c.downloadsX - (c.gameW > 0.0f ? c.gameW + 20.0f : 0.0f);
@@ -818,10 +851,11 @@ namespace ProjectPage {
             }
             Kind kind = brief != nullptr ? brief->kind : Kind::Mod;
             DownloadsParts::projectIcon(brief != nullptr ? brief->iconUrl : std::string(), x, y + 5.0f, 20.0f, kind);
-            std::string label = dependency.embedded ? "内置"
-                    : dependency.incompatible       ? "不兼容"
-                    : dependency.required           ? "必需"
-                                                    : "可选";
+            std::string label = std::string(I18n::tr(
+                    dependency.embedded       ? I18n::key("ui.downloads.dep.embedded")
+                    : dependency.incompatible ? I18n::key("ui.downloads.dep.incompatible")
+                    : dependency.required     ? I18n::key("ui.downloads.dep.required")
+                                              : I18n::key("ui.downloads.dep.optional")));
             uint32_t ink = dependency.incompatible ? UiTheme::danger()
                     : dependency.required          ? UiTheme::accentText()
                                                    : UiTheme::textSecondary();
@@ -870,8 +904,12 @@ namespace ProjectPage {
                                           UiTheme::textSecondary()) +
                         6.0f;
                 std::string loaders;
+                std::string_view sep = I18n::tr("common.list_separator");
                 for (const std::string& loader : version.loaders) {
-                    loaders += (loaders.empty() ? "" : "、") + Modrinth::label(loader);
+                    if (!loaders.empty()) {
+                        loaders += sep;
+                    }
+                    loaders += Modrinth::label(loader);
                 }
                 if (!loaders.empty()) {
                     tx += DownloadsParts::tag(loaders, tx, y + cy + 11.0f, x + w, UiTheme::surfaceRaised(),
@@ -892,14 +930,15 @@ namespace ProjectPage {
                 }
             }
             if (!dependencies.empty()) {
-                cy += label("依赖", x, y + cy, paint);
+                cy += label(std::string(I18n::tr("ui.downloads.project.tab_dependencies")), x, y + cy, paint);
                 for (size_t i = 0; i < dependencies.size(); i++) {
                     cy += dependencyRow(route, *dependencies[i], i, x, y + cy, w, paint, blocked);
                 }
                 cy += 6.0f;
             }
             if (!version.files.empty()) {
-                cy += label("文件", x, y + cy, paint);
+                cy += label(std::string(I18n::tr("common.files")), x, y + cy, paint);
+                std::string primaryTag(I18n::tr("ui.downloads.versions.primary_file"));
                 for (size_t i = 0; i < version.files.size(); i++) {
                     const Addons::File& file = version.files[i];
                     const float h = 28.0f;
@@ -916,14 +955,15 @@ namespace ProjectPage {
                         float sizeW = UiFont::width(size, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                         bool primary = file.primary && version.files.size() > 1;
                         float primaryW =
-                                primary ? UiFont::width("主文件", UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 20.0f : 0.0f;
+                                primary ? UiFont::width(primaryTag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 20.0f
+                                        : 0.0f;
                         std::string name =
                                 fitEnd(file.filename, w - 26.0f - sizeW - primaryW - 30.0f, UiWidgets::TEXT_CONTROL);
                         UiRender::textY(name, x + 20.0f, y + cy, h, UiTheme::textSecondary(), UiFont::MEDIUM,
                                         UiWidgets::TEXT_CONTROL);
                         float after = x + 20.0f + UiFont::width(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
                         if (primary) {
-                            DownloadsParts::tag("主文件", after, y + cy + h * 0.5f, x + w, UiTheme::accentSoft(40),
+                            DownloadsParts::tag(primaryTag, after, y + cy + h * 0.5f, x + w, UiTheme::accentSoft(40),
                                                 UiTheme::accentText());
                         }
                         UiRender::textY(size, x + w - 26.0f - sizeW, y + cy, h, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -932,7 +972,8 @@ namespace ProjectPage {
                                         hovered ? UiTheme::accentText() : UiTheme::textFaint(), 9.0f);
                         if (hovered) {
                             UiCursor::hand();
-                            Page::tooltip("另存为", x + w - 20.0f, y + cy, 20.0f, h);
+                            Page::tooltip(std::string(I18n::tr("system.platform.dialog.save_as")), x + w - 20.0f, y + cy,
+                                          20.0f, h);
                             if (NewUi::click(x - 6.0f, y + cy, w + 6.0f, h)) {
                                 UiSound::request(UiSound::TICK);
                                 if (file.primary || version.files.size() == 1) {
@@ -947,7 +988,7 @@ namespace ProjectPage {
                 }
                 cy += 6.0f;
             }
-            cy += label("更新日志", x, y + cy, paint);
+            cy += label(std::string(I18n::tr("ui.downloads.project.tab_changelog")), x, y + cy, paint);
             const Projects::Changelog& log = Projects::changelog(version);
             if (log.status == Status::Loading) {
                 if (paint) {
@@ -956,8 +997,8 @@ namespace ProjectPage {
                 cy += 26.0f;
             } else if (log.text.empty()) {
                 if (paint) {
-                    UiRender::textY("没有更新日志", x, y + cy, 22.0f, UiTheme::textFaint(), UiFont::MEDIUM,
-                                    UiWidgets::TEXT_SMALL);
+                    UiRender::textY(std::string(I18n::tr("ui.downloads.versions.no_changelog")), x, y + cy, 22.0f,
+                                    UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 }
                 cy += 24.0f;
             } else {
@@ -1049,25 +1090,27 @@ namespace ProjectPage {
             }
             std::vector<const Addons::Version*> list = filtered(versions, st);
             if (list.empty()) {
-                DownloadsParts::message("没有符合条件的版本", UiTheme::textMuted(), listTop, bottom, false);
+                DownloadsParts::message(std::string(I18n::tr("ui.downloads.versions.empty")), UiTheme::textMuted(),
+                                        listTop, bottom, false);
                 return;
             }
             float x = mainX();
             float w = mainW();
             Columns c = columns(x, w);
-            UiRender::textY("名称", c.nameX, listTop, TABLE_HEAD, UiTheme::textFaint(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_SMALL);
+            UiRender::textY(std::string(I18n::tr("common.name")), c.nameX, listTop, TABLE_HEAD,
+                            UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             if (c.gameW > 0.0f) {
-                UiRender::textY("游戏版本", c.gameX, listTop, TABLE_HEAD, UiTheme::textFaint(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_SMALL);
+                UiRender::textY(std::string(I18n::tr("ui.instances.new.game_version")), c.gameX, listTop, TABLE_HEAD,
+                                UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             }
             if (c.downloadsW > 0.0f) {
-                float lw = UiFont::width("下载", UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                UiRender::textY("下载", c.downloadsX + c.downloadsW - lw, listTop, TABLE_HEAD, UiTheme::textFaint(),
+                std::string dlHeader(I18n::tr("ui.downloads.versions.col_downloads"));
+                float lw = UiFont::width(dlHeader, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                UiRender::textY(dlHeader, c.downloadsX + c.downloadsW - lw, listTop, TABLE_HEAD, UiTheme::textFaint(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             }
-            UiRender::textY("发布", c.dateX, listTop, TABLE_HEAD, UiTheme::textFaint(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_SMALL);
+            UiRender::textY(std::string(I18n::tr("ui.downloads.versions.col_published")), c.dateX, listTop, TABLE_HEAD,
+                            UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             float scrollTop = listTop + TABLE_HEAD;
             std::string prefix = ProjectBrowser::sharedPrefix(versions.list);
             float panelW = w - 28.0f - 24.0f;
@@ -1114,7 +1157,8 @@ namespace ProjectPage {
             }
             std::vector<const Addons::Version*> list = filtered(versions, st);
             if (list.empty()) {
-                DownloadsParts::message("没有符合条件的版本", UiTheme::textMuted(), listTop, bottom, false);
+                DownloadsParts::message(std::string(I18n::tr("ui.downloads.versions.empty")), UiTheme::textMuted(),
+                                        listTop, bottom, false);
                 return;
             }
             float x = mainX();
@@ -1172,8 +1216,8 @@ namespace ProjectPage {
                     if (log.status == Status::Loading) {
                         Page::spinner(bodyX + 7.0f, y + 42.0f, 6.0f, UiTheme::accent());
                     } else if (log.text.empty()) {
-                        UiRender::textY("没有更新日志", bodyX, y + 30.0f, 22.0f, UiTheme::textFaint(), UiFont::MEDIUM,
-                                        UiWidgets::TEXT_SMALL);
+                        UiRender::textY(std::string(I18n::tr("ui.downloads.versions.no_changelog")), bodyX, y + 30.0f,
+                                        22.0f, UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                     } else {
                         doc("cl#" + version.id, log.text, log.html, 13.0f)
                                 .draw(bodyX, y + 30.0f, scroll.top, scroll.bottom, blocked);
@@ -1182,7 +1226,7 @@ namespace ProjectPage {
                 y += h;
             }
             if (more) {
-                std::string text = "显示更多";
+                std::string text = std::string(I18n::tr("ui.downloads.changelog.show_more"));
                 float bw = Page::buttonWidth(text);
                 if (Page::button("downloads#changelog#more", text, x + (w - bw) * 0.5f, y + 8.0f, bw, false, blocked)) {
                     st.changelogShown += CHANGELOG_STEP;
@@ -1193,7 +1237,8 @@ namespace ProjectPage {
 
         void galleryTab(Route& route, const Projects::Detail& d, float top, float bottom, bool covered) {
             if (!d.bodyLoaded) {
-                DownloadsParts::message("正在获取图库", UiTheme::textMuted(), top, bottom, true);
+                DownloadsParts::message(std::string(I18n::tr("ui.downloads.gallery.loading")), UiTheme::textMuted(),
+                                        top, bottom, true);
                 return;
             }
             float x = mainX();
@@ -1257,8 +1302,10 @@ namespace ProjectPage {
                 st.bodySource = ModNames::original() ? 0 : 1;
             }
             int mark = source == Source::CurseForge ? DownloadsParts::MARK_CURSEFORGE : DownloadsParts::MARK_MODRINTH;
-            std::vector<DownloadsParts::Segment> items = {{0, Addons::sourceName(source), 0, 0, mark},
-                                                          {1, "MC百科", 0, 0, DownloadsParts::MARK_MCMOD}};
+            std::vector<DownloadsParts::Segment> items = {
+                    {0, Addons::sourceName(source), 0, 0, mark},
+                    {1, std::string(I18n::tr("system.about.thanks.mcmod_name")), 0, 0, DownloadsParts::MARK_MCMOD},
+            };
             float w = DownloadsParts::segmentsWidth(items);
             bool narrow = mainW() < 560.0f;
             if (narrow) {
@@ -1305,22 +1352,25 @@ namespace ProjectPage {
             return;
         }
         std::vector<DownloadsParts::Segment> items = {
-                {DESCRIPTION, "介绍", 0xf05a, 0},
-                {VERSIONS, "版本", 0xf019, versions.status == Status::Ready ? versions.list.size() : 0},
-                {CHANGELOG, "更新日志", 0xf1da, 0},
+                {DESCRIPTION, std::string(I18n::tr("ui.downloads.project.tab_description")), 0xf05a, 0},
+                {VERSIONS, std::string(I18n::tr("ui.downloads.project.tab_versions")), 0xf019,
+                 versions.status == Status::Ready ? versions.list.size() : 0},
+                {CHANGELOG, std::string(I18n::tr("ui.downloads.project.tab_changelog")), 0xf1da, 0},
         };
         if (!d.gallery.empty()) {
-            items.push_back({GALLERY, "图库", 0xf03e, d.gallery.size()});
+            items.push_back(
+                    {GALLERY, std::string(I18n::tr("ui.downloads.project.tab_gallery")), 0xf03e, d.gallery.size()});
         }
         if (route.kind == Kind::Modpack) {
-            items.push_back({CONTENTS, "模组", 0xf0e8, 0});
+            items.push_back({CONTENTS, std::string(I18n::tr("ui.downloads.kind.mod")), 0xf0e8, 0});
         }
         bool related = mcmod != nullptr && !Mcmod::relations(*mcmod).items.empty();
         if (route.kind == Kind::Mod &&
             (versions.status != Status::Ready || related ||
              std::any_of(versions.list.begin(), versions.list.end(),
                          [](const Addons::Version& version) { return !version.dependencies.empty(); }))) {
-            items.push_back({DEPENDENCIES, "依赖", 0xf0e8, 0});
+            items.push_back(
+                    {DEPENDENCIES, std::string(I18n::tr("ui.downloads.project.tab_dependencies")), 0xf0e8, 0});
         }
         bool known = std::any_of(items.begin(), items.end(), [&](const auto& item) { return item.id == route.tab; });
         if (!known) {

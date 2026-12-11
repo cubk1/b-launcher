@@ -18,6 +18,7 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/modpack/mods.hpp>
 
@@ -36,7 +37,8 @@ namespace ModGraph::detail {
     namespace blb = b_launcher_base;
 
     namespace {
-        constexpr float LABEL_W = 52.0f;
+        constexpr float LABEL_MIN_W = 52.0f;
+        constexpr float LABEL_GAP = 12.0f;
         constexpr float ABOUT_LINE = 17.0f;
         constexpr int ABOUT_LINES = 3;
         constexpr int ABOUT_MAX_LINES = 20;
@@ -49,18 +51,22 @@ namespace ModGraph::detail {
 
         std::string joinLinked(const View& view, int focus, Link kind) {
             std::string out;
+            std::string_view separator = I18n::tr("common.list_separator");
             for (const Edge& edge : view.edges) {
                 if (edge.link != kind || (edge.from != focus && edge.to != focus)) {
                     continue;
                 }
-                out += (out.empty() ? "" : "、") +
-                        nameOf(view.nodes[(size_t) (edge.from == focus ? edge.to : edge.from)]);
+                if (!out.empty()) {
+                    out.append(separator);
+                }
+                out += nameOf(view.nodes[(size_t) (edge.from == focus ? edge.to : edge.from)]);
             }
             return out;
         }
 
         std::string joinNames(const View& view, int focus, bool preds) {
             std::string out;
+            std::string_view separator = I18n::tr("common.list_separator");
             for (const Edge& edge : view.edges) {
                 if (edge.link == Link::Integration || edge.link == Link::Incompatible) {
                     continue;
@@ -69,9 +75,12 @@ namespace ModGraph::detail {
                 if (other < 0) {
                     continue;
                 }
-                out += (out.empty() ? "" : "、") + nameOf(view.nodes[(size_t) other]);
+                if (!out.empty()) {
+                    out.append(separator);
+                }
+                out += nameOf(view.nodes[(size_t) other]);
             }
-            return out.empty() ? std::string("无") : out;
+            return out.empty() ? std::string(I18n::tr("common.none")) : out;
         }
 
         std::string sizeText(std::uint64_t bytes) {
@@ -90,7 +99,8 @@ namespace ModGraph::detail {
                 case blb::modpack::mod_platform::quilt: return "Quilt";
                 case blb::modpack::mod_platform::forge: return "Forge";
                 case blb::modpack::mod_platform::neoforge: return "NeoForge";
-                case blb::modpack::mod_platform::legacy_forge: return "旧版 Forge";
+                case blb::modpack::mod_platform::legacy_forge:
+                    return std::string(I18n::tr("ui.instances.mods.platform_legacy_forge"));
                 case blb::modpack::mod_platform::liteloader: return "LiteLoader";
             }
             return {};
@@ -98,9 +108,13 @@ namespace ModGraph::detail {
 
         std::string joined(const std::vector<std::string>& items) {
             std::string out;
+            std::string_view separator = I18n::tr("common.list_separator");
             for (const std::string& item : items) {
                 if (!item.empty()) {
-                    out += (out.empty() ? "" : "、") + item;
+                    if (!out.empty()) {
+                        out.append(separator);
+                    }
+                    out += item;
                 }
             }
             return out;
@@ -142,7 +156,8 @@ namespace ModGraph::detail {
             float limit = right;
             if (picking) {
                 float closeX = right - 26.0f;
-                if (Page::iconButton("mods#graph#card#close", 0xf00d, "收起", closeX,
+                if (Page::iconButton("mods#graph#card#close", 0xf00d,
+                                     std::string(I18n::tr("ui.instances.mods.card_collapse")), closeX,
                                      area.y + (CARD_HEAD - 28.0f) * 0.5f, blocked)) {
                     view.picking = false;
                 }
@@ -154,7 +169,7 @@ namespace ModGraph::detail {
                     version = item->version;
                     versionInk = missing(node) ? UiTheme::danger() : UiTheme::textMuted();
                 } else if (node.kind == Kind::Missing) {
-                    version = "缺少";
+                    version = std::string(I18n::tr("ui.downloads.graph.missing"));
                     versionInk = UiTheme::danger();
                 } else if (mod != nullptr) {
                     const ModManager::Change* change = ModManager::changeFor(key, mod->info.file);
@@ -163,7 +178,7 @@ namespace ModGraph::detail {
                 } else {
                     for (const ModManager::Change& added : ModManager::changes(key)) {
                         if (added.file.empty() && added.projectId == node.projectId) {
-                            version = "新增 " + added.target.number;
+                            version = I18n::trf("instances.mod_manager.change_add", added.target.number);
                         }
                     }
                     versionInk = UiTheme::accentText();
@@ -198,15 +213,29 @@ namespace ModGraph::detail {
             if (!info.about.empty()) {
                 y += 6.0f;
             }
+            std::string enabledLabel = info.toggle && mod != nullptr
+                    ? std::string(I18n::tr("ui.instances.page.enable"))
+                    : std::string();
+            float labelW = LABEL_MIN_W;
+            if (!enabledLabel.empty()) {
+                labelW = std::max(labelW,
+                                  UiFont::width(enabledLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + LABEL_GAP);
+            }
+            for (const auto& row : info.rows) {
+                labelW = std::max(labelW, UiFont::width(row.first, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + LABEL_GAP);
+            }
+            labelW = std::min(labelW, std::max(LABEL_MIN_W, (right - left) * 0.42f));
+            float labelRoom = std::max(24.0f, labelW - LABEL_GAP);
             if (info.toggle && mod != nullptr) {
-                UiRender::textY("启用", left, y, CARD_ROW, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                UiRender::textY(UiFont::fitEnd(enabledLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, labelRoom), left, y,
+                                CARD_ROW, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 std::filesystem::path file = mod->info.file;
                 bool enabled = mod->info.enabled;
                 auto flag = std::make_shared<FlagBinding>(
                         "mods#graph#card#enabled", [enabled] { return enabled; },
                         [key, file](bool on) { Mods::setEnabled(key, file, on); });
                 ToggleWidget toggle("mods#graph#card#enabled", flag, true);
-                float toggleX = left + LABEL_W;
+                float toggleX = left + labelW;
                 float toggleY = y + (CARD_ROW - 18.0f) * 0.5f;
                 toggle.bounds(toggleX, toggleY, 30.0f, 18.0f)
                         .hitArea(toggleX - 4.0f, y + 2.0f, 38.0f, CARD_ROW - 4.0f)
@@ -215,9 +244,9 @@ namespace ModGraph::detail {
                 y += CARD_ROW;
             }
             for (const auto& row : info.rows) {
-                UiRender::textY(row.first, left, y, CARD_ROW, UiTheme::textMuted(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_SMALL);
-                float valueX = left + LABEL_W;
+                UiRender::textY(UiFont::fitEnd(row.first, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, labelRoom), left, y,
+                                CARD_ROW, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                float valueX = left + labelW;
                 std::string fitted = UiFont::fitEnd(row.second, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, right - valueX);
                 UiRender::textY(fitted, valueX, y, CARD_ROW, UiTheme::textPrimary(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
@@ -232,7 +261,7 @@ namespace ModGraph::detail {
             }
             float buttonY = area.y + area.h - 14.0f - Page::FIELD_H;
             if (node.kind == Kind::Remote) {
-                std::string label = "查看详情";
+                std::string label(I18n::tr("ui.instances.mods.graph_view_details"));
                 float buttonW = Page::buttonWidth(label, 0xf05a);
                 if (Page::button("mods#graph#card#open", label, left, buttonY, buttonW, true, blocked, 0xf05a)) {
                     model->open(node.id);
@@ -240,7 +269,7 @@ namespace ModGraph::detail {
                 return;
             }
             if (node.kind == Kind::Missing) {
-                std::string label = "添加前置";
+                std::string label(I18n::tr("ui.instances.mods.add_dependency"));
                 float buttonW = Page::buttonWidth(label, 0xf067);
                 bool busy = ModManager::adding(key, node.projectId);
                 if (Page::button("mods#graph#card#add", label, left, buttonY, buttonW, true, blocked || busy, 0xf067)) {
@@ -249,7 +278,7 @@ namespace ModGraph::detail {
                 return;
             }
             if (node.kind == Kind::Added) {
-                std::string label = "撤销";
+                std::string label(I18n::tr("ui.panel.edit.undo"));
                 float buttonW = Page::buttonWidth(label, 0xf0e2);
                 if (Page::button("mods#graph#card#undo", label, left, buttonY, buttonW, false, blocked, 0xf0e2)) {
                     ModManager::Change change;
@@ -258,7 +287,7 @@ namespace ModGraph::detail {
                 }
                 return;
             }
-            std::string pick = "切换版本";
+            std::string pick(I18n::tr("ui.instances.mods.switch_version"));
             float pickW = Page::buttonWidth(pick, 0xf021);
             if (Page::button("mods#graph#card#pick", pick, left, buttonY, pickW, true, blocked, 0xf021)) {
                 view.picking = true;
@@ -267,20 +296,22 @@ namespace ModGraph::detail {
             float limit = left + pickW + 10.0f;
             float linkX = right - 26.0f;
             if (linkX >= limit &&
-                Page::iconButton("mods#graph#card#reveal", 0xf07c, "在文件夹中显示", linkX, linkY, blocked)) {
+                Page::iconButton("mods#graph#card#reveal", 0xf07c,
+                                 std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), linkX, linkY, blocked)) {
                 Platform::reveal(mod->info.file);
             }
             if (long long wiki = ModManager::wikiId(*mod); wiki > 0) {
                 linkX -= 30.0f;
                 if (linkX >= limit &&
-                    Page::iconButton("mods#graph#card#wiki", 0xf02d, "在 MC 百科上查看", linkX, linkY, blocked)) {
+                    Page::iconButton("mods#graph#card#wiki", 0xf02d,
+                                     std::string(I18n::tr("ui.instances.mods.view_on_mcmod")), linkX, linkY, blocked)) {
                     Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(wiki) + ".html");
                 }
             }
-            const std::tuple<std::string, int, const char*, const char*> links[] = {
-                    {mod->info.homepage, 0xf0ac, "home", "主页"},
-                    {mod->info.sources, 0xf121, "source", "源代码"},
-                    {mod->info.issues, 0xf188, "issues", "问题反馈"}};
+            const std::tuple<std::string, int, const char*, I18n::key_id> links[] = {
+                    {mod->info.homepage, 0xf0ac, "home", I18n::key("system.features.section_home")},
+                    {mod->info.sources, 0xf121, "source", I18n::key("downloads.projects.link_source")},
+                    {mod->info.issues, 0xf188, "issues", I18n::key("downloads.projects.link_issues")}};
             for (const auto& [url, glyph, linkId, hint] : links) {
                 if (!isLink(url)) {
                     continue;
@@ -289,8 +320,8 @@ namespace ModGraph::detail {
                 if (linkX < limit) {
                     break;
                 }
-                if (Page::iconButton(std::string("mods#graph#card#link#") + linkId, glyph, hint, linkX, linkY,
-                                     blocked)) {
+                if (Page::iconButton(std::string("mods#graph#card#link#") + linkId, glyph,
+                                     std::string(I18n::tr(hint)), linkX, linkY, blocked)) {
                     Platform::openUrl(url);
                 }
             }
@@ -345,14 +376,15 @@ namespace ModGraph::detail {
             std::string chinese = ModManager::chineseName(*mod);
             if (!chinese.empty()) {
                 if (ModNames::original()) {
-                    info.rows.push_back({"中文名", chinese});
+                    info.rows.push_back({std::string(I18n::tr("ui.instances.mods.card_chinese_name")), chinese});
                 } else {
-                    info.rows.push_back({"原名", mod->info.name});
+                    info.rows.push_back(
+                            {std::string(I18n::tr("ui.instances.mods.card_original_name")), mod->info.name});
                 }
             }
             std::string authors = joined(mod->info.authors);
             if (!authors.empty()) {
-                info.rows.push_back({"作者", authors});
+                info.rows.push_back({std::string(I18n::tr("common.author")), authors});
             }
             if (!mod->info.id.empty()) {
                 info.rows.push_back({"ID", mod->info.id});
@@ -362,23 +394,25 @@ namespace ModGraph::detail {
                 platforms.push_back(platformName(platform));
             }
             if (!platforms.empty()) {
-                info.rows.push_back({"加载器", joined(platforms)});
+                info.rows.push_back({std::string(I18n::tr("launch.crash.detail.loader")), joined(platforms)});
             }
             if (!mod->info.license.empty()) {
-                info.rows.push_back({"许可", mod->info.license});
+                info.rows.push_back({std::string(I18n::tr("ui.instances.mods.card_license")), mod->info.license});
             }
         }
         std::replace(about.begin(), about.end(), '\n', ' ');
-        info.rows.push_back({"依赖", joinNames(view, focus, true)});
-        info.rows.push_back({"被依赖", joinNames(view, focus, false)});
+        info.rows.push_back({std::string(I18n::tr("ui.instances.mods.card_dependencies")), joinNames(view, focus, true)});
+        info.rows.push_back(
+                {std::string(I18n::tr("ui.instances.mods.card_dependents")), joinNames(view, focus, false)});
         if (std::string linked = joinLinked(view, focus, Link::Integration); !linked.empty()) {
-            info.rows.push_back({"联动", linked});
+            info.rows.push_back({std::string(I18n::tr("ui.instances.mods.card_integration")), linked});
         }
         if (std::string linked = joinLinked(view, focus, Link::Incompatible); !linked.empty()) {
-            info.rows.push_back({"不兼容", linked});
+            info.rows.push_back({std::string(I18n::tr("ui.downloads.dep.incompatible")), linked});
         }
         if (mod != nullptr) {
-            info.rows.push_back({"文件", mod->info.file_name + "  " + sizeText(mod->info.size)});
+            info.rows.push_back({std::string(I18n::tr("ui.downloads.graph.row_file")),
+                                 mod->info.file_name + "  " + sizeText(mod->info.size)});
         }
         info.toggle = mod != nullptr;
         info.buttons =

@@ -19,6 +19,8 @@
 #include "ui/imgui/screens/theme/ThemeRuntime.h"
 #include "ui/imgui/widget/InputWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -103,7 +105,7 @@ namespace ThemeCatalogPage {
             std::string id = "downloads#themes#" + entry.id;
             if (ThemeCatalog::busy(entry.id)) {
                 Page::progressRing(right - 10.0f, cy, ThemeCatalog::progress(entry.id));
-                std::string text = "下载中";
+                std::string text = std::string(I18n::tr("common.downloading"));
                 float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(text, right - 26.0f - w, cy - 12.0f, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
@@ -113,11 +115,13 @@ namespace ThemeCatalogPage {
             bool current = ThemeRuntime::current() == entry.id;
             Local local = ThemeCatalog::local(entry);
             if (local == Local::Missing) {
-                float x = button(id + "#apply", "下载并应用", 0xf019, right, cy, true, blocked, pressed);
+                float x = button(id + "#apply", std::string(I18n::tr("ui.downloads.themes.download_apply")), 0xf019,
+                                 right, cy, true, blocked, pressed);
                 if (pressed) {
                     ThemeCatalog::install(entry.id, true);
                 }
-                x = button(id + "#get", "下载", 0, x - 8.0f, cy, false, blocked, pressed);
+                x = button(id + "#get", std::string(I18n::tr("common.download")), 0, x - 8.0f, cy, false,
+                           blocked, pressed);
                 if (pressed) {
                     ThemeCatalog::install(entry.id, false);
                 }
@@ -125,7 +129,7 @@ namespace ThemeCatalogPage {
             }
             float x = right;
             if (local == Local::Current && current) {
-                std::string text = "使用中";
+                std::string text = std::string(I18n::tr("ui.downloads.themes.active"));
                 float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(text, right - w, cy - 12.0f, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
@@ -133,18 +137,21 @@ namespace ThemeCatalogPage {
                 return right - w - 22.0f;
             }
             if (local == Local::Current) {
-                x = button(id + "#use", "应用", 0xf00c, x, cy, true, blocked, pressed);
+                x = button(id + "#use", std::string(I18n::tr("common.apply")), 0xf00c, x, cy, true,
+                           blocked, pressed);
                 if (pressed) {
                     Appearance::setTheme(entry.id);
                 }
                 return x;
             }
-            x = button(id + "#update", "更新", 0xf2f1, x, cy, true, blocked, pressed);
+            x = button(id + "#update", std::string(I18n::tr("ui.downloads.themes.update")), 0xf2f1, x, cy, true,
+                       blocked, pressed);
             if (pressed) {
                 ThemeCatalog::install(entry.id, false);
             }
             if (!current) {
-                x = button(id + "#use", "应用", 0, x - 8.0f, cy, false, blocked, pressed);
+                x = button(id + "#use", std::string(I18n::tr("common.apply")), 0, x - 8.0f, cy, false,
+                           blocked, pressed);
                 if (pressed) {
                     Appearance::setTheme(entry.id);
                 }
@@ -158,7 +165,11 @@ namespace ThemeCatalogPage {
                 return x;
             }
             bool current = ThemeRuntime::current() == entry.id;
-            std::string text = local == Local::Current ? (current ? "使用中" : "已安装") : "可更新";
+            std::string text = std::string(I18n::tr(
+                    local == Local::Current
+                            ? (current ? I18n::key("ui.downloads.themes.active")
+                                       : I18n::key("ui.downloads.status.installed"))
+                            : I18n::key("ui.downloads.themes.updatable")));
             uint32_t fill = local == Local::Current ? UiTheme::accentSoft(40) : UiTheme::surfaceRaised();
             uint32_t ink = local == Local::Current ? UiTheme::accentText() : UiTheme::warningInk();
             float w = tag(text, x, centreY, limit, fill, ink);
@@ -218,12 +229,12 @@ namespace ThemeCatalogPage {
             InputWidget input(SEARCH);
             input.area(sx + 24.0f, searchW - 30.0f, UiWidgets::TEXT_CONTROL, 13.0f)
                     .limit(64)
-                    .hint("搜索启动器主题")
+                    .hint(std::string(I18n::tr("ui.downloads.themes.search_hint")))
                     .bounds(sx, top, searchW, Page::FIELD_H)
                     .block(covered);
             input.paint();
             bool loading = ThemeCatalog::status() == ThemeCatalog::Status::Loading;
-            std::string text = "检查更新";
+            std::string text = std::string(I18n::tr("ui.downloads.themes.check_updates"));
             float w = Page::buttonWidth(text, 0xf2f1);
             if (Page::button("downloads#themes#refresh", text, Page::right() - w, top, w, false, covered || loading,
                              0xf2f1)) {
@@ -238,11 +249,11 @@ namespace ThemeCatalogPage {
             const std::vector<Entry>& all = ThemeCatalog::entries();
             if (all.empty()) {
                 if (status == ThemeCatalog::Status::Failed) {
-                    message("无法加载主题目录：" + ThemeCatalog::error(), false, top);
+                    message(I18n::trf("ui.downloads.themes.load_failed", ThemeCatalog::error()), false, top);
                 } else if (status == ThemeCatalog::Status::Ready) {
-                    message("目录里还没有主题", false, top);
+                    message(std::string(I18n::tr("ui.downloads.themes.empty")), false, top);
                 } else {
-                    message("正在加载主题目录", true, top);
+                    message(std::string(I18n::tr("ui.downloads.themes.loading")), true, top);
                 }
                 return;
             }
@@ -254,7 +265,7 @@ namespace ThemeCatalogPage {
                 }
             }
             if (shown.empty()) {
-                message("没有找到匹配的主题", false, top);
+                message(std::string(I18n::tr("ui.downloads.themes.no_match")), false, top);
                 return;
             }
             int count = (int) shown.size();
@@ -275,12 +286,12 @@ namespace ThemeCatalogPage {
 
         void detail(const Entry& entry, bool covered) {
             float top = Page::top();
-            if (Page::back("downloads#themes#back", "返回", mainX(), top, covered)) {
+            if (Page::back("downloads#themes#back", std::string(I18n::tr("common.back")), mainX(), top, covered)) {
                 opened.clear();
                 return;
             }
-            UiRender::textY("启动器主题", mainX() + 36.0f, top, 28.0f, UiTheme::textMuted(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(std::string(I18n::tr("ui.downloads.nav.themes")), mainX() + 36.0f, top, 28.0f,
+                            UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float width = mainW();
             std::vector<std::string> lines = entry.description.empty()
                     ? std::vector<std::string>()
@@ -312,10 +323,10 @@ namespace ThemeCatalogPage {
                 facts.push_back(entry.author);
             }
             if (!entry.version.empty()) {
-                facts.push_back("版本 " + entry.version);
+                facts.push_back(I18n::trf("ui.downloads.themes.version", entry.version));
             }
             if (!entry.updated.empty()) {
-                facts.push_back("更新于 " + DownloadsParts::shortDate(entry.updated));
+                facts.push_back(I18n::trf("ui.downloads.themes.updated", DownloadsParts::shortDate(entry.updated)));
             }
             if (std::string size = sizeLabel(entry.size); !size.empty()) {
                 facts.push_back(size);

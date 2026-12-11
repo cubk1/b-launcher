@@ -176,7 +176,7 @@ namespace NewUi {
         }
         MenuItems items;
         items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 0,
-                                                         std::string(I18n::tr("ui.panel.edit.copy")), 0xf0c5));
+                                                         std::string(I18n::tr("common.copy")), 0xf0c5));
         items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 1,
                                                          std::string(I18n::tr("ui.panel.edit.paste")), 0xf0ea));
         items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 2,

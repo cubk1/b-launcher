@@ -46,7 +46,6 @@ namespace LauncherBuilderPage {
         constexpr int TAB_HOME = 1;
         constexpr int TAB_SERVERS = 2;
         constexpr int TAB_LIMITS = 3;
-        const char* const HOME_DEFAULT = "不指定";
         PageTransition tabs(TAB_BASIC);
 
         Project& project() {
@@ -119,13 +118,15 @@ namespace LauncherBuilderPage {
             float right = pickX - 8.0f;
             if (!path.empty()) {
                 float resetX = pickX - 30.0f;
-                if (Page::iconButton(id + "#clear", 0xf2ed, "移除", resetX, y + 6.0f, blocked)) {
+                if (Page::iconButton(id + "#clear", 0xf2ed, std::string(I18n::tr("common.remove")), resetX,
+                                     y + 6.0f, blocked)) {
                     project().*member = std::string();
                     save();
                 }
                 right = resetX - 8.0f;
             }
-            if (Page::iconButton(id + "#pick", 0xf07c, "选择文件", pickX, y + 6.0f, blocked)) {
+            if (Page::iconButton(id + "#pick", 0xf07c, std::string(I18n::tr("ui.settings.builder.pick_file")), pickX,
+                                 y + 6.0f, blocked)) {
                 std::filesystem::path start =
                         path.empty() ? Platform::userDirectory() : blb::path_from_utf8(path).parent_path();
                 if (std::optional<std::filesystem::path> picked = pick(start)) {
@@ -136,7 +137,7 @@ namespace LauncherBuilderPage {
             float labelRight =
                     Page::columnLeft() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
             std::string shown = path.empty()
-                    ? std::string("未选择")
+                    ? std::string(I18n::tr("common.not_selected"))
                     : UiFont::fitStart(Platform::display(blb::path_from_utf8(path)), UiFont::MEDIUM,
                                        UiWidgets::TEXT_CONTROL, std::max(0.0f, right - labelRight));
             float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -145,8 +146,10 @@ namespace LauncherBuilderPage {
         }
 
         std::optional<std::filesystem::path> pickXaml(const std::filesystem::path& start) {
+            std::wstring dialogTitle = I18n::trw("ui.settings.launcher.pick_homepage_title");
+            std::wstring filterName = I18n::trw("ui.settings.launcher.xaml_files_filter");
             std::vector<std::filesystem::path> picked =
-                    Platform::pickFiles(start, L"选择主页文件", L"XAML 文件", L"*.xaml;*.xml;*.txt");
+                    Platform::pickFiles(start, dialogTitle.c_str(), filterName.c_str(), L"*.xaml;*.xml;*.txt");
             if (picked.empty()) {
                 return std::nullopt;
             }
@@ -197,7 +200,12 @@ namespace LauncherBuilderPage {
 
             std::string label() override {
                 size_t count = project().hidden.size();
-                return count == 0 ? std::string(I18n::tr("common.none")) : "已隐藏 " + std::to_string(count) + " 项";
+                if (count == 0) {
+                    return std::string(I18n::tr("common.none"));
+                }
+                return I18n::trf(count == 1 ? I18n::key("ui.settings.builder.hidden_count_one")
+                                            : I18n::key("ui.settings.builder.hidden_count_other"),
+                                 count);
             }
 
         private:
@@ -212,33 +220,39 @@ namespace LauncherBuilderPage {
         };
 
         std::shared_ptr<Choice> themeChoice() {
-            return std::make_shared<ModeBinding>(
+            auto binding = std::make_shared<ModeBinding>(
                     "builder#theme",
                     [] {
                         for (const Appearance::Theme& theme : Appearance::themes()) {
                             if (theme.key == project().theme) {
-                                return theme.label;
+                                return theme.key;
                             }
                         }
-                        return std::string("不指定");
+                        return std::string();
                     },
-                    [](const std::string& label) {
-                        project().theme.clear();
-                        for (const Appearance::Theme& theme : Appearance::themes()) {
-                            if (theme.label == label) {
-                                project().theme = theme.key;
-                                break;
-                            }
-                        }
+                    [](const std::string& key) {
+                        project().theme = key;
                         save();
                     },
                     [] {
-                        std::vector<std::string> out = {"不指定"};
+                        std::vector<std::string> out = {std::string()};
                         for (const Appearance::Theme& theme : Appearance::themes()) {
-                            out.push_back(theme.label);
+                            out.push_back(theme.key);
                         }
                         return out;
                     });
+            binding->labelWith([](const std::string& key) {
+                if (key.empty()) {
+                    return std::string(I18n::tr("ui.settings.builder.unspecified"));
+                }
+                for (const Appearance::Theme& theme : Appearance::themes()) {
+                    if (theme.key == key) {
+                        return theme.label;
+                    }
+                }
+                return key;
+            });
+            return binding;
         }
 
         std::shared_ptr<Choice> homepageChoice() {
@@ -276,51 +290,65 @@ namespace LauncherBuilderPage {
                         return out;
                     });
             binding->labelWith([](const std::string& optionId) {
-                return optionId == "default" ? std::string(HOME_DEFAULT) : Homepage::optionLabel(optionId);
+                return optionId == "default" ? std::string(I18n::tr("ui.settings.builder.unspecified"))
+                                             : Homepage::optionLabel(optionId);
             });
             return binding;
         }
 
         std::shared_ptr<Choice> joinChoice() {
-            return std::make_shared<ModeBinding>(
+            auto binding = std::make_shared<ModeBinding>(
                     "builder#autoJoin",
                     [] {
                         const Project& p = project();
                         if (p.autoJoin == "choose") {
-                            return std::string("让玩家选择");
+                            return std::string("choose");
                         }
                         for (const LauncherBuilder::Server& server : p.servers) {
                             if (!server.address.empty() && server.address == p.autoJoin) {
-                                return server.name.empty() ? server.address : server.name;
+                                return "server:" + server.address;
                             }
                         }
-                        return std::string("不自动进服");
+                        return std::string();
                     },
-                    [](const std::string& label) {
+                    [](const std::string& optionId) {
                         Project& p = project();
                         p.autoJoin.clear();
-                        if (label == "让玩家选择") {
+                        if (optionId == "choose") {
                             p.autoJoin = "choose";
-                        } else {
-                            for (const LauncherBuilder::Server& server : p.servers) {
-                                if (!server.address.empty() &&
-                                    label == (server.name.empty() ? server.address : server.name)) {
-                                    p.autoJoin = server.address;
-                                    break;
-                                }
-                            }
+                        } else if (optionId.rfind("server:", 0) == 0) {
+                            p.autoJoin = optionId.substr(7);
                         }
                         save();
                     },
                     [] {
-                        std::vector<std::string> out = {"不自动进服", "让玩家选择"};
+                        std::vector<std::string> out = {std::string(), "choose"};
                         for (const LauncherBuilder::Server& server : project().servers) {
                             if (!server.address.empty()) {
-                                out.push_back(server.name.empty() ? server.address : server.name);
+                                out.push_back("server:" + server.address);
                             }
                         }
                         return out;
                     });
+            binding->labelWith([](const std::string& optionId) {
+                if (optionId.empty()) {
+                    return std::string(I18n::tr("ui.settings.builder.auto_join_off"));
+                }
+                if (optionId == "choose") {
+                    return std::string(I18n::tr("ui.settings.builder.auto_join_choose"));
+                }
+                if (optionId.rfind("server:", 0) == 0) {
+                    std::string address = optionId.substr(7);
+                    for (const LauncherBuilder::Server& server : project().servers) {
+                        if (server.address == address) {
+                            return server.name.empty() ? server.address : server.name;
+                        }
+                    }
+                    return address;
+                }
+                return optionId;
+            });
+            return binding;
         }
 
         void stopEditing(const std::string& prefix) {
@@ -363,7 +391,8 @@ namespace LauncherBuilderPage {
                             }
                         },
                         secondHint, secondX, rowY + Page::FIELD_Y, secondW, blocked);
-                if (Page::iconButton(row + "#delete", 0xf2ed, "删除", deleteX, rowY + 6.0f, blocked)) {
+                if (Page::iconButton(row + "#delete", 0xf2ed, std::string(I18n::tr("common.delete")), deleteX,
+                                     rowY + 6.0f, blocked)) {
                     removed = i;
                 }
             }
@@ -427,115 +456,138 @@ namespace LauncherBuilderPage {
         }
 
         void basicTab(float y, bool blocked) {
-            Page::caption("品牌", y);
+            Page::caption(std::string(I18n::tr("ui.settings.builder.section_branding")), y);
             y += Page::CAPTION_H;
             Page::card(y, 4);
-            textRow("windowTitle", "窗口标题", &Project::windowTitle, "B Launcher", WIDE, y, blocked);
-            textRow("brandTitle", "侧栏标题", &Project::brandTitle, "B Launcher", WIDE, y + Page::ROW_H, blocked);
+            textRow("windowTitle", I18n::tr("ui.settings.builder.window_title").data(), &Project::windowTitle,
+                    "B Launcher", WIDE, y, blocked);
+            textRow("brandTitle", I18n::tr("ui.settings.builder.brand_title").data(), &Project::brandTitle,
+                    "B Launcher", WIDE, y + Page::ROW_H, blocked);
             fileRow("logo", "Logo", &Project::logoFile, Platform::pickLogo, y + 2 * Page::ROW_H, blocked);
-            fileRow("icon", "程序图标", &Project::iconFile, Platform::pickIcon, y + 3 * Page::ROW_H, blocked);
+            fileRow("icon", I18n::tr("ui.settings.builder.app_icon").data(), &Project::iconFile, Platform::pickIcon,
+                    y + 3 * Page::ROW_H, blocked);
             y += 4 * Page::ROW_H + Page::GAP;
 
-            Page::caption("默认设置", y);
+            Page::caption(std::string(I18n::tr("ui.settings.builder.section_defaults")), y);
             y += Page::CAPTION_H;
             Page::card(y, 2);
-            selectRow("theme", "主题", themeChoice(), y, blocked);
-            flagRow("copySettings", "沿用当前启动器设置", &Project::copySettings, y + Page::ROW_H, blocked);
+            selectRow("theme", I18n::tr("ui.settings.builder.theme").data(), themeChoice(), y, blocked);
+            flagRow("copySettings", I18n::tr("ui.settings.builder.copy_settings").data(), &Project::copySettings,
+                    y + Page::ROW_H, blocked);
             y += 2 * Page::ROW_H + Page::GAP;
 
-            Page::caption("版本", y);
+            Page::caption(std::string(I18n::tr("common.version")), y);
             y += Page::CAPTION_H;
             Page::card(y, 3);
-            textRow("by", "定制者", &Project::by, "无", 200.0f, y, blocked);
-            textRow("version", "版本号", &Project::version, "1.0.0", 140.0f, y + Page::ROW_H, blocked);
-            flagRow("updates", "检查启动器更新", &Project::updates, y + 2 * Page::ROW_H, blocked);
+            textRow("by", I18n::tr("ui.settings.builder.author").data(), &Project::by,
+                    std::string(I18n::tr("common.none")), 200.0f, y, blocked);
+            textRow("version", I18n::tr("ui.settings.builder.version").data(), &Project::version, "1.0.0", 140.0f,
+                    y + Page::ROW_H, blocked);
+            flagRow("updates", I18n::tr("ui.settings.builder.check_updates").data(), &Project::updates,
+                    y + 2 * Page::ROW_H, blocked);
         }
 
         void homeTab(float y, bool blocked) {
             Project& p = project();
             int rows = homeRows(p);
-            Page::caption("主页", y);
+            Page::caption(std::string(I18n::tr("system.features.section_home")), y);
             y += Page::CAPTION_H;
             Page::card(y, rows);
             float rowY = y;
-            selectRow("homepage", "主页内容", homepageChoice(), rowY, blocked);
+            selectRow("homepage", I18n::tr("ui.settings.builder.homepage_content").data(), homepageChoice(), rowY,
+                      blocked);
             rowY += Page::ROW_H;
             if (p.homepage == "url") {
-                textRow("homepageUrl", "主页网址", &Project::homepageUrl, "https://", WIDE, rowY, blocked);
+                textRow("homepageUrl", I18n::tr("ui.settings.builder.homepage_url").data(), &Project::homepageUrl,
+                        "https://", WIDE, rowY, blocked);
                 rowY += Page::ROW_H;
             } else if (p.homepage == "file") {
-                fileRow("homepageFile", "主页文件", &Project::homepageFile, pickXaml, rowY, blocked);
+                fileRow("homepageFile", I18n::tr("ui.settings.builder.homepage_file").data(), &Project::homepageFile,
+                        pickXaml, rowY, blocked);
                 rowY += Page::ROW_H;
             }
-            textRow("announcement", "公告地址", &Project::announcement, "默认公告", WIDE, rowY, blocked);
+            textRow("announcement", I18n::tr("ui.settings.builder.announcement_url").data(), &Project::announcement,
+                    std::string(I18n::tr("ui.settings.builder.default_announcement")), WIDE, rowY, blocked);
             y += rows * Page::ROW_H + Page::GAP;
 
-            Page::caption("链接", y);
+            Page::caption(std::string(I18n::tr("ui.downloads.project.links")), y);
             y += Page::CAPTION_H;
-            listRows("link", p.links, &LauncherBuilder::Link::label, &LauncherBuilder::Link::url, "名称", "https://",
-                     "添加链接", 0, y, blocked);
+            listRows("link", p.links, &LauncherBuilder::Link::label, &LauncherBuilder::Link::url,
+                     I18n::tr("common.name").data(), "https://",
+                     I18n::tr("ui.settings.builder.add_link").data(), 0, y, blocked);
         }
 
         void serversTab(float y, bool blocked) {
             Project& p = project();
             int join = joinRows(p);
             y += listRows("server", p.servers, &LauncherBuilder::Server::name, &LauncherBuilder::Server::address,
-                          "名称", "服务器地址", "添加服务器", join, y, blocked);
+                          I18n::tr("common.name").data(),
+                          I18n::tr("ui.instances.page.server_address_hint").data(),
+                          I18n::tr("ui.settings.builder.add_server").data(), join, y, blocked);
             if (join > 0) {
-                selectRow("autoJoin", "自动进服", joinChoice(), y, blocked);
+                selectRow("autoJoin", I18n::tr("ui.settings.builder.auto_join").data(), joinChoice(), y, blocked);
             }
         }
 
         void limitsTab(float y, bool blocked) {
             Project& p = project();
             int logins = loginRows(p);
-            Page::caption("登录方式", y);
+            Page::caption(std::string(I18n::tr("ui.settings.builder.section_login")), y);
             y += Page::CAPTION_H;
             Page::card(y, logins);
-            flagRow("microsoft", "微软账户", &Project::microsoft, y, blocked);
-            flagRow("yggdrasil", "外置登录", &Project::yggdrasil, y + Page::ROW_H, blocked);
+            flagRow("microsoft", I18n::tr("ui.accounts.add.microsoft").data(), &Project::microsoft, y,
+                    blocked);
+            flagRow("yggdrasil", I18n::tr("ui.settings.builder.login_yggdrasil").data(), &Project::yggdrasil,
+                    y + Page::ROW_H, blocked);
             float loginY = y + 2 * Page::ROW_H;
             if (p.yggdrasil) {
-                textRow("yggdrasilServer", "认证服务器", &Project::yggdrasilServer, "不限制", WIDE, loginY, blocked);
+                textRow("yggdrasilServer", I18n::tr("ui.instances.page.auth_server").data(),
+                        &Project::yggdrasilServer, std::string(I18n::tr("ui.settings.builder.unrestricted")), WIDE,
+                        loginY, blocked);
                 loginY += Page::ROW_H;
             }
-            flagRow("offline", "离线账户", &Project::offline, loginY, blocked);
+            flagRow("offline", I18n::tr("ui.accounts.add.offline").data(), &Project::offline, loginY,
+                    blocked);
             y += logins * Page::ROW_H + Page::GAP;
 
-            Page::caption("功能", y);
+            Page::caption(std::string(I18n::tr("ui.settings.builder.section_features")), y);
             y += Page::CAPTION_H;
             Page::card(y, 1);
-            selectRow("hidden", "隐藏的功能", std::make_shared<FeatureChoice>(), y, blocked);
+            selectRow("hidden", I18n::tr("ui.settings.builder.hidden_features").data(),
+                      std::make_shared<FeatureChoice>(), y, blocked);
             y += Page::ROW_H + Page::GAP;
 
             int locks = lockRows(p);
             if (locks == 0) {
                 return;
             }
-            Page::caption("禁止玩家修改", y);
+            Page::caption(std::string(I18n::tr("ui.settings.builder.section_locks")), y);
             y += Page::CAPTION_H;
             Page::card(y, locks);
             if (!p.theme.empty()) {
-                flagRow("themeLock", "主题", &Project::themeLock, y, blocked);
+                flagRow("themeLock", I18n::tr("ui.settings.builder.theme").data(), &Project::themeLock, y, blocked);
                 y += Page::ROW_H;
             }
             if (!p.homepage.empty()) {
-                flagRow("homepageLock", "主页", &Project::homepageLock, y, blocked);
+                flagRow("homepageLock", I18n::tr("system.features.section_home").data(), &Project::homepageLock,
+                        y, blocked);
                 y += Page::ROW_H;
             }
             if (!p.hidden.empty()) {
-                flagRow("featuresLock", "隐藏的功能", &Project::featuresLock, y, blocked);
+                flagRow("featuresLock", I18n::tr("ui.settings.builder.hidden_features").data(), &Project::featuresLock,
+                        y, blocked);
                 y += Page::ROW_H;
             }
             if (p.copySettings) {
-                flagRow("settingsLock", "启动器设置", &Project::settingsLock, y, blocked);
+                flagRow("settingsLock", I18n::tr("ui.settings.builder.launcher_settings").data(),
+                        &Project::settingsLock, y, blocked);
             }
         }
 
         void generateBar(bool covered) {
             float y = MainWindow::height() - 28.0f - Page::FIELD_H;
             bool running = LauncherBuilder::running();
-            std::string label = running ? "取消" : "生成";
+            std::string label(I18n::tr(running ? I18n::key("common.cancel") : I18n::key("ui.settings.builder.build")));
             float w = std::max(88.0f, Page::buttonWidth(label, running ? 0 : 0xf019));
             float x = Page::controlRight() - w;
             if (running) {
@@ -580,12 +632,17 @@ namespace LauncherBuilderPage {
     }
 
     bool draw(bool covered, bool embedded) {
-        bool back = Page::back("builder#back", "返回", Page::columnLeft() - 4.0f, Page::top() - 2.0f, covered);
-        Page::title("自定义启动器", Page::columnLeft() + 30.0f, Page::top());
+        bool back = Page::back("builder#back", std::string(I18n::tr("common.back")), Page::columnLeft() - 4.0f,
+                               Page::top() - 2.0f, covered);
+        Page::title(std::string(I18n::tr("ui.settings.builder.title")), Page::columnLeft() + 30.0f, Page::top());
 
         float tabsY = Page::top() + 40.0f;
         std::vector<DownloadsParts::Segment> items = {
-                {TAB_BASIC, "基本"}, {TAB_HOME, "主页"}, {TAB_SERVERS, "服务器"}, {TAB_LIMITS, "限制"}};
+                {TAB_BASIC, std::string(I18n::tr("ui.settings.server.tab_basic"))},
+                {TAB_HOME, std::string(I18n::tr("ui.shell.nav.home"))},
+                {TAB_SERVERS, std::string(I18n::tr("ui.settings.builder.tab_servers"))},
+                {TAB_LIMITS, std::string(I18n::tr("ui.settings.builder.tab_limits"))},
+        };
         int next = DownloadsParts::segments("builder", tabs.page, items, Page::columnLeft(), tabsY, covered,
                                             Page::columnWidth());
         if (next != tabs.page) {

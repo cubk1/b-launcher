@@ -115,7 +115,7 @@ namespace ProjectBrowser {
                 {Sort::Downloads, I18n::trKey("downloads.sort.downloads")},
                 {Sort::Updated, I18n::trKey("downloads.sort.updated")},
                 {Sort::Newest, I18n::trKey("downloads.sort.newest")},
-                {Sort::Name, I18n::trKey("downloads.sort.name")},
+                {Sort::Name, I18n::trKey("common.name")},
         };
         static std::uint64_t localeGen = 0;
         static std::vector<SortOption> modrinth(std::size(MODRINTH_DEFS));

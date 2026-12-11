@@ -907,7 +907,7 @@ namespace NewUi {
                 I18n::key("ui.panel.edit.undo"),
                 I18n::key("ui.panel.edit.redo"),
                 I18n::key("ui.panel.edit.cut"),
-                I18n::key("ui.panel.edit.copy"),
+                I18n::key("common.copy"),
                 I18n::key("ui.panel.edit.paste"),
                 I18n::key("common.delete"),
                 I18n::key("ui.panel.edit.select_all"),

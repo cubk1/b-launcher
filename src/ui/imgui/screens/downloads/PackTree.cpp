@@ -18,6 +18,7 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/InputWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -174,19 +175,23 @@ namespace PackTree {
             float badges = 0.0f;
             float centre = y + ROW * 0.5f;
             if (item.bundled) {
-                badges += badge("内置", right - badges, centre, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                badges += badge(std::string(I18n::tr("ui.downloads.pack.bundled")), right - badges, centre,
+                                UiTheme::surfaceRaised(), UiTheme::textSecondary());
             }
             if (item.manual) {
-                badges += badge("需手动下载", right - badges, centre, UiTheme::dangerSoft(), UiTheme::danger());
+                badges += badge(std::string(I18n::tr("ui.downloads.pack.manual")), right - badges, centre,
+                                UiTheme::dangerSoft(), UiTheme::danger());
             }
             if (item.optional) {
-                badges += badge("可选", right - badges, centre, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                badges += badge(std::string(I18n::tr("ui.downloads.dep.optional")), right - badges, centre,
+                                UiTheme::surfaceRaised(), UiTheme::textSecondary());
             }
             bool clientOnly = item.server == "unsupported" && item.client != "unsupported" && !item.client.empty();
             bool serverOnly = item.client == "unsupported" && item.server != "unsupported" && !item.server.empty();
             if (clientOnly || serverOnly) {
-                badges += badge(clientOnly ? "仅客户端" : "仅服务端", right - badges, centre, UiTheme::accentSoft(36),
-                                UiTheme::accentText());
+                badges += badge(std::string(I18n::tr(clientOnly ? I18n::key("ui.downloads.side.client_only")
+                                                                : I18n::key("ui.downloads.side.server_only"))),
+                                right - badges, centre, UiTheme::accentSoft(36), UiTheme::accentText());
             }
             float textX = ix + 28.0f;
             float room = right - badges - 8.0f - textX;
@@ -237,7 +242,8 @@ namespace PackTree {
             version = versions.front();
         }
         if (version == nullptr) {
-            DownloadsParts::message("没有可预览的版本", UiTheme::textMuted(), top, bottom, false);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.pack.no_versions")), UiTheme::textMuted(), top,
+                                    bottom, false);
             return;
         }
         float x = DownloadsParts::mainX();
@@ -293,7 +299,7 @@ namespace PackTree {
         InputWidget input(SEARCH);
         input.area(sx + 24.0f, searchW - 30.0f, UiWidgets::TEXT_CONTROL, 13.0f)
                 .limit(64)
-                .hint("搜索整合包内容")
+                .hint(std::string(I18n::tr("ui.downloads.pack.search_hint")))
                 .bounds(sx, top, searchW, Page::FIELD_H)
                 .block(covered);
         input.paint();
@@ -302,12 +308,14 @@ namespace PackTree {
         float infoY = top + Page::FIELD_H + 10.0f;
         const PackContents::Contents& contents = PackContents::contents(*version);
         if (contents.status == Status::Loading) {
-            DownloadsParts::message("正在读取整合包目录", UiTheme::textMuted(), infoY, bottom, true);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.pack.loading")), UiTheme::textMuted(), infoY,
+                                    bottom, true);
             return;
         }
         if (contents.status == Status::Failed) {
-            DownloadsParts::message("读取失败：" + contents.error, UiTheme::danger(), infoY, bottom, false);
-            std::string retry = "重试";
+            DownloadsParts::message(I18n::trf("ui.downloads.pack.load_failed", contents.error), UiTheme::danger(),
+                                    infoY, bottom, false);
+            std::string retry = std::string(I18n::tr("common.retry"));
             float bw = Page::buttonWidth(retry);
             if (Page::button("downloads#pack#retry", retry, x + (w - bw) * 0.5f, (infoY + bottom) * 0.5f + 20.0f, bw,
                              false, covered)) {
@@ -327,12 +335,14 @@ namespace PackTree {
             tx += DownloadsParts::tag(loader, tx, centre, limit, UiTheme::surfaceRaised(), UiTheme::textSecondary()) +
                     6.0f;
         }
-        tx += DownloadsParts::tag(std::to_string(contents.mods) + " 个模组", tx, centre, limit, UiTheme::accentSoft(40),
-                                  UiTheme::accentText()) +
+        tx += DownloadsParts::tag(I18n::trf(contents.mods == 1 ? I18n::key("downloads.installer.count_mod_one")
+                                                               : I18n::key("downloads.installer.count_mod_other"),
+                                            contents.mods),
+                                  tx, centre, limit, UiTheme::accentSoft(40), UiTheme::accentText()) +
                 6.0f;
         if (contents.bundled > 0) {
-            DownloadsParts::tag("内置 " + std::to_string(contents.bundled), tx, centre, limit, UiTheme::surfaceRaised(),
-                                UiTheme::textSecondary());
+            DownloadsParts::tag(I18n::trf("ui.downloads.pack.bundled_count", contents.bundled), tx, centre, limit,
+                                UiTheme::surfaceRaised(), UiTheme::textSecondary());
         }
         if (graphView) {
             float graphTop = infoY + 30.0f;
@@ -347,8 +357,9 @@ namespace PackTree {
         flatten(contents.root, std::string(), 0, Kind::Mod, found->second, query, rows);
         float listTop = infoY + 30.0f;
         if (rows.empty()) {
-            DownloadsParts::message(query.empty() ? "整合包是空的" : "没有匹配的内容", UiTheme::textMuted(), listTop,
-                                    bottom, false);
+            DownloadsParts::message(std::string(I18n::tr(query.empty() ? I18n::key("ui.downloads.pack.empty")
+                                                                       : I18n::key("ui.downloads.pack.no_match"))),
+                                    UiTheme::textMuted(), listTop, bottom, false);
             return;
         }
         Page::Scroll scroll("downloads#pack#" + key + "#" + version->id, listTop, bottom,

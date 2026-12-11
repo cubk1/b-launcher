@@ -13,12 +13,15 @@ namespace SettingsScreen::detail {
 
     inline constexpr float SELECT_W = 180.0f;
     inline constexpr float WIDE_FIELD = 300.0f;
-    inline constexpr float SIDE_W = 140.0f;
+    inline constexpr float SIDE_W_MIN = 140.0f;
+    inline constexpr float SIDE_W_MAX = 216.0f;
     inline constexpr float NAV_ITEM_H = 30.0f;
     inline constexpr float NAV_STEP = 32.0f;
 
+    float sideWidth();
+
     inline float mainX() {
-        return Page::left() + SIDE_W + 14.0f;
+        return Page::left() + sideWidth() + 14.0f;
     }
 
     inline float mainW() {
@@ -39,7 +42,7 @@ namespace SettingsScreen::detail {
     void toggle(const std::string& id, std::function<bool()> read, std::function<void(bool)> write, float rowY,
                 bool blocked);
     void textRow(const std::string& id, const char* label, std::function<std::string()> read,
-                 std::function<void(const std::string&)> write, float rowY, bool blocked, const char* hint = "无");
+                 std::function<void(const std::string&)> write, float rowY, bool blocked, const char* hint = nullptr);
     void cardPage(const std::string& id, int rows, bool covered, const std::function<void(float, bool)>& paint);
     void emptyState(int glyph, const std::string& text);
 

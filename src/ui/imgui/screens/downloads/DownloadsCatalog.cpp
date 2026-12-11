@@ -20,6 +20,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -218,13 +220,14 @@ namespace DownloadsScreen::detail {
                     [] {
                         MenuItems items;
                         std::string install = state.picked.size() > 1
-                                ? "全部安装（" + std::to_string(state.picked.size()) + " 个）"
-                                : "安装";
+                                ? I18n::trf("ui.downloads.catalog.install_all", state.picked.size())
+                                : std::string(I18n::tr("ui.instances.new.install"));
                         items.push_back(ActionMenuItem::make(install, 0xf019, [] { installPicked(); }));
-                        items.push_back(ActionMenuItem::make("取消选择", 0xf00d, [] { state.picked.clear(); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.downloads.catalog.clear_selection")),
+                                                             0xf00d, [] { state.picked.clear(); }));
                         return items;
                     },
-                    x, y, 160.0f);
+                    x, y, 168.0f);
         }
     }
 
@@ -356,12 +359,14 @@ namespace DownloadsScreen::detail {
         filters(y, state.shown.total, !state.shown.hits.empty() || ready, covered);
 
         if (sources.empty()) {
-            message("请在上方选择至少一个来源", UiTheme::textMuted(), listTop, listBottom, false);
+            message(std::string(I18n::tr("ui.downloads.catalog.pick_source")), UiTheme::textMuted(), listTop,
+                    listBottom, false);
             return;
         }
         if (merged.status == Addons::Status::Failed) {
-            message("搜索失败：" + merged.error, UiTheme::danger(), listTop, listBottom, false);
-            std::string retry = "重试";
+            message(I18n::trf("ui.downloads.search_failed", merged.error), UiTheme::danger(), listTop, listBottom,
+                    false);
+            std::string retry = std::string(I18n::tr("common.retry"));
             float w = Page::buttonWidth(retry);
             if (Page::button("downloads#retry", retry, mainX() + (mainW() - w) * 0.5f,
                              (listTop + listBottom) * 0.5f + 20.0f, w, false, covered)) {
@@ -373,9 +378,11 @@ namespace DownloadsScreen::detail {
         }
         if (state.shown.hits.empty()) {
             if (loading) {
-                message("正在搜索", UiTheme::textMuted(), listTop, listBottom, true);
+                message(std::string(I18n::tr("ui.downloads.searching")), UiTheme::textMuted(), listTop, listBottom,
+                        true);
             } else {
-                message("没有找到符合条件的内容", UiTheme::textMuted(), listTop, listBottom, false);
+                message(std::string(I18n::tr("ui.downloads.catalog.no_results")), UiTheme::textMuted(), listTop,
+                        listBottom, false);
             }
             return;
         }

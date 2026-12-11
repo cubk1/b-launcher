@@ -19,6 +19,7 @@
 #include "app/system/DiskScan.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include "ui/imgui/menu/MenuItems.h"
@@ -44,6 +45,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -56,38 +58,43 @@ namespace SettingsScreen::detail {
         using Page::FIELD_H;
 
         void instanceRows(float y, bool blocked) {
-            Page::label("默认版本隔离", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.folders.isolation")), y);
             static auto isolation = ModeBinding::mappedTranslated<blb::instance::isolation_mode>(
                     "settings#isolation", Instances::isolation, Instances::setIsolation,
                     optionPairs<blb::instance::isolation_mode>(Instances::ISOLATION_OPTIONS));
             select("settings#isolation", isolation, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("安装时继承原版", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.folders.inherit_vanilla")), y);
             toggle("settings#inheritVanilla", Instances::inheritVanilla, Instances::setInheritVanilla, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("实例列表", y);
-            std::string count = Instances::loading() ? std::string("正在读取…")
-                                                     : std::to_string(Instances::list().size()) + " 个实例";
+            Page::label(std::string(I18n::tr("ui.settings.game.folders.instance_list")), y);
+            size_t total = Instances::list().size();
+            std::string count = Instances::loading()
+                    ? std::string(I18n::tr("common.loading"))
+                    : I18n::trf(total == 1 ? I18n::key("ui.downloads.instance.count_one")
+                                           : I18n::key("ui.downloads.instance.count_other"),
+                                total);
             float countW = UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float refreshX = Page::controlRight() - 27.0f;
             UiRender::textY(count, refreshX - 8.0f - countW, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
-            if (Page::iconButton("settings#refresh", 0xf2f1, "重新读取", refreshX, y + 6.0f, blocked)) {
+            if (Page::iconButton("settings#refresh", 0xf2f1, std::string(I18n::tr("ui.settings.game.folders.refresh")),
+                                 refreshX, y + 6.0f, blocked)) {
                 Instances::refresh();
             }
         }
 
         void launchRows(float y, bool blocked) {
-            Page::label("默认游戏语言", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.launch.default_language")), y);
             static auto language = ModeBinding::mappedTranslated<LaunchDefaults::Language>(
                     "settings#language", LaunchDefaults::language, LaunchDefaults::setLanguage,
                     optionPairs<LaunchDefaults::Language>(LaunchDefaults::LANGUAGE_OPTIONS));
             select("settings#language", language, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("垃圾回收器", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.launch.gc")), y);
             static auto gc = ModeBinding::mappedTranslated<blb::launch::gc_mode>(
                     "settings#gc", LaunchDefaults::gc, LaunchDefaults::setGc,
                     optionPairs<blb::launch::gc_mode>(LaunchDefaults::GC_OPTIONS));
@@ -95,30 +102,33 @@ namespace SettingsScreen::detail {
             y += Page::ROW_H;
 
             textRow(
-                    "settings#jvmArgs", "JVM 参数", [] { return LaunchDefaults::jvmArgs(); },
+                    "settings#jvmArgs", I18n::tr("ui.instances.page.jvm_args").data(),
+                    [] { return LaunchDefaults::jvmArgs(); },
                     [](const std::string& value) { LaunchDefaults::setJvmArgs(value); }, y, blocked);
             y += Page::ROW_H;
 
             textRow(
-                    "settings#gameArgs", "游戏参数", [] { return LaunchDefaults::gameArgs(); },
+                    "settings#gameArgs", I18n::tr("ui.instances.page.game_args").data(),
+                    [] { return LaunchDefaults::gameArgs(); },
                     [](const std::string& value) { LaunchDefaults::setGameArgs(value); }, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("显示游戏日志", y);
+            Page::label(std::string(I18n::tr("ui.instances.page.show_game_log")), y);
             toggle(
                     "settings#showLogs", [] { return LaunchDefaults::showLogs(); },
                     [](bool on) { LaunchDefaults::setShowLogs(on); }, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("崩溃时问 AI", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.launch.ask_ai")), y);
             static auto ai = [] {
-                std::vector<std::pair<std::string, std::string>> options = {{std::string(), "每次选择"}};
+                std::string askKey(I18n::trKey("ui.settings.game.launch.ask_every_time"));
+                std::vector<std::pair<std::string, std::string>> options = {{std::string(), askKey}};
                 for (const AskAi::Service& service : AskAi::services()) {
                     options.emplace_back(service.key, service.name);
                 }
-                auto binding = ModeBinding::mapped<std::string>("settings#askAi", AskAi::chosen, AskAi::setChosen,
-                                                                std::move(options));
-                binding->icon("每次选择", 0xf544);
+                auto binding = ModeBinding::mappedTranslated<std::string>(
+                        "settings#askAi", AskAi::chosen, AskAi::setChosen, std::move(options));
+                binding->icon(askKey, 0xf544);
                 return binding;
             }();
             int side = (int) std::lround(16.0f * UiRender::stableScale() * UiRender::pixelScale());
@@ -130,14 +140,15 @@ namespace SettingsScreen::detail {
             select("settings#askAi", ai, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("崩溃时上传日志", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.launch.crash_upload")), y);
             toggle(
                     "settings#crashUpload", [] { return Crashes::autoUpload(); },
                     [](bool on) { Crashes::setAutoUpload(on); }, y, blocked);
             y += Page::ROW_H;
 
             textRow(
-                    "settings#preLaunch", "启动前命令", [] { return LaunchDefaults::preLaunch(); },
+                    "settings#preLaunch", I18n::tr("ui.settings.game.launch.pre_launch").data(),
+                    [] { return LaunchDefaults::preLaunch(); },
                     [](const std::string& value) { LaunchDefaults::setPreLaunch(value); }, y, blocked);
         }
 
@@ -246,7 +257,9 @@ namespace SettingsScreen::detail {
             std::string label() override {
                 const std::vector<DiskScan::Drive>& all = DiskScan::drives();
                 if (all.empty()) {
-                    return DiskScan::drivesReady() ? "没有 NTFS 磁盘" : "正在读取磁盘…";
+                    return std::string(I18n::tr(DiskScan::drivesReady()
+                                                        ? I18n::key("ui.settings.game.scan.no_ntfs_drives")
+                                                        : I18n::key("ui.settings.game.scan.reading_drives")));
                 }
                 std::vector<std::string> picked;
                 for (const DiskScan::Drive& drive : all) {
@@ -255,9 +268,10 @@ namespace SettingsScreen::detail {
                     }
                 }
                 if (picked.empty()) {
-                    return "未选择磁盘";
+                    return std::string(I18n::tr("ui.settings.game.scan.no_drive_selected"));
                 }
-                return picked.size() == all.size() ? std::string("全部磁盘") : blb::join(picked, "、");
+                return picked.size() == all.size() ? std::string(I18n::tr("ui.settings.game.scan.all_drives"))
+                                                   : blb::join(picked, I18n::tr("common.list_separator"));
             }
 
             std::string optionIcon(const std::string& option) override {
@@ -286,18 +300,27 @@ namespace SettingsScreen::detail {
             }
         };
 
-        void driveSelect(const std::string& id, float x, float y, bool blocked) {
+        std::shared_ptr<DriveChoice> driveChoice() {
             static auto choice = std::make_shared<DriveChoice>();
-            SelectWidget widget(id, choice);
-            widget.bounds(x, y, DRIVE_W, FIELD_H).block(blocked || DiskScan::drives().empty());
+            return choice;
+        }
+
+        float driveWidth(float maxW = 156.0f) {
+            float labelW = UiFont::width(driveChoice()->label(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            return std::clamp(std::ceil(labelW + 30.0f), DRIVE_W, std::max(DRIVE_W, maxW));
+        }
+
+        void driveSelect(const std::string& id, float x, float y, float w, bool blocked) {
+            SelectWidget widget(id, driveChoice());
+            widget.bounds(x, y, w, FIELD_H).block(blocked || DiskScan::drives().empty());
             widget.paint();
         }
 
         void folderRows(float y, bool blocked) {
             const DiskScan::Status& scan = DiskScan::status();
-            const std::string label = "搜索硬盘上的 .minecraft";
+            const std::string label(I18n::tr("ui.settings.game.folders.scan_minecraft"));
             Page::label(label, y);
-            std::string action = "全盘搜索";
+            std::string action(I18n::tr("ui.settings.game.scan.full_scan"));
             float actionW = Page::buttonWidth(action, 0xf0a0);
             float actionX = Page::controlRight() - actionW;
             bool running = scan.state == DiskScan::State::Running;
@@ -308,8 +331,9 @@ namespace SettingsScreen::detail {
             float labelEnd = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
             float right = actionX - 16.0f;
             if (!scanning(DiskScan::Kind::Folders)) {
-                float selectX = actionX - 8.0f - DRIVE_W;
-                driveSelect("settings#folders#drives", selectX, y + Page::FIELD_Y, blocked || running);
+                float driveW = driveWidth();
+                float selectX = actionX - 8.0f - driveW;
+                driveSelect("settings#folders#drives", selectX, y + Page::FIELD_Y, driveW, blocked || running);
                 right = selectX - 12.0f;
             }
             if (scanning(DiskScan::Kind::Folders)) {
@@ -324,8 +348,8 @@ namespace SettingsScreen::detail {
                 bool failed = scan.state == DiskScan::State::Failed && scan.kind == DiskScan::Kind::Folders;
                 bool done = scan.state == DiskScan::State::Done && scan.kind == DiskScan::Kind::Folders;
                 std::string note = failed ? scan.error
-                        : done            ? "找到 " + std::to_string(scan.folders.size()) + " 个"
-                                          : std::string("需要管理员权限");
+                        : done            ? I18n::trf("ui.downloads.aggregate.step_found", scan.folders.size())
+                                          : std::string(I18n::tr("ui.settings.game.scan.admin_required"));
                 note = UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, std::max(0.0f, right - labelEnd));
                 float noteW = UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(note, right - noteW, y, Page::ROW_H, failed ? UiTheme::danger() : UiTheme::textMuted(),
@@ -344,14 +368,14 @@ namespace SettingsScreen::detail {
                                 12.0f);
                 float end = Page::controlRight();
                 if (sourceAdded(folder)) {
-                    std::string added = "已添加";
+                    std::string added(I18n::tr("ui.settings.game.folders.added"));
                     float addedW = UiFont::width(added, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                     UiRender::textY(added, end - addedW, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_CONTROL);
                     UiWidgets::check(end - addedW - 12.0f, rowY + Page::ROW_H * 0.5f, UiTheme::accent(), 9.0f);
                     end -= addedW + 22.0f;
                 } else {
-                    std::string add = "添加";
+                    std::string add(I18n::tr("common.add"));
                     float addW = Page::buttonWidth(add, 0xf067);
                     if (Page::button("settings#folders#add#" + std::to_string(i), add, end - addW, rowY + Page::FIELD_Y,
                                      addW, false, blocked, 0xf067)) {
@@ -371,7 +395,19 @@ namespace SettingsScreen::detail {
         }
 
         void noFolder() {
-            emptyState(0xf07b, "还没有游戏目录");
+            emptyState(0xf07b, std::string(I18n::tr("ui.settings.game.folders.empty")));
+        }
+
+        float javaMenuWidth() {
+            float width = 170.0f;
+            auto consider = [&](const std::string& text) {
+                width = std::max(width, std::ceil(UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 56.0f));
+            };
+            consider(std::string(I18n::tr("ui.settings.game.java.open_folder")));
+            std::string removeLabel(I18n::tr("ui.downloads.transfers.remove"));
+            consider(removeLabel);
+            consider(I18n::trf("menu.confirm_action", removeLabel));
+            return width;
         }
 
         void javaMenu(const blb::java::java_installation& java, float x, float y) {
@@ -381,23 +417,24 @@ namespace SettingsScreen::detail {
                     "settings#java#menu",
                     [executable, home] {
                         MenuItems items;
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.settings.game.java.open_folder")),
+                                                             0xf07c, [home] { Platform::open(home); }));
                         items.push_back(
-                                ActionMenuItem::make("打开所在文件夹", 0xf07c, [home] { Platform::open(home); }));
-                        items.push_back(ActionMenuItem::make("从列表中移除", 0xf2ed,
-                                                             [executable] { Catalog::removeJava(executable); })
-                                                ->dangerous()
-                                                ->confirmFirst());
+                                ActionMenuItem::make(std::string(I18n::tr("ui.downloads.transfers.remove")),
+                                                     0xf2ed, [executable] { Catalog::removeJava(executable); })
+                                        ->dangerous()
+                                        ->confirmFirst());
                         return items;
                     },
-                    x, y, 170.0f);
+                    x, y, javaMenuWidth());
         }
 
         std::string patchId(const char* key) {
             return std::string("settings#patch#") + key;
         }
 
-        void patchToggle(const char* label, const char* key, float y, bool blocked) {
-            Page::label(label, y);
+        void patchToggle(I18n::key_id label, const char* key, float y, bool blocked) {
+            Page::label(std::string(I18n::tr(label)), y);
             std::string id = patchId(key);
             toggle(id, [key] { return Patches::flag(key); }, [key](bool on) { Patches::setFlag(key, on); }, y, blocked);
         }
@@ -411,30 +448,40 @@ namespace SettingsScreen::detail {
                     std::move(fallback));
         }
 
-        void patchSelect(const char* label, const std::shared_ptr<ModeBinding>& choice, float y, bool blocked) {
-            Page::label(label, y);
+        void patchSelect(I18n::key_id label, const std::shared_ptr<ModeBinding>& choice, float y, bool blocked) {
+            Page::label(std::string(I18n::tr(label)), y);
             select(choice->owner, choice, y, blocked);
         }
 
-        float patchText(const char* label, const char* key, const char* hint, float y, bool blocked, int limit) {
-            Page::label(label, y);
+        float patchText(I18n::key_id label, const char* key, std::string_view hintKey, float y, bool blocked, int limit,
+                        float extraLeft = 0.0f) {
+            std::string labelText(I18n::tr(label));
+            Page::label(labelText, y);
             std::string id = patchId(key);
             auto binding = std::make_shared<TextBinding>(
                     id, [key] { return Patches::value(key); },
-                    [key](const std::string& text) { Patches::setValue(key, Ui::trim(text)); }, hint);
+                    [key](const std::string& text) { Patches::setValue(key, Ui::trim(text)); }, std::string());
+            if (!hintKey.empty()) {
+                binding->hintKey(std::string(hintKey));
+            }
             binding->limit = limit;
-            float x = Page::controlRight() - WIDE_FIELD;
+            float labelEnd = mainX() + 16.0f + UiFont::width(labelText, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) +
+                    16.0f + extraLeft;
+            float fieldW = std::min(WIDE_FIELD, std::max(140.0f, Page::controlRight() - labelEnd));
+            float x = Page::controlRight() - fieldW;
             TextFieldWidget field(binding);
-            field.box(x, y + Page::FIELD_Y, WIDE_FIELD, FIELD_H)
-                    .bounds(x, y + Page::FIELD_Y, WIDE_FIELD, FIELD_H)
+            field.box(x, y + Page::FIELD_Y, fieldW, FIELD_H)
+                    .bounds(x, y + Page::FIELD_Y, fieldW, FIELD_H)
                     .block(blocked);
             field.paint();
             return x;
         }
 
-        void pathRow(const char* label, const char* key, const char* hint, bool png, float y, bool blocked) {
-            float x = patchText(label, key, hint, y, blocked, 1024);
-            if (!Page::iconButton(patchId(key) + "#pick", 0xf07c, "选择图片", x - 36.0f, y + 6.0f, blocked)) {
+        void pathRow(I18n::key_id label, const char* key, std::string_view hintKey, bool png, float y, bool blocked) {
+            float x = patchText(label, key, hintKey, y, blocked, 1024, 36.0f);
+            if (!Page::iconButton(patchId(key) + "#pick", 0xf07c,
+                                  std::string(I18n::tr("launch.patch.pick_image_title")), x - 36.0f, y + 6.0f,
+                                  blocked)) {
                 return;
             }
             if (auto picked = Patches::pickImage(Patches::value(key), png, Platform::userDirectory())) {
@@ -451,64 +498,69 @@ namespace SettingsScreen::detail {
         }
 
         void enableRows(float y, bool blocked) {
-            Page::label("应用给默认设置的实例", y);
+            Page::label(std::string(I18n::tr("ui.settings.game.patch.apply_default")), y);
             toggle(
                     "settings#patch#all", [] { return Patches::all(); }, [](bool on) { Patches::setAll(on); }, y,
                     blocked);
         }
 
         void skinRows(float y, bool blocked) {
-            patchToggle("修复旧版皮肤", "skin.legacy", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.legacy_skin"), "skin.legacy", y, blocked);
             y += Page::ROW_H;
-            patchToggle("自定义皮肤", "skin.authlib", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.custom_skin"), "skin.authlib", y, blocked);
             y += Page::ROW_H;
             if (!Patches::flag("skin.authlib")) {
                 return;
             }
             static auto skinMode = patchChoice("skin.mode", optionPairs<std::string>(Patches::SKIN_MODES));
-            patchSelect("皮肤优先级", skinMode, y, blocked);
+            patchSelect(I18n::key("ui.settings.game.patch.skin_priority"), skinMode, y, blocked);
             y += Page::ROW_H;
             static auto skinSource = patchChoice("skin.source", optionPairs<std::string>(Patches::SKIN_SOURCES));
-            patchSelect("皮肤来源", skinSource, y, blocked);
+            patchSelect(I18n::key("ui.settings.game.patch.skin_source"), skinSource, y, blocked);
             y += Page::ROW_H;
             std::string source = Patches::value("skin.source");
             if (source == "custom") {
-                pathRow("皮肤图片", "skin.template.skin", "不使用", true, y, blocked);
+                pathRow(I18n::key("ui.settings.game.patch.skin_image"), "skin.template.skin",
+                        I18n::trKey("ui.settings.game.patch.unused"), true, y, blocked);
                 y += Page::ROW_H;
-                pathRow("披风图片", "skin.template.cape", "不使用", true, y, blocked);
+                pathRow(I18n::key("ui.settings.game.patch.cape_image"), "skin.template.cape",
+                        I18n::trKey("ui.settings.game.patch.unused"), true, y, blocked);
                 y += Page::ROW_H;
             } else if (source != "littleskin") {
-                patchText("正版玩家名", "skin.player", "留空则按玩家自己的名字查询", y, blocked, 16);
+                patchText(I18n::key("ui.settings.game.patch.mojang_player"), "skin.player",
+                          I18n::trKey("ui.settings.game.patch.mojang_player_hint"), y, blocked, 16);
                 y += Page::ROW_H;
             }
-            patchToggle("自定义材质标记为已签名", "skin.trusted", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.signed_textures"), "skin.trusted", y, blocked);
         }
 
         void fixRows(float y, bool blocked) {
-            patchToggle("Log4Shell 漏洞修复", "log4j.enabled", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.log4shell"), "log4j.enabled", y, blocked);
             y += Page::ROW_H;
-            patchToggle("中文输入修复", "input.enabled", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.chinese_input"), "input.enabled", y, blocked);
             y += Page::ROW_H;
-            patchToggle("Java 25 LWJGL 兼容", "lwjgl.unsafe", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.java25_lwjgl"), "lwjgl.unsafe", y, blocked);
         }
 
         void windowRows(float y, bool blocked) {
-            patchText("窗口标题", "window.title", "不修改", y, blocked, 1024);
+            patchText(I18n::key("ui.settings.builder.window_title"), "window.title",
+                      I18n::trKey("ui.settings.game.patch.unchanged"), y, blocked, 1024);
             y += Page::ROW_H;
-            pathRow("窗口图标", "window.icon", "不修改", false, y, blocked);
+            pathRow(I18n::key("ui.settings.game.patch.window_icon"), "window.icon",
+                    I18n::trKey("ui.settings.game.patch.unchanged"), false, y, blocked);
         }
 
         void lanRows(float y, bool blocked) {
-            patchToggle("离线加入局域网", "lan.offlineJoin", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.lan_offline"), "lan.offlineJoin", y, blocked);
         }
 
         void debugRows(float y, bool blocked) {
-            patchToggle("输出调试日志", "debug", y, blocked);
+            patchToggle(I18n::key("ui.settings.game.patch.debug_log"), "debug", y, blocked);
         }
 
-        float patchCard(const char* title, int rows, float y, const std::function<void(float)>& paint) {
+        float patchCard(I18n::key_id title, int rows, float y, const std::function<void(float)>& paint) {
             if (Page::shown(y, Page::CAPTION_H + rows * Page::ROW_H)) {
-                Page::caption(title, y);
+                Page::caption(std::string(I18n::tr(title)), y);
                 Page::card(y + Page::CAPTION_H, rows);
                 paint(y + Page::CAPTION_H);
             }
@@ -528,13 +580,13 @@ namespace SettingsScreen::detail {
             return;
         }
         const Instances::Source* found = Instances::source(source);
-        std::string title = found != nullptr ? found->label : std::string("游戏目录");
+        std::string title = found != nullptr ? found->label : std::string(I18n::tr("launch.keys.copy.default_dir"));
         float contentH = Page::CAPTION_H + GameOptionRows::COUNT * Page::ROW_H;
         Page::Scroll body("settings#optionsPage", Page::top(), MainWindow::height() - 14.0f, contentH);
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
-        GameOptionRows::caption(title, shared, "版本独立的实例在实例设置里修改", y);
+        GameOptionRows::caption(title, shared, std::string(I18n::tr("ui.settings.game.options.isolated_note")), y);
         Page::card(y + Page::CAPTION_H, GameOptionRows::COUNT);
         GameOptionRows::draw("settings#options", shared, y + Page::CAPTION_H, blocked);
         body.end();
@@ -548,8 +600,8 @@ namespace SettingsScreen::detail {
             return;
         }
         const Instances::Source* found = Instances::source(source);
-        std::string note = (found != nullptr ? found->label : std::string("游戏目录")) +
-                " 里共用的按键，版本独立的实例在实例设置里修改";
+        std::string folder = found != nullptr ? found->label : std::string(I18n::tr("launch.keys.copy.default_dir"));
+        std::string note = I18n::trf("ui.settings.game.keys.shared_note", folder);
         KeyBindEditor::draw("settings#keys", shared, false, note, Page::top(), covered);
     }
 
@@ -560,12 +612,17 @@ namespace SettingsScreen::detail {
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
-        y = patchCard("启用", 1, y, [blocked](float top) { enableRows(top, blocked); });
-        y = patchCard("皮肤", skins, y, [blocked](float top) { skinRows(top, blocked); });
-        y = patchCard("修复", 3, y, [blocked](float top) { fixRows(top, blocked); });
-        y = patchCard("窗口", 2, y, [blocked](float top) { windowRows(top, blocked); });
-        y = patchCard("联机", 1, y, [blocked](float top) { lanRows(top, blocked); });
-        patchCard("调试", 1, y, [blocked](float top) { debugRows(top, blocked); });
+        y = patchCard(I18n::key("ui.settings.game.patch.section.enable"), 1, y,
+                      [blocked](float top) { enableRows(top, blocked); });
+        y = patchCard(I18n::key("ui.settings.game.patch.section.skin"), skins, y,
+                      [blocked](float top) { skinRows(top, blocked); });
+        y = patchCard(I18n::key("ui.settings.game.patch.section.fixes"), 3, y,
+                      [blocked](float top) { fixRows(top, blocked); });
+        y = patchCard(I18n::key("system.features.section_window"), 2, y,
+                      [blocked](float top) { windowRows(top, blocked); });
+        y = patchCard(I18n::key("system.features.multiplayer"), 1, y,
+                      [blocked](float top) { lanRows(top, blocked); });
+        patchCard(I18n::key("launch.keys.group.debug"), 1, y, [blocked](float top) { debugRows(top, blocked); });
         body.end();
     }
 
@@ -586,7 +643,7 @@ namespace SettingsScreen::detail {
         float y = body.top - body.offset;
 
         if (Page::shown(y, Page::CAPTION_H + instanceCount * Page::ROW_H)) {
-            Page::caption("实例", y);
+            Page::caption(std::string(I18n::tr("ui.shell.compact.instances")), y);
             Page::card(y + Page::CAPTION_H, instanceCount);
             instanceRows(y + Page::CAPTION_H, blocked);
 #if defined(_WIN32)
@@ -596,7 +653,7 @@ namespace SettingsScreen::detail {
         y += Page::CAPTION_H + instanceCount * Page::ROW_H + Page::GAP;
 
         if (foundCount > 0 && Page::shown(y, Page::CAPTION_H + foundCount * Page::ROW_H)) {
-            Page::caption("找到的游戏目录", y);
+            Page::caption(std::string(I18n::tr("ui.settings.game.folders.section.found")), y);
             Page::card(y + Page::CAPTION_H, foundCount);
             foundRows(y + Page::CAPTION_H, blocked);
         }
@@ -606,44 +663,50 @@ namespace SettingsScreen::detail {
     void drawJava(bool covered) {
         const Catalog::JavaList& javas = Catalog::java();
         bool loading = javas.status == Catalog::Status::Loading;
-        std::string count = loading && javas.list.empty() ? std::string("正在查找…")
-                                                          : "共 " + std::to_string(javas.list.size()) + " 个";
+        std::string count = loading && javas.list.empty()
+                ? std::string(I18n::tr("ui.accounts.import.scanning"))
+                : I18n::trf("ui.settings.game.java.count", javas.list.size());
         UiRender::textY(count, mainX() + 2.0f, Page::top(), NAV_ITEM_H, UiTheme::textMuted(), UiFont::MEDIUM,
                         UiWidgets::TEXT_CONTROL);
         float refreshX = Page::right() - 28.0f;
-        if (Page::iconButton("settings#java#refresh", 0xf2f1, "重新查找", refreshX, Page::top() + 1.0f,
-                             covered || loading)) {
+        if (Page::iconButton("settings#java#refresh", 0xf2f1, std::string(I18n::tr("ui.settings.game.java.rescan")),
+                             refreshX, Page::top() + 1.0f, covered || loading)) {
             Catalog::refreshJava();
         }
+        std::string add(I18n::tr("common.add"));
+        float addW = Page::buttonWidth(add, 0xf067);
+        std::string download(I18n::tr("common.download"));
+        bool canDownload = JavaDownloads::available();
+        float downloadW = canDownload ? Page::buttonWidth(download, 0xf019) : 0.0f;
+        float countEnd = mainX() + 2.0f + UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
 #if defined(_WIN32)
         float searchX = refreshX - 32.0f;
         bool diskRunning = DiskScan::status().state == DiskScan::State::Running;
         if (diskRunning) {
             Page::spinner(searchX + 14.0f, Page::top() + 15.0f, 6.0f, UiTheme::accent());
-        } else if (Page::iconButton("settings#java#disks", 0xf0a0, "全盘搜索", searchX, Page::top() + 1.0f,
-                                    covered || !DiskScan::anySelected())) {
+        } else if (Page::iconButton("settings#java#disks", 0xf0a0,
+                                    std::string(I18n::tr("ui.settings.game.scan.full_scan")), searchX,
+                                    Page::top() + 1.0f, covered || !DiskScan::anySelected())) {
             startScan(DiskScan::Kind::Java, "settings#java#disks#bar");
         }
-        float drivesX = searchX - 4.0f - DRIVE_W;
+        float maxDriveW = searchX - 4.0f - countEnd - addW - 8.0f - (canDownload ? downloadW + 8.0f : 0.0f);
+        float driveW = driveWidth(std::min(156.0f, maxDriveW));
+        float drivesX = searchX - 4.0f - driveW;
         bool javaScanning = scanning(DiskScan::Kind::Java);
         if (!javaScanning) {
-            driveSelect("settings#java#drives", drivesX, Page::top() + 4.0f, covered || diskRunning);
+            driveSelect("settings#java#drives", drivesX, Page::top() + 4.0f, driveW, covered || diskRunning);
         }
 #else
+        float driveW = DRIVE_W;
         float drivesX = refreshX;
         bool javaScanning = false;
 #endif
-        std::string add = "添加";
-        float addW = Page::buttonWidth(add, 0xf067);
         float addX = drivesX - 8.0f - addW;
         if (Page::button("settings#java#add", add, addX, Page::top() + 4.0f, addW, false, covered, 0xf067)) {
             if (std::optional<std::filesystem::path> picked = Platform::pickJava(std::filesystem::path())) {
                 Catalog::addJava(*picked);
             }
         }
-        std::string download = "下载";
-        bool canDownload = JavaDownloads::available();
-        float downloadW = canDownload ? Page::buttonWidth(download, 0xf019) : 0.0f;
         float downloadX = canDownload ? addX - 8.0f - downloadW : addX;
         if (canDownload &&
             Page::button("settings#java#download", download, downloadX, Page::top() + 4.0f, downloadW, true, covered,
@@ -652,11 +715,10 @@ namespace SettingsScreen::detail {
         }
         if (javaScanning) {
             float barX = drivesX + 8.0f;
-            scanBar("settings#java#disks#bar", barX, Page::top() + (NAV_ITEM_H - SCAN_BAR_H) * 0.5f, DRIVE_W - 16.0f);
+            scanBar("settings#java#disks#bar", barX, Page::top() + (NAV_ITEM_H - SCAN_BAR_H) * 0.5f, driveW - 16.0f);
             const std::string& step = DiskScan::status().step;
             float stepW = UiFont::width(step, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             float stepX = downloadX - 12.0f - stepW;
-            float countEnd = mainX() + 2.0f + UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
             if (stepX >= countEnd) {
                 UiRender::textY(step, stepX, Page::top(), NAV_ITEM_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
@@ -667,12 +729,16 @@ namespace SettingsScreen::detail {
         float bottom = MainWindow::height() - 14.0f;
         if (javas.list.empty()) {
 #if defined(_WIN32)
-            std::string text = loading ? "正在查找 Java…" : "没有找到 Java，点击“添加”选择 java.exe";
+            const char* binary = "java.exe";
 #else
-            std::string text = loading ? "正在查找 Java…" : "没有找到 Java，点击“添加”选择 java";
+            const char* binary = "java";
 #endif
-            float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float lead = loading ? 24.0f : 0.0f;
+            std::string raw = loading ? std::string(I18n::tr("ui.settings.game.java.empty_searching"))
+                                      : I18n::trf("ui.settings.game.java.empty", binary);
+            std::string text =
+                    UiFont::fitEnd(raw, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, std::max(0.0f, mainW() - 32.0f - lead));
+            float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float x = mainX() + (mainW() - w - lead) * 0.5f;
             if (loading) {
                 Page::spinner(x + 8.0f, top + 82.0f, 8.0f, UiTheme::accent());
@@ -710,7 +776,9 @@ namespace SettingsScreen::detail {
                 x += Page::tag(arch, x, rowY, UiTheme::surfaceRaised(), UiTheme::textSecondary()) + 4.0f;
             }
             if (Catalog::addedByHand(java.executable)) {
-                x += Page::tag("手动添加", x, rowY, UiTheme::accentSoft(40), UiTheme::accentText()) + 4.0f;
+                x += Page::tag(std::string(I18n::tr("ui.settings.game.java.added_manually")), x, rowY,
+                               UiTheme::accentSoft(40), UiTheme::accentText()) +
+                        4.0f;
             }
             float menuX = Page::controlRight() - 28.0f;
             std::string where = Platform::display(java.home);
@@ -724,9 +792,9 @@ namespace SettingsScreen::detail {
             if (shown != where && !blocked && NewUi::hit(whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f)) {
                 Page::tooltip(where, whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f);
             }
-            if (Page::iconButton(id + "#menu", 0xf141, "更多操作", menuX, rowY + (Page::ROW_H - 28.0f) * 0.5f,
-                                 blocked)) {
-                javaMenu(java, menuX - 142.0f, rowY + Page::ROW_H - 4.0f);
+            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.mods.more_actions")),
+                                 menuX, rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
+                javaMenu(java, menuX + 28.0f - javaMenuWidth(), rowY + Page::ROW_H - 4.0f);
             } else if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {
                 NewUi::rightClick = false;
                 javaMenu(java, NewUi::mouseX, NewUi::mouseY);

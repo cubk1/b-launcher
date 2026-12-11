@@ -15,6 +15,7 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/TextFieldWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -57,7 +58,8 @@ namespace ModVersionPicker {
             entry.owner = id + "#search";
             entry.binding = std::make_shared<TextBinding>(
                     entry.owner, [id] { return searches[id].text; },
-                    [id](const std::string& text) { searches[id].text = text; }, "搜索版本");
+                    [id](const std::string& text) { searches[id].text = text; }, "");
+            entry.binding->hintKey("ui.versions.search_hint");
             entry.binding->limit = 40;
             return entry;
         }
@@ -70,8 +72,12 @@ namespace ModVersionPicker {
             return UiTheme::warningInk();
         }
 
+        float pillWidth(const std::string& text) {
+            return UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
+        }
+
         float pill(const std::string& text, float x, float cy, uint32_t fill, uint32_t ink) {
-            float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
+            float w = pillWidth(text);
             UiRender::roundRect(x, cy - 9.0f, w, 18.0f, 6.0f, fill);
             UiRender::textY(text, x + 6.0f, cy - 9.0f, 18.0f, ink, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             return w;
@@ -130,7 +136,7 @@ namespace ModVersionPicker {
                 Dialog::close();
                 return;
             }
-            const std::string title = "切换版本";
+            const std::string title(I18n::tr("ui.instances.mods.switch_version"));
             UiRender::textY(title, x + PAD, y + 16.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             float nameX = x + PAD + UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE) + 10.0f;
             UiRender::textY(UiFont::fitEnd(ModManager::displayName(*mod), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
@@ -165,8 +171,9 @@ namespace ModVersionPicker {
             bool failed = view.state == ModManager::VersionState::Failed;
             message(view.message, x, failed ? middle - 18.0f : middle, w, view.loading);
             if (failed) {
-                float retryW = Page::buttonWidth("重试", 0xf2f1);
-                if (Page::button(id + "#retry", "重试", x + (w - retryW) * 0.5f, middle + 14.0f, retryW, false,
+                std::string retry(I18n::tr("common.retry"));
+                float retryW = Page::buttonWidth(retry, 0xf2f1);
+                if (Page::button(id + "#retry", retry, x + (w - retryW) * 0.5f, middle + 14.0f, retryW, false,
                                  blocked, 0xf2f1)) {
                     ModManager::refreshVersions(key, view.projectId);
                 }
@@ -207,16 +214,28 @@ namespace ModVersionPicker {
                             UiWidgets::TEXT_SMALL);
             float textX = x + 10.0f;
             bool prerelease = option.channel[0] != '\0';
-            float tagsW = (prerelease ? 58.0f : 0.0f) + (option.installed ? 42.0f : 0.0f);
-            std::string number = UiFont::fitEnd(version.number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                                std::max(40.0f, right - dateW - 12.0f - textX - tagsW));
-            UiRender::textY(number, textX, rowY, ROW, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-            float tagX = textX + UiFont::width(number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
+            std::string currentLabel =
+                    option.installed ? std::string(I18n::tr("ui.instances.pack_update.current")) : std::string();
+            float tagsW = 0.0f;
             if (prerelease) {
-                tagX += pill(option.channel, tagX, cy, tint(warningInk()), warningInk()) + 4.0f;
+                tagsW += pillWidth(option.channel) + 4.0f;
             }
             if (option.installed) {
-                pill("当前", tagX, cy, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                tagsW += pillWidth(currentLabel) + 4.0f;
+            }
+            if (tagsW > 0.0f) {
+                tagsW += 4.0f;
+            }
+            float dateLimit = right - dateW - 12.0f;
+            std::string number = UiFont::fitEnd(version.number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                std::max(40.0f, dateLimit - textX - tagsW));
+            UiRender::textY(number, textX, rowY, ROW, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float tagX = textX + UiFont::width(number, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
+            if (prerelease && tagX + pillWidth(option.channel) <= dateLimit + 4.0f) {
+                tagX += pill(option.channel, tagX, cy, tint(warningInk()), warningInk()) + 4.0f;
+            }
+            if (option.installed && tagX + pillWidth(currentLabel) <= dateLimit + 4.0f) {
+                pill(currentLabel, tagX, cy, UiTheme::surfaceRaised(), UiTheme::textSecondary());
             }
             if (!outside && !blocked && NewUi::click(x, rowY, listW, ROW)) {
                 picked = &version;

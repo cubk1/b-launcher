@@ -1,5 +1,7 @@
 #include "ui/imgui/screens/home/Xaml.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cstdint>
 
@@ -162,7 +164,7 @@ namespace Xaml {
             }
 
             void failLine(int line, const std::string& message) {
-                document.error = "第 " + std::to_string(line) + " 行：" + message;
+                document.error = I18n::trf("ui.theme.script.line_error", line, message);
                 document.errorLine = line;
                 failed = true;
             }
@@ -205,10 +207,10 @@ namespace Xaml {
                 pending.clear();
             }
 
-            void skipUntil(std::string_view opening, std::string_view closing, const char* message) {
+            void skipUntil(std::string_view opening, std::string_view closing, I18n::key_id messageKey) {
                 size_t end = source.find(closing, position + opening.size());
                 if (end == std::string_view::npos) {
-                    fail(position, message);
+                    fail(position, std::string(I18n::tr(messageKey)));
                     return;
                 }
                 position = end + closing.size();
@@ -218,7 +220,7 @@ namespace Xaml {
                 const std::string_view OPEN = "<![CDATA[";
                 size_t end = source.find("]]>", position + OPEN.size());
                 if (end == std::string_view::npos) {
-                    fail(position, "CDATA 没有结束");
+                    fail(position, std::string(I18n::tr("ui.home.xaml.unclosed_cdata")));
                     return;
                 }
                 if (!open.empty()) {
@@ -251,7 +253,7 @@ namespace Xaml {
                         return;
                     }
                 }
-                fail(position, "声明 <! 没有结束");
+                fail(position, std::string(I18n::tr("ui.home.xaml.unclosed_declaration")));
             }
 
             void endTag() {
@@ -261,19 +263,19 @@ namespace Xaml {
                 std::string name(source.substr(nameStart, nameEnd - nameStart));
                 size_t at = skipSpaces(nameEnd);
                 if (name.empty()) {
-                    fail(start, "结束标签 </ 后面缺少标签名");
+                    fail(start, std::string(I18n::tr("ui.home.xaml.missing_end_tag_name")));
                     return;
                 }
                 if (at >= source.size() || source[at] != '>') {
-                    fail(start, "结束标签 </" + name + "> 不完整");
+                    fail(start, I18n::trf("ui.home.xaml.incomplete_end_tag", name));
                     return;
                 }
                 if (open.empty()) {
-                    fail(start, "多余的结束标签 </" + name + ">");
+                    fail(start, I18n::trf("ui.home.xaml.extra_end_tag", name));
                     return;
                 }
                 if (open.back()->name != name) {
-                    fail(start, "结束标签 </" + name + "> 与 <" + open.back()->name + "> 不匹配");
+                    fail(start, I18n::trf("ui.home.xaml.mismatched_end_tag", name, open.back()->name));
                     return;
                 }
                 flush();
@@ -286,12 +288,12 @@ namespace Xaml {
                 size_t nameStart = position + 1;
                 size_t nameEnd = scanName(nameStart);
                 if (nameEnd == nameStart) {
-                    fail(start, "< 后面缺少标签名");
+                    fail(start, std::string(I18n::tr("ui.home.xaml.missing_tag_name")));
                     return;
                 }
                 int line = lineAt(start);
                 if (open.size() >= MAX_DEPTH) {
-                    failLine(line, "标签嵌套层级过深");
+                    failLine(line, std::string(I18n::tr("ui.home.xaml.nesting_too_deep")));
                     return;
                 }
                 flush();
@@ -303,7 +305,7 @@ namespace Xaml {
                 while (true) {
                     at = skipSpaces(at);
                     if (at >= source.size()) {
-                        failLine(line, "标签 <" + node.name + "> 不完整");
+                        failLine(line, I18n::trf("ui.home.xaml.incomplete_tag", node.name));
                         return;
                     }
                     char c = source[at];
@@ -317,32 +319,32 @@ namespace Xaml {
                             position = at + 2;
                             return;
                         }
-                        fail(at, "标签 <" + node.name + "> 中的 / 后面缺少 >");
+                        fail(at, I18n::trf("ui.home.xaml.missing_self_close_gt", node.name));
                         return;
                     }
                     if (c == '<') {
-                        failLine(line, "标签 <" + node.name + "> 缺少 >");
+                        failLine(line, I18n::trf("ui.home.xaml.missing_tag_gt", node.name));
                         return;
                     }
                     size_t keyEnd = scanName(at);
                     if (keyEnd == at) {
-                        fail(at, "标签 <" + node.name + "> 中有无法识别的字符");
+                        fail(at, I18n::trf("ui.home.xaml.invalid_tag_char", node.name));
                         return;
                     }
                     std::string key(source.substr(at, keyEnd - at));
                     at = skipSpaces(keyEnd);
                     if (at >= source.size() || source[at] != '=') {
-                        fail(at, "属性 " + key + " 缺少 =");
+                        fail(at, I18n::trf("ui.home.xaml.attr_missing_equals", key));
                         return;
                     }
                     at = skipSpaces(at + 1);
                     if (at >= source.size() || (source[at] != '"' && source[at] != '\'')) {
-                        fail(at, "属性 " + key + " 的值缺少引号");
+                        fail(at, I18n::trf("ui.home.xaml.attr_missing_quote", key));
                         return;
                     }
                     size_t close = source.find(source[at], at + 1);
                     if (close == std::string_view::npos) {
-                        fail(at, "属性 " + key + " 的值没有结束");
+                        fail(at, I18n::trf("ui.home.xaml.attr_unclosed", key));
                         return;
                     }
                     auto& attribute = node.attributes.emplace_back();
@@ -355,11 +357,11 @@ namespace Xaml {
             void markup() {
                 std::string_view rest = source.substr(position);
                 if (rest.starts_with("<!--")) {
-                    skipUntil("<!--", "-->", "注释没有结束");
+                    skipUntil("<!--", "-->", I18n::key("ui.home.xaml.unclosed_comment"));
                 } else if (rest.starts_with("<![CDATA[")) {
                     cdata();
                 } else if (rest.starts_with("<?")) {
-                    skipUntil("<?", "?>", "处理指令 <? 没有结束");
+                    skipUntil("<?", "?>", I18n::key("ui.home.xaml.unclosed_pi"));
                 } else if (rest.starts_with("<!")) {
                     declaration();
                 } else if (rest.starts_with("</")) {
@@ -386,7 +388,7 @@ namespace Xaml {
                 }
                 if (!failed && !open.empty()) {
                     flush();
-                    failLine(open.back()->line, "标签 <" + open.back()->name + "> 没有闭合");
+                    failLine(open.back()->line, I18n::trf("ui.home.xaml.unclosed_tag", open.back()->name));
                 }
             }
         };

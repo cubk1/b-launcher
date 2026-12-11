@@ -12,6 +12,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <cstdint>
 #include <string>
 
@@ -104,8 +106,8 @@ namespace DownloadButton {
         UiRender::pivotY = savedPivotY;
 
         if (hovered) {
-            std::string text =
-                    running > 1 ? "下载列表（" + std::to_string(running) + " 个进行中）" : std::string("下载列表");
+            std::string text = running > 1 ? I18n::trf("ui.downloads.button.tooltip_running", running)
+                                           : std::string(I18n::tr("system.features.transfers"));
             float tipW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22.0f;
             NewUi::tooltipText = text;
             NewUi::tooltipX = x + SIZE - tipW;

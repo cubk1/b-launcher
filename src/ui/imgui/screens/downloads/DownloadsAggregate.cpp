@@ -26,10 +26,13 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -68,22 +71,22 @@ namespace DownloadsScreen::detail {
 
         const char* typeLabel(const std::string& type) {
             if (type == "mod") {
-                return "模组";
+                return I18n::tr("ui.downloads.type.mod").data();
             }
             if (type == "modpack") {
-                return "整合包";
+                return I18n::tr("instances.installer.part_modpack").data();
             }
             if (type == "resourcepack") {
-                return "资源包";
+                return I18n::tr("ui.downloads.type.resourcepack").data();
             }
             if (type == "shader") {
-                return "光影";
+                return I18n::tr("ui.downloads.type.shader").data();
             }
             if (type == "datapack") {
-                return "数据包";
+                return I18n::tr("downloads.modrinth.tag.datapack").data();
             }
             if (type == "plugin") {
-                return "插件";
+                return I18n::tr("ui.downloads.type.plugin").data();
             }
             return "";
         }
@@ -126,7 +129,8 @@ namespace DownloadsScreen::detail {
                                 ask(text);
                             }
                         },
-                        "搜索资源...");
+                        "");
+                binding->hintKey("ui.downloads.aggregate.search_hint");
                 binding->limit = 200;
                 return binding;
             }();
@@ -136,7 +140,7 @@ namespace DownloadsScreen::detail {
         std::string scopeLabel() {
             const Instances::Entry* entry = Instances::find(state.target);
             if (entry == nullptr) {
-                return ANY_VERSION;
+                return std::string(I18n::tr("ui.downloads.filter.all_versions"));
             }
             std::string label = entry->info.minecraft_version;
             std::string loader = ProjectInstaller::loaderOf(state.target);
@@ -167,8 +171,8 @@ namespace DownloadsScreen::detail {
             SourceMarks::mcmodColored(markX, y, MARK, 1.0f);
             UiRender::alphaMul = savedAlpha;
 
-            Page::centredText("输入任意关键字进行跨站搜索", cx, y + MARK + GROUP_GAP, LINE, UiTheme::textSecondary(),
-                              BODY_SIZE);
+            Page::centredText(std::string(I18n::tr("ui.downloads.aggregate.guide")), cx, y + MARK + GROUP_GAP, LINE,
+                              UiTheme::textSecondary(), BODY_SIZE);
         }
 
         void searchBar(float x, float y, float w, bool blocked) {
@@ -278,15 +282,17 @@ namespace DownloadsScreen::detail {
         float foundLinks(const Aggregate::Item& item, const std::string& id, float right, float y, bool blocked,
                          bool& over) {
             struct Entry {
+                std::string key;
                 std::string label;
                 const Aggregate::Link* link;
             };
             std::vector<Entry> entries;
             for (const Aggregate::Link& link : item.links) {
-                entries.push_back(Entry{Addons::sourceName(link.source), &link});
+                std::string name = Addons::sourceName(link.source);
+                entries.push_back(Entry{name, name, &link});
             }
             if (!item.mcmodUrl.empty()) {
-                entries.push_back(Entry{"MC百科", nullptr});
+                entries.push_back(Entry{"mcmod", std::string(I18n::tr("system.about.thanks.mcmod_name")), nullptr});
             }
             const float mark = 11.0f;
             float x = right;
@@ -295,7 +301,7 @@ namespace DownloadsScreen::detail {
                 float w = mark + 4.0f + UiFont::width(entry.label, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 x -= w;
                 bool hovered = !blocked && NewUi::hit(x - 3.0f, y, w + 6.0f, 18.0f);
-                float lit = UiState::motion(id + "#link#" + entry.label, hovered ? 1.0f : 0.0f, 20.0f);
+                float lit = UiState::motion(id + "#link#" + entry.key, hovered ? 1.0f : 0.0f, 20.0f);
                 uint32_t ink = UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), lit);
                 if (entry.link != nullptr) {
                     SourceMarks::draw(entry.link->source, x, y + (18.0f - mark) * 0.5f, mark, ink);
@@ -388,18 +394,22 @@ namespace DownloadsScreen::detail {
         }
 
         void foundSummary(const Aggregate::Results& results, float x, float y, float right, bool blocked) {
-            std::string count = std::to_string(results.items.size()) + " 个结果";
+            std::string count = I18n::trf(
+                    results.items.size() == 1 ? I18n::key("ui.downloads.aggregate.results_one")
+                                              : I18n::key("ui.downloads.aggregate.results_other"),
+                    results.items.size());
             float countW = UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             UiRender::textY(count, right - countW, y, Page::FIELD_H, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
             float limit = right - countW - 12.0f;
             if (results.partial) {
                 uint32_t ink = UiTheme::warningInk();
-                float tagW = tag("结果可能不完整", x, y + Page::FIELD_H * 0.5f, limit,
-                                 (ink & 0x00FFFFFFu) | 0x2E000000u, ink);
+                float tagW = tag(std::string(I18n::tr("ui.downloads.aggregate.partial")), x, y + Page::FIELD_H * 0.5f,
+                                 limit, (ink & 0x00FFFFFFu) | 0x2E000000u, ink);
                 if (tagW > 0.0f) {
                     if (!blocked && NewUi::hit(x, y, tagW, Page::FIELD_H)) {
-                        Page::tooltip("部分平台没有响应", x, y, tagW, Page::FIELD_H);
+                        Page::tooltip(std::string(I18n::tr("ui.downloads.aggregate.partial_hint")), x, y, tagW,
+                                      Page::FIELD_H);
                     }
                     x += tagW + 8.0f;
                 }
@@ -412,7 +422,7 @@ namespace DownloadsScreen::detail {
 
         std::string targetName(const std::string& id) {
             if (id == "mcmod") {
-                return "MC百科";
+                return std::string(I18n::tr("system.about.thanks.mcmod_name"));
             }
             if (id == "modrinth") {
                 return "Modrinth";
@@ -421,7 +431,7 @@ namespace DownloadsScreen::detail {
                 return "CurseForge";
             }
             if (id == "modrinth+curseforge") {
-                return "Modrinth 和 CurseForge";
+                return I18n::trf("ui.downloads.aggregate.pair", "Modrinth", "CurseForge");
             }
             return id;
         }
@@ -438,24 +448,38 @@ namespace DownloadsScreen::detail {
                 rows.push_back(Row{Mark::Found, results.thought, std::string()});
             }
             bool running = false;
+            std::string_view sep = I18n::tr("common.list_separator");
             for (const Aggregate::Step& step : results.steps) {
-                Row row{Mark::Running, "在 " + targetName(step.target) + " 搜索“" + step.keyword + "”", std::string()};
+                Row row{Mark::Running,
+                        I18n::trf("ui.downloads.aggregate.step_searching", targetName(step.target), step.keyword),
+                        std::string()};
                 if (!step.done) {
                     running = true;
                 } else if (step.count > 0) {
                     row.mark = Mark::Found;
-                    row.detail = "找到 " + std::to_string(step.count) + " 个";
-                    for (size_t i = 0; i < step.titles.size(); i++) {
-                        row.detail += (i == 0 ? "：" : "、") + step.titles[i];
+                    row.detail = I18n::trf("ui.downloads.aggregate.step_found", step.count);
+                    if (!step.titles.empty()) {
+                        std::string titles;
+                        for (size_t i = 0; i < step.titles.size(); i++) {
+                            if (i > 0) {
+                                titles += sep;
+                            }
+                            titles += step.titles[i];
+                        }
+                        row.detail = I18n::trf("common.key_value", row.detail, titles);
                     }
                 } else {
                     row.mark = Mark::Empty;
-                    row.detail = "没有结果";
+                    row.detail = std::string(I18n::tr("ui.downloads.aggregate.step_empty"));
                 }
                 rows.push_back(std::move(row));
             }
             if (!running) {
-                rows.push_back(Row{Mark::Running, results.steps.empty() ? "正在搜索" : "正在整理结果", std::string()});
+                rows.push_back(Row{Mark::Running,
+                                   std::string(I18n::tr(results.steps.empty()
+                                                                ? I18n::key("ui.downloads.searching")
+                                                                : I18n::key("ui.downloads.aggregate.organizing"))),
+                                   std::string()});
             }
             float x = mainX();
             float w = mainW();
@@ -505,8 +529,8 @@ namespace DownloadsScreen::detail {
             return;
         }
         if (results.status == Addons::Status::Failed) {
-            message("搜索失败：" + results.error, UiTheme::danger(), listTop, bottom, false);
-            std::string retry = "重试";
+            message(I18n::trf("ui.downloads.search_failed", results.error), UiTheme::danger(), listTop, bottom, false);
+            std::string retry = std::string(I18n::tr("common.retry"));
             float w = Page::buttonWidth(retry);
             if (Page::button("downloads#aggregate#retry", retry, mainX() + (mainW() - w) * 0.5f,
                              (listTop + bottom) * 0.5f + 20.0f, w, false, covered)) {
@@ -515,9 +539,10 @@ namespace DownloadsScreen::detail {
             return;
         }
         if (results.items.empty()) {
-            message("没有找到相关内容", UiTheme::textMuted(), listTop, bottom, false);
+            message(std::string(I18n::tr("ui.downloads.aggregate.no_results")), UiTheme::textMuted(), listTop, bottom,
+                    false);
             if (!request.gameVersion.empty()) {
-                std::string wider = "搜索全部版本";
+                std::string wider = std::string(I18n::tr("ui.downloads.aggregate.search_all_versions"));
                 float w = Page::buttonWidth(wider);
                 if (Page::button("downloads#aggregate#wider", wider, mainX() + (mainW() - w) * 0.5f,
                                  (listTop + bottom) * 0.5f + 20.0f, w, false, covered)) {

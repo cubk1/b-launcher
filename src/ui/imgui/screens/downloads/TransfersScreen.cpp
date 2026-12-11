@@ -23,6 +23,8 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -76,12 +78,12 @@ namespace TransfersScreen {
         std::string span(double value) {
             int seconds = (int) std::lround(std::max(0.0, value));
             if (seconds < 60) {
-                return std::to_string(seconds) + " 秒";
+                return I18n::trf("launch.crash.duration.seconds", seconds);
             }
             if (seconds < 3600) {
-                return std::to_string(seconds / 60) + " 分 " + std::to_string(seconds % 60) + " 秒";
+                return I18n::trf("common.duration_minutes_seconds", seconds / 60, seconds % 60);
             }
-            return std::to_string(seconds / 3600) + " 小时 " + std::to_string(seconds / 60 % 60) + " 分";
+            return I18n::trf("launch.crash.duration.hours", seconds / 3600, seconds / 60 % 60);
         }
 
         int glyphOf(Kind kind) {
@@ -361,22 +363,25 @@ namespace TransfersScreen {
                     [id, finished, folder, visit, where, instance] {
                         MenuItems items;
                         if (visit) {
-                            items.push_back(ActionMenuItem::make("前往实例", 0xf1b2, [instance] {
-                                Instances::select(instance);
-                                MainWindow::showHome();
-                            }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.downloads.transfers.go_to_instance")), 0xf1b2,
+                                    [instance] {
+                                        Instances::select(instance);
+                                        MainWindow::showHome();
+                                    }));
                         }
                         if (folder) {
-                            items.push_back(ActionMenuItem::make("打开所在文件夹", 0xf07c,
-                                                                 [where] { Platform::reveal(where); }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.settings.game.java.open_folder")), 0xf07c,
+                                    [where] { Platform::reveal(where); }));
                         }
                         if (finished) {
-                            items.push_back(
-                                    ActionMenuItem::make("从列表中移除", 0xf00d, [id] { Transfers::remove(id); }));
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.downloads.transfers.remove")),
+                                                                 0xf00d, [id] { Transfers::remove(id); }));
                         }
                         return items;
                     },
-                    x, y, 168.0f);
+                    x, y, 184.0f);
         }
 
         std::string sizeText(const Task& task) {
@@ -400,14 +405,15 @@ namespace TransfersScreen {
             float buttonX = x + w - PAD;
             if (openable(task)) {
                 buttonX -= BUTTON;
-                if (square(id + "#more", 0xf141, "更多", buttonX, buttonY, blocked)) {
+                if (square(id + "#more", 0xf141, std::string(I18n::tr("ui.downloads.transfers.more")), buttonX, buttonY,
+                           blocked)) {
                     menu(task, buttonX, buttonY + BUTTON + 4.0f);
                 }
                 buttonX -= 8.0f;
             }
             if (task.cancellable) {
                 buttonX -= BUTTON;
-                if (square(id + "#cancel", 0xf00d, "取消", buttonX, buttonY, blocked)) {
+                if (square(id + "#cancel", 0xf00d, std::string(I18n::tr("common.cancel")), buttonX, buttonY, blocked)) {
                     Transfers::cancel(task.id);
                 }
             }
@@ -425,15 +431,19 @@ namespace TransfersScreen {
                 UiRender::textY(size, left + room - sizeW, lineY, 18.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
             }
-            std::string stage = !task.stage.empty() ? task.stage : task.total > 0 ? "正在下载" : "正在准备";
+            std::string stage = !task.stage.empty()
+                    ? task.stage
+                    : std::string(
+                              I18n::tr(task.total > 0 ? I18n::key("common.downloading") : I18n::key("common.preparing")));
             float statusRoom = room - (sizeW > 0.0f ? sizeW + 16.0f : 0.0f);
             stage = UiFont::fitEnd(stage, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, statusRoom);
             UiRender::textY(stage, left, lineY, 18.0f, UiTheme::textSecondary(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             double remaining = task.remaining();
             if (remaining >= 0.0) {
                 float stageW = UiFont::width(stage, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                std::string rest = UiFont::fitEnd("剩余 " + span(remaining), UiFont::MEDIUM, UiWidgets::TEXT_SMALL,
-                                                  statusRoom - stageW - 10.0f);
+                std::string rest =
+                        UiFont::fitEnd(I18n::trf("ui.downloads.transfers.remaining", span(remaining)), UiFont::MEDIUM,
+                                       UiWidgets::TEXT_SMALL, statusRoom - stageW - 10.0f);
                 UiRender::textY(rest, left + stageW + 10.0f, lineY, 18.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
             }
@@ -441,16 +451,22 @@ namespace TransfersScreen {
             float statsY = y + HEAD_H;
             float columnW = w / 3.0f;
             const struct {
-                const char* label;
+                I18n::key_id labelKey;
                 const Transfers::Rate* rate;
                 float hue;
-            } columns[] = {{"下载", &task.download, 0.0f}, {"读取", &task.read, 45.0f}, {"写入", &task.write, 90.0f}};
+            } columns[] = {
+                    {I18n::key("common.download"), &task.download, 0.0f},
+                    {I18n::key("ui.downloads.transfers.stat_read"), &task.read, 45.0f},
+                    {I18n::key("ui.downloads.transfers.stat_write"), &task.write, 90.0f},
+            };
             for (int i = 0; i < 3; i++) {
                 float columnX = x + columnW * (float) i;
-                float chartX = columnX + columnW * 0.36f;
+                std::string label(I18n::tr(columns[i].labelKey));
+                float labelEnd = PAD + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 8.0f;
+                float chartX = columnX + std::max(columnW * 0.36f, labelEnd);
                 chart(columns[i].rate->history, chartX, statsY + 9.0f, columnX + columnW - 6.0f - chartX,
                       STATS_H - 20.0f, shifted(UiTheme::accent(), columns[i].hue));
-                stat(columns[i].label, rate(columns[i].rate->speed), columnX + PAD, statsY);
+                stat(label, rate(columns[i].rate->speed), columnX + PAD, statsY);
             }
             return h;
         }
@@ -469,7 +485,8 @@ namespace TransfersScreen {
                 UiCursor::hand();
             }
             thumb(task, x + PAD, y + (ROW_H - SMALL_H) * 0.5f, SMALL_W, SMALL_H);
-            if (Page::iconButton(id + "#more", 0xf141, "更多", moreX, moreY, blocked)) {
+            if (Page::iconButton(id + "#more", 0xf141, std::string(I18n::tr("ui.downloads.transfers.more")), moreX,
+                                 moreY, blocked)) {
                 menu(task, moreX, y + (ROW_H + 28.0f) * 0.5f + 4.0f);
             }
             if (visit && !blocked && NewUi::click(x, y, w, ROW_H)) {
@@ -485,13 +502,15 @@ namespace TransfersScreen {
             std::string extra;
             switch (task.state) {
                 case State::Done:
-                    status = "已完成";
+                    status = std::string(I18n::tr("ui.downloads.transfers.completed"));
                     color = UiTheme::accentText();
-                    extra = (task.done > 0 ? amount(task.done) + "  " : std::string()) + "用时 " + span(task.elapsed());
+                    extra = (task.done > 0 ? amount(task.done) + "  " : std::string()) +
+                            I18n::trf("ui.downloads.transfers.elapsed", span(task.elapsed()));
                     break;
-                case State::Cancelled: status = "已取消"; break;
+                case State::Cancelled: status = std::string(I18n::tr("common.cancelled")); break;
                 default:
-                    status = task.error.empty() ? std::string("失败") : "失败：" + task.error;
+                    status = task.error.empty() ? std::string(I18n::tr("instances.installer.detail_failed"))
+                                                : I18n::trf("ui.downloads.transfers.failed_reason", task.error);
                     color = UiTheme::danger();
                     break;
             }
@@ -506,7 +525,7 @@ namespace TransfersScreen {
         }
 
         void empty() {
-            std::string text = "没有正在进行的下载";
+            std::string text = std::string(I18n::tr("ui.downloads.transfers.empty"));
             float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(text, Page::left() + (Page::width() - w) * 0.5f, Page::top() + 110.0f, 24.0f,
                             UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -515,7 +534,7 @@ namespace TransfersScreen {
 
     void draw() {
         bool blocked = NewUi::overlayCoversMouse();
-        Page::title("下载列表", Page::left(), Page::top());
+        Page::title(std::string(I18n::tr("system.features.transfers")), Page::left(), Page::top());
         const std::vector<Task>& all = Transfers::list();
         std::vector<const Task*> running;
         std::vector<const Task*> finished;
@@ -524,7 +543,7 @@ namespace TransfersScreen {
         }
         std::reverse(finished.begin(), finished.end());
         if (!finished.empty()) {
-            std::string text = "清除已完成";
+            std::string text = std::string(I18n::tr("ui.downloads.transfers.clear_completed"));
             float w = Page::buttonWidth(text, 0xf2ed);
             if (Page::button("transfers#clear", text, Page::right() - w, Page::top() + 1.0f, w, false, blocked,
                              0xf2ed)) {
@@ -563,7 +582,7 @@ namespace TransfersScreen {
             if (!running.empty()) {
                 y += 8.0f;
             }
-            Page::caption("已完成", y);
+            Page::caption(std::string(I18n::tr("ui.downloads.transfers.completed")), y);
             y += captionH;
             Page::listCard(x, y, w, ROW_H, (int) finished.size());
             int count = (int) finished.size();

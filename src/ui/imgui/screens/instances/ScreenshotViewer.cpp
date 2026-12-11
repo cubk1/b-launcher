@@ -21,6 +21,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -356,7 +358,7 @@ namespace ScreenshotViewer {
             if (texture != 0 && drawW > 0.0f && drawH > 0.0f) {
                 picture(texture, imageX, imageY, drawW, drawH);
             } else if (failed) {
-                std::string text = "图片加载失败";
+                std::string text(I18n::tr("ui.instances.screenshots.load_failed"));
                 float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(text, (windowW - textW) * 0.5f, windowH * 0.5f - 12.0f, 24.0f, white(0.6f),
                                 UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -375,16 +377,17 @@ namespace ScreenshotViewer {
 
             float toolY = (BAR_H - TOOL) * 0.5f;
             float x = windowW - 12.0f - TOOL;
-            if (tool("close", 0xf00d, "关闭", x, toolY, true)) {
+            if (tool("close", 0xf00d, std::string(I18n::tr("common.close_action")), x, toolY, true)) {
                 ScreenshotViewer::close();
             }
             x -= GROUP_GAP + TOOL;
             if (remote) {
-                if (tool("browser", 0xf35d, "在浏览器中打开原图", x, toolY, !original.empty())) {
+                if (tool("browser", 0xf35d, std::string(I18n::tr("ui.instances.screenshots.open_in_browser")), x, toolY,
+                         !original.empty())) {
                     Platform::openUrl(original);
                 }
             } else {
-                if (tool("delete", 0xf2ed, "删除", x, toolY, true)) {
+                if (tool("delete", 0xf2ed, std::string(I18n::tr("common.delete")), x, toolY, true)) {
                     DeleteDialogs::removeResourceFile(
                             entry.filename, entry.path,
                             [instanceKey = key, path = entry.path](bool permanently) {
@@ -396,16 +399,18 @@ namespace ScreenshotViewer {
                             });
                 }
                 x -= TOOL_GAP + TOOL;
-                if (tool("reveal", 0xf07c, "在文件夹中显示", x, toolY, true)) {
+                if (tool("reveal", 0xf07c, std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), x, toolY,
+                         true)) {
                     Platform::reveal(entry.path);
                 }
                 x -= TOOL_GAP + TOOL;
-                if (tool("copy", 0xf0c5, "复制", x, toolY, true)) {
+                if (tool("copy", 0xf0c5, std::string(I18n::tr("common.copy")), x, toolY, true)) {
                     copy(entry.path);
                 }
             }
             x -= GROUP_GAP + TOOL;
-            if (tool("zoomIn", 0xf00e, "放大", x, toolY, zoomTarget < ZOOM_MAX - 0.001f)) {
+            if (tool("zoomIn", 0xf00e, std::string(I18n::tr("ui.instances.screenshots.zoom_in")), x, toolY,
+                     zoomTarget < ZOOM_MAX - 0.001f)) {
                 zoomStep(1);
             }
             x -= PERCENT_W;
@@ -418,7 +423,8 @@ namespace ScreenshotViewer {
                 UiRender::textY(text, x + (PERCENT_W - textW) * 0.5f, toolY, TOOL, white(hovered ? 1.0f : 0.78f),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 if (hovered) {
-                    Page::tooltip("适应窗口", x, toolY, PERCENT_W, TOOL);
+                    Page::tooltip(std::string(I18n::tr("ui.instances.screenshots.fit_window")), x, toolY, PERCENT_W,
+                                  TOOL);
                     UiCursor::hand();
                 }
                 if (!closing && NewUi::click(x, toolY, PERCENT_W, TOOL)) {
@@ -426,7 +432,8 @@ namespace ScreenshotViewer {
                 }
             }
             x -= TOOL;
-            if (tool("zoomOut", 0xf010, "缩小", x, toolY, zoomTarget > ZOOM_MIN + 0.001f)) {
+            if (tool("zoomOut", 0xf010, std::string(I18n::tr("ui.instances.screenshots.zoom_out")), x, toolY,
+                     zoomTarget > ZOOM_MIN + 0.001f)) {
                 zoomStep(-1);
             }
 
@@ -470,7 +477,7 @@ namespace ScreenshotViewer {
             float copied = (float) (now - copiedAt);
             if (copied < 1.6f) {
                 float fade = std::min(1.0f, (1.6f - copied) / 0.3f);
-                std::string text = "已复制到剪贴板";
+                std::string text(I18n::tr("instances.screenshots.copied"));
                 float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 float pillW = textW + 32.0f;
                 float pillY = windowH - BAR_H - 44.0f;

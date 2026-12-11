@@ -25,6 +25,8 @@
 #include "ui/imgui/screens/theme/ThemePaint.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <algorithm>
@@ -37,13 +39,14 @@ namespace HomeLaunchPanel {
     namespace blb = b_launcher_base;
 
     namespace {
-        constexpr float SIDE_W = 104.0f;
+        constexpr float SIDE_W_MIN = 104.0f;
         constexpr float SIDE_GAP = 10.0f;
         constexpr float SIDE_BTN = 27.0f;
         constexpr float RADIUS = 14.0f;
         constexpr float PAD = 14.0f;
         constexpr float FACE = 36.0f;
         constexpr float MENU_W = 200.0f;
+        constexpr float STOP_MENU_W = 220.0f;
 
         void picture(uint32_t texture, float x, float y, float size, float radius) {
             ShaderUtil::roundTex(UiRender::transformX(x), UiRender::transformY(y), UiRender::transformW(size),
@@ -92,11 +95,13 @@ namespace HomeLaunchPanel {
                             }
                             items.push_back(item);
                         }
-                        items.push_back(ActionMenuItem::make("添加账号", 0xf234, [] {
-                            MainWindow::showAccounts();
-                            AccountsScreen::openAdd();
-                        }));
-                        items.push_back(ActionMenuItem::make("管理账号", 0xf013, [] { MainWindow::showAccounts(); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.login.add_account")),
+                                                             0xf234, [] {
+                                                                 MainWindow::showAccounts();
+                                                                 AccountsScreen::openAdd();
+                                                             }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.compact.manage_accounts")),
+                                                             0xf013, [] { MainWindow::showAccounts(); }));
                         return items;
                     },
                     x, y, MENU_W);
@@ -117,9 +122,11 @@ namespace HomeLaunchPanel {
                 UiRender::roundRect(faceX, faceY, FACE, FACE, 10.0f, UiTheme::surfaceRaised());
                 UiWidgets::icon(Ui::glyph(0xf007), faceX + FACE * 0.5f, faceY + FACE * 0.5f, UiTheme::textMuted(),
                                 FACE * 0.36f);
-                UiRender::textY("未登录", textX, y + 11.0f, 20.0f, UiTheme::textPrimary(), UiFont::BOLD,
-                                UiWidgets::TEXT_TITLE);
-                UiRender::textY(UiFont::fitEnd("添加账号后即可启动游戏", UiFont::MEDIUM, UiWidgets::TEXT_SMALL, textRoom),
+                UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.shell.compact.not_signed_in")), UiFont::BOLD,
+                                               UiWidgets::TEXT_TITLE, textRoom),
+                                textX, y + 11.0f, 20.0f, UiTheme::textPrimary(), UiFont::BOLD, UiWidgets::TEXT_TITLE);
+                UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.home.account.add_to_launch")), UiFont::MEDIUM,
+                                               UiWidgets::TEXT_SMALL, textRoom),
                                 textX, y + 32.0f, 16.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 bool hovered = !blocked && NewUi::hit(x, y, w, ACCOUNT_H);
                 if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {
@@ -139,18 +146,21 @@ namespace HomeLaunchPanel {
             UiRender::textY(UiFont::fitEnd(account->name, UiFont::BOLD, UiWidgets::TEXT_TITLE, textRoom), textX,
                             y + 11.0f, 20.0f, UiTheme::textPrimary(), UiFont::BOLD, UiWidgets::TEXT_TITLE);
             bool expired = Accounts::expired(key);
-            std::string kind = expired ? std::string("登录已过期，点击刷新") : Accounts::kindOf(*account);
+            std::string kind = expired ? std::string(I18n::tr("ui.home.account.expired_refresh"))
+                                       : Accounts::kindOf(*account);
             UiRender::textY(UiFont::fitEnd(kind, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, textRoom), textX, y + 32.0f,
                             16.0f, expired ? UiTheme::danger() : UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
 
             if (Accounts::busy(key)) {
                 Page::spinner(refreshX + 14.0f, buttonY + 14.0f, 6.0f, UiTheme::accent());
-            } else if (Page::iconButton("home#account#refresh", 0xf021, "重新登录", refreshX, buttonY, blocked)) {
+            } else if (Page::iconButton("home#account#refresh", 0xf021, std::string(I18n::tr("ui.accounts.relogin")),
+                                        refreshX, buttonY, blocked)) {
                 UiSound::request(UiSound::TICK);
                 Accounts::refresh(key);
             }
-            if (Page::iconButton("home#account#switch", 0xf0c0, "切换账号", switchX, buttonY, blocked)) {
+            if (Page::iconButton("home#account#switch", 0xf0c0, std::string(I18n::tr("ui.home.account.switch")),
+                                 switchX, buttonY, blocked)) {
                 UiSound::request(UiSound::TICK);
                 accountsMenu(switchX - MENU_W + 28.0f, y + ACCOUNT_H + 6.0f);
             }
@@ -177,15 +187,18 @@ namespace HomeLaunchPanel {
                                 continue;
                             }
                             int id = session.id;
-                            items.push_back(ActionMenuItem::make("结束 " + session.account, 0xf04d, [id] {
-                                                Game::stop(id);
-                                            })->keys("已运行 " + uptime(session.uptime)));
+                            items.push_back(ActionMenuItem::make(
+                                                    I18n::trf("ui.launch.button.stop_instance", session.account), 0xf04d,
+                                                    [id] { Game::stop(id); })
+                                                    ->keys(I18n::trf("ui.launch.button.uptime",
+                                                                     uptime(session.uptime))));
                         }
-                        items.push_back(
-                                ActionMenuItem::make("全部结束", 0xf00d, [key] { Game::stop(key); })->dangerous());
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.launch.button.stop_all")), 0xf00d,
+                                                             [key] { Game::stop(key); })
+                                                ->dangerous());
                         return items;
                     },
-                    x, y, 190.0f);
+                    x, y, STOP_MENU_W);
         }
 
         uint32_t primaryInk() {
@@ -236,47 +249,50 @@ namespace HomeLaunchPanel {
             switch (state) {
                 case Game::State::Idle:
                     if (signedOut) {
-                        title = "登录后启动";
-                        detail = "还没有选择账号";
+                        title = std::string(I18n::tr("ui.home.launch.sign_in_to_launch"));
+                        detail = std::string(I18n::tr("ui.home.launch.no_account"));
                     } else if (entry == nullptr) {
-                        title = "没有可启动的版本";
-                        detail = "先安装一个版本";
+                        title = std::string(I18n::tr("ui.home.launch.no_version"));
+                        detail = std::string(I18n::tr("ui.home.launch.install_first"));
                     } else {
-                        title = "启动游戏";
+                        title = std::string(I18n::tr("ui.home.launch.start"));
                         detail = entry->info.id;
                     }
                     break;
                 case Game::State::Preparing: {
-                    title = "取消启动";
+                    title = std::string(I18n::tr("ui.launch.cancel_launch"));
                     std::string step;
                     for (const Game::Step& item : Game::steps(key)) {
                         if (!item.label.empty()) {
                             step = item.label;
                         }
                     }
-                    detail = step.empty() ? std::string("正在准备…") : step;
+                    detail = step.empty() ? std::string(I18n::tr("ui.home.launch.preparing")) : step;
                     break;
                 }
                 case Game::State::Running:
-                    title = running > 1 ? "结束游戏（" + std::to_string(running) + " 个在运行）" : "结束游戏";
+                    title = running > 1 ? I18n::trf("ui.home.launch.stop_many", running)
+                                        : std::string(I18n::tr("ui.home.launch.stop"));
                     detail.clear();
                     for (const Game::Session& session : Game::sessionsOf(key)) {
                         if (session.state == Game::State::Running) {
-                            detail = "已运行 " + uptime(session.uptime);
+                            detail = I18n::trf("ui.launch.button.uptime", uptime(session.uptime));
                             break;
                         }
                     }
                     break;
             }
 
-            float titleW = UiFont::width(title, titleFamily, titleSize);
-            UiRender::textY(title, x + (w - titleW) * 0.5f, y + 12.0f + shiftY, 24.0f, primaryInk(), titleFamily,
+            float textRoom = std::max(0.0f, w - 2.0f * PAD);
+            std::string shownTitle = UiFont::fitEnd(title, titleFamily, titleSize, textRoom);
+            float titleW = UiFont::width(shownTitle, titleFamily, titleSize);
+            UiRender::textY(shownTitle, x + (w - titleW) * 0.5f, y + 12.0f + shiftY, 24.0f, primaryInk(), titleFamily,
                             titleSize);
             if (!detail.empty()) {
                 float detailW = UiFont::width(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                std::string shown = detailW > w - 2.0f * PAD
-                        ? UiFont::fitEnd(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, w - 2.0f * PAD)
-                        : detail;
+                std::string shown =
+                        detailW > textRoom ? UiFont::fitEnd(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, textRoom)
+                                           : detail;
                 detailW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(shown, x + (w - detailW) * 0.5f, y + 37.0f + shiftY, 16.0f,
                                 (primaryInk() & 0x00FFFFFFu) | 0xB4000000u, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
@@ -315,7 +331,7 @@ namespace HomeLaunchPanel {
                     case Game::State::Preparing: Game::cancel(key); break;
                     case Game::State::Running:
                         if (running > 1) {
-                            stopMenu(key, x + w * 0.5f - 95.0f, y + h + 6.0f);
+                            stopMenu(key, x + w * 0.5f - STOP_MENU_W * 0.5f, y + h + 6.0f);
                         } else {
                             Game::stop(key);
                         }
@@ -355,7 +371,7 @@ namespace HomeLaunchPanel {
             UiRender::pivotX = savedPivotX;
             UiRender::pivotY = savedPivotY;
             if (hovered) {
-                std::string hint = "再开一个 " + entry.info.id;
+                std::string hint = I18n::trf("ui.launch.button.launch_another", entry.info.id);
                 float tipW = UiFont::width(hint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22.0f;
                 NewUi::tooltipText = hint;
                 NewUi::tooltipX = UiRender::clamp(cx - tipW * 0.5f, 6.0f, MainWindow::width() - tipW - 6.0f);
@@ -377,10 +393,14 @@ namespace HomeLaunchPanel {
             }
             UiRender::outline(x, y, w, h, 9.0f,
                               UiTheme::border(UiTheme::tokenOr(UiTheme::BUTTON_OUTLINE, UiTheme::outlineSoft())));
-            Page::centredText(label, x + w * 0.5f, y, h,
+            std::string shown = UiFont::fitEnd(label, UiFont::MEDIUM, size, std::max(0.0f, w - 12.0f));
+            Page::centredText(shown, x + w * 0.5f, y, h,
                               strong ? UiTheme::textPrimary()
                                      : UiRender::mix(UiTheme::textSecondary(), UiTheme::textPrimary(), hover),
                               size);
+            if (hovered && shown != label) {
+                Page::tooltip(label, x, y, w, h);
+            }
             return !blocked && NewUi::click(x, y, w, h);
         }
     }
@@ -403,17 +423,18 @@ namespace HomeLaunchPanel {
         float faceX = x + (w - face) * 0.5f;
         float nameY = faceY + face + 14.0f;
         const blb::auth::account* account = Accounts::current();
-        std::string name = account != nullptr ? account->name : std::string("未登录");
+        std::string name =
+                account != nullptr ? account->name : std::string(I18n::tr("ui.shell.compact.not_signed_in"));
         std::string kind;
         bool expired = false;
         if (account == nullptr) {
-            kind = "点击添加账号";
+            kind = std::string(I18n::tr("ui.home.account.click_to_add"));
             UiRender::roundRect(faceX, faceY, face, face, faceRadius, UiTheme::surfaceRaised());
             UiWidgets::icon(Ui::glyph(0xf007), faceX + face * 0.5f, faceY + face * 0.5f, UiTheme::textMuted(),
                             face * 0.36f);
         } else {
             expired = Accounts::expired(Accounts::keyOf(*account));
-            kind = expired ? std::string("登录已过期，点击刷新") : Accounts::kindOf(*account);
+            kind = expired ? std::string(I18n::tr("ui.home.account.expired_refresh")) : Accounts::kindOf(*account);
             if (faceRadius > 0.0f && Avatars::style() != Avatars::Style::Cube) {
                 UiRender::shadow(faceX, faceY, face, face, faceRadius, 16.0f, 6.0f, UiTheme::shadow());
             }
@@ -460,15 +481,22 @@ namespace HomeLaunchPanel {
         }
         bool versions = Features::enabled(Features::VERSIONS);
         float half = versions ? (inner - SIDE_GAP) * 0.5f : inner;
+        std::string versionsLabel(I18n::tr("ui.home.switch_version"));
+        std::string settingsLabel(I18n::tr("ui.shell.instance.settings"));
+        float buttonRoom = std::max(0.0f, half - 12.0f);
+        bool fitsControl =
+                (!versions || UiFont::width(versionsLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) <= buttonRoom) &&
+                UiFont::width(settingsLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) <= buttonRoom;
+        float buttonSize = fitsControl ? UiWidgets::TEXT_CONTROL : UiWidgets::TEXT_SMALL;
         if (versions &&
-            sideButton("home#versions", "切换版本", x + EDGE, buttonsY, half, blocked, COLUMN_BUTTON_H,
-                       UiWidgets::TEXT_CONTROL, true)) {
+            sideButton("home#versions", versionsLabel, x + EDGE, buttonsY, half, blocked, COLUMN_BUTTON_H, buttonSize,
+                       true)) {
             UiSound::request(UiSound::PAGE);
             MainWindow::showVersions();
         }
         float settingsX = versions ? x + EDGE + half + SIDE_GAP : x + EDGE;
-        if (sideButton("home#versionSettings", "实例设置", settingsX, buttonsY, half, blocked, COLUMN_BUTTON_H,
-                       UiWidgets::TEXT_CONTROL, true)) {
+        if (sideButton("home#versionSettings", settingsLabel, settingsX, buttonsY, half, blocked, COLUMN_BUTTON_H,
+                       buttonSize, true)) {
             UiSound::request(UiSound::PAGE);
             if (!key.empty()) {
                 MainWindow::openVersionSettings(key);
@@ -477,7 +505,13 @@ namespace HomeLaunchPanel {
     }
 
     void launch(float x, float y, float w, bool blocked) {
-        float mainW = w - SIDE_W - SIDE_GAP;
+        std::string versionsLabel(I18n::tr("ui.home.switch_version"));
+        std::string settingsLabel(I18n::tr("ui.shell.instance.settings"));
+        float neededSideW = std::max(UiFont::width(versionsLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL),
+                                     UiFont::width(settingsLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL)) +
+                            24.0f;
+        float sideW = std::clamp(neededSideW, SIDE_W_MIN, std::max(SIDE_W_MIN, w * 0.44f));
+        float mainW = w - sideW - SIDE_GAP;
         std::string key = Instances::selected();
         const Instances::Entry* entry = Instances::find(key);
         bool another = entry != nullptr && Game::state(key) == Game::State::Running;
@@ -487,12 +521,12 @@ namespace HomeLaunchPanel {
             anotherButton(*entry, x + mainW - LAUNCH_H, y, shown, blocked);
         }
         float sideX = x + mainW + SIDE_GAP;
-        if (sideButton("home#versions", "切换版本", sideX, y, SIDE_W,
+        if (sideButton("home#versions", versionsLabel, sideX, y, sideW,
                        blocked || !Features::enabled(Features::VERSIONS))) {
             UiSound::request(UiSound::PAGE);
             MainWindow::showVersions();
         }
-        if (sideButton("home#versionSettings", "实例设置", sideX, y + SIDE_BTN + SIDE_GAP, SIDE_W, blocked)) {
+        if (sideButton("home#versionSettings", settingsLabel, sideX, y + SIDE_BTN + SIDE_GAP, sideW, blocked)) {
             UiSound::request(UiSound::PAGE);
             std::string chosenKey = Instances::selected();
             if (!chosenKey.empty()) {

@@ -15,6 +15,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <map>
 #include <vector>
@@ -109,7 +111,7 @@ namespace Prerequisites {
             float iconX = boxX + 28.0f;
             DownloadsParts::projectIcon(brief != nullptr ? brief->iconUrl : std::string(), iconX,
                                         y + (ROW - ICON) * 0.5f, ICON, Kind::Mod);
-            std::string detail = present(dependency) ? std::string("已安装")
+            std::string detail = present(dependency) ? std::string(I18n::tr("ui.downloads.status.installed"))
                     : !dependency.number.empty()     ? dependency.number
                                                      : dependency.name;
             detail = UiFont::fitEnd(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, 150.0f);
@@ -140,15 +142,15 @@ namespace Prerequisites {
                     return;
                 }
             }
-            UiRender::textY("前置模组", x + 20.0f, y + 16.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            Page::TITLE_SIZE);
+            UiRender::textY(std::string(I18n::tr("ui.downloads.prereq.title")), x + 20.0f, y + 16.0f, 24.0f,
+                            UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             float top = y + 56.0f;
             float bottom = y + h - 64.0f;
             std::vector<Addons::Version> selected;
             if (plan.status == Status::Loading) {
                 Page::spinner(x + 28.0f, top + 12.0f, 7.0f, UiTheme::accent());
-                UiRender::textY("正在查找前置模组", x + 44.0f, top, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_CONTROL);
+                UiRender::textY(std::string(I18n::tr("ui.downloads.prereq.loading")), x + 44.0f, top, 24.0f,
+                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             } else if (plan.status == Status::Failed) {
                 float lineY = top;
                 for (const std::string& line :
@@ -161,8 +163,8 @@ namespace Prerequisites {
                     lineY += 22.0f;
                 }
             } else if (plan.dependencies.empty()) {
-                UiRender::textY("没有需要安装的前置模组", x + 20.0f, top, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_CONTROL);
+                UiRender::textY(std::string(I18n::tr("ui.downloads.prereq.none")), x + 20.0f, top, 24.0f,
+                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             } else {
                 float listX = x + 12.0f;
                 float listW = w - 24.0f - 10.0f;
@@ -183,8 +185,10 @@ namespace Prerequisites {
                 }
             }
             float buttonY = y + h - 20.0f - Page::FIELD_H;
-            std::string both = saving ? "一起另存为" : "一起安装";
-            std::string only = saving ? "仅另存此模组" : "仅安装此模组";
+            std::string both = std::string(I18n::tr(saving ? I18n::key("ui.downloads.prereq.save_with_deps")
+                                                           : I18n::key("ui.downloads.prereq.install_with_deps")));
+            std::string only = std::string(I18n::tr(saving ? I18n::key("ui.downloads.prereq.save_only")
+                                                           : I18n::key("ui.downloads.prereq.install_only")));
             float bothW = std::max(96.0f, Page::buttonWidth(both));
             float bothX = x + w - 20.0f - bothW;
             float onlyW = Page::buttonWidth(only);

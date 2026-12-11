@@ -74,7 +74,7 @@ namespace NewInstanceScreen {
         std::string editing;
         std::map<loader_type, std::string> original;
         bool readingLoaders = false;
-        std::string loaderReadError;
+        bool loaderReadFailed = false;
         unsigned loaderReadGeneration = 0;
         // A Fabric install without Fabric API leaves most modpacks broken, so picking Fabric picks the API too.
         bool autoFabricApi = false;
@@ -84,10 +84,10 @@ namespace NewInstanceScreen {
 
         std::string kindLabel(Catalog::Kind kind) {
             switch (kind) {
-                case Catalog::Kind::Release: return "正式版";
-                case Catalog::Kind::AprilFools: return "愚人节版";
-                case Catalog::Kind::Old: return "远古版";
-                default: return "快照版";
+                case Catalog::Kind::Release: return std::string(I18n::tr("ui.instances.new.kind_release"));
+                case Catalog::Kind::AprilFools: return std::string(I18n::tr("ui.instances.new.kind_april_fools"));
+                case Catalog::Kind::Old: return std::string(I18n::tr("instances.covers.stage_old"));
+                default: return std::string(I18n::tr("ui.instances.new.kind_snapshot"));
             }
         }
 
@@ -137,7 +137,7 @@ namespace NewInstanceScreen {
                         text += (text.empty() ? std::string() : sep) + optionLabel(option);
                     }
                 }
-                return text.empty() ? std::string("不显示") : text;
+                return text.empty() ? std::string(I18n::tr("ui.instances.new.filter_none")) : text;
             }
         };
 
@@ -148,7 +148,8 @@ namespace NewInstanceScreen {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         SEARCH_OWNER, [] { return searchText; }, [](const std::string& text) { searchText = text; },
-                        "搜索版本");
+                        std::string());
+                binding->hintKey("ui.versions.search_hint");
                 binding->limit = 40;
                 return binding;
             }();
@@ -196,7 +197,7 @@ namespace NewInstanceScreen {
         }
 
         bool retryButton(const std::string& id, float y, bool blocked) {
-            const std::string text = "重试";
+            std::string text(I18n::tr("common.retry"));
             float w = std::max(88.0f, Page::buttonWidth(text, 0xf2f1));
             return Page::button(id, text, Page::left() + (Page::width() - w) * 0.5f, y + 14.0f, w, false, blocked,
                                 0xf2f1);
@@ -225,7 +226,8 @@ namespace NewInstanceScreen {
             bool duplicate = std::count_if(sources.begin(), sources.end(), [&](const auto& other) {
                 return other.label == source.label;
             }) > 1;
-            return duplicate ? source.label + "（" + Platform::display(source.root) + "）" : source.label;
+            return duplicate ? I18n::trf("common.paren_note", source.label, Platform::display(source.root))
+                             : source.label;
         }
 
         const Instances::Source* targetSource() {
@@ -320,7 +322,8 @@ namespace NewInstanceScreen {
         const std::vector<std::string>& coverKeys(const Catalog::Versions& all) {
             static std::vector<std::string> cached;
             static std::string signature;
-            std::string now = std::to_string(all.list.size()) + "#" + std::to_string(versionsDigest(all));
+            std::string now = std::to_string(all.list.size()) + "#" + std::to_string(versionsDigest(all)) + "#" +
+                    std::to_string(I18n::generation());
             if (now == signature) {
                 return cached;
             }
@@ -423,14 +426,17 @@ namespace NewInstanceScreen {
                                     UiRender::color(255, 255, 255, Ui::round(24 * hover)));
             }
             if (captioned) {
-                std::string count = std::to_string(major.versions.size()) + " 个版本";
+                std::string count = I18n::trf(major.versions.size() == 1 ? I18n::key("ui.versions.count_one")
+                                                                         : I18n::key("ui.versions.count_other"),
+                                              major.versions.size());
                 float countY = top + height - 10.0f - 16.0f;
                 float labelY = countY - 22.0f;
                 std::string label = UiFont::fitEnd(major.label, UiFont::MEDIUM, 17.0f, width - 21.0f);
                 for (float shift : {0.0f, 0.7f}) {
                     UiRender::textY(label, left + 10.0f + shift, labelY, 22.0f, 0xFFFFFFFFu, UiFont::MEDIUM, 17.0f);
                 }
-                UiRender::textY(count, left + 10.0f, countY, 16.0f, 0xB3FFFFFFu, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                UiRender::textY(UiFont::fitEnd(count, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, width - 20.0f),
+                                left + 10.0f, countY, 16.0f, 0xB3FFFFFFu, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             }
             if (!blocked && NewUi::click(x, y, w, h)) {
                 UiSound::request(UiSound::PAGE);
@@ -476,15 +482,19 @@ namespace NewInstanceScreen {
 
         void versionsStep() {
             bool blocked = NewUi::overlayCoversMouse();
-            Page::title("新建实例", Page::left(), Page::top());
+            Page::title(std::string(I18n::tr("system.features.new_instance")), Page::left(), Page::top());
             float refreshX = Page::right() - 28.0f;
-            if (Page::iconButton("new#refresh", 0xf2f1, "刷新", refreshX, Page::top() - 2.0f, blocked)) {
+            if (Page::iconButton("new#refresh", 0xf2f1, std::string(I18n::tr("common.refresh")), refreshX,
+                                 Page::top() - 2.0f, blocked)) {
                 Catalog::refreshMinecraft();
             }
             float importX = refreshX - 32.0f;
-            if (Page::iconButton("new#import", 0xf56f, "导入整合包", importX, Page::top() - 2.0f, blocked)) {
-                std::vector<std::filesystem::path> picked =
-                        Platform::pickFiles(Platform::userDirectory(), L"导入整合包", L"整合包", L"*.zip;*.mrpack");
+            if (Page::iconButton("new#import", 0xf56f, std::string(I18n::tr("ui.home.quick.import_modpack")),
+                                 importX, Page::top() - 2.0f, blocked)) {
+                std::wstring dialogTitle = I18n::trw("ui.home.quick.import_modpack");
+                std::wstring filterLabel = I18n::trw("instances.installer.part_modpack");
+                std::vector<std::filesystem::path> picked = Platform::pickFiles(
+                        Platform::userDirectory(), dialogTitle.c_str(), filterLabel.c_str(), L"*.zip;*.mrpack");
                 if (!picked.empty()) {
                     Drops::importPack(picked.front());
                 }
@@ -506,12 +516,12 @@ namespace NewInstanceScreen {
             const Catalog::Versions& all = Catalog::minecraft();
             if (all.list.empty()) {
                 if (all.status == Catalog::Status::Failed) {
-                    float bottom = message("获取版本列表失败：" + all.error, UiTheme::danger());
+                    float bottom = message(I18n::trf("ui.instances.new.versions_failed", all.error), UiTheme::danger());
                     if (retryButton("new#retry", bottom, blocked)) {
                         Catalog::refreshMinecraft();
                     }
                 } else {
-                    message("正在获取版本列表…", UiTheme::textMuted(), true);
+                    message(std::string(I18n::tr("ui.instances.new.versions_loading")), UiTheme::textMuted(), true);
                 }
                 return;
             }
@@ -522,12 +532,13 @@ namespace NewInstanceScreen {
             float tileH = tileHeight(tileW);
             if (!Covers::ready(coverKeys(all),
                                (int) std::lround(tileH * UiRender::stableScale() * UiRender::pixelScale()))) {
-                message("正在加载版本封面…", UiTheme::textMuted(), true);
+                message(std::string(I18n::tr("ui.instances.new.covers_loading")), UiTheme::textMuted(), true);
                 return;
             }
             const std::vector<Major>& groups = majors(all, query);
             if (groups.empty()) {
-                message(query.empty() ? std::string("没有符合筛选的版本") : "没有找到“" + query + "”",
+                message(query.empty() ? std::string(I18n::tr("ui.instances.new.no_matching_versions"))
+                                      : I18n::trf("ui.instances.new.no_search_results", query),
                         UiTheme::textMuted());
                 return;
             }
@@ -555,34 +566,40 @@ namespace NewInstanceScreen {
         }
 
         void installButton(float right, float bottom, const std::string& problem, bool waiting) {
-            const char* action = editing.empty() ? "安装" : "应用";
+            std::string action(
+                    I18n::tr(editing.empty() ? I18n::key("ui.instances.new.install") : I18n::key("common.apply")));
             bool usable = problem.empty() && !waiting;
-            float x = right - BUTTON_W;
+            float labelW = UiFont::width(action, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+            float buttonW = std::max(BUTTON_W, labelW + 32.0f);
+            float x = right - buttonW;
             float y = bottom - BUTTON_H;
-            bool hovered = !NewUi::overlayCoversMouse() && NewUi::hit(x, y, BUTTON_W, BUTTON_H);
+            bool hovered = !NewUi::overlayCoversMouse() && NewUi::hit(x, y, buttonW, BUTTON_H);
             float hover = UiState::motion("new#install#hover", usable && hovered ? 1.0f : 0.0f, 18.0f);
             float enabled = UiState::motion("new#install#enabled", usable ? 1.0f : 0.0f, 14.0f);
             float savedAlpha = UiRender::alphaMul;
             UiRender::alphaMul = savedAlpha * UiRender::lerp(0.45f, 1.0f, enabled);
-            UiRender::shadow(x, y, BUTTON_W, BUTTON_H, 10.0f, 12.0f, 4.0f, UiTheme::shadow());
-            ThemePaint::primaryFill(x, y, BUTTON_W, BUTTON_H, 10.0f, 0.10f * hover);
-            float labelW = UiFont::width(action, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
-            UiRender::textY(action, x + (BUTTON_W - labelW) * 0.5f, y, BUTTON_H,
+            UiRender::shadow(x, y, buttonW, BUTTON_H, 10.0f, 12.0f, 4.0f, UiTheme::shadow());
+            ThemePaint::primaryFill(x, y, buttonW, BUTTON_H, 10.0f, 0.10f * hover);
+            UiRender::textY(action, x + (buttonW - labelW) * 0.5f, y, BUTTON_H,
                             UiTheme::tokenOr(UiTheme::PRIMARY_TEXT, UiTheme::onAccent()), UiFont::MEDIUM,
                             UiWidgets::TEXT_BODY);
             UiRender::alphaMul = savedAlpha;
 
+            float statusRoom = std::max(0.0f, x - 14.0f - Page::left());
             if (!problem.empty()) {
-                float problemW = UiFont::width(problem, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(problem, x - 14.0f - problemW, y, BUTTON_H, UiTheme::danger(), UiFont::MEDIUM,
+                std::string shown = UiFont::fitEnd(problem, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, statusRoom);
+                float problemW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(shown, x - 14.0f - problemW, y, BUTTON_H, UiTheme::danger(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
             } else if (waiting) {
-                std::string text = fabricApiRequested ? "正在检查 Fabric API 兼容性…" : "正在获取 Fabric API 版本…";
-                float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(text, x - 14.0f - textW, y, BUTTON_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                std::string text(I18n::tr(fabricApiRequested ? I18n::key("ui.instances.new.checking_fabric_api")
+                                                             : I18n::key("ui.instances.new.fetching_fabric_api")));
+                std::string shown = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, statusRoom);
+                float textW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(shown, x - 14.0f - textW, y, BUTTON_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
             }
-            if (!usable || !NewUi::click(x, y, BUTTON_W, BUTTON_H)) {
+            if (!usable || !NewUi::click(x, y, buttonW, BUTTON_H)) {
                 return;
             }
             UiSound::request(UiSound::PULSE);
@@ -651,12 +668,15 @@ namespace NewInstanceScreen {
                             UiWidgets::TEXT_CONTROL);
             float markX = Page::controlRight() - 10.0f;
             float statusRight = view.openable ? markX - 18.0f : markX + 6.0f;
-            float statusW = UiFont::width(view.status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-            UiRender::textY(view.status, statusRight - statusW, rowY, Page::ROW_H, view.color, UiFont::MEDIUM,
+            float labelRight = left + 72.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            std::string status = UiFont::fitEnd(view.status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                std::max(0.0f, statusRight - labelRight));
+            float statusW = UiFont::width(status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(status, statusRight - statusW, rowY, Page::ROW_H, view.color, UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
             if (view.openable) {
-                UiWidgets::iconBeside(Ui::glyph(0xf054), markX, view.status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                      rowY, Page::ROW_H, UiTheme::textFaint(), 9.0f);
+                UiWidgets::iconBeside(Ui::glyph(0xf054), markX, status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, rowY,
+                                      Page::ROW_H, UiTheme::textFaint(), 9.0f);
             }
             UiRender::alphaMul = savedAlpha;
             if (overBox) {
@@ -712,9 +732,11 @@ namespace NewInstanceScreen {
                 if (const blb::install::loader_version* latest = newest(versions)) {
                     choose(type, latest->version);
                 } else if (versions.status == Catalog::Status::Failed) {
-                    Notices::add(Notices::Kind::Failed, "获取 " + label + " 版本失败：" + versions.error, 5000);
+                    Notices::add(Notices::Kind::Failed,
+                                 I18n::trf("ui.instances.new.loader_fetch_failed", label, versions.error), 5000);
                 } else {
-                    Notices::add(Notices::Kind::Info, label + " 没有适用于 " + minecraft + " 的版本", 4000);
+                    Notices::add(Notices::Kind::Info,
+                                 I18n::trf("ui.instances.new.loader_no_versions", label, minecraft), 4000);
                 }
             }
         }
@@ -798,16 +820,14 @@ namespace NewInstanceScreen {
             }
             autoFabricApi = false;
             if (requirements.status == Catalog::Status::Failed) {
-                Notices::add(Notices::Kind::Failed, "未自动选择 Fabric API：无法检查兼容性，" + requirements.error,
-                             5000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("ui.instances.new.fabric_api_check_failed", requirements.error), 5000);
                 return;
             }
             std::string problem = Catalog::fabricApiProblem(requirements, chosen.at(loader_type::fabric));
             if (!problem.empty()) {
                 Notices::add(Notices::Kind::Info,
-                             "未自动选择 Fabric API " + latest->version + "：" + problem +
-                                     "。请调整 Loader 版本或手动选择兼容的 API。",
-                             6000);
+                             I18n::trf("ui.instances.new.fabric_api_incompatible", latest->version, problem), 6000);
                 return;
             }
             loaderSelection.select(loader_type::fabric_api, latest->version);
@@ -819,11 +839,12 @@ namespace NewInstanceScreen {
             bool blocked = NewUi::overlayCoversMouse();
             bool localPack = modpack && !modpack->pack.file.empty();
             bool multimc = modpack && modpack->pack.multimc;
-            const char* backHint = !editing.empty() ? "返回实例设置"
-                    : localPack                     ? "返回"
-                    : modpack                       ? "返回下载中心"
-                                                    : "重新选择版本";
-            if (Page::back("new#back", backHint, Page::left() - 4.0f, Page::top() - 2.0f, blocked)) {
+            I18n::key_id backKey = !editing.empty() ? I18n::key("ui.instances.new.back_settings")
+                    : localPack                     ? I18n::key("common.back")
+                    : modpack                       ? I18n::key("ui.instances.new.back_downloads")
+                                                    : I18n::key("ui.instances.new.back_versions");
+            if (Page::back("new#back", std::string(I18n::tr(backKey)), Page::left() - 4.0f, Page::top() - 2.0f,
+                           blocked)) {
                 if (!editing.empty()) {
                     std::string key = editing;
                     reset();
@@ -838,17 +859,16 @@ namespace NewInstanceScreen {
                     steps.go(STEP_VERSIONS);
                 }
             }
-            Page::title(!editing.empty()  ? std::string("修改加载器")
-                                : multimc ? std::string("导入 MMC 实例")
-                                : modpack ? std::string("安装整合包")
-                                          : "新建 " + minecraft + " 实例",
-                        Page::left() + 30.0f, Page::top());
+            std::string title = !editing.empty() ? std::string(I18n::tr("ui.instances.page.edit_loaders"))
+                    : multimc                    ? std::string(I18n::tr("ui.instances.new.import_mmc_title"))
+                    : modpack                    ? std::string(I18n::tr("ui.instances.new.install_modpack_title"))
+                                                 : I18n::trf("ui.instances.new.create_version_title", minecraft);
+            Page::title(title, Page::left() + 30.0f, Page::top());
             if (!editing.empty()) {
                 if (const Instances::Entry* entry = Instances::find(editing)) {
-                    float nameX = Page::left() + 30.0f + UiFont::width("修改加载器", UiFont::MEDIUM, Page::TITLE_SIZE) +
-                            10.0f;
+                    float nameX = Page::left() + 30.0f + UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE) + 10.0f;
                     UiRender::textY(UiFont::fitEnd(entry->info.id, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                                   Page::right() - nameX),
+                                                   std::max(0.0f, Page::right() - nameX)),
                                     nameX, Page::top(), 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_CONTROL);
                 }
@@ -857,30 +877,34 @@ namespace NewInstanceScreen {
             float buttonBottom = MainWindow::height() - BUTTON_MARGIN;
             float bodyTop = Page::top() + 54.0f;
             float bodyBottom = buttonBottom - BUTTON_H - 12.0f;
-            settings(bodyTop, bodyBottom, 0.0f, blocked || readingLoaders || !loaderReadError.empty());
+            settings(bodyTop, bodyBottom, 0.0f, blocked || readingLoaders || loaderReadFailed);
 
             std::string problem;
             if (Installer::running()) {
-                problem = "请等待当前安装完成";
+                problem = std::string(I18n::tr("ui.instances.new.wait_install"));
             } else if (!editing.empty()) {
                 const Instances::Entry* entry = Instances::find(editing);
-                problem = readingLoaders                          ? std::string("正在读取已安装的加载器…")
-                        : !loaderReadError.empty()                ? loaderReadError
-                        : entry == nullptr                        ? std::string("实例已不存在")
-                        : chosen == original && entry->info.valid ? std::string("没有改动")
-                                                                  : std::string();
+                problem = readingLoaders ? std::string(I18n::tr("ui.instances.new.reading_loaders"))
+                        : loaderReadFailed
+                        ? std::string(I18n::tr("ui.instances.new.read_loaders_failed"))
+                        : entry == nullptr ? std::string(I18n::tr("ui.instances.new.instance_missing"))
+                        : chosen == original && entry->info.valid
+                        ? std::string(I18n::tr("ui.instances.new.no_changes"))
+                        : std::string();
             } else {
                 const Instances::Source* source = targetSource();
-                problem = source == nullptr ? std::string("没有可用的游戏目录")
+                problem = source == nullptr ? std::string(I18n::tr("ui.instances.new.no_game_dir"))
                         : multimc           ? Instances::checkId(source->key, instanceName())
                                             : Instances::checkInstallId(source->key, instanceName());
             }
             installButton(Page::right(), buttonBottom, problem, autoFabricApi);
         }
 
-        void infoRow(const char* label, const std::string& value, float y) {
+        void infoRow(const std::string& label, const std::string& value, float y) {
             Page::label(label, y);
-            float available = Page::controlRight() - Page::left() - 140.0f;
+            float labelEnd =
+                    Page::left() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float available = std::max(0.0f, Page::controlRight() - labelEnd);
             std::string shown = UiFont::fitEnd(value, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, available);
             float w = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(shown, Page::controlRight() - w, y, Page::ROW_H, UiTheme::textSecondary(), UiFont::MEDIUM,
@@ -888,18 +912,24 @@ namespace NewInstanceScreen {
         }
 
         void modpackRows(float y) {
-            infoRow(modpack->pack.multimc ? "MMC 实例" : "整合包", modpack->title, y);
+            infoRow(std::string(I18n::tr(modpack->pack.multimc ? I18n::key("ui.instances.new.mmc_instance")
+                                                               : I18n::key("instances.installer.part_modpack"))),
+                    modpack->title, y);
             y += Page::ROW_H;
-            infoRow("版本", modpack->version, y);
+            infoRow(std::string(I18n::tr("common.version")), modpack->version, y);
             y += Page::ROW_H;
-            infoRow("游戏版本", modpack->minecraft.empty() ? std::string("未知") : "Minecraft " + modpack->minecraft,
+            infoRow(std::string(I18n::tr("ui.instances.new.game_version")),
+                    modpack->minecraft.empty() ? std::string(I18n::tr("instances.modpack_setup.unknown_version"))
+                                               : "Minecraft " + modpack->minecraft,
                     y);
             y += Page::ROW_H;
             std::string loaders;
+            std::string sep(I18n::tr("common.list_separator"));
             for (const std::string& loader : modpack->loaders) {
-                loaders += (loaders.empty() ? "" : "、") + loader;
+                loaders += (loaders.empty() ? std::string() : sep) + loader;
             }
-            infoRow("加载器", loaders.empty() ? std::string("无") : loaders, y);
+            infoRow(std::string(I18n::tr("ui.instances.new.loaders")),
+                    loaders.empty() ? std::string(I18n::tr("common.none")) : loaders, y);
         }
 
         void settings(float top, float bottom, float gone, bool blocked) {
@@ -923,11 +953,11 @@ namespace NewInstanceScreen {
             bool rowsBlocked = outside || blocked;
             float y = body.top - body.offset;
 
-            Page::caption("实例", y);
+            Page::caption(std::string(I18n::tr("launch.crash.detail.instance")), y);
             y += Page::CAPTION_H;
             Page::card(y, instanceRows);
             if (!edit) {
-                Page::label("名称", y);
+                Page::label(std::string(I18n::tr("common.name")), y);
                 std::string generated = generatedName();
                 auto nameValue = std::make_shared<TextBinding>(
                         "new#name", [] { return instanceName(); },
@@ -945,16 +975,16 @@ namespace NewInstanceScreen {
                 y += Page::ROW_H;
 
                 if (choosePlace) {
-                    Page::label("安装位置", y);
+                    Page::label(std::string(I18n::tr("ui.instances.new.install_location")), y);
                     auto place = std::make_shared<ModeBinding>(
                             "new#place",
                             [] {
                                 const Instances::Source* source = targetSource();
-                                return source != nullptr ? sourceLabel(*source) : std::string();
+                                return source != nullptr ? source->key : std::string();
                             },
                             [](const std::string& option) {
                                 for (const Instances::Source& source : Instances::sources()) {
-                                    if (sourceLabel(source) == option) {
+                                    if (source.key == option) {
                                         target = source.key;
                                         return;
                                     }
@@ -963,18 +993,34 @@ namespace NewInstanceScreen {
                             [] {
                                 std::vector<std::string> options;
                                 for (const Instances::Source& source : Instances::sources()) {
-                                    options.push_back(sourceLabel(source));
+                                    options.push_back(source.key);
                                 }
                                 return options;
                             });
+                    place->labelWith([](const std::string& key) {
+                        for (const Instances::Source& source : Instances::sources()) {
+                            if (source.key == key) {
+                                return sourceLabel(source);
+                            }
+                        }
+                        return key;
+                    });
+                    float placeW = 180.0f;
+                    for (const std::string& option : place->options()) {
+                        placeW = std::max(placeW,
+                                          UiFont::width(place->optionLabel(option), UiFont::MEDIUM,
+                                                        UiWidgets::TEXT_CONTROL) +
+                                                  30.0f);
+                    }
+                    placeW = std::min(placeW, 300.0f);
                     SelectWidget select("new#place", place);
-                    select.bounds(Page::controlRight() - 180.0f, y + Page::FIELD_Y, 180.0f, FIELD_H).block(rowsBlocked);
+                    select.bounds(Page::controlRight() - placeW, y + Page::FIELD_Y, placeW, FIELD_H).block(rowsBlocked);
                     select.paint();
                     y += Page::ROW_H;
                 }
             }
             if (versionRow) {
-                Page::label("游戏版本", y);
+                Page::label(std::string(I18n::tr("ui.instances.new.game_version")), y);
                 if (!edit && familyVersions.size() > 1) {
                     auto version = std::make_shared<ModeBinding>(
                             "new#minecraft", [] { return minecraft; },
@@ -992,7 +1038,7 @@ namespace NewInstanceScreen {
             y += Page::GAP;
 
             if (modpack) {
-                Page::caption("整合包", y);
+                Page::caption(std::string(I18n::tr("instances.installer.part_modpack")), y);
                 y += Page::CAPTION_H;
                 Page::card(y, loaderRows);
                 modpackRows(y);
@@ -1003,7 +1049,7 @@ namespace NewInstanceScreen {
             }
 
             if (loaderRows > 0) {
-                Page::caption("加载器", y);
+                Page::caption(std::string(I18n::tr("ui.instances.new.loaders")), y);
                 y += Page::CAPTION_H;
                 Page::card(y, loaderRows);
             }
@@ -1023,19 +1069,20 @@ namespace NewInstanceScreen {
                     view.checkable = true;
                     view.openable = true;
                 } else if (needs) {
-                    view.status = "需要先选择 " + loaderLabelOf(choice.related);
+                    view.status = I18n::trf("ui.instances.new.loader_requires", loaderLabelOf(choice.related));
                     view.dim = true;
                 } else if (versions->status == Catalog::Status::Ready && latest == nullptr) {
-                    view.status = "不支持该版本";
+                    view.status = std::string(I18n::tr("ui.instances.new.loader_unsupported"));
                     view.dim = true;
                 } else if (choice.state == blb::instance::choice_state::incompatible) {
-                    view.status = "与 " + loaderLabelOf(choice.related) + " 不兼容";
+                    view.status = I18n::trf("ui.instances.new.loader_incompatible", loaderLabelOf(choice.related));
                     view.checkable = true;
                 } else {
-                    view.status = view.busy                               ? std::string("正在获取版本…")
-                            : versions->status == Catalog::Status::Failed ? std::string("获取版本失败")
-                            : latest != nullptr                           ? "最新 " + latest->version
-                                                                          : std::string();
+                    view.status = view.busy ? std::string(I18n::tr("ui.instances.new.loader_fetching"))
+                            : versions->status == Catalog::Status::Failed
+                            ? std::string(I18n::tr("ui.instances.new.loader_failed"))
+                            : latest != nullptr ? I18n::trf("ui.instances.new.loader_latest", latest->version)
+                                                : std::string();
                     view.color = UiTheme::textFaint();
                     view.checkable = true;
                     view.openable = true;
@@ -1060,27 +1107,30 @@ namespace NewInstanceScreen {
 
         void loaderStep() {
             bool blocked = NewUi::overlayCoversMouse();
-            if (Page::back("new#back2", "返回", Page::left() - 4.0f, Page::top() - 2.0f, blocked)) {
+            if (Page::back("new#back2", std::string(I18n::tr("common.back")), Page::left() - 4.0f, Page::top() - 2.0f,
+                           blocked)) {
                 steps.go(STEP_SETUP);
             }
             std::string label = Installer::loaderName(picking);
-            Page::title(label + " 版本", Page::left() + 30.0f, Page::top());
+            Page::title(I18n::trf("ui.instances.new.loader_versions_title", label), Page::left() + 30.0f, Page::top());
             float refreshX = Page::right() - 28.0f;
-            if (Page::iconButton("new#refresh2", 0xf2f1, "刷新", refreshX, Page::top() - 2.0f, blocked)) {
+            if (Page::iconButton("new#refresh2", 0xf2f1, std::string(I18n::tr("common.refresh")), refreshX,
+                                 Page::top() - 2.0f, blocked)) {
                 Catalog::refreshLoader(picking, minecraft);
             }
 
             const Catalog::LoaderVersions& versions = Catalog::loader(picking, minecraft);
             if (versions.list.empty()) {
                 if (versions.status == Catalog::Status::Failed) {
-                    float bottom = message("获取 " + label + " 版本失败：" + versions.error, UiTheme::danger());
+                    float bottom = message(I18n::trf("ui.instances.new.loader_fetch_failed", label, versions.error),
+                                           UiTheme::danger());
                     if (retryButton("new#retryLoader", bottom, blocked)) {
                         Catalog::refreshLoader(picking, minecraft);
                     }
                 } else if (versions.status == Catalog::Status::Loading) {
-                    message("正在获取 " + label + " 版本…", UiTheme::textMuted(), true);
+                    message(I18n::trf("ui.instances.new.loader_loading", label), UiTheme::textMuted(), true);
                 } else {
-                    message(label + " 没有适用于 " + minecraft + " 的版本", UiTheme::textMuted());
+                    message(I18n::trf("ui.instances.new.loader_no_versions", label, minecraft), UiTheme::textMuted());
                 }
                 return;
             }
@@ -1103,7 +1153,8 @@ namespace NewInstanceScreen {
                         float tagX = Page::left() + 44.0f +
                                 UiFont::width(version.version, UiFont::MEDIUM, UiWidgets::TEXT_BODY) + 8.0f;
                         if (!version.stable) {
-                            tag("测试版", tagX, rowY, LIST_ROW, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                            tag(std::string(I18n::tr("instances.mod_manager.channel_beta")), tagX, rowY, LIST_ROW,
+                                UiTheme::surfaceRaised(), UiTheme::textSecondary());
                         }
                         float rightX = Page::right() - 16.0f;
                         if (version.version == current) {
@@ -1159,7 +1210,7 @@ namespace NewInstanceScreen {
             if (generation != loaderReadGeneration || editing != instanceKey) return;
             readingLoaders = false;
             if (!result) {
-                loaderReadError = "读取加载器失败，请重新打开此页面";
+                loaderReadFailed = true;
                 Instances::notify(result.err().message, true);
                 return;
             }
@@ -1186,7 +1237,7 @@ namespace NewInstanceScreen {
         original.clear();
         ++loaderReadGeneration;
         readingLoaders = false;
-        loaderReadError.clear();
+        loaderReadFailed = false;
         steps.go(STEP_VERSIONS);
         steps.mix = 1.0f;
         for (auto it = UiState::motionMap.begin(); it != UiState::motionMap.end();) {

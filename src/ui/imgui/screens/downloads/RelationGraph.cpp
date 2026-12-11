@@ -11,6 +11,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -74,12 +76,13 @@ namespace RelationGraph {
 
         std::string sideText(const PackContents::Item& item) {
             if (item.server == "unsupported" && item.client != "unsupported" && !item.client.empty()) {
-                return "仅客户端";
+                return std::string(I18n::tr("ui.downloads.side.client_only"));
             }
             if (item.client == "unsupported" && item.server != "unsupported" && !item.server.empty()) {
-                return "仅服务端";
+                return std::string(I18n::tr("ui.downloads.side.server_only"));
             }
-            return item.client.empty() && item.server.empty() ? std::string() : std::string("双端");
+            return item.client.empty() && item.server.empty() ? std::string()
+                                                              : std::string(I18n::tr("ui.downloads.side.both"));
         }
 
         std::string title(const std::string& name) {
@@ -120,17 +123,18 @@ namespace RelationGraph {
                 node.iconUrl = item.iconUrl;
                 node.tone = item.manual ? Tone::Muted : Tone::Normal;
                 node.rows.push_back(
-                        {"文件", item.name + (item.size >= 0 ? "  " + sizeText(item.size) : std::string())});
+                        {std::string(I18n::tr("ui.downloads.graph.row_file")),
+                         item.name + (item.size >= 0 ? "  " + sizeText(item.size) : std::string())});
                 std::string side = sideText(item);
                 if (!side.empty()) {
-                    node.rows.push_back({"环境", side});
+                    node.rows.push_back({std::string(I18n::tr("downloads.modrinth.tag.environment")), side});
                 }
-                std::string status = item.bundled ? "内置在整合包中"
-                        : item.manual             ? "需手动下载"
-                        : item.optional           ? "可选"
+                std::string status = item.bundled ? std::string(I18n::tr("ui.downloads.graph.status_bundled"))
+                        : item.manual             ? std::string(I18n::tr("ui.downloads.pack.manual"))
+                        : item.optional           ? std::string(I18n::tr("ui.downloads.dep.optional"))
                                                   : std::string();
                 if (!status.empty()) {
-                    node.rows.push_back({"状态", status});
+                    node.rows.push_back({std::string(I18n::tr("ui.multiplayer.status")), status});
                 }
                 node.openable = item.resolved && !item.projectId.empty();
                 if (node.openable) {
@@ -162,11 +166,12 @@ namespace RelationGraph {
                 ModGraph::Item node;
                 node.id = "missing:" + projectId;
                 node.tone = Tone::Missing;
-                node.version = "缺少";
+                node.version = std::string(I18n::tr("ui.downloads.graph.missing"));
                 const Projects::Brief* brief = Projects::brief(cached.source, projectId);
                 node.name = brief != nullptr && !brief->title.empty() ? title(brief->title) : "#" + projectId;
                 node.iconUrl = brief != nullptr ? brief->iconUrl : std::string();
-                node.rows.push_back({"状态", "整合包里没有这个必需前置"});
+                node.rows.push_back({std::string(I18n::tr("ui.multiplayer.status")),
+                                     std::string(I18n::tr("ui.downloads.graph.missing_required"))});
                 node.openable = true;
                 Target target;
                 target.source = cached.source;
@@ -188,7 +193,8 @@ namespace RelationGraph {
             for (const std::string& projectId : cached.absent) {
                 briefs += Projects::brief(cached.source, projectId) != nullptr ? 1 : 0;
             }
-            return versionId + "|" + std::to_string(ModNames::revision()) + "|" + std::to_string(briefs);
+            return versionId + "|" + std::to_string(ModNames::revision()) + "|" + std::to_string(briefs) + "|" +
+                    std::to_string(I18n::generation());
         }
 
         ModGraph::Frame frameOf(float x, float y, float w, float h) {
@@ -229,9 +235,9 @@ namespace RelationGraph {
                     item.version =
                             !resolved->version.number.empty() ? resolved->version.number : resolved->version.name;
                 } else if (resolved != nullptr && resolved->status == Status::Failed) {
-                    item.version = "无兼容版本";
+                    item.version = std::string(I18n::tr("ui.downloads.dep.no_compatible"));
                     if (!resolved->error.empty()) {
-                        item.rows.push_back({"原因", resolved->error});
+                        item.rows.push_back({std::string(I18n::tr("ui.downloads.graph.row_reason")), resolved->error});
                     }
                 } else if (resolved != nullptr) {
                     item.version.clear();
@@ -271,7 +277,8 @@ namespace RelationGraph {
                     if (projectId.empty()) {
                         continue;
                     }
-                    std::string id = node(projectId, &resolved, "前置", Tone::Normal);
+                    std::string id = node(projectId, &resolved,
+                                          std::string(I18n::tr("ui.downloads.graph.group_required")), Tone::Normal);
                     link(id, owner, Link::Required);
                     if (resolved.status == Status::Ready && depth < DEPTH_LIMIT && seen.insert(projectId).second) {
                         walk(resolved.version, id, depth + 1, seen);
@@ -284,7 +291,10 @@ namespace RelationGraph {
     bool viewSwitch(const std::string&, bool graph, float x, float y, bool blocked) {
         constexpr float SEGMENT = 30.0f;
         UiRender::roundRect(x, y, SEGMENT * 2.0f, Page::FIELD_H, 7.0f, UiTheme::surfaceRaised());
-        const std::pair<int, const char*> options[] = {{0xf03a, "列表"}, {0xf542, "节点"}};
+        const std::pair<int, I18n::key_id> options[] = {
+                {0xf03a, I18n::key("ui.downloads.view.list")},
+                {0xf542, I18n::key("ui.downloads.view.graph")},
+        };
         bool next = graph;
         for (int i = 0; i < 2; i++) {
             float segmentX = x + (float) i * SEGMENT;
@@ -300,7 +310,7 @@ namespace RelationGraph {
             UiWidgets::icon(Ui::glyph(options[i].first), segmentX + SEGMENT * 0.5f, y + Page::FIELD_H * 0.5f, ink,
                             11.0f);
             if (hovered) {
-                Page::tooltip(options[i].second, segmentX, y, SEGMENT, Page::FIELD_H);
+                Page::tooltip(std::string(I18n::tr(options[i].second)), segmentX, y, SEGMENT, Page::FIELD_H);
             }
             if (!blocked && NewUi::click(segmentX, y, SEGMENT, Page::FIELD_H)) {
                 next = i == 1;
@@ -321,7 +331,8 @@ namespace RelationGraph {
             cached.model.signature = cached.signature;
         }
         if (cached.model.items.empty()) {
-            DownloadsParts::message("整合包里没有模组", UiTheme::textMuted(), y, y + h, false);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.graph.pack_no_mods")), UiTheme::textMuted(), y,
+                                    y + h, false);
             return;
         }
         ModGraph::drawModel(key, cached.model, query, frameOf(x, y, w, h), covered);
@@ -336,13 +347,14 @@ namespace RelationGraph {
         builder.loader = loader;
         ModGraph::Item root;
         root.id = "root";
-        root.group = "此模组";
+        root.group = std::string(I18n::tr("ui.downloads.graph.group_this_mod"));
         root.head = true;
         root.tone = Tone::Root;
         root.name = title(route.hit.title);
         root.version = !version.number.empty() ? version.number : version.name;
         root.iconUrl = route.hit.iconUrl;
-        builder.digest = version.id + "|" + gameVersion + "|" + loader + "|" + root.name + "|" + root.iconUrl + "|";
+        builder.digest = version.id + "|" + gameVersion + "|" + loader + "|" + root.name + "|" + root.iconUrl + "|" +
+                std::to_string(I18n::generation()) + "|";
         builder.model.items.push_back(root);
         std::set<std::string> seen = {route.hit.id};
         builder.walk(version, "root", 1, seen);
@@ -351,15 +363,18 @@ namespace RelationGraph {
                 continue;
             }
             if (dependency.incompatible) {
-                std::string id = builder.node(dependency.projectId, nullptr, "不兼容", Tone::Muted);
+                std::string id = builder.node(dependency.projectId, nullptr,
+                                              std::string(I18n::tr("ui.downloads.dep.incompatible")), Tone::Muted);
                 builder.link(id, "root", Link::Incompatible);
             } else if (dependency.embedded) {
-                std::string id = builder.node(dependency.projectId, nullptr, "内置", Tone::Normal);
+                std::string id = builder.node(dependency.projectId, nullptr,
+                                              std::string(I18n::tr("ui.downloads.dep.embedded")), Tone::Normal);
                 builder.link(id, "root", Link::Optional);
             } else {
                 const Dependencies::Node& resolved =
                         Dependencies::resolve(route.source, dependency, gameVersion, loader);
-                std::string id = builder.node(dependency.projectId, &resolved, "可选", Tone::Normal);
+                std::string id = builder.node(dependency.projectId, &resolved,
+                                              std::string(I18n::tr("ui.downloads.dep.optional")), Tone::Normal);
                 builder.link(id, "root", Link::Optional);
             }
         }
@@ -378,7 +393,8 @@ namespace RelationGraph {
                     }
                     ModGraph::Item item;
                     item.id = id;
-                    item.group = integrates ? "联动" : "被依赖";
+                    item.group = std::string(I18n::tr(integrates ? I18n::key("ui.downloads.graph.group_integrates")
+                                                                 : I18n::key("ui.downloads.graph.group_dependents")));
                     item.name = Mcmod::displayName(relation.mod);
                     item.openable = true;
                     std::string slug = Mcmod::slugOn(relation.mod, "modrinth");
@@ -387,7 +403,7 @@ namespace RelationGraph {
                         item.iconUrl = info->iconUrl;
                     }
                     if (!relation.scope.empty()) {
-                        item.rows.push_back({"范围", relation.scope});
+                        item.rows.push_back({std::string(I18n::tr("ui.downloads.graph.row_scope")), relation.scope});
                     }
                     Target target;
                     target.wiki = info == nullptr;
@@ -413,8 +429,9 @@ namespace RelationGraph {
         }
         if (builder.model.items.size() <= 1) {
             bool waiting = mcmod != nullptr && Mcmod::relations(*mcmod).status == Status::Loading;
-            DownloadsParts::message(waiting ? "正在获取关系" : "这个版本没有依赖或联动", UiTheme::textMuted(), y, y + h,
-                                    waiting);
+            DownloadsParts::message(std::string(I18n::tr(waiting ? I18n::key("ui.downloads.graph.loading")
+                                                                 : I18n::key("ui.downloads.graph.no_relations"))),
+                                    UiTheme::textMuted(), y, y + h, waiting);
             return;
         }
         builder.model.grouped = true;

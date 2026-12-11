@@ -16,6 +16,8 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <memory>
 #include <string>
@@ -36,16 +38,19 @@ namespace InstanceExport {
 
         constexpr float WIDE_FIELD = 300.0f;
 
-        void textRow(const std::string& key, const char* field, const char* label, const char* placeholder, float w,
-                     std::string Options::* member, float rowY, bool blocked) {
-            Page::label(label, rowY);
+        void textRow(const std::string& key, const char* field, I18n::key_id labelKey, const char* placeholder,
+                     bool translatePlaceholder, float w, std::string Options::* member, float rowY, bool blocked) {
+            Page::label(std::string(I18n::tr(labelKey)), rowY);
             auto value = std::make_shared<TextBinding>(
                     std::string("export#") + field + "#" + key, [key, member] { return Exports::options(key).*member; },
                     [key, member](const std::string& text) {
                         Exports::options(key).*member = Ui::trim(text);
                         Exports::save(key);
                     },
-                    placeholder);
+                    translatePlaceholder ? std::string() : std::string(placeholder));
+            if (translatePlaceholder) {
+                value->hintKey(placeholder);
+            }
             value->limit = 200;
             float x = Page::controlRight() - w;
             float y = rowY + Page::FIELD_Y;
@@ -54,9 +59,9 @@ namespace InstanceExport {
             widget.paint();
         }
 
-        void toggleRow(const std::string& key, const char* field, const char* label, bool Options::* member, float rowY,
-                       bool blocked) {
-            Page::label(label, rowY);
+        void toggleRow(const std::string& key, const char* field, I18n::key_id labelKey, bool Options::* member,
+                       float rowY, bool blocked) {
+            Page::label(std::string(I18n::tr(labelKey)), rowY);
             std::string id = std::string("export#") + field + "#" + key;
             auto flag = std::make_shared<FlagBinding>(
                     id, [key, member] { return Exports::options(key).*member; },
@@ -71,9 +76,10 @@ namespace InstanceExport {
             widget.paint();
         }
 
-        void flagRow(const std::string& key, const char* field, const char* label, bool (*read)(const std::string&),
-                     void (*write)(const std::string&, bool), float rowY, bool blocked) {
-            Page::label(label, rowY);
+        void flagRow(const std::string& key, const char* field, I18n::key_id labelKey,
+                     bool (*read)(const std::string&), void (*write)(const std::string&, bool), float rowY,
+                     bool blocked) {
+            Page::label(std::string(I18n::tr(labelKey)), rowY);
             std::string id = std::string("export#") + field + "#" + key;
             auto flag = std::make_shared<FlagBinding>(
                     id, [key, read] { return read(key); }, [key, write](bool on) { write(key, on); });
@@ -88,17 +94,21 @@ namespace InstanceExport {
             float y = MainWindow::height() - 28.0f - Page::FIELD_H;
             bool running = Exports::running();
             bool mine = running && Exports::runningKey() == entry.key;
-            std::string label = mine ? "取消" : "导出";
+            std::string label(I18n::tr(mine ? I18n::key("common.cancel")
+                                            : I18n::key("ui.launch.log.export")));
             float w = std::max(88.0f, Page::buttonWidth(label, mine ? 0 : 0xf56e));
             float x = Page::right() - w;
             if (mine) {
-                std::string now = Exports::status();
+                std::string now = UiFont::fitEnd(Exports::status(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                 std::max(0.0f, x - 42.0f - Page::left()));
                 float nowW = UiFont::width(now, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(now, x - 14.0f - nowW, y, Page::FIELD_H, UiTheme::textSecondary(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
                 Page::spinner(x - 14.0f - nowW - 14.0f, y + Page::FIELD_H * 0.5f, 6.0f, UiTheme::accent());
             } else if (running) {
-                std::string busy = "另一个实例正在导出";
+                std::string busy =
+                        UiFont::fitEnd(std::string(I18n::tr("ui.instances.export.another_exporting")), UiFont::MEDIUM,
+                                       UiWidgets::TEXT_CONTROL, std::max(0.0f, x - 14.0f - Page::left()));
                 float busyW = UiFont::width(busy, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(busy, x - 14.0f - busyW, y, Page::FIELD_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
@@ -133,9 +143,9 @@ namespace InstanceExport {
             views.end();
             return false;
         }
-        bool back = Page::back("export#back", "返回", Page::left() - 4.0f, Page::top() - 2.0f, covered);
-        const char* title = "导出整合包";
-        Page::title(title, Page::left() + 30.0f, Page::top());
+        bool back = Page::back("export#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f,
+                               Page::top() - 2.0f, covered);
+        Page::title(std::string(I18n::tr("system.platform.dialog.export_modpack")), Page::left() + 30.0f, Page::top());
         Exports::options(key);
         FileTree::Tree& tree = Exports::tree(key);
 
@@ -151,17 +161,21 @@ namespace InstanceExport {
         float y = body.top - body.offset;
 
         if (Page::shown(y, Page::CAPTION_H + packCount * Page::ROW_H)) {
-            Page::caption("整合包", y);
+            Page::caption(std::string(I18n::tr("instances.installer.part_modpack")), y);
             float rowY = y + Page::CAPTION_H;
             Page::card(rowY, packCount);
-            textRow(key, "name", "名称", "整合包名称", WIDE_FIELD, &Options::name, rowY, blocked);
-            textRow(key, "version", "版本", "1.0.0", 140.0f, &Options::version, rowY + Page::ROW_H, blocked);
-            textRow(key, "author", "作者", "无", 200.0f, &Options::author, rowY + 2 * Page::ROW_H, blocked);
-            textRow(key, "summary", "简介", "无", WIDE_FIELD, &Options::summary, rowY + 3 * Page::ROW_H, blocked);
+            textRow(key, "name", I18n::key("common.name"), "ui.instances.export.name_hint", true,
+                    WIDE_FIELD, &Options::name, rowY, blocked);
+            textRow(key, "version", I18n::key("common.version"), "1.0.0", false, 140.0f, &Options::version,
+                    rowY + Page::ROW_H, blocked);
+            textRow(key, "author", I18n::key("common.author"), "common.none", true, 200.0f, &Options::author,
+                    rowY + 2 * Page::ROW_H, blocked);
+            textRow(key, "summary", I18n::key("ui.instances.export.summary"), "common.none", true, WIDE_FIELD,
+                    &Options::summary, rowY + 3 * Page::ROW_H, blocked);
         }
         y += Page::CAPTION_H + packCount * Page::ROW_H + Page::GAP;
 
-        Page::caption("文件", y);
+        Page::caption(std::string(I18n::tr("common.files")), y);
         if (FileTreeView::draw("export#tree#" + key, tree, Exports::options(key).picks, Page::left(),
                                y + Page::CAPTION_H, Page::width(), blocked, FileTreeView::purpose)) {
             Exports::save(key);
@@ -169,17 +183,18 @@ namespace InstanceExport {
         y += Page::CAPTION_H + treeH + Page::GAP;
 
         if (Page::shown(y, Page::CAPTION_H + optionCount * Page::ROW_H)) {
-            Page::caption("选项", y);
+            Page::caption(std::string(I18n::tr("ui.instances.export.section_options")), y);
             float rowY = y + Page::CAPTION_H;
             Page::card(rowY, optionCount);
-            toggleRow(key, "bundle", "全部打包进整合包", &Options::bundle_files, rowY, blocked);
-            flagRow(key, "launcher", "附带自定义启动器", Exports::withLauncher, Exports::setWithLauncher,
-                    rowY + Page::ROW_H, blocked);
+            toggleRow(key, "bundle", I18n::key("ui.instances.export.bundle_files"), &Options::bundle_files, rowY,
+                      blocked);
+            flagRow(key, "launcher", I18n::key("ui.instances.export.with_launcher"), Exports::withLauncher,
+                    Exports::setWithLauncher, rowY + Page::ROW_H, blocked);
             if (launcher) {
-                flagRow(key, "single", "单实例模式", Exports::single, Exports::setSingle, rowY + 2 * Page::ROW_H,
-                        blocked);
-                if (Page::navRow("export#builder", "自定义启动器设置", launcherName(), rowY + 3 * Page::ROW_H, blocked,
-                                 Page::rowCorners(3, 4), 0xf552)) {
+                flagRow(key, "single", I18n::key("ui.instances.export.single_instance"), Exports::single,
+                        Exports::setSingle, rowY + 2 * Page::ROW_H, blocked);
+                if (Page::navRow("export#builder", std::string(I18n::tr("ui.instances.export.launcher_settings")),
+                                 launcherName(), rowY + 3 * Page::ROW_H, blocked, Page::rowCorners(3, 4), 0xf552)) {
                     views.go(VIEW_LAUNCHER);
                 }
             }

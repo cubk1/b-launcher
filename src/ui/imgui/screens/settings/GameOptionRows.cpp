@@ -14,6 +14,7 @@
 
 #include <core/base/i18n.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <memory>
 #include <string_view>
@@ -31,7 +32,8 @@ namespace GameOptionRows {
         void store(const std::filesystem::path& file, GameOptions::Option option, double value) {
             std::string problem = GameOptions::setValue(file, option, value);
             if (!problem.empty()) {
-                Notifications::add(Notifications::FAILED, "无法修改游戏设置：" + problem, 4000);
+                Notifications::add(Notifications::FAILED, I18n::trf("ui.settings.game.options.save_failed", problem),
+                                   4000);
             }
         }
 
@@ -60,14 +62,15 @@ namespace GameOptionRows {
             const auto& option = GameOptions::OPTIONS.back();
             Page::label(std::string(I18n::tr(option.label)), rowY);
             std::string name = id + "#guiScale";
+            const std::string autoKey(I18n::trKey("ui.settings.game.options.gui_scale_auto"));
             auto choice = std::make_shared<ModeBinding>(
                     name,
-                    [file] {
+                    [file, autoKey] {
                         int scale = GameOptions::value(file, GameOptions::Option::GuiScale);
-                        return scale <= 0 ? std::string("自动") : std::to_string(scale) + "x";
+                        return scale <= 0 ? autoKey : std::to_string(scale) + "x";
                     },
-                    [file](const std::string& picked) {
-                        if (picked == "自动") { store(file, GameOptions::Option::GuiScale, 0); return; }
+                    [file, autoKey](const std::string& picked) {
+                        if (picked == autoKey) { store(file, GameOptions::Option::GuiScale, 0); return; }
                         std::string_view text(picked);
                         if (text.ends_with('x')) text.remove_suffix(1);
                         int value = 0;
@@ -75,7 +78,10 @@ namespace GameOptionRows {
                         if (error == std::errc() && end == text.data() + text.size())
                             store(file, GameOptions::Option::GuiScale, value);
                     },
-                    [] { return std::vector<std::string>{"自动", "1x", "2x", "3x", "4x", "5x", "6x"}; });
+                    [autoKey] { return std::vector<std::string>{autoKey, "1x", "2x", "3x", "4x", "5x", "6x"}; });
+            choice->labelWith([autoKey](const std::string& option) {
+                return option == autoKey ? std::string(I18n::tr(autoKey)) : option;
+            });
             float x = Page::controlRight() - SELECT_W;
             SelectWidget widget(name, choice);
             widget.bounds(x, rowY + Page::FIELD_Y, SELECT_W, Page::FIELD_H).block(blocked);
@@ -86,13 +92,16 @@ namespace GameOptionRows {
     void caption(const std::string& title, const std::filesystem::path& file, const std::string& note, float y) {
         Page::caption(title, y);
         bool running = GameOptions::inUse(file);
-        std::string text = running ? std::string("游戏正在使用这些设置，退出游戏后才能修改") : note;
+        std::string text = running ? std::string(I18n::tr("ui.settings.game.options.in_use_note")) : note;
         if (text.empty()) {
             return;
         }
         uint32_t color = running ? UiTheme::warning() : UiTheme::textMuted();
-        float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-        UiRender::textY(text, Page::right() - 2.0f - w, y + 2.0f, 16.0f, color, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+        float titleEnd = Page::columnLeft() + 2.0f + UiFont::width(title, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
+        std::string shown = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL,
+                                           std::max(0.0f, Page::right() - 2.0f - titleEnd));
+        float w = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+        UiRender::textY(shown, Page::right() - 2.0f - w, y + 2.0f, 16.0f, color, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
     }
 
     void draw(const std::string& id, const std::filesystem::path& file, float y, bool blocked) {

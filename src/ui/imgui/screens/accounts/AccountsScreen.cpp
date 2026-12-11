@@ -101,7 +101,7 @@ namespace AccountsScreen {
                                     }
                                 }));
                             } else {
-                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.refresh")), 0xf2f1, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.refresh")), 0xf2f1, [key] {
                                                     Accounts::refresh(key);
                                                 })->enabledIf([key] { return !Accounts::busy(key); }));
                             }
@@ -113,7 +113,7 @@ namespace AccountsScreen {
                                             Accounts::startLogin();
                                         })->enabledIf([] { return Accounts::login() == Accounts::Login::Idle; }));
                             } else {
-                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.refresh")), 0xf2f1, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.refresh")), 0xf2f1, [key] {
                                                     Accounts::refresh(key);
                                                 })->enabledIf([key] { return !Accounts::busy(key); }));
                                 items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.title")), 0xf553, [key] {
@@ -461,7 +461,7 @@ namespace AccountsScreen {
             }
             const int ADD_GLYPH = 0xf234;
             const int IMPORT_GLYPH = 0xf56f;
-            std::string add(I18n::tr("ui.accounts.add"));
+            std::string add(I18n::tr("common.add"));
             float addW = Page::buttonWidth(add, ADD_GLYPH);
             float addX = Page::right() - addW;
             if (Page::button("accounts#add", add, addX, actionY(), addW, true, blocked, ADD_GLYPH) || addPending) {
@@ -1501,7 +1501,7 @@ namespace AccountsScreen {
                 cy += LOGIN_NOTE;
             }
             cy += 18.0f;
-            if (Page::button("accounts#offline#submit", std::string(I18n::tr("ui.accounts.add")), left, cy, width, true,
+            if (Page::button("accounts#offline#submit", std::string(I18n::tr("common.add")), left, cy, width, true,
                              false, 0xf234, LOGIN_FIELD)) {
                 submitOffline();
             }

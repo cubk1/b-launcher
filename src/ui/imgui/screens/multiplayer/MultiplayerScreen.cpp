@@ -712,7 +712,7 @@ namespace MultiplayerScreen {
                 right = menuX - 4.0f;
             }
             if (!member.online) {
-                valueText(std::string(I18n::tr("ui.multiplayer.member_offline")), right, x + 8.0f, rowY,
+                valueText(std::string(I18n::tr("accounts.kind.offline")), right, x + 8.0f, rowY,
                           UiTheme::textMuted());
             }
         }

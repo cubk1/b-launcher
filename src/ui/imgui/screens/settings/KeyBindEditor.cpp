@@ -26,6 +26,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/loader.hpp>
 
@@ -37,6 +38,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -54,7 +56,10 @@ namespace KeyBindEditor {
         constexpr float RAIL_MIN = 170.0f;
         constexpr float RAIL_MAX = 230.0f;
         constexpr float STICKY_GAP = 10.0f;
-        const char* const PAGES[] = {"键盘", "鼠标"};
+        const I18n::key_id PAGE_KEYS[] = {
+                I18n::key("ui.settings.keys.tab.keyboard"),
+                I18n::key("ui.settings.keys.tab.mouse"),
+        };
         constexpr float MOUSE_W = 3.1f;
         constexpr float MOUSE_H = 6.0f;
         constexpr float HEAD_H = 32.0f;
@@ -257,7 +262,7 @@ namespace KeyBindEditor {
             return KeyboardLayout::contains(key);
         }
 
-        Search& searchOf(const std::string& owner, const char* placeholder) {
+        Search& searchOf(const std::string& owner, std::string_view placeholderKey) {
             auto found = searches.find(owner);
             if (found != searches.end()) {
                 return found->second;
@@ -266,7 +271,8 @@ namespace KeyBindEditor {
             entry.owner = owner;
             entry.binding = std::make_shared<TextBinding>(
                     owner, [owner] { return searches[owner].text; },
-                    [owner](const std::string& text) { searches[owner].text = text; }, placeholder);
+                    [owner](const std::string& text) { searches[owner].text = text; }, std::string());
+            entry.binding->hintKey(std::string(placeholderKey));
             entry.binding->limit = 60;
             return entry;
         }
@@ -286,7 +292,7 @@ namespace KeyBindEditor {
 
         std::string keyTitle(const std::string& key) {
             std::string label = KeyBinds::keyLabel(key);
-            return key.rfind("key.mouse.", 0) == 0 ? label : label + " 键";
+            return key.rfind("key.mouse.", 0) == 0 ? label : I18n::trf("ui.settings.keys.key_title", label);
         }
 
         using Index = std::unordered_map<std::string, std::vector<const KeyBinds::Binding*>>;
@@ -424,7 +430,9 @@ namespace KeyBindEditor {
                 UiRender::unscissor();
                 float size = std::clamp(unit * 0.34f, 8.0f, UiWidgets::TEXT_SMALL);
                 float labelY = zone->y + zone->h * 0.52f + offset;
-                centredLabel(zone == &left ? "左键" : "右键", zone->x, labelY, zone->w, zone->h * 0.36f,
+                centredLabel(std::string(I18n::tr(zone == &left ? I18n::key("ui.settings.keys.mouse_left_short")
+                                                                : I18n::key("ui.settings.keys.mouse_right_short"))),
+                             zone->x, labelY, zone->w, zone->h * 0.36f,
                              count > 0 ? UiTheme::textPrimary() : UiTheme::textSecondary(), size);
                 UiRender::alphaMul = saved;
             }
@@ -465,13 +473,17 @@ namespace KeyBindEditor {
             return nullptr;
         }
 
-        float segmented(const std::string& id, const char* const* names, int count, int& current, float x, float y,
+        float segmented(const std::string& id, const I18n::key_id* keys, int count, int& current, float x, float y,
                         bool blocked) {
+            std::vector<std::string> names;
             std::vector<float> starts;
             std::vector<float> widths;
+            names.reserve((size_t) count);
             float cursor = x + 2.0f;
             for (int i = 0; i < count; i++) {
-                float w = UiFont::width(names[i], UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 32.0f;
+                std::string label(I18n::tr(keys[i]));
+                float w = UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 32.0f;
+                names.push_back(std::move(label));
                 starts.push_back(cursor);
                 widths.push_back(w);
                 cursor += w;
@@ -493,7 +505,7 @@ namespace KeyBindEditor {
                 bool hovered = !blocked && NewUi::hit(segmentX, y, w, Page::FIELD_H);
                 float near = 1.0f - std::clamp(std::fabs(slide - (float) i), 0.0f, 1.0f);
                 uint32_t rest = hovered ? UiTheme::textSecondary() : UiTheme::textMuted();
-                UiRender::textY(names[i], segmentX + 16.0f, y, Page::FIELD_H,
+                UiRender::textY(names[(size_t) i], segmentX + 16.0f, y, Page::FIELD_H,
                                 UiRender::mix(rest, UiTheme::textPrimary(), near), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
                 if (!blocked && NewUi::click(segmentX, y, w, Page::FIELD_H)) {
@@ -647,7 +659,7 @@ namespace KeyBindEditor {
             State& state = found->second;
             const std::string& editor = popover.editor;
             const KeyBinds::Table& table = KeyBinds::table(popover.file);
-            Search& adding = searchOf(editor + "#add", "搜索");
+            Search& adding = searchOf(editor + "#add", I18n::trKey("ui.panel.popup.search"));
             std::string wanted = liveText(adding);
             bool choosing = state.adding && state.addGroup.empty();
             const KeyBinds::Group* chosenGroup = state.adding ? groupOf(table, state.addGroup) : nullptr;
@@ -721,12 +733,13 @@ namespace KeyBindEditor {
 
             float innerX = x + 16.0f;
             float innerR = x + POP_W - 16.0f;
-            std::string title = choosing     ? std::string("选择模组")
+            std::string title = choosing     ? std::string(I18n::tr("ui.settings.keys.popover.select_mod"))
                     : chosenGroup != nullptr ? chosenGroup->label
                                              : keyTitle(popover.key);
             float titleX = innerX;
             if (state.adding) {
-                if (Page::iconButton(editor + "#pop#back", 0xf053, "返回", x + 8.0f, y + 8.0f, false)) {
+                if (Page::iconButton(editor + "#pop#back", 0xf053, std::string(I18n::tr("common.back")), x + 8.0f,
+                                     y + 8.0f, false)) {
                     if (choosing) {
                         state.adding = false;
                     } else {
@@ -746,7 +759,9 @@ namespace KeyBindEditor {
             UiRender::textY(UiFont::fitEnd(title, UiFont::MEDIUM, UiWidgets::TEXT_TITLE, innerR - titleX), titleX, y,
                             POP_HEAD, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_TITLE);
             if (!here.empty()) {
-                popover.note = std::to_string(here.size()) + " 个绑定";
+                popover.note = I18n::trf(here.size() == 1 ? I18n::key("ui.settings.keys.popover.binding_count_one")
+                                                          : I18n::key("ui.settings.keys.popover.binding_count_other"),
+                                         here.size());
             }
             float noteShown =
                     UiState::motion("keybinds#popover#note", !state.adding && !here.empty() ? 1.0f : 0.0f, 14.0f);
@@ -775,8 +790,8 @@ namespace KeyBindEditor {
                 if (emptiness > 0.001f) {
                     float savedEmpty = UiRender::alphaMul;
                     UiRender::alphaMul = savedEmpty * emptiness;
-                    UiRender::textY("没有绑定", innerX, listTop, areaH, UiTheme::textMuted(), UiFont::MEDIUM,
-                                    UiWidgets::TEXT_CONTROL);
+                    UiRender::textY(std::string(I18n::tr("ui.settings.keys.popover.no_bindings")), innerX, listTop,
+                                    areaH, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                     UiRender::alphaMul = savedEmpty;
                 }
                 if (!popover.rows.empty()) {
@@ -811,7 +826,8 @@ namespace KeyBindEditor {
                         UiWidgets::icon(Ui::glyph(0xf00d), removeX + 11.0f, contentY + POP_ROW * 0.5f,
                                         removeHovered ? UiTheme::danger() : UiTheme::textMuted(), 11.0f);
                         if (removeHovered) {
-                            Page::tooltip("解除绑定", removeX, removeY, 22.0f, 22.0f);
+                            Page::tooltip(std::string(I18n::tr("ui.settings.keys.popover.unbind")), removeX, removeY,
+                                          22.0f, 22.0f);
                         }
                         if (live && NewUi::click(removeX, removeY, 22.0f, 22.0f)) {
                             removed = row.id;
@@ -835,7 +851,8 @@ namespace KeyBindEditor {
                     }
                 }
             } else if (rowCount == 0) {
-                std::string empty = choosing ? "没有匹配的模组" : "没有可添加的绑定";
+                std::string empty(I18n::tr(choosing ? I18n::key("ui.settings.keys.popover.no_matching_mods")
+                                                    : I18n::key("ui.settings.keys.popover.no_addable_bindings")));
                 UiRender::textY(empty, innerX, listTop, POP_ROW, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
             } else {
@@ -909,7 +926,7 @@ namespace KeyBindEditor {
                 }
             }
             if (!state.adding) {
-                std::string add = "添加";
+                std::string add(I18n::tr("common.add"));
                 float addW = Page::buttonWidth(add, 0xf067);
                 float addY = y + h - POP_FOOT + (POP_FOOT - Page::FIELD_H) * 0.5f;
                 if (Page::button(editor + "#pop#add", add, innerR - addW, addY, addW, true, false, 0xf067)) {
@@ -927,8 +944,8 @@ namespace KeyBindEditor {
         }
 
         void copyBody(float x, float y, float w, float h) {
-            UiRender::textY("复制按键绑定到", x + 20.0f, y + 16.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            Page::TITLE_SIZE);
+            UiRender::textY(std::string(I18n::tr("ui.settings.keys.copy.title")), x + 20.0f, y + 16.0f, 24.0f,
+                            UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             float top = y + 56.0f;
             float bottom = y + h - 64.0f;
             constexpr float ROW = 36.0f;
@@ -937,8 +954,8 @@ namespace KeyBindEditor {
                 chosen += row.chosen ? 1 : 0;
             }
             if (copyRows.empty()) {
-                UiRender::textY("没有其他使用独立设置的实例", x + 20.0f, top + 20.0f, 24.0f, UiTheme::textMuted(),
-                                UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(std::string(I18n::tr("ui.settings.keys.copy.empty")), x + 20.0f, top + 20.0f, 24.0f,
+                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             } else {
                 float listX = x + 12.0f;
                 float listW = w - 24.0f - 10.0f;
@@ -976,7 +993,11 @@ namespace KeyBindEditor {
                 scroll.end();
             }
             float buttonY = y + h - 20.0f - Page::FIELD_H;
-            std::string label = chosen > 0 ? "复制到 " + std::to_string(chosen) + " 处" : std::string("复制");
+            std::string label = chosen > 0
+                    ? I18n::trf(chosen == 1 ? I18n::key("ui.settings.keys.copy.confirm_count_one")
+                                            : I18n::key("ui.settings.keys.copy.confirm_count_other"),
+                                chosen)
+                    : std::string(I18n::tr("common.copy"));
             float copyW = std::max(88.0f, Page::buttonWidth(label));
             float copyX = x + w - 20.0f - copyW;
             if (Page::button("keybinds#copy#confirm", label, copyX, buttonY, copyW, true, chosen == 0)) {
@@ -989,15 +1010,20 @@ namespace KeyBindEditor {
                 std::string error = KeyBinds::copy(copyFrom, targets);
                 Dialog::close();
                 if (error.empty()) {
-                    Notices::add(Notices::Kind::Done, "已复制按键绑定到 " + std::to_string(targets.size()) + " 处",
+                    Notices::add(Notices::Kind::Done,
+                                 I18n::trf(targets.size() == 1 ? I18n::key("ui.settings.keys.copy.done_one")
+                                                               : I18n::key("ui.settings.keys.copy.done_other"),
+                                           targets.size()),
                                  3000);
                 } else {
                     Notices::add(Notices::Kind::Failed, error, 5000);
                 }
                 return;
             }
-            float cancelW = Page::buttonWidth("取消");
-            if (Page::button("keybinds#copy#cancel", "取消", copyX - 8.0f - cancelW, buttonY, cancelW, false, false)) {
+            std::string cancelLabel(I18n::tr("common.cancel"));
+            float cancelW = Page::buttonWidth(cancelLabel);
+            if (Page::button("keybinds#copy#cancel", cancelLabel, copyX - 8.0f - cancelW, buttonY, cancelW, false,
+                             false)) {
                 Dialog::close();
             }
         }
@@ -1102,7 +1128,7 @@ namespace KeyBindEditor {
         for (const auto& item : byKey) {
             conflicts += clashes(item.second) ? 1 : 0;
         }
-        Search& search = searchOf(id + "#search", "搜索按键绑定");
+        Search& search = searchOf(id + "#search", I18n::trKey("ui.settings.keys.search_hint"));
         std::string query = liveText(search);
         bool searching = !query.empty();
         std::unordered_set<std::string> matched;
@@ -1149,17 +1175,18 @@ namespace KeyBindEditor {
         bool under = blocked || outside;
         float y = body.top - body.offset;
 
-        UiRender::textY(UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, width * 0.6f), left + 2.0f, y,
-                        HEAD_H - 8.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-        std::string copyLabel = "复制到其他实例";
+        std::string copyLabel(I18n::tr("ui.settings.keys.copy_to_other"));
         float copyW = Page::buttonWidth(copyLabel, 0xf0c5);
+        UiRender::textY(
+                UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, std::max(0.0f, width - copyW - 14.0f)),
+                left + 2.0f, y, HEAD_H - 8.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
         if (Page::button(id + "#copy", copyLabel, left + width - copyW, y + (HEAD_H - 8.0f - Page::FIELD_H) * 0.5f,
                          copyW, false, under || table.bindings.empty(), 0xf0c5)) {
             openCopy(file);
         }
         y += HEAD_H;
         int page = state.page;
-        segmented(id + "#page", PAGES, 2, page, left, y, under);
+        segmented(id + "#page", PAGE_KEYS, 2, page, left, y, under);
         if (page != state.page) {
             state.page = page;
             state.selected.clear();
@@ -1236,13 +1263,20 @@ namespace KeyBindEditor {
         }
         y += boardH + 14.0f;
 
-        TextFieldWidget field(search.binding);
-        field.box(left, y, SEARCH_W, Page::FIELD_H).bounds(left, y, SEARCH_W, Page::FIELD_H).block(under);
-        field.paint();
-        std::string total = "共 " + std::to_string(table.bindings.size()) + " 个绑定";
-        std::string conflict = conflicts > 0 ? "，" + std::to_string(conflicts) + " 个按键有冲突" : std::string();
+        std::string total = I18n::trf(table.bindings.size() == 1 ? I18n::key("ui.settings.keys.total_count_one")
+                                                                 : I18n::key("ui.settings.keys.total_count_other"),
+                                      table.bindings.size());
+        std::string conflict = conflicts > 0
+                ? I18n::trf(conflicts == 1 ? I18n::key("ui.settings.keys.conflict_count_one")
+                                           : I18n::key("ui.settings.keys.conflict_count_other"),
+                            conflicts)
+                : std::string();
         float totalW = UiFont::width(total, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         float conflictW = UiFont::width(conflict, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+        float searchW = std::min(SEARCH_W, std::max(140.0f, width - totalW - conflictW - (table.naming ? 32.0f : 16.0f)));
+        TextFieldWidget field(search.binding);
+        field.box(left, y, searchW, Page::FIELD_H).bounds(left, y, searchW, Page::FIELD_H).block(under);
+        field.paint();
         float countsX = left + width - totalW - conflictW;
         UiRender::textY(total, countsX, y, Page::FIELD_H, UiTheme::textMuted(), UiFont::MEDIUM,
                         UiWidgets::TEXT_CONTROL);
@@ -1256,9 +1290,10 @@ namespace KeyBindEditor {
         y += Page::FIELD_H + 12.0f;
 
         if (tabs.empty()) {
-            std::string text = !table.exists ? "还没有按键设置，启动一次游戏后就会生成"
-                    : searching              ? "没有找到“" + query + "”"
-                                             : "没有按键绑定";
+            std::string text = !table.exists ? std::string(I18n::tr("ui.settings.keys.empty_uncreated"))
+                    : searching              ? I18n::trf("ui.settings.screen.no_results", query)
+                                             : std::string(I18n::tr("ui.settings.keys.empty"));
+            text = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, std::max(0.0f, width - 32.0f));
             float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(text, left + (width - textW) * 0.5f, y + 20.0f, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
@@ -1324,7 +1359,8 @@ namespace KeyBindEditor {
                 bool capturing = state.capturing == binding.id;
                 bool isBound = KeyBinds::bound(binding.key);
                 bool clash = isBound && binding.conflict;
-                std::string cap = capturing ? std::string("按下按键，Esc 解除绑定") : KeyBinds::bindingLabel(binding);
+                std::string cap = capturing ? std::string(I18n::tr("ui.settings.keys.capture_prompt"))
+                                            : KeyBinds::bindingLabel(binding);
                 float capW = std::max(64.0f, UiFont::width(cap, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 20.0f);
                 float capX = listX + rowW - 12.0f - capW;
                 float capY = rowY + (Page::ROW_H - 24.0f) * 0.5f;
@@ -1353,10 +1389,11 @@ namespace KeyBindEditor {
                 float room = capX - 14.0f - nameX;
                 bool showCategory = binding.group == KeyBinds::VANILLA_GROUP;
                 float categoryW = showCategory
-                        ? std::min(UiFont::width(binding.category, UiFont::MEDIUM, UiWidgets::TEXT_SMALL), room * 0.4f)
+                        ? std::min(UiFont::width(binding.category, UiFont::MEDIUM, UiWidgets::TEXT_SMALL),
+                                   std::max(0.0f, room * 0.4f))
                         : 0.0f;
                 std::string name = UiFont::fitEnd(binding.name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                                  std::max(40.0f, room - categoryW - 12.0f));
+                                                  std::max(0.0f, room - categoryW - 12.0f));
                 float nameW = UiFont::width(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(name, nameX, rowY, Page::ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
@@ -1404,8 +1441,9 @@ namespace KeyBindEditor {
 
     bool page(const std::string& id, const std::filesystem::path& file, bool legacy, const std::string& note,
               bool blocked) {
-        Page::title("按键绑定", Page::left() + 30.0f, Page::top());
+        Page::title(std::string(I18n::tr("system.features.section_keys")), Page::left() + 30.0f, Page::top());
         draw(id, file, legacy, note, Page::top() + 44.0f, blocked);
-        return Page::back(id + "#back", "返回", Page::left() - 4.0f, Page::top() - 2.0f, blocked);
+        return Page::back(id + "#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f, Page::top() - 2.0f,
+                          blocked);
     }
 }

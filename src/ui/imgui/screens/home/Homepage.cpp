@@ -32,6 +32,7 @@
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
@@ -72,14 +73,18 @@ namespace Homepage {
         struct Preset {
             const char* id;
             const char* legacyName;
+            I18n::key_id labelKey;
             const char* url;
         };
 
         const Preset PRESETS[] = {
-                {"preset:news", "Minecraft 新闻", "https://news.bugjump.net/"},
-                {"preset:modpack_daily", "每日整合包推荐", "https://pclsub.sodamc.com/"},
-                {"preset:skin_daily", "Minecraft 皮肤推荐", "https://forgepixel.com/pcl_sub_file"},
-                {"preset:modpack_engine", "整合包推荐引擎", "https://qawsedrftgyhujiko.fun/pcl2/Custom.xaml"},
+                {"preset:news", "Minecraft 新闻", I18n::key("ui.home.preset.news"), "https://news.bugjump.net/"},
+                {"preset:modpack_daily", "每日整合包推荐", I18n::key("ui.home.preset.modpack_daily"),
+                 "https://pclsub.sodamc.com/"},
+                {"preset:skin_daily", "Minecraft 皮肤推荐", I18n::key("ui.home.preset.skin_daily"),
+                 "https://forgepixel.com/pcl_sub_file"},
+                {"preset:modpack_engine", "整合包推荐引擎", I18n::key("ui.home.preset.modpack_engine"),
+                 "https://qawsedrftgyhujiko.fun/pcl2/Custom.xaml"},
         };
         constexpr int PRESET_COUNT = (int) (sizeof(PRESETS) / sizeof(PRESETS[0]));
         const char* const OPTION_NONE = "none";
@@ -153,7 +158,7 @@ namespace Homepage {
 
         void run(AsyncTasks::Work work) {
             tasks.run(std::move(work), [](const std::string& text) -> Continuation {
-                return [text] { notify("主页出错：" + text, true); };
+                return [text] { notify(I18n::trf("ui.home.page.error", text), true); };
             });
         }
 
@@ -288,7 +293,9 @@ namespace Homepage {
             auto doc = std::make_unique<XamlView::Document>();
             view.error.clear();
             if (!doc->load(replaceMarks(view.text), view.id + "#" + std::to_string(++serial))) {
-                view.error = (view.title.empty() ? "主页内容有误：" : "页面内容有误：") + doc->error();
+                view.error = I18n::trf(view.title.empty() ? I18n::key("ui.home.page.invalid_home")
+                                                          : I18n::key("ui.home.page.invalid_page"),
+                                       doc->error());
                 view.doc.reset();
                 return;
             }
@@ -320,13 +327,13 @@ namespace Homepage {
                 view.location = path;
                 if (path.empty()) {
                     view.doc.reset();
-                    view.error = "还没有选择本地主页文件";
+                    view.error = std::string(I18n::tr("ui.home.page.no_local_file"));
                     return;
                 }
                 auto data = blb::fs::read_file(blb::path_from_utf8(path));
                 if (!data) {
                     view.doc.reset();
-                    view.error = "无法读取 " + path;
+                    view.error = I18n::trf("ui.home.page.read_failed", path);
                     return;
                 }
                 view.text = std::move(*data);
@@ -345,7 +352,7 @@ namespace Homepage {
             view.location = address;
             if (address.empty()) {
                 view.doc.reset();
-                view.error = "还没有填写主页网址";
+                view.error = std::string(I18n::tr("ui.home.page.no_url"));
                 return;
             }
             std::filesystem::path cached = cacheFile(address);
@@ -370,7 +377,7 @@ namespace Homepage {
                     view.loading = false;
                     if (!data) {
                         if (!view.doc) {
-                            view.error = "主页加载失败：" + error;
+                            view.error = I18n::trf("ui.home.page.load_home_failed", error);
                         }
                         return;
                     }
@@ -401,12 +408,12 @@ namespace Homepage {
         void openHelp(const std::string& target) {
             std::string address = Ui::trim(target);
             if (!remote(address)) {
-                notify("暂不支持 PCL 内置的帮助页面：" + address, false);
+                notify(I18n::trf("ui.home.page.unsupported_builtin_help", address), false);
                 return;
             }
             auto view = std::make_unique<View>();
             view->id = "help" + std::to_string(++serial);
-            view->title = "正在加载";
+            view->title = std::string(I18n::tr("ui.home.page.loading"));
             view->location = address;
             view->loading = true;
             std::string id = view->id;
@@ -447,9 +454,9 @@ namespace Homepage {
                         }
                         View& view = *views[i];
                         view.loading = false;
-                        view.title = title.empty() ? std::string("帮助") : std::move(title);
+                        view.title = title.empty() ? std::string(I18n::tr("ui.home.page.help")) : std::move(title);
                         if (!data) {
-                            view.error = "页面加载失败：" + error;
+                            view.error = I18n::trf("ui.home.page.load_page_failed", error);
                             return;
                         }
                         view.text = std::move(*data);
@@ -484,11 +491,11 @@ namespace Homepage {
                 }
             }
             if (chosen == nullptr) {
-                notify("没有找到版本 " + version + "，请先安装它", true);
+                notify(I18n::trf("ui.home.action.version_not_found", version), true);
                 return;
             }
             if (Game::state(chosen->key) != Game::State::Idle) {
-                notify(chosen->info.id + " 已在启动或运行中", false);
+                notify(I18n::trf("launch.shortcut.already_running", chosen->info.id), false);
                 return;
             }
             Instances::select(chosen->key);
@@ -503,7 +510,7 @@ namespace Homepage {
                 return;
             }
             if (!Platform::webUrl(address)) {
-                notify("不支持的下载链接", true);
+                notify(std::string(I18n::tr("ui.home.action.unsupported_download_url")), true);
                 return;
             }
             if (name.empty()) {
@@ -515,22 +522,26 @@ namespace Homepage {
             if (!blb::fs::safe_filename(name)) {
                 name = "download";
             }
+            std::wstring saveTitle = I18n::trw("ui.home.action.save_file_title");
             std::optional<std::filesystem::path> target =
-                    Platform::pickSaveFile(Platform::userDirectory() / blb::path_from_utf8(name), L"保存文件");
+                    Platform::pickSaveFile(Platform::userDirectory() / blb::path_from_utf8(name), saveTitle.c_str());
             if (!target) {
                 return;
             }
-            notify("开始下载 " + name, false);
+            notify(I18n::trf("ui.home.action.download_started", name), false);
             std::filesystem::path path = *target;
             run([address, path](blb::cancellation_token token) -> Continuation {
                 std::string error;
                 std::optional<std::string> bytes = fetch(address, token, error);
                 bool ok = bytes && blb::fs::write_file_atomic(path, *bytes);
                 if (bytes && !ok) {
-                    error = "无法写入文件";
+                    error = std::string(I18n::tr("ui.home.action.write_failed"));
                 }
                 std::string shown = Platform::display(path);
-                return [ok, error = std::move(error), shown = std::move(shown)] { notify(ok ? "已保存到 " + shown : "下载失败：" + error, !ok); };
+                return [ok, error = std::move(error), shown = std::move(shown)] {
+                    notify(ok ? I18n::trf("ui.home.action.saved_to", shown) : I18n::trf("common.download_failed", error),
+                           !ok);
+                };
             });
         }
 
@@ -541,7 +552,10 @@ namespace Homepage {
             if (path.empty()) {
                 return;
             }
-            showModal("运行程序", "主页请求运行：\n" + path + (args.empty() ? std::string() : " " + args), "运行",
+            std::string command = path + (args.empty() ? std::string() : " " + args);
+            showModal(std::string(I18n::tr("ui.home.modal.run_title")),
+                      I18n::trf("ui.home.modal.run_prompt", command),
+                      std::string(I18n::tr("ui.home.modal.run_confirm")),
                       [path, args] {
 #if defined(_WIN32)
                           std::wstring file = blb::path_from_utf8(path).wstring();
@@ -584,10 +598,12 @@ namespace Homepage {
                     Platform::openUrl(Ui::trim(data));
                 } else if (type == "复制文本") {
                     UiInput::setClipboard(data);
-                    notify("已复制到剪贴板", false);
+                    notify(std::string(I18n::tr("instances.screenshots.copied")), false);
                 } else if (type == "弹出窗口") {
                     size_t bar = data.find('|');
-                    std::string title = bar == std::string::npos ? std::string("提示") : data.substr(0, bar);
+                    std::string title =
+                            bar == std::string::npos ? std::string(I18n::tr("ui.home.modal.notice_title"))
+                                                     : data.substr(0, bar);
                     std::string text = bar == std::string::npos ? data : data.substr(bar + 1);
                     showModal(unescape(title), unescape(text), std::string(), nullptr);
                 } else if (type == "刷新主页") {
@@ -620,9 +636,11 @@ namespace Homepage {
                         MainWindow::showDownloads();
                     }
                 } else if (type == "内存优化" || type == "清理垃圾") {
-                    notify(std::string(About::NAME) + " 没有" + type + "功能", false);
+                    std::string feature(I18n::tr(type == "内存优化" ? I18n::key("ui.home.action.feature_memory_optimize")
+                                                                    : I18n::key("ui.home.action.feature_cleanup")));
+                    notify(I18n::trf("ui.home.action.no_feature", std::string(About::NAME), feature), false);
                 } else if (!type.empty()) {
-                    notify("暂不支持主页事件：" + type, false);
+                    notify(I18n::trf("ui.home.action.unsupported_event", type), false);
                 }
             }
             if (refresh && !views.empty() && !views.back()->text.empty()) {
@@ -660,7 +678,8 @@ namespace Homepage {
             float y = std::max(panel.y + 20.0f, panel.y + (panel.h - h) * 0.5f);
             UiRender::roundRect(x, y, w, h, 12.0f, UiTheme::surface());
             UiRender::outline(x, y, w, h, 12.0f, UiTheme::border(UiTheme::outlineSoft()));
-            UiRender::textY(modal.title, x + 20.0f, y + 20.0f, 24.0f, UiTheme::textPrimary(), UiFont::BOLD, 15.0f);
+            UiRender::textY(UiFont::fitEnd(modal.title, UiFont::BOLD, 15.0f, w - 40.0f), x + 20.0f, y + 20.0f, 24.0f,
+                            UiTheme::textPrimary(), UiFont::BOLD, 15.0f);
             float ty = y + 20.0f + 24.0f + 8.0f;
             for (const std::string& line : lines) {
                 UiRender::textY(line, x + 20.0f, ty, lineH, UiTheme::textSecondary(), UiFont::MEDIUM,
@@ -672,20 +691,22 @@ namespace Homepage {
             bool close = false;
             std::function<void()> pendingAction;
             if (modal.action) {
+                std::string cancel(I18n::tr("common.cancel"));
                 float confirmW = std::max(72.0f, Page::buttonWidth(modal.confirm));
-                float cancelW = std::max(72.0f, Page::buttonWidth("取消"));
+                float cancelW = std::max(72.0f, Page::buttonWidth(cancel));
                 if (Page::button("homepage#modal#confirm", modal.confirm, right - confirmW, by, confirmW, true,
                                  blocked)) {
                     pendingAction = modal.action;
                     close = true;
                 }
-                if (Page::button("homepage#modal#cancel", "取消", right - confirmW - 8.0f - cancelW, by, cancelW, false,
+                if (Page::button("homepage#modal#cancel", cancel, right - confirmW - 8.0f - cancelW, by, cancelW, false,
                                  blocked)) {
                     close = true;
                 }
             } else {
-                float okW = std::max(72.0f, Page::buttonWidth("确定"));
-                if (Page::button("homepage#modal#ok", "确定", right - okW, by, okW, true, blocked)) {
+                std::string ok(I18n::tr("ui.home.modal.ok"));
+                float okW = std::max(72.0f, Page::buttonWidth(ok));
+                if (Page::button("homepage#modal#ok", ok, right - okW, by, okW, true, blocked)) {
                     close = true;
                 }
             }
@@ -753,19 +774,19 @@ namespace Homepage {
 
     std::string optionLabel(const std::string& optionId) {
         if (optionId == OPTION_NONE) {
-            return "无";
+            return std::string(I18n::tr("common.none"));
         }
         if (optionId == OPTION_ANNOUNCEMENT) {
-            return "公告";
+            return std::string(I18n::tr("ui.home.source.announcement"));
         }
         if (optionId == OPTION_FILE) {
-            return "本地文件";
+            return std::string(I18n::tr("ui.home.source.file"));
         }
         if (optionId == OPTION_URL) {
-            return "自定义网址";
+            return std::string(I18n::tr("ui.home.source.url"));
         }
         int found = findPreset(optionId);
-        return found >= 0 ? std::string(PRESETS[found].legacyName) : optionId;
+        return found >= 0 ? std::string(I18n::tr(PRESETS[found].labelKey)) : optionId;
     }
 
     std::string presetOptionFor(const std::string& storedPreset) {
@@ -958,7 +979,7 @@ namespace Homepage {
                 y += 22.0f;
             }
             if (source() != SOURCE_NONE) {
-                std::string retry = "重试";
+                std::string retry(I18n::tr("common.retry"));
                 float w = std::max(72.0f, Page::buttonWidth(retry));
                 if (Page::button("homepage#retry", retry, left + (width - w) * 0.5f, y + 12.0f, w, false, covered)) {
                     if (views.size() > 1) {

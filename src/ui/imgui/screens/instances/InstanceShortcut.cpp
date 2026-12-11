@@ -18,6 +18,8 @@
 #include "ui/imgui/widget/SelectWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -33,8 +35,6 @@ namespace InstanceShortcut {
         constexpr float SELECT_W = 180.0f;
         constexpr float PREVIEW = 22.0f;
         constexpr int PREVIEW_PIXELS = 64;
-        // In the order of Shortcuts::Icon.
-        const char* const ICON_LABELS[] = {"启动器图标", "实例图标", "自定义图片"};
         struct Preview {
             std::filesystem::path file;
             uint32_t texture = 0;
@@ -61,7 +61,7 @@ namespace InstanceShortcut {
 
         void iconRow(const Instances::Entry& entry, float rowY, bool blocked) {
             const std::string key = entry.key;
-            Page::label("图标", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.shortcut.icon")), rowY);
             float selectX = Page::controlRight() - SELECT_W;
             float previewX = selectX - 12.0f - PREVIEW;
             float previewY = rowY + (Page::ROW_H - PREVIEW) * 0.5f;
@@ -77,28 +77,28 @@ namespace InstanceShortcut {
                     UiRender::texture(texture, previewX, previewY, PREVIEW, PREVIEW);
                 }
             }
-            auto choice = std::make_shared<ModeBinding>(
-                    "shortcut#icon#" + key,
-                    [key] { return std::string(ICON_LABELS[(int) Shortcuts::draft(key).icon]); },
-                    [key](const std::string& label) {
-                        for (int i = 0; i < (int) std::size(ICON_LABELS); i++) {
-                            if (label == ICON_LABELS[i]) {
-                                Shortcuts::draft(key).icon = (Shortcuts::Icon) i;
-                            }
-                        }
+            auto choice = ModeBinding::mappedTranslated<Shortcuts::Icon>(
+                    "shortcut#icon#" + key, [key] { return Shortcuts::draft(key).icon; },
+                    [key](Shortcuts::Icon icon) { Shortcuts::draft(key).icon = icon; },
+                    {
+                            {Shortcuts::Icon::Launcher, "ui.instances.shortcut.icon_launcher"},
+                            {Shortcuts::Icon::Instance, "ui.instances.shortcut.icon_instance"},
+                            {Shortcuts::Icon::Custom, "ui.instances.shortcut.icon_custom"},
                     },
-                    [] { return std::vector<std::string>(std::begin(ICON_LABELS), std::end(ICON_LABELS)); });
+                    "ui.instances.shortcut.icon_instance");
             SelectWidget widget("shortcut#icon#" + key, choice);
             widget.bounds(selectX, rowY + Page::FIELD_Y, SELECT_W, Page::FIELD_H).block(blocked);
             widget.paint();
         }
 
         void fileRow(const std::string& key, float rowY, bool blocked) {
-            const std::string label = "图标文件";
+            std::string label(I18n::tr("ui.instances.shortcut.icon_file"));
             Page::label(label, rowY);
             Shortcuts::Draft& draft = Shortcuts::draft(key);
             float pickX = Page::controlRight() - 27.0f;
-            if (Page::iconButton("shortcut#pick#" + key, 0xf07c, "选择图标", pickX, rowY + 6.0f, blocked)) {
+            if (Page::iconButton("shortcut#pick#" + key, 0xf07c,
+                                 std::string(I18n::tr("ui.instances.shortcut.pick_icon")), pickX, rowY + 6.0f,
+                                 blocked)) {
                 std::filesystem::path start = draft.custom.empty() ? Platform::userDirectory() : draft.custom;
                 if (std::optional<std::filesystem::path> picked = Platform::pickIcon(start)) {
                     draft.custom = *picked;
@@ -108,7 +108,7 @@ namespace InstanceShortcut {
             float labelRight =
                     Page::left() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
             std::string shown = draft.custom.empty()
-                    ? std::string("未选择")
+                    ? std::string(I18n::tr("common.not_selected"))
                     : UiFont::fitStart(Platform::display(draft.custom), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
                                        std::max(0.0f, right - labelRight));
             float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -117,7 +117,7 @@ namespace InstanceShortcut {
         }
 
         void headlessRow(const std::string& key, float rowY, bool blocked) {
-            Page::label("不显示启动器窗口", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.shortcut.headless")), rowY);
             std::string id = "shortcut#headless#" + key;
             auto flag = std::make_shared<FlagBinding>(
                     id, [key] { return Shortcuts::draft(key).headless; },
@@ -133,9 +133,9 @@ namespace InstanceShortcut {
     bool draw(const Instances::Entry& entry) {
         const std::string& key = entry.key;
         bool covered = NewUi::overlayCoversMouse();
-        bool back = Page::back("shortcut#back", "返回", Page::left() - 4.0f, Page::top() - 2.0f, covered);
-        const char* title = "生成快捷方式";
-        Page::title(title, Page::left() + 30.0f, Page::top());
+        bool back = Page::back("shortcut#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f,
+                               Page::top() - 2.0f, covered);
+        Page::title(std::string(I18n::tr("ui.instances.shortcut.title")), Page::left() + 30.0f, Page::top());
 
         bool custom = Shortcuts::draft(key).icon == Shortcuts::Icon::Custom;
         int rows = custom ? 3 : 2;
@@ -145,7 +145,7 @@ namespace InstanceShortcut {
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
-        Page::caption("快捷方式", y);
+        Page::caption(std::string(I18n::tr("ui.instances.shortcut.section")), y);
         float rowY = y + Page::CAPTION_H;
         Page::card(rowY, rows);
         iconRow(entry, rowY, blocked);
@@ -157,8 +157,9 @@ namespace InstanceShortcut {
         headlessRow(key, rowY, blocked);
         body.end();
 
-        float w = std::max(88.0f, Page::buttonWidth("生成", 0xf108));
-        if (Page::button("shortcut#go", "生成", Page::right() - w, buttonTop, w, true, covered, 0xf108) &&
+        std::string createLabel(I18n::tr("ui.instances.shortcut.create"));
+        float w = std::max(88.0f, Page::buttonWidth(createLabel, 0xf108));
+        if (Page::button("shortcut#go", createLabel, Page::right() - w, buttonTop, w, true, covered, 0xf108) &&
             Shortcuts::create(key)) {
             back = true;
         }

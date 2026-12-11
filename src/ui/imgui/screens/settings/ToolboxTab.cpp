@@ -24,6 +24,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -44,7 +45,20 @@ namespace ToolboxTab {
         const char* const URL_OWNER = "settings#tools#url";
         const char* const FOLDER_OWNER = "settings#tools#folder";
         const char* const NAME_OWNER = "settings#tools#name";
-        constexpr float LABEL_OFFSET = 100.0f;
+
+        float labelOffset() {
+            static constexpr I18n::key_id keys[] = {
+                    I18n::key("ui.settings.toolbox.download_url"),
+                    I18n::key("ui.settings.toolbox.save_to"),
+                    I18n::key("ui.settings.toolbox.filename"),
+            };
+            float maxW = 0.0f;
+            for (I18n::key_id key : keys) {
+                maxW = std::max(maxW,
+                                UiFont::width(std::string(I18n::tr(key)), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL));
+            }
+            return std::max(100.0f, 16.0f + maxW + 16.0f);
+        }
 
         std::string urlText;
         std::string folderText;
@@ -66,7 +80,8 @@ namespace ToolboxTab {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         FOLDER_OWNER, [] { return folderText; },
-                        [](const std::string& text) { folderText = Ui::trim(text); }, "保存文件夹");
+                        [](const std::string& text) { folderText = Ui::trim(text); }, "");
+                binding->hintKey(std::string(I18n::trKey("ui.settings.toolbox.folder_hint")));
                 binding->limit = 1024;
                 return binding;
             }();
@@ -77,7 +92,8 @@ namespace ToolboxTab {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         NAME_OWNER, [] { return nameText; }, [](const std::string& text) { nameText = Ui::trim(text); },
-                        "自动根据地址生成");
+                        "");
+                binding->hintKey(std::string(I18n::trKey("ui.settings.toolbox.filename_hint")));
                 binding->limit = 255;
                 return binding;
             }();
@@ -123,22 +139,30 @@ namespace ToolboxTab {
             if (prepared.exists) {
                 Dialog::open("settings#tools#overwrite", 480.0f, 164.0f,
                              [url, target](float x, float y, float w, float h) {
-                                 UiRender::textY("覆盖已有文件？", x + 20.0f, y + 20.0f, 24.0f,
-                                                 UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
+                                 UiRender::textY(std::string(I18n::tr("ui.settings.toolbox.overwrite_title")),
+                                                 x + 20.0f, y + 20.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
+                                                 Page::TITLE_SIZE);
                                  std::string path = UiFont::fitStart(Platform::display(target), UiFont::MEDIUM,
                                                                      UiWidgets::TEXT_CONTROL, w - 40.0f);
                                  UiRender::textY(path, x + 20.0f, y + 52.0f, 22.0f, UiTheme::textMuted(),
                                                  UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                                 UiRender::textY("原文件将被替换。", x + 20.0f, y + 78.0f, 22.0f,
-                                                 UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                                 UiRender::textY(std::string(I18n::tr("ui.settings.toolbox.overwrite_body")), x + 20.0f,
+                                                 y + 78.0f, 22.0f, UiTheme::textMuted(), UiFont::MEDIUM,
+                                                 UiWidgets::TEXT_CONTROL);
                                  float buttonY = y + h - 20.0f - Page::FIELD_H;
-                                 if (Page::button("settings#tools#overwrite#cancel", "取消", x + w - 204.0f,
-                                                  buttonY, 72.0f, false, false)) {
+                                 std::string cancelText(I18n::tr("common.cancel"));
+                                 std::string confirmText(I18n::tr("ui.settings.toolbox.overwrite_confirm"));
+                                 float confirmW = std::max(100.0f, Page::buttonWidth(confirmText));
+                                 float cancelW = std::max(72.0f, Page::buttonWidth(cancelText));
+                                 float confirmX = x + w - 20.0f - confirmW;
+                                 float cancelX = confirmX - 12.0f - cancelW;
+                                 if (Page::button("settings#tools#overwrite#cancel", cancelText, cancelX, buttonY,
+                                                  cancelW, false, false)) {
                                      Dialog::close();
                                      return;
                                  }
-                                 if (Page::button("settings#tools#overwrite#confirm", "覆盖下载", x + w - 120.0f,
-                                                  buttonY, 100.0f, true, false)) {
+                                 if (Page::button("settings#tools#overwrite#confirm", confirmText, confirmX, buttonY,
+                                                  confirmW, true, false)) {
                                      Dialog::close();
                                      CustomDownload::start(url, target);
                                  }
@@ -160,10 +184,9 @@ namespace ToolboxTab {
             }
         }
 
-        void urlRow(float rowY, bool blocked) {
-            Page::label("下载地址", rowY);
-            float fieldX = Page::columnLeft() + LABEL_OFFSET;
-            float fieldW = Page::controlRight() - fieldX;
+        void urlRow(float fieldX, float rowY, bool blocked) {
+            Page::label(std::string(I18n::tr("ui.settings.toolbox.download_url")), rowY);
+            float fieldW = std::max(0.0f, Page::controlRight() - fieldX);
             TextFieldWidget field(urlValue());
             field.box(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
                     .bounds(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
@@ -171,15 +194,14 @@ namespace ToolboxTab {
             field.paint();
         }
 
-        void folderRow(float rowY, bool blocked) {
-            Page::label("保存到", rowY);
-            std::string pickLabel = "选择";
+        void folderRow(float fieldX, float rowY, bool blocked) {
+            Page::label(std::string(I18n::tr("ui.settings.toolbox.save_to")), rowY);
+            std::string pickLabel(I18n::tr("ui.settings.toolbox.browse"));
             float pickW = std::max(60.0f, Page::buttonWidth(pickLabel));
             float pickX = Page::controlRight() - pickW;
             bool pickPressed = Page::button("settings#tools#pick", pickLabel, pickX, rowY + Page::FIELD_Y, pickW, false,
                                             blocked || CustomDownload::busy());
-            float fieldX = Page::columnLeft() + LABEL_OFFSET;
-            float fieldW = pickX - 8.0f - fieldX;
+            float fieldW = std::max(0.0f, pickX - 8.0f - fieldX);
             TextFieldWidget field(folderValue());
             field.box(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
                     .bounds(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
@@ -190,10 +212,9 @@ namespace ToolboxTab {
             }
         }
 
-        void nameRow(float rowY, bool blocked) {
-            Page::label("文件名", rowY);
-            float fieldX = Page::columnLeft() + LABEL_OFFSET;
-            float fieldW = Page::controlRight() - fieldX;
+        void nameRow(float fieldX, float rowY, bool blocked) {
+            Page::label(std::string(I18n::tr("ui.settings.toolbox.filename")), rowY);
+            float fieldW = std::max(0.0f, Page::controlRight() - fieldX);
             TextFieldWidget field(nameValue());
             field.box(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
                     .bounds(fieldX, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
@@ -205,9 +226,10 @@ namespace ToolboxTab {
             const CustomDownload::Status& status = CustomDownload::status();
             bool downloading =
                     status.state == CustomDownload::State::Probing || status.state == CustomDownload::State::Running;
-            std::string actionText = downloading ? "取消下载" : "开始下载";
+            std::string actionText(I18n::tr(downloading ? I18n::key("ui.settings.toolbox.cancel_download")
+                                                        : I18n::key("ui.settings.toolbox.start_download")));
             int actionGlyph = downloading ? 0xf00d : 0xf019;
-            std::string openText = "打开文件夹";
+            std::string openText(I18n::tr("common.open_folder"));
             float actionW = std::max(100.0f, Page::buttonWidth(actionText, actionGlyph));
             float openW = std::max(100.0f, Page::buttonWidth(openText, 0xf07c));
             float gap = 12.0f;
@@ -230,7 +252,8 @@ namespace ToolboxTab {
                 if (std::filesystem::is_directory(folder, ec) && !ec) {
                     Platform::open(folder);
                 } else {
-                    Notices::add(Notices::Kind::Failed, "文件夹不存在", 3000);
+                    Notices::add(Notices::Kind::Failed, std::string(I18n::tr("ui.settings.toolbox.folder_not_found")),
+                                 3000);
                 }
             }
         }
@@ -253,27 +276,28 @@ namespace ToolboxTab {
             bool blocked = outside || covered;
             float y = body.top - body.offset;
 
-            Page::caption("生成", y);
+            Page::caption(std::string(I18n::tr("ui.settings.toolbox.section_builders")), y);
             y += Page::CAPTION_H;
             Page::card(y, makeRows);
-            if (Page::navRow("settings#tools#builder", "生成自定义启动器", "", y, blocked,
-                             Page::rowCorners(0, makeRows), 0xf552)) {
+            if (Page::navRow("settings#tools#builder", std::string(I18n::tr("ui.settings.toolbox.custom_launcher")), "",
+                             y, blocked, Page::rowCorners(0, makeRows), 0xf552)) {
                 views.go(VIEW_BUILDER);
             }
             if (server &&
-                Page::navRow("settings#tools#server", "生成服务端", "", y + Page::ROW_H, blocked,
-                             Page::rowCorners(1, makeRows), 0xf233)) {
+                Page::navRow("settings#tools#server", std::string(I18n::tr("system.features.server_build")), "",
+                             y + Page::ROW_H, blocked, Page::rowCorners(1, makeRows), 0xf233)) {
                 ServerBuilderPage::enter();
                 views.go(VIEW_SERVER);
             }
             y += makeRows * Page::ROW_H + Page::GAP;
 
-            Page::caption("自定义下载", y);
+            Page::caption(std::string(I18n::tr("ui.settings.toolbox.section_custom_download")), y);
             y += Page::CAPTION_H;
             Page::card(y, 3);
-            urlRow(y, blocked);
-            folderRow(y + Page::ROW_H, blocked);
-            nameRow(y + 2 * Page::ROW_H, blocked);
+            float fieldX = Page::columnLeft() + labelOffset();
+            urlRow(fieldX, y, blocked);
+            folderRow(fieldX, y + Page::ROW_H, blocked);
+            nameRow(fieldX, y + 2 * Page::ROW_H, blocked);
             y += 3 * Page::ROW_H + 4.0f;
             buttonsRow(y, blocked);
             y += Page::ROW_H + Page::GAP;
@@ -282,8 +306,8 @@ namespace ToolboxTab {
             Page::caption("PCL2", y);
             y += Page::CAPTION_H;
             Page::card(y, 1);
-            Page::label("解锁隐藏主题", y);
-            std::string unlockLabel = "一键解锁";
+            Page::label(std::string(I18n::tr("ui.settings.toolbox.pcl_unlock_themes")), y);
+            std::string unlockLabel(I18n::tr("ui.settings.toolbox.pcl_unlock_button"));
             float unlockW = std::max(90.0f, Page::buttonWidth(unlockLabel, 0xf09c));
             float unlockX = Page::controlRight() - unlockW;
             if (Page::button("settings#tools#pcl", unlockLabel, unlockX, y + Page::FIELD_Y, unlockW, false, blocked,

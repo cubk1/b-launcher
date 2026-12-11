@@ -29,6 +29,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include "imgui.h"
@@ -53,7 +54,8 @@ namespace InstanceMods {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         SEARCH_OWNER, [] { return searchText; }, [](const std::string& text) { searchText = text; },
-                        "搜索模组");
+                        "");
+                binding->hintKey("ui.instances.mods.search_hint");
                 binding->limit = 60;
                 return binding;
             }();
@@ -84,8 +86,12 @@ namespace InstanceMods {
 
         std::string joined(const std::vector<std::string>& items) {
             std::string out;
+            std::string_view separator = I18n::tr("common.list_separator");
             for (const std::string& item : items) {
-                out += (out.empty() ? "" : "、") + item;
+                if (!out.empty()) {
+                    out.append(separator);
+                }
+                out += item;
             }
             return out;
         }
@@ -106,7 +112,9 @@ namespace InstanceMods {
             constexpr float SEGMENT = 30.0f;
             UiRender::roundRect(x, y, SEGMENT * 2.0f, Page::FIELD_H, 7.0f, UiTheme::surfaceRaised());
             bool graph = graphView();
-            const std::pair<int, const char*> options[] = {{0xf03a, "列表"}, {0xf542, "节点"}};
+            const std::pair<int, I18n::key_id> options[] = {
+                    {0xf03a, I18n::key("ui.downloads.view.list")},
+                    {0xf542, I18n::key("ui.downloads.view.graph")}};
             for (int i = 0; i < 2; i++) {
                 float segmentX = x + (float) i * SEGMENT;
                 bool active = (i == 1) == graph;
@@ -123,7 +131,7 @@ namespace InstanceMods {
                 UiWidgets::icon(Ui::glyph(options[i].first), segmentX + SEGMENT * 0.5f, y + Page::FIELD_H * 0.5f, ink,
                                 11.0f);
                 if (hovered) {
-                    Page::tooltip(options[i].second, segmentX, y, SEGMENT, Page::FIELD_H);
+                    Page::tooltip(std::string(I18n::tr(options[i].second)), segmentX, y, SEGMENT, Page::FIELD_H);
                 }
                 if (!blocked && NewUi::click(segmentX, y, SEGMENT, Page::FIELD_H)) {
                     setGraphView(i == 1);
@@ -168,38 +176,51 @@ namespace InstanceMods {
                     [key, file, name, homepage, hasChange, change, known, from, hit, modrinthUrl, wiki] {
                         MenuItems items;
                         if (Features::enabled(Features::MOD_UPDATES)) {
-                            items.push_back(ActionMenuItem::make("切换版本", 0xf021,
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.mods.switch_version")),
+                                                                 0xf021,
                                                                  [key, file] { ModVersionPicker::open(key, file); }));
                         }
                         if (hasChange) {
-                            items.push_back(ActionMenuItem::make("撤销更改", 0xf0e2,
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.mods.undo_change")),
+                                                                 0xf0e2,
                                                                  [key, change] { ModManager::unstage(key, change); }));
                         }
                         if (known) {
-                            items.push_back(ActionMenuItem::make("在下载中心查看", 0xf019, [key, from, hit] {
-                                DownloadsScreen::showProject(key, from, Addons::Kind::Mod, hit);
-                            }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.instances.mods.view_in_downloads")), 0xf019,
+                                    [key, from, hit] {
+                                        DownloadsScreen::showProject(key, from, Addons::Kind::Mod, hit);
+                                    }));
                         }
                         if (!modrinthUrl.empty()) {
-                            items.push_back(ActionMenuItem::make("在 Modrinth 上查看", 0xf35d,
-                                                                 [modrinthUrl] { Platform::openUrl(modrinthUrl); }));
+                            items.push_back(ActionMenuItem::make(
+                                    I18n::trf("ui.downloads.view_on_site", "Modrinth"), 0xf35d,
+                                    [modrinthUrl] { Platform::openUrl(modrinthUrl); }));
                         }
                         if (wiki > 0) {
-                            items.push_back(ActionMenuItem::make("在 MC 百科上查看", 0xf02d, [wiki] {
-                                Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(wiki) + ".html");
-                            }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.instances.mods.view_on_mcmod")), 0xf02d, [wiki] {
+                                        Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(wiki) +
+                                                          ".html");
+                                    }));
                         }
-                        items.push_back(
-                                ActionMenuItem::make("在文件夹中显示", 0xf07c, [file] { Platform::reveal(file); }));
+                        items.push_back(ActionMenuItem::make(
+                                std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), 0xf07c,
+                                [file] { Platform::reveal(file); }));
                         if (homepage.rfind("http", 0) == 0) {
-                            items.push_back(ActionMenuItem::make("打开主页", 0xf35d,
-                                                                 [homepage] { Platform::openUrl(homepage); }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.instances.mods.open_homepage")), 0xf35d,
+                                    [homepage] { Platform::openUrl(homepage); }));
                         }
-                        items.push_back(ActionMenuItem::make("删除", 0xf2ed, [key, file, name] {
-                            DeleteDialogs::removeResourceFile(name, file, [key, file](bool permanently) {
-                                return Mods::remove(key, file, permanently);
-                            });
-                        })->dangerous());
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf2ed,
+                                                             [key, file, name] {
+                                                                 DeleteDialogs::removeResourceFile(
+                                                                         name, file, [key, file](bool permanently) {
+                                                                             return Mods::remove(key, file,
+                                                                                                 permanently);
+                                                                         });
+                                                             })
+                                                ->dangerous());
                         return items;
                     },
                     x, y, 180.0f);
@@ -242,13 +263,18 @@ namespace InstanceMods {
             };
             std::vector<RowTag> tags;
             if (!mod.info.problem.empty()) {
-                tags.push_back({TagKind::Error, "无法读取", mod.info.problem});
+                tags.push_back({TagKind::Error, std::string(I18n::tr("ui.instances.mods.tag_unreadable")),
+                                mod.info.problem});
             }
             if (!mod.missing.empty()) {
-                tags.push_back({TagKind::Warning, "缺少前置", "缺少：" + joined(mod.missing)});
+                tags.push_back({TagKind::Warning,
+                                std::string(I18n::tr(mod.missing.size() == 1
+                                                             ? I18n::key("ui.instances.mods.tag_missing_dep")
+                                                             : I18n::key("ui.instances.mods.tag_missing_deps"))),
+                                I18n::trf("ui.instances.mods.missing_detail", joined(mod.missing))});
             }
             if (!mod.info.enabled) {
-                tags.push_back({TagKind::Info, "已禁用", ""});
+                tags.push_back({TagKind::Info, std::string(I18n::tr("ui.instances.mods.tag_disabled")), ""});
             }
             float tagsW = 0.0f;
             for (const auto& item : tags) {
@@ -301,7 +327,8 @@ namespace InstanceMods {
                     .hitArea(toggleX - 4.0f, rowY + 6.0f, 38.0f, Page::ROW_H - 12.0f)
                     .block(blocked);
             toggle.paint();
-            if (Page::iconButton(id + "#menu", 0xf141, "更多操作", menuX, rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
+            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.mods.more_actions")), menuX,
+                                 rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
                 rowMenu(key, mod, menuX - 132.0f, rowY + Page::ROW_H - 4.0f);
             } else if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {
                 NewUi::rightClick = false;
@@ -356,9 +383,12 @@ namespace InstanceMods {
                 enabled += mod.info.enabled ? 1 : 0;
                 lacking += mod.missing.empty() ? 0 : 1;
             }
-            std::string total =
-                    "共 " + std::to_string(list.mods.size()) + " 个，已启用 " + std::to_string(enabled) + " 个";
-            std::string lack = lacking > 0 ? "，" + std::to_string(lacking) + " 个缺少前置" : std::string();
+            std::string total = I18n::trf("ui.instances.mods.counts", list.mods.size(), enabled);
+            std::string lack = lacking > 0
+                    ? I18n::trf(lacking == 1 ? I18n::key("ui.instances.mods.counts_missing_one")
+                                             : I18n::key("ui.instances.mods.counts_missing_other"),
+                                lacking)
+                    : std::string();
             float lackW = UiFont::width(lack, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float totalW = UiFont::width(total, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             if (totalW + lackW > right - left) {
@@ -373,9 +403,11 @@ namespace InstanceMods {
 
         void addMods(const Instances::Entry& entry) {
             std::filesystem::path folder = entry.gameDirectory / "mods";
+            std::wstring title = I18n::trw("ui.instances.mods.add_dialog_title");
+            std::wstring filter = I18n::trw("ui.instances.mods.add_dialog_filter");
             std::vector<std::filesystem::path> files =
-                    Platform::pickFiles(folder, L"添加模组", L"模组 (*.jar)", L"*.jar");
-            Mods::add(entry.key, files, "mods", "模组");
+                    Platform::pickFiles(folder, title.c_str(), filter.c_str(), L"*.jar");
+            Mods::add(entry.key, files, "mods", std::string(I18n::tr("instances.drops.kind_mod")));
         }
 
         void openFolder(const Instances::Entry& entry) {
@@ -419,9 +451,10 @@ namespace InstanceMods {
                 UiRender::alphaMul = saved;
             }
             float cy = bar.y + bar.h * 0.5f;
-            bool back = Page::back("mods#back", "返回", UiRender::lerp(Page::left() - 4.0f, bar.x + 6.0f, lift),
+            bool back = Page::back("mods#back", std::string(I18n::tr("common.back")),
+                                   UiRender::lerp(Page::left() - 4.0f, bar.x + 6.0f, lift),
                                    UiRender::lerp(Page::top() - 2.0f, cy - 14.0f, lift), blocked);
-            const char* title = "模组";
+            std::string title(I18n::tr("ui.downloads.kind.mod"));
             float titleW = UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE);
             float titleX = UiRender::lerp(Page::left() + 30.0f, bar.x + 38.0f, lift);
             float titleY = UiRender::lerp(Page::top(), bar.y + (bar.h - 24.0f) * 0.5f, lift);
@@ -429,14 +462,16 @@ namespace InstanceMods {
 
             float refreshX = UiRender::lerp(Page::right() - 28.0f, bar.x + bar.w - 6.0f - 28.0f, lift);
             float iconY = UiRender::lerp(Page::top() - 2.0f, cy - 14.0f, lift);
-            if (Page::iconButton("mods#refresh", 0xf2f1, "刷新", refreshX, iconY, blocked)) {
+            if (Page::iconButton("mods#refresh", 0xf2f1, std::string(I18n::tr("common.refresh")), refreshX,
+                                 iconY, blocked)) {
                 Mods::scan(entry.key);
             }
             float folderX = refreshX - 32.0f;
-            if (Page::iconButton("mods#folder", 0xf07c, "打开模组文件夹", folderX, iconY, blocked)) {
+            if (Page::iconButton("mods#folder", 0xf07c, std::string(I18n::tr("ui.instances.mods.open_folder")), folderX,
+                                 iconY, blocked)) {
                 openFolder(entry);
             }
-            std::string add = "添加";
+            std::string add(I18n::tr("common.add"));
             float addW = Page::buttonWidth(add, 0xf067);
             float addX = folderX - 8.0f - addW;
             if (Page::button("mods#add", add, addX, UiRender::lerp(Page::top() + 1.0f, cy - Page::FIELD_H * 0.5f, lift),
@@ -498,19 +533,19 @@ namespace InstanceMods {
                   bool covered) {
             if (list.mods.empty()) {
                 if (list.loading) {
-                    message("正在读取模组…", top, true);
+                    message(std::string(I18n::tr("ui.instances.mods.loading")), top, true);
                 } else {
-                    message("还没有模组，点击“添加”或把 .jar 文件拖进窗口", top, false);
+                    message(std::string(I18n::tr("ui.instances.mods.empty_hint")), top, false);
                 }
                 return;
             }
             if (!ModManager::namesReady(list)) {
-                message("正在读取模组…", top, true);
+                message(std::string(I18n::tr("ui.instances.mods.loading")), top, true);
                 return;
             }
             std::vector<const Mods::Mod*> shown = filtered(list, query);
             if (shown.empty()) {
-                message("没有找到“" + query + "”", top, false);
+                message(I18n::trf("ui.instances.mods.no_match", query), top, false);
                 return;
             }
             int count = (int) shown.size();

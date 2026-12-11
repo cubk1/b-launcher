@@ -35,6 +35,7 @@
 #include "ui/imgui/widget/SwatchWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #if defined(_WIN32)
@@ -125,7 +126,7 @@ namespace ThemeManager {
         }
 
         void problemsBody(float x, float y, float w, float h) {
-            dialogTitle("主题的问题", x, y);
+            dialogTitle(std::string(I18n::tr("ui.settings.themes.problems_title")), x, y);
             const ThemePreview::Data& data = ThemePreview::of(dialogTheme);
             std::vector<std::string> lines = dialogTheme == ThemeRuntime::current() ? currentProblems() : data.problems;
             float lineY = y + 50.0f;
@@ -138,34 +139,44 @@ namespace ThemeManager {
                                 lineY, 22.0f, UiTheme::textSecondary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 lineY += 22.0f;
             }
-            if (Page::button("theme#problems#close", "关闭", x + w - 20.0f - 84.0f, y + h - 20.0f - Page::FIELD_H,
-                             84.0f, true, false)) {
+            std::string closeText(I18n::tr("common.close_action"));
+            float closeW = std::max(84.0f, Page::buttonWidth(closeText));
+            if (Page::button("theme#problems#close", closeText, x + w - 20.0f - closeW,
+                             y + h - 20.0f - Page::FIELD_H, closeW, true, false)) {
                 Dialog::close();
             }
         }
 
         void deleteBody(float x, float y, float w, float h) {
             const ThemeStore::Entry* entry = ThemeStore::find(dialogTheme);
-            dialogTitle("删除主题", x, y);
-            std::string line = UiFont::fitEnd("删除 " + (entry != nullptr ? entry->name : dialogTheme) + " 后无法恢复",
-                                              UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 40.0f);
+            dialogTitle(std::string(I18n::tr("ui.settings.themes.delete_title")), x, y);
+            std::string line = UiFont::fitEnd(
+                    I18n::trf("ui.settings.themes.delete_prompt", entry != nullptr ? entry->name : dialogTheme),
+                    UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 40.0f);
             UiRender::textY(line, x + 20.0f, y + 50.0f, 22.0f, UiTheme::textSecondary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
             float buttonY = y + h - 20.0f - Page::FIELD_H;
-            if (Page::button("theme#delete#cancel", "取消", x + w - 20.0f - 180.0f, buttonY, 84.0f, false, false)) {
+            std::string cancelText(I18n::tr("common.cancel"));
+            std::string okText(I18n::tr("common.delete"));
+            float okW = std::max(88.0f, Page::buttonWidth(okText));
+            float cancelW = std::max(84.0f, Page::buttonWidth(cancelText));
+            float okX = x + w - 20.0f - okW;
+            float cancelX = okX - 8.0f - cancelW;
+            if (Page::button("theme#delete#cancel", cancelText, cancelX, buttonY, cancelW, false, false)) {
                 Dialog::close();
                 return;
             }
-            if (Page::button("theme#delete#ok", "删除", x + w - 20.0f - 88.0f, buttonY, 88.0f, true, false)) {
+            if (Page::button("theme#delete#ok", okText, okX, buttonY, okW, true, false)) {
                 std::string id = dialogTheme;
                 if (ThemeRuntime::current() == id) {
                     Appearance::setTheme("plain");
                 }
                 if (ThemeStore::remove(id)) {
                     ThemePreview::forget();
-                    Notices::add(Notices::Kind::Done, "已删除主题", 2500);
+                    Notices::add(Notices::Kind::Done, std::string(I18n::tr("ui.settings.themes.deleted_notice")), 2500);
                 } else {
-                    Notices::add(Notices::Kind::Failed, "无法删除这个主题", 3000);
+                    Notices::add(Notices::Kind::Failed, std::string(I18n::tr("ui.settings.themes.delete_failed")),
+                                 3000);
                 }
                 Dialog::close();
             }
@@ -179,31 +190,45 @@ namespace ThemeManager {
                     [id, builtIn] {
                         MenuItems items;
                         if (ThemeRuntime::current() != id) {
-                            items.push_back(ActionMenuItem::make("应用", 0xf00c, [id] { Appearance::setTheme(id); }));
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.apply")),
+                                                                 0xf00c, [id] { Appearance::setTheme(id); }));
                         }
-                        items.push_back(ActionMenuItem::make("复制为新主题", 0xf0c5, [id] {
-                            if (std::optional<std::string> copy = ThemeStore::duplicate(id)) {
-                                ThemePreview::forget();
-                                Notices::add(Notices::Kind::Done, "已复制为 " + *copy, 3000);
-                            } else {
-                                Notices::add(Notices::Kind::Failed, "无法复制这个主题", 3000);
-                            }
-                        }));
+                        items.push_back(
+                                ActionMenuItem::make(std::string(I18n::tr("ui.settings.themes.menu_duplicate")), 0xf0c5,
+                                                     [id] {
+                                                         if (std::optional<std::string> copy =
+                                                                     ThemeStore::duplicate(id)) {
+                                                             ThemePreview::forget();
+                                                             Notices::add(
+                                                                     Notices::Kind::Done,
+                                                                     I18n::trf("instances.duplicate.done",
+                                                                               *copy),
+                                                                     3000);
+                                                         } else {
+                                                             Notices::add(
+                                                                     Notices::Kind::Failed,
+                                                                     std::string(I18n::tr(
+                                                                             "ui.settings.themes.duplicate_failed")),
+                                                                     3000);
+                                                         }
+                                                     }));
                         if (!builtIn) {
-                            items.push_back(ActionMenuItem::make("打开所在文件夹", 0xf07c,
-                                                                 [id] { Platform::open(ThemeStore::location(id)); }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.settings.themes.menu_open_folder")), 0xf07c,
+                                    [id] { Platform::open(ThemeStore::location(id)); }));
                         }
                         const ThemePreview::Data& data = ThemePreview::of(id);
                         bool troubled =
                                 id == ThemeRuntime::current() ? !currentProblems().empty() : !data.problems.empty();
                         if (troubled) {
-                            items.push_back(ActionMenuItem::make("查看问题", 0xf071, [id] {
-                                dialogTheme = id;
-                                Dialog::open(PROBLEMS_DIALOG, 520.0f, 300.0f, problemsBody);
-                            }));
+                            items.push_back(ActionMenuItem::make(
+                                    std::string(I18n::tr("ui.settings.themes.menu_view_problems")), 0xf071, [id] {
+                                        dialogTheme = id;
+                                        Dialog::open(PROBLEMS_DIALOG, 520.0f, 300.0f, problemsBody);
+                                    }));
                         }
                         if (!builtIn) {
-                            items.push_back(ActionMenuItem::make("删除", 0xf1f8, [id] {
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf1f8, [id] {
                                                 dialogTheme = id;
                                                 Dialog::open(DELETE_DIALOG, 380.0f, 140.0f, deleteBody);
                                             })->dangerous());
@@ -262,23 +287,31 @@ namespace ThemeManager {
                                      UiRender::applyAlpha(0xFFFFFFFFu));
             }
             float textY = y + CARD_PAD + thumbH + 6.0f;
-            UiRender::textY("忘却的旋律", x + CARD_PAD + 2.0f, textY, NAME_H, UiTheme::textPrimary(), UiFont::BOLD,
-                            UiWidgets::TEXT_CONTROL);
             float right = x + w - CARD_PAD;
-            if (chosen && std::string(UiStyles::running().key) != MELODY) {
-                std::string text = "立即重启";
-                float buttonW = Page::buttonWidth(text, 0xf2f1);
-                if (Page::button(key + "#restart", text, right - buttonW, textY, buttonW, true,
+            float nameLeft = x + CARD_PAD + 2.0f;
+            bool needsRestart = chosen && std::string(UiStyles::running().key) != MELODY;
+            std::string restartText = needsRestart ? std::string(I18n::tr("ui.settings.launcher.restart_now"))
+                                                   : std::string();
+            std::string author = "B Launcher";
+            float rightW = needsRestart ? Page::buttonWidth(restartText, 0xf2f1)
+                                        : UiFont::width(author, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            std::string melodyName = UiFont::fitEnd(std::string(I18n::tr("system.ui_style.forgotten_melody")),
+                                                    UiFont::BOLD, UiWidgets::TEXT_CONTROL,
+                                                    std::max(0.0f, right - rightW - 8.0f - nameLeft));
+            UiRender::textY(melodyName, nameLeft, textY, NAME_H, UiTheme::textPrimary(), UiFont::BOLD,
+                            UiWidgets::TEXT_CONTROL);
+            if (needsRestart) {
+                if (Page::button(key + "#restart", restartText, right - rightW, textY, rightW, true,
                                  blocked || Services::busy(), 0xf2f1, NAME_H)) {
                     if (!Platform::restart()) {
-                        Notices::add(Notices::Kind::Failed, "重启失败，请手动重新打开启动器", 5000);
+                        Notices::add(Notices::Kind::Failed,
+                                     std::string(I18n::tr("ui.settings.launcher.restart_failed")), 5000);
                     }
                     return;
                 }
             } else {
-                std::string author = "B Launcher";
-                UiRender::textY(author, right - UiFont::width(author, UiFont::MEDIUM, UiWidgets::TEXT_SMALL), textY,
-                                NAME_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                UiRender::textY(author, right - rightW, textY, NAME_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                                UiWidgets::TEXT_SMALL);
             }
             if (!blocked && !chosen && NewUi::click(x, y, w, h)) {
                 UiSound::request(UiSound::TICK);
@@ -406,7 +439,7 @@ namespace ThemeManager {
         constexpr int DISPLAY_ROWS = 5;
 
         void paintDisplayRows(float y, bool blocked) {
-            Page::label("布局", y);
+            Page::label(std::string(I18n::tr("ui.settings.themes.layout")), y);
             select("settings#layout",
                    std::make_shared<ModeBinding>(
                            "settings#layout", [] { return ShellLayout::choice(); },
@@ -415,13 +448,13 @@ namespace ThemeManager {
                    y, blocked);
             y += Page::ROW_H;
 
-            Page::label("主题动画", y);
+            Page::label(std::string(I18n::tr("ui.settings.themes.animation")), y);
             toggle(
                     "settings#themeAnimation", [] { return ThemeRuntime::animationEnabled(); },
                     [](bool on) { ThemeRuntime::setAnimationEnabled(on); }, y, blocked);
             y += Page::ROW_H;
 
-            Page::label("动画帧率", y);
+            Page::label(std::string(I18n::tr("ui.settings.themes.frame_cap")), y);
             select("settings#themeFrameCap",
                    std::make_shared<ModeBinding>(
                            "settings#themeFrameCap", [] { return std::to_string(ThemeRuntime::frameCap()) + " FPS"; },
@@ -430,7 +463,7 @@ namespace ThemeManager {
                    y, blocked);
             y += Page::ROW_H;
 
-            Page::label("主题字体大小", y);
+            Page::label(std::string(I18n::tr("ui.settings.themes.font_scale")), y);
             select("settings#themeFontScale",
                    std::make_shared<ModeBinding>(
                            "settings#themeFontScale",
@@ -442,12 +475,12 @@ namespace ThemeManager {
                    y, blocked);
             y += Page::ROW_H;
 
-            Page::label("自定义着色器", y);
+            Page::label(std::string(I18n::tr("ui.settings.themes.custom_shaders")), y);
             if (ThemeShaders::blocked()) {
-                std::string text = "重新启用";
+                std::string text(I18n::tr("ui.settings.themes.shader_reenable"));
                 float w = Page::buttonWidth(text, 0xf2f1);
                 float x = Page::controlRight() - w;
-                std::string note = "已暂停";
+                std::string note(I18n::tr("ui.theme.shaders.status_paused"));
                 UiRender::textY(note, x - 12.0f - UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL), y,
                                 Page::ROW_H, UiTheme::warningInk(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 if (Page::button("settings#shaderUnblock", text, x, y + Page::FIELD_Y, w, false, blocked, 0xf2f1)) {
@@ -461,18 +494,21 @@ namespace ThemeManager {
         }
 
         void topButtons(float x, float y, bool blocked) {
-            std::string importText = ThemeImport::busy() ? "正在导入" : "导入主题";
+            std::string importText(I18n::tr(ThemeImport::busy() ? I18n::key("ui.accounts.import.importing")
+                                                                : I18n::key("ui.settings.themes.import_theme")));
             float w = Page::buttonWidth(importText, 0xf56f);
             if (Page::button("settings#themes#import", importText, x, y, w, true, blocked || ThemeImport::busy(),
                              0xf56f)) {
+                std::wstring dialogTitle = I18n::trw("ui.settings.themes.pick_title");
+                std::wstring filterName = I18n::trw("ui.settings.themes.archive_filter");
                 std::vector<std::filesystem::path> picked =
-                        Platform::pickFiles(std::filesystem::path(), L"选择主题", L"主题压缩包", L"*.zip");
+                        Platform::pickFiles(std::filesystem::path(), dialogTitle.c_str(), filterName.c_str(), L"*.zip");
                 if (!picked.empty()) {
                     ThemeImport::start(picked.front());
                 }
             }
             x += w + 8.0f;
-            std::string folderText = "打开主题文件夹";
+            std::string folderText(I18n::tr("ui.settings.themes.open_folder"));
             w = Page::buttonWidth(folderText, 0xf07c);
             if (Page::button("settings#themes#folder", folderText, x, y, w, false, blocked, 0xf07c)) {
                 std::error_code ec;
@@ -480,7 +516,7 @@ namespace ThemeManager {
                 Platform::open(ThemeStore::folder());
             }
             x += w + 8.0f;
-            std::string reloadText = "重新加载";
+            std::string reloadText(I18n::tr("ui.settings.themes.reload"));
             w = Page::buttonWidth(reloadText, 0xf2f1);
             if (Page::button("settings#themes#reload", reloadText, x, y, w, false, blocked, 0xf2f1)) {
                 ThemeStore::rescan();
@@ -536,7 +572,7 @@ namespace ThemeManager {
         y += gridH;
         if (problemRows > 0) {
             y += Page::GAP;
-            Page::caption("问题", y);
+            Page::caption(std::string(I18n::tr("ui.settings.themes.problems_caption")), y);
             y += Page::CAPTION_H;
             Page::card(y, problemRows);
             for (int i = 0; i < problemRows; i++) {

@@ -339,7 +339,7 @@ namespace MainWindow {
                                 }
                                 std::filesystem::path root = found->root;
                                 items.push_back(ActionMenuItem::make(
-                                                        std::string(I18n::tr("ui.shell.sidebar.open_folder")), 0xf07c,
+                                                        std::string(I18n::tr("common.open_folder")), 0xf07c,
                                                         [root] { Platform::open(root); })
                                                         ->enabled(found->exists));
                                 items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.refresh")),
@@ -356,7 +356,7 @@ namespace MainWindow {
                                 folderItems(items);
                                 if (found->custom) {
                                     items.push_back(ActionMenuItem::make(
-                                                            std::string(I18n::tr("ui.shell.sidebar.remove")), 0xf2ed,
+                                                            std::string(I18n::tr("common.remove")), 0xf2ed,
                                                             [key] { Instances::removeFolder(key); })
                                                             ->dangerous()
                                                             ->confirmFirst());
@@ -603,7 +603,7 @@ namespace MainWindow {
                     }
                     return;
                 }
-                std::string text(I18n::tr(Instances::loading() ? I18n::key("ui.shell.sidebar.loading")
+                std::string text(I18n::tr(Instances::loading() ? I18n::key("common.loading")
                                           : source.exists      ? I18n::key("ui.shell.sidebar.empty")
                                                                : I18n::key("ui.shell.sidebar.minecraft_not_found")));
                 if (Instances::loading()) {

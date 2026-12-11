@@ -105,16 +105,23 @@ namespace InstancePage {
         std::string renaming;
         std::string renameText;
 
-        const char* const ISOLATED = "版本独立";
-        const char* const SHARED = "共享 .minecraft";
-
-        const char* const AUTO_JAVA = "自动选择";
-        const char* const BROWSE_JAVA = "浏览\xE2\x80\xA6";
+        const char* const AUTO_JAVA_ID = "\x01auto";
+        const char* const BROWSE_JAVA_ID = "\x01browse";
+        const char* const FOLLOW_ACCOUNT_ID = "\x01follow";
 
         constexpr uint32_t MEMORY_STEP = 256;
         constexpr uint32_t MEMORY_MIN = 512;
         float memoryBarX() {
             return Page::left() + 100.0f;
+        }
+
+        float choiceWidth(Choice& choice, float minimum, float maximum) {
+            float widest = 0.0f;
+            for (const std::string& option : choice.options()) {
+                widest = std::max(widest,
+                                  UiFont::width(choice.optionLabel(option), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL));
+            }
+            return std::clamp(widest + 30.0f, minimum, maximum);
         }
 
         std::string fitEnd(const std::string& text, float available, float size) {
@@ -130,8 +137,12 @@ namespace InstancePage {
             return UiTheme::warning();
         }
 
-        std::string followLabel(const Instances::Entry& entry) {
-            return std::string("跟随默认（") + (isolatedByDefault(entry) ? ISOLATED : SHARED) + "）";
+        std::string followIsolationLabel(const std::string& id) {
+            const Instances::Entry* entry = Instances::find(id);
+            bool isolated = entry != nullptr && isolatedByDefault(*entry);
+            return I18n::trf("ui.instances.page.follow_default",
+                             I18n::tr(isolated ? I18n::key("ui.instances.page.isolated")
+                                               : I18n::key("ui.instances.page.shared_minecraft")));
         }
 
         void commitRename(const std::string& text) {
@@ -158,7 +169,8 @@ namespace InstancePage {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         RENAME_OWNER, [] { return renameText; }, [](const std::string& text) { commitRename(text); },
-                        "实例名称");
+                        std::string());
+                binding->hintKey("ui.instances.page.instance_name");
                 binding->limit = 128;
                 return binding;
             }();
@@ -208,10 +220,13 @@ namespace InstancePage {
             std::vector<std::string> children = Instances::dependents(key);
             if (!children.empty()) {
                 std::string list;
+                std::string sep(I18n::tr("common.list_separator"));
                 for (const std::string& child : children) {
-                    list += (list.empty() ? "" : "、") + child;
+                    list += (list.empty() ? std::string() : sep) + child;
                 }
-                notes.push_back("继承它的 " + std::to_string(children.size()) + " 个实例将无法启动：" + list + "。");
+                notes.push_back(I18n::trf(children.size() == 1 ? I18n::key("ui.instances.page.dependents_note_one")
+                                                               : I18n::key("ui.instances.page.dependents_note"),
+                                          children.size(), list));
             }
             if (Deletion::mode() == Deletion::Mode::Permanent) {
                 DeleteDialogs::openInstance(name, notes, [key, settled] {
@@ -293,6 +308,15 @@ namespace InstancePage {
             return binding;
         }
 
+        std::shared_ptr<TextBinding> textSettingKey(const std::string& id, const char* field,
+                                                    const char* placeholderKey,
+                                                    std::function<std::string(const Settings&)> read,
+                                                    std::function<void(Settings&, const std::string&)> write) {
+            auto binding = textSetting(id, field, std::string(), std::move(read), std::move(write));
+            binding->hintKey(placeholderKey);
+            return binding;
+        }
+
         void textField(const std::shared_ptr<TextValue>& value, float x, float rowY, float w, bool blocked) {
             float y = rowY + Page::FIELD_Y;
             TextFieldWidget field(value);
@@ -362,30 +386,37 @@ namespace InstancePage {
         }
 
         std::shared_ptr<ModeBinding> optionalSetting(const std::string& id, const char* field,
-                                                     std::optional<bool> Settings::* member, const std::string& follow,
-                                                     const char* on, const char* off) {
-            return std::make_shared<ModeBinding>(
+                                                     std::optional<bool> Settings::* member,
+                                                     std::function<std::string()> followLabel, I18n::key_id onKey,
+                                                     I18n::key_id offKey) {
+            auto binding = std::make_shared<ModeBinding>(
                     owner(id, field),
-                    [id, member, follow, on, off] {
+                    [id, member] {
                         const Settings* current = settingsOf(id);
-                        if (current == nullptr || !(current->*member)) return follow;
-                        return std::string(*(current->*member) ? on : off);
+                        if (current == nullptr || !(current->*member)) return std::string("follow");
+                        return std::string(*(current->*member) ? "on" : "off");
                     },
-                    [id, member, follow, on](const std::string& option) {
+                    [id, member](const std::string& option) {
                         edit(id, [&](Settings& settings) {
                             auto& value = settings.*member;
-                            if (option == follow)
+                            if (option == "follow")
                                 value.reset();
                             else
-                                value = option == on;
+                                value = option == "on";
                         });
                     },
-                    [follow, on, off] { return std::vector<std::string>{follow, on, off}; });
+                    [] { return std::vector<std::string>{"follow", "on", "off"}; });
+            binding->labelWith([follow = std::move(followLabel), onKey, offKey](const std::string& option) {
+                if (option == "on") return std::string(I18n::tr(onKey));
+                if (option == "off") return std::string(I18n::tr(offKey));
+                return follow();
+            });
+            return binding;
         }
 
-        std::string javaLabel(const Settings& settings, const std::vector<JavaOption>& options) {
+        std::string javaOptionId(const Settings& settings, const std::vector<JavaOption>& options) {
             if (!settings.java) {
-                return AUTO_JAVA;
+                return AUTO_JAVA_ID;
             }
             const std::vector<blb::java::java_installation>& list = Catalog::java().list;
             for (size_t i = 0; i < list.size() && i < options.size(); i++) {
@@ -413,14 +444,14 @@ namespace InstancePage {
                     owner(id, "java"),
                     [id] {
                         const Settings* current = settingsOf(id);
-                        return current != nullptr ? javaLabel(*current, javaOptions()) : std::string(AUTO_JAVA);
+                        return current != nullptr ? javaOptionId(*current, javaOptions()) : std::string(AUTO_JAVA_ID);
                     },
                     [id](const std::string& option) {
-                        if (option == AUTO_JAVA) {
+                        if (option == AUTO_JAVA_ID) {
                             edit(id, [](Settings& s) { s.java.reset(); });
                             return;
                         }
-                        if (option == BROWSE_JAVA) {
+                        if (option == BROWSE_JAVA_ID) {
                             const Settings* current = settingsOf(id);
                             std::filesystem::path initial =
                                     current != nullptr && current->java ? *current->java : std::filesystem::path();
@@ -441,19 +472,24 @@ namespace InstancePage {
                     },
                     [id] {
                         std::vector<JavaOption> options = javaOptions();
-                        std::vector<std::string> labels{AUTO_JAVA};
+                        std::vector<std::string> labels{AUTO_JAVA_ID};
                         for (const JavaOption& option : options) {
                             labels.push_back(option.label);
                         }
                         if (const Settings* current = settingsOf(id)) {
-                            std::string label = javaLabel(*current, options);
+                            std::string label = javaOptionId(*current, options);
                             if (std::find(labels.begin(), labels.end(), label) == labels.end()) {
                                 labels.push_back(label);
                             }
                         }
-                        labels.push_back(BROWSE_JAVA);
+                        labels.push_back(BROWSE_JAVA_ID);
                         return labels;
                     });
+            choice->labelWith([](const std::string& option) {
+                if (option == AUTO_JAVA_ID) return std::string(I18n::tr("ui.instances.page.auto_java"));
+                if (option == BROWSE_JAVA_ID) return std::string(I18n::tr("ui.instances.page.browse"));
+                return option;
+            });
             float selectX = Page::controlRight() - WIDE_FIELD;
             SelectWidget widget("instance#java", choice);
             widget.bounds(selectX, rowY + Page::FIELD_Y, WIDE_FIELD, FIELD_H).block(blocked);
@@ -463,7 +499,7 @@ namespace InstancePage {
             }
             if (!blocked && !widget.showing() && NewUi::hit(selectX, rowY + Page::FIELD_Y, WIDE_FIELD, FIELD_H)) {
                 Page::tooltip(settings.java ? Platform::display(*settings.java)
-                                            : std::string("按游戏版本选择合适的 Java，没有时自动下载"),
+                                            : std::string(I18n::tr("ui.instances.page.auto_java_tooltip")),
                               selectX, rowY + Page::FIELD_Y, WIDE_FIELD, FIELD_H);
             }
         }
@@ -490,7 +526,7 @@ namespace InstancePage {
         }
 
         void memoryCaption(const Instances::Entry& entry, float y) {
-            Page::caption("内存", y);
+            Page::caption(std::string(I18n::tr("launch.crash.detail.memory")), y);
             const Platform::Memory& memory = memoryNow();
             uint32_t used = memory.totalMb - std::min(memory.availableMb, memory.totalMb);
             uint32_t allocation = allocationOf(entry.info.settings, memory.totalMb);
@@ -498,10 +534,11 @@ namespace InstancePage {
             std::string text;
             uint32_t color;
             if (!running && allocation > memory.availableMb) {
-                text = "比当前可用内存多 " + gigabytes(allocation - memory.availableMb);
+                text = I18n::trf("ui.instances.page.memory_exceeds_available",
+                                 gigabytes(allocation - memory.availableMb));
                 color = warning();
             } else {
-                text = "已用 " + gigabytes(used, false) + " / " + gigabytes(memory.totalMb);
+                text = I18n::trf("ui.instances.page.memory_used", gigabytes(used, false), gigabytes(memory.totalMb));
                 color = UiTheme::textMuted();
             }
             float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
@@ -574,8 +611,9 @@ namespace InstancePage {
                 UiRender::alphaMul = savedAlpha;
             }
             if (hovered && !dragging) {
-                Page::tooltip("其他程序已用 " + gigabytes(used) + "，现在可用 " + gigabytes(memory.availableMb), x,
-                              rowY + 6.0f, w, Page::ROW_H - 12.0f);
+                Page::tooltip(I18n::trf("ui.instances.page.memory_tooltip", gigabytes(used),
+                                        gigabytes(memory.availableMb)),
+                              x, rowY + 6.0f, w, Page::ROW_H - 12.0f);
             }
         }
 
@@ -584,13 +622,14 @@ namespace InstancePage {
             float rowY = y;
             uint32_t automatic = automaticMemory(memoryNow().totalMb);
 
-            Page::label("自动分配", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.auto_memory")), rowY);
             toggle(
                     id, "autoMemory", [](const Settings& s) { return s.max_memory_mb == 0; },
                     [automatic](Settings& s, bool value) { s.max_memory_mb = value ? 0 : automatic; }, rowY, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("最大内存", rowY);
+            std::string maxLabel(I18n::tr("ui.instances.page.max_memory"));
+            Page::label(maxLabel, rowY);
             const char* unit = "MB";
             float unitX = Page::controlRight() - UiFont::width(unit, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(unit, unitX, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -604,7 +643,10 @@ namespace InstancePage {
                               },
                               [](Settings& s, const std::string& value) { s.max_memory_mb = parseMegabytes(value); }),
                       fieldX, rowY, fieldW, blocked);
-            memoryBar(id, memoryBarX(), rowY, fieldX - 18.0f - memoryBarX(), blocked);
+            float barX = std::max(memoryBarX(),
+                                  Page::left() + 16.0f +
+                                          UiFont::width(maxLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 18.0f);
+            memoryBar(id, barX, rowY, std::max(40.0f, fieldX - 18.0f - barX), blocked);
         }
 
         void header(const Instances::Entry& entry) {
@@ -644,7 +686,8 @@ namespace InstancePage {
                 UiRender::textY(problem, textX, lineY, lineH, UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             } else if (!entry.info.valid) {
                 UiRender::textY(
-                        fitEnd("无法读取版本信息：" + entry.info.problem, Page::right() - textX, UiWidgets::TEXT_SMALL),
+                        fitEnd(I18n::trf("ui.instances.page.read_version_failed", entry.info.problem),
+                               Page::right() - textX, UiWidgets::TEXT_SMALL),
                         textX, lineY, lineH, UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             } else {
                 std::string version = "Minecraft " + entry.info.minecraft_version;
@@ -666,10 +709,12 @@ namespace InstancePage {
             }
 
             float buttonY = y + 6.0f;
-            if (Page::iconButton("instance#folder", 0xf07c, "打开游戏目录", Page::right() - 62.0f, buttonY)) {
+            if (Page::iconButton("instance#folder", 0xf07c, std::string(I18n::tr("ui.shell.instance.open_game_dir")),
+                                 Page::right() - 62.0f, buttonY)) {
                 Platform::open(entry.gameDirectory);
             }
-            if (Page::iconButton("instance#menu", 0xf141, "更多操作", Page::right() - 28.0f, buttonY)) {
+            if (Page::iconButton("instance#menu", 0xf141, std::string(I18n::tr("ui.instances.page.more_actions")),
+                                 Page::right() - 28.0f, buttonY)) {
                 openMenu(id, Page::right() - 170.0f, buttonY + 34.0f);
             }
         }
@@ -681,17 +726,22 @@ namespace InstancePage {
             float shade = UiState::motion(owner(id, "optionsFile#shade"), usable ? 1.0f : 0.4f, 16.0f);
             float savedAlpha = UiRender::alphaMul;
             UiRender::alphaMul = savedAlpha * shade;
-            Page::label(usable ? "游戏设置文件" : "游戏设置文件（需启用补丁）", rowY);
-            float fieldX = Page::controlRight() - SELECT_W;
+            std::string label(I18n::tr(usable ? I18n::key("ui.instances.page.options_file")
+                                              : I18n::key("ui.instances.page.options_file_needs_patch")));
+            Page::label(label, rowY);
+            std::string named = InstanceSettings::versionOptionsFile(entry.info.minecraft_version);
+            std::string preset(I18n::tr("ui.instances.page.name_by_version"));
+            float presetW = Page::buttonWidth(preset);
+            float labelEnd = Page::left() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) +
+                    12.0f;
+            float fieldW = std::min(SELECT_W, std::max(100.0f, Page::controlRight() - labelEnd - presetW - 8.0f));
+            float fieldX = Page::controlRight() - fieldW;
             textField(textSetting(
                               id, "optionsFile", "options.txt", [](const Settings& s) { return s.options_file; },
                               [](Settings& s, const std::string& value) {
                                   s.options_file = InstanceSettings::optionsFile(value);
                               }),
-                      fieldX, rowY, SELECT_W, off);
-            std::string named = InstanceSettings::versionOptionsFile(entry.info.minecraft_version);
-            std::string preset = "按版本命名";
-            float presetW = Page::buttonWidth(preset);
+                      fieldX, rowY, fieldW, off);
             float presetX = fieldX - 8.0f - presetW;
             if (Page::button("instance#optionsPreset", preset, presetX, rowY + Page::FIELD_Y, presetW, false,
                              off || named.empty())) {
@@ -707,39 +757,56 @@ namespace InstancePage {
             const std::string& id = entry.key;
             float rowY = y;
 
-            Page::label("游戏目录", rowY);
-            std::string follow = followLabel(entry);
-            auto isolation = optionalSetting(id, "isolation", &Settings::isolated, follow, ISOLATED, SHARED);
-            select("instance#isolation", isolation, Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
+            auto isolation = optionalSetting(
+                    id, "isolation", &Settings::isolated, [id] { return followIsolationLabel(id); },
+                    I18n::key("ui.instances.page.isolated"), I18n::key("ui.instances.page.shared_minecraft"));
+            auto visibility =
+                    optionSetting(id, "visibility", InstanceSettings::VISIBILITY_OPTIONS, &Settings::launcher_visibility);
+            auto priority =
+                    optionSetting(id, "priority", InstanceSettings::PRIORITY_OPTIONS, &Settings::process_priority);
+            auto logs = optionalSetting(
+                    id, "showLogs", &Settings::show_logs,
+                    [] {
+                        return I18n::trf("ui.instances.page.follow_global",
+                                         I18n::tr(LaunchDefaults::showLogs() ? I18n::key("ui.instances.page.show")
+                                                                             : I18n::key("ui.instances.page.hide")));
+                    },
+                    I18n::key("ui.instances.page.show"), I18n::key("ui.instances.page.hide"));
+            auto patch = optionalSetting(
+                    id, "patch", &Settings::patch,
+                    [] {
+                        return I18n::trf("ui.instances.page.follow_global",
+                                         I18n::tr(Patches::all() ? I18n::key("ui.instances.page.enable")
+                                                                 : I18n::key("ui.instances.page.disable")));
+                    },
+                    I18n::key("ui.instances.page.enable"), I18n::key("ui.instances.page.disable"));
+            float selectW = std::max({SELECT_W, choiceWidth(*isolation, SELECT_W, WIDE_FIELD),
+                                      choiceWidth(*visibility, SELECT_W, WIDE_FIELD),
+                                      choiceWidth(*priority, SELECT_W, WIDE_FIELD),
+                                      choiceWidth(*logs, SELECT_W, WIDE_FIELD),
+                                      choiceWidth(*patch, SELECT_W, WIDE_FIELD)});
+
+            Page::label(std::string(I18n::tr("ui.instances.page.game_dir")), rowY);
+            select("instance#isolation", isolation, Page::controlRight() - selectW, rowY, selectW, blocked);
             rowY += Page::ROW_H;
 
             javaRow(entry, rowY, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("启动器可见性", rowY);
-            select("instance#visibility",
-                   optionSetting(id, "visibility", InstanceSettings::VISIBILITY_OPTIONS,
-                                 &Settings::launcher_visibility),
-                   Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
+            Page::label(std::string(I18n::tr("ui.instances.page.launcher_visibility")), rowY);
+            select("instance#visibility", visibility, Page::controlRight() - selectW, rowY, selectW, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("进程优先级", rowY);
-            select("instance#priority",
-                   optionSetting(id, "priority", InstanceSettings::PRIORITY_OPTIONS, &Settings::process_priority),
-                   Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
+            Page::label(std::string(I18n::tr("ui.instances.page.process_priority")), rowY);
+            select("instance#priority", priority, Page::controlRight() - selectW, rowY, selectW, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("显示游戏日志", rowY);
-            std::string followLogs =
-                    std::string("跟随全局（") + (LaunchDefaults::showLogs() ? "显示" : "不显示") + "）";
-            auto logs = optionalSetting(id, "showLogs", &Settings::show_logs, followLogs, "显示", "不显示");
-            select("instance#showLogs", logs, Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
+            Page::label(std::string(I18n::tr("ui.instances.page.show_game_log")), rowY);
+            select("instance#showLogs", logs, Page::controlRight() - selectW, rowY, selectW, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("启动器补丁", rowY);
-            std::string followPatch = std::string("跟随全局（") + (Patches::all() ? "启用" : "不启用") + "）";
-            auto patch = optionalSetting(id, "patch", &Settings::patch, followPatch, "启用", "不启用");
-            select("instance#patch", patch, Page::controlRight() - SELECT_W, rowY, SELECT_W, blocked);
+            Page::label(std::string(I18n::tr("ui.instances.page.launcher_patch")), rowY);
+            select("instance#patch", patch, Page::controlRight() - selectW, rowY, selectW, blocked);
             rowY += Page::ROW_H;
 
             optionsRow(entry, rowY, blocked);
@@ -749,24 +816,27 @@ namespace InstancePage {
             const std::string& id = entry.key;
             float rowY = y;
 
-            Page::label("窗口大小", rowY);
-            float fieldW = 64.0f;
+            Page::label(std::string(I18n::tr("ui.instances.page.window_size")), rowY);
+            float fieldW = std::max(64.0f,
+                                    UiFont::width(std::string(I18n::tr("common.default_label")), UiFont::MEDIUM,
+                                                  UiWidgets::TEXT_CONTROL) +
+                                            20.0f);
             float heightX = Page::controlRight() - fieldW;
             float widthX = heightX - 26.0f - fieldW;
-            textField(textSetting(
-                              id, "width", "默认",
+            textField(textSettingKey(
+                              id, "width", "common.default_label",
                               [](const Settings& s) { return s.width ? std::to_string(*s.width) : std::string(); },
                               [](Settings& s, const std::string& value) { s.width = parseSize(value); }),
                       widthX, rowY, fieldW, blocked);
             UiWidgets::icon(Ui::glyph(0xf00d), heightX - 13.0f, rowY + Page::ROW_H * 0.5f, UiTheme::textFaint(), 9.0f);
-            textField(textSetting(
-                              id, "height", "默认",
+            textField(textSettingKey(
+                              id, "height", "common.default_label",
                               [](const Settings& s) { return s.height ? std::to_string(*s.height) : std::string(); },
                               [](Settings& s, const std::string& value) { s.height = parseSize(value); }),
                       heightX, rowY, fieldW, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("全屏启动", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.fullscreen")), rowY);
             toggle(
                     id, "fullscreen", [](const Settings& s) { return s.fullscreen; },
                     [](Settings& s, bool value) { s.fullscreen = value; }, rowY, blocked);
@@ -781,10 +851,10 @@ namespace InstancePage {
             return needsAuthServer(entry) ? 4 : 3;
         }
 
-        const char* const FOLLOW_ACCOUNT = "跟随当前账号";
-
         std::string accountLabel(const blb::auth::account& account) {
-            auto base = [](const blb::auth::account& item) { return item.name + "（" + Accounts::kindOf(item) + "）"; };
+            auto base = [](const blb::auth::account& item) {
+                return I18n::trf("common.paren_note", item.name, Accounts::kindOf(item));
+            };
             std::string label = base(account);
             const auto& accounts = Accounts::list();
             if (std::count_if(accounts.begin(), accounts.end(), [&](const auto& item) { return base(item) == label; }) >
@@ -811,40 +881,50 @@ namespace InstancePage {
                                 ? Accounts::find(settings->account)
                                 : nullptr;
                         if (bound == nullptr || !Accounts::matches(*bound, settings->login, settings->auth_server)) {
-                            return std::string(FOLLOW_ACCOUNT);
+                            return std::string(FOLLOW_ACCOUNT_ID);
                         }
-                        return accountLabel(*bound);
+                        return Accounts::keyOf(*bound);
                     },
-                    [id](const std::string& label) {
-                        if (label == FOLLOW_ACCOUNT) {
+                    [id](const std::string& option) {
+                        if (option == FOLLOW_ACCOUNT_ID) {
                             Game::setAccount(id, std::string());
                             return;
                         }
                         const Settings* settings = settingsOf(id);
                         for (const blb::auth::account& account : Accounts::list()) {
-                            if (accountLabel(account) == label &&
+                            std::string key = Accounts::keyOf(account);
+                            if (key == option &&
                                 (settings == nullptr ||
                                  Accounts::matches(account, settings->login, settings->auth_server))) {
-                                Game::setAccount(id, Accounts::keyOf(account));
+                                Game::setAccount(id, key);
                                 return;
                             }
                         }
                     },
                     [id] {
-                        std::vector<std::string> labels = {FOLLOW_ACCOUNT};
+                        std::vector<std::string> options = {FOLLOW_ACCOUNT_ID};
                         const Settings* settings = settingsOf(id);
                         for (const blb::auth::account& account : Accounts::list()) {
                             if (settings == nullptr ||
                                 Accounts::matches(account, settings->login, settings->auth_server)) {
-                                labels.push_back(accountLabel(account));
+                                options.push_back(Accounts::keyOf(account));
                             }
                         }
-                        return labels;
+                        return options;
                     });
-            binding->icon(FOLLOW_ACCOUNT, 0xf0c1);
+            binding->labelWith([](const std::string& option) {
+                if (option == FOLLOW_ACCOUNT_ID) {
+                    return std::string(I18n::tr("ui.instances.page.follow_account"));
+                }
+                if (const blb::auth::account* account = Accounts::find(option)) {
+                    return accountLabel(*account);
+                }
+                return option;
+            });
+            binding->icon(FOLLOW_ACCOUNT_ID, 0xf0c1);
             for (const blb::auth::account& account : Accounts::list()) {
                 if (uint32_t face = Textures::of(Accounts::face(account))) {
-                    binding->image(accountLabel(account), face, 3.5f);
+                    binding->image(Accounts::keyOf(account), face, 3.5f);
                 }
             }
             return binding;
@@ -891,27 +971,33 @@ namespace InstancePage {
             const std::string& id = entry.key;
             float rowY = y;
 
-            Page::label("登录方式", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.login_method")), rowY);
             select("instance#login", loginSetting(id), Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("启动账号", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.launch_account")), rowY);
             select("instance#account", accountSetting(id), Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD,
                    blocked);
             rowY += Page::ROW_H;
 
             if (needsAuthServer(entry)) {
                 bool nide8 = entry.info.settings.login == "nide8";
-                Page::label(nide8 ? "服务器 ID" : "认证服务器", rowY);
-                float fieldX = Page::controlRight() - WIDE_FIELD;
-                textField(textSetting(
+                std::string label(I18n::tr(nide8 ? I18n::key("ui.accounts.login.server_id")
+                                                 : I18n::key("ui.instances.page.auth_server")));
+                Page::label(label, rowY);
+                std::string preset(I18n::tr(nide8 ? I18n::key("ui.accounts.login.nide8_admin")
+                                                  : I18n::key("ui.instances.page.use_littleskin")));
+                float presetW = Page::buttonWidth(preset);
+                float labelEnd = Page::left() + 16.0f +
+                        UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
+                float fieldW = std::min(WIDE_FIELD, std::max(140.0f, Page::controlRight() - labelEnd - presetW - 8.0f));
+                float fieldX = Page::controlRight() - fieldW;
+                textField(textSettingKey(
                                   id, "authServer",
-                                  nide8 ? "服主后台 → 集成说明中的服务器 ID" : "Yggdrasil API 认证服务器地址",
+                                  nide8 ? "ui.instances.page.nide8_id_hint" : "ui.instances.page.yggdrasil_url_hint",
                                   [](const Settings& s) { return s.auth_server; },
                                   [](Settings& s, const std::string& value) { s.auth_server = Ui::trim(value); }),
-                          fieldX, rowY, WIDE_FIELD, blocked);
-                std::string preset = nide8 ? "服主后台" : "设置为 LittleSkin";
-                float presetW = Page::buttonWidth(preset);
+                          fieldX, rowY, fieldW, blocked);
                 if (Page::button("instance#authPreset", preset, fieldX - 8.0f - presetW, rowY + Page::FIELD_Y, presetW,
                                  false, blocked)) {
                     if (nide8) {
@@ -926,9 +1012,10 @@ namespace InstancePage {
                 rowY += Page::ROW_H;
             }
 
-            Page::label("自动加入服务器", rowY);
-            textField(textSetting(
-                              id, "server", "服务器地址", [](const Settings& s) { return s.server; },
+            Page::label(std::string(I18n::tr("ui.instances.page.auto_join_server")), rowY);
+            textField(textSettingKey(
+                              id, "server", "ui.instances.page.server_address_hint",
+                              [](const Settings& s) { return s.server; },
                               [](Settings& s, const std::string& value) { s.server = Ui::trim(value); }),
                       Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD, blocked);
         }
@@ -937,9 +1024,9 @@ namespace InstancePage {
             const std::string& id = entry.key;
             float rowY = y;
 
-            Page::label("备注", rowY);
-            textField(textSetting(
-                              id, "notes", "无", [](const Settings& s) { return s.notes; },
+            Page::label(std::string(I18n::tr("ui.instances.page.notes")), rowY);
+            textField(textSettingKey(
+                              id, "notes", "common.none", [](const Settings& s) { return s.notes; },
                               [](Settings& s, const std::string& value) { s.notes = value; }),
                       Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD, blocked);
             rowY += Page::ROW_H;
@@ -950,7 +1037,7 @@ namespace InstancePage {
                 UiRender::roundRect(Page::left(), rowY, Page::width(), Page::ROW_H, 12.0f,
                                     UiTheme::overlay(Ui::round(14 * hover)), 4 | 8);
             }
-            Page::label("高级", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.advanced")), rowY);
             UiWidgets::icon(Ui::glyph(0xf054), Page::controlRight() - 6.0f, rowY + Page::ROW_H * 0.5f,
                             UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), hover), 9.0f);
             if (!blocked && NewUi::click(Page::left(), rowY, Page::width(), Page::ROW_H)) {
@@ -973,10 +1060,13 @@ namespace InstancePage {
             int index = 0;
             if (Instances::hasModLoader(entry)) {
                 const Mods::List& mods = Mods::of(entry.key);
-                std::string value =
-                        mods.loading && mods.mods.empty() ? std::string() : std::to_string(mods.mods.size()) + " 个";
-                if (Page::navRow("instance#mods", "模组管理", value, y, blocked, Page::rowCorners(index, count),
-                                 0xf12e)) {
+                std::string value = mods.loading && mods.mods.empty()
+                        ? std::string()
+                        : I18n::trf(mods.mods.size() == 1 ? I18n::key("ui.instances.page.count_mods_one")
+                                                          : I18n::key("ui.instances.page.count_mods"),
+                                    mods.mods.size());
+                if (Page::navRow("instance#mods", std::string(I18n::tr("ui.instances.page.mods")), value, y, blocked,
+                                 Page::rowCorners(index, count), 0xf12e)) {
                     Mods::scan(entry.key);
                     sections.go(SECTION_MODS);
                 }
@@ -986,9 +1076,11 @@ namespace InstancePage {
             const Screenshots::List& shots = Screenshots::of(entry.key);
             std::string shotsValue = shots.loading && shots.entries.empty()
                     ? std::string()
-                    : std::to_string(shots.entries.size()) + " 张";
-            if (Page::navRow("instance#screenshots", "截图管理", shotsValue, y, blocked, Page::rowCorners(index, count),
-                             0xf030)) {
+                    : I18n::trf(shots.entries.size() == 1 ? I18n::key("ui.instances.screenshots.count_one")
+                                                          : I18n::key("ui.instances.screenshots.count"),
+                                shots.entries.size());
+            if (Page::navRow("instance#screenshots", std::string(I18n::tr("ui.instances.page.screenshots")), shotsValue,
+                             y, blocked, Page::rowCorners(index, count), 0xf030)) {
                 Screenshots::scan(entry.key);
                 screenshotsFromHome = false;
                 sections.go(SECTION_SCREENSHOTS);
@@ -997,8 +1089,13 @@ namespace InstancePage {
             index++;
             if (GameOptions::ownFile(entry)) {
                 int bound = KeyBindEditor::count(GameOptions::fileOf(entry));
-                if (Page::navRow("instance#keys", "按键绑定", bound > 0 ? std::to_string(bound) + " 个" : std::string(),
-                                 y, blocked, Page::rowCorners(index, count), 0xf11c)) {
+                std::string keysValue = bound > 0
+                        ? I18n::trf(bound == 1 ? I18n::key("ui.instances.page.count_keys_one")
+                                               : I18n::key("ui.instances.page.count_keys"),
+                                    bound)
+                        : std::string();
+                if (Page::navRow("instance#keys", std::string(I18n::tr("system.features.section_keys")), keysValue, y,
+                                 blocked, Page::rowCorners(index, count), 0xf11c)) {
                     sections.go(SECTION_KEYS);
                 }
                 y += Page::ROW_H;
@@ -1007,13 +1104,15 @@ namespace InstancePage {
             const bool loadersLocked = entry.info.loader_edit_locked;
             std::string loaders;
             if (loadersLocked) {
-                loaders = "需保留原有启动配置";
+                loaders = std::string(I18n::tr("ui.instances.page.loaders_locked"));
             } else {
+                std::string sep(I18n::tr("common.list_separator"));
                 for (const blb::install::loader_info& loader : entry.info.loaders) {
-                    loaders += (loaders.empty() ? "" : "、") + Installer::loaderName(loader.type);
+                    loaders += (loaders.empty() ? std::string() : sep) + Installer::loaderName(loader.type);
                 }
             }
-            if (Page::navRow("instance#loaders", "修改加载器", loaders.empty() ? std::string("未安装") : loaders, y,
+            if (Page::navRow("instance#loaders", std::string(I18n::tr("ui.instances.page.edit_loaders")),
+                             loaders.empty() ? std::string(I18n::tr("ui.instances.page.not_installed")) : loaders, y,
                              blocked || loadersLocked || entry.info.minecraft_version.empty() || Installer::running() ||
                                      !Features::enabled(Features::INSTANCE_EDIT),
                              Page::rowCorners(index, count), 0xf0ad)) {
@@ -1023,7 +1122,8 @@ namespace InstancePage {
             y += Page::ROW_H;
             index++;
             if (packRow(entry.key)) {
-                if (Page::navRow("instance#packupdate", "整合包版本", InstancePackUpdate::rowValue(entry.key), y,
+                if (Page::navRow("instance#packupdate", std::string(I18n::tr("ui.instances.pack_update.title")),
+                                 InstancePackUpdate::rowValue(entry.key), y,
                                  blocked || !Features::enabled(Features::INSTANCE_EDIT), Page::rowCorners(index, count),
                                  0xf2f1)) {
                     InstancePackUpdate::reset(entry.key);
@@ -1032,8 +1132,8 @@ namespace InstancePage {
                 y += Page::ROW_H;
                 index++;
             }
-            if (Page::navRow("instance#export", "导出整合包", "", y, blocked || !entry.info.valid,
-                             Page::rowCorners(index, count), 0xf56e)) {
+            if (Page::navRow("instance#export", std::string(I18n::tr("system.platform.dialog.export_modpack")), "", y,
+                             blocked || !entry.info.valid, Page::rowCorners(index, count), 0xf56e)) {
                 Exports::tree(entry.key).refresh();
                 InstanceExport::reset();
                 sections.go(SECTION_EXPORT);
@@ -1062,14 +1162,14 @@ namespace InstancePage {
             float y = body.top - body.offset;
 
             if (Page::shown(y, Page::CAPTION_H + manage * Page::ROW_H)) {
-                Page::caption("管理", y);
+                Page::caption(std::string(I18n::tr("ui.instances.page.section_manage")), y);
                 Page::card(y + Page::CAPTION_H, manage);
                 manageRows(entry, y + Page::CAPTION_H, blocked);
             }
             y += Page::CAPTION_H + manage * Page::ROW_H + Page::GAP;
 
             if (Page::shown(y, Page::CAPTION_H + gameCount * Page::ROW_H)) {
-                Page::caption("游戏", y);
+                Page::caption(std::string(I18n::tr("ui.instances.page.section_game")), y);
                 Page::card(y + Page::CAPTION_H, gameCount);
                 gameRows(entry, y + Page::CAPTION_H, blocked);
             }
@@ -1083,7 +1183,7 @@ namespace InstancePage {
             y += Page::CAPTION_H + memoryCount * Page::ROW_H + Page::GAP;
 
             if (Page::shown(y, Page::CAPTION_H + windowCount * Page::ROW_H)) {
-                Page::caption("窗口", y);
+                Page::caption(std::string(I18n::tr("system.features.section_window")), y);
                 Page::card(y + Page::CAPTION_H, windowCount);
                 windowRows(entry, y + Page::CAPTION_H, blocked);
             }
@@ -1092,7 +1192,8 @@ namespace InstancePage {
             if (optionCount > 0) {
                 if (Page::shown(y, Page::CAPTION_H + optionCount * Page::ROW_H)) {
                     std::filesystem::path file = GameOptions::fileOf(entry);
-                    GameOptionRows::caption("游戏选项", file, blb::path_to_utf8(file.filename()), y);
+                    GameOptionRows::caption(std::string(I18n::tr("ui.instances.page.section_game_options")), file,
+                                            blb::path_to_utf8(file.filename()), y);
                     Page::card(y + Page::CAPTION_H, optionCount);
                     GameOptionRows::draw(owner(entry.key, "options"), file, y + Page::CAPTION_H, blocked);
                 }
@@ -1100,14 +1201,14 @@ namespace InstancePage {
             }
 
             if (Page::shown(y, Page::CAPTION_H + serverRowCount * Page::ROW_H)) {
-                Page::caption("服务器", y);
+                Page::caption(std::string(I18n::tr("ui.settings.server.tab_server")), y);
                 Page::card(y + Page::CAPTION_H, serverRowCount);
                 serverRows(entry, y + Page::CAPTION_H, blocked);
             }
             y += Page::CAPTION_H + serverRowCount * Page::ROW_H + Page::GAP;
 
             if (Page::shown(y, Page::CAPTION_H + otherCount * Page::ROW_H)) {
-                Page::caption("其他", y);
+                Page::caption(std::string(I18n::tr("launch.keys.group.other")), y);
                 Page::card(y + Page::CAPTION_H, otherCount);
                 otherRows(entry, y + Page::CAPTION_H, blocked);
             }
@@ -1115,13 +1216,13 @@ namespace InstancePage {
             body.end();
         }
 
-        void wideTextRow(const std::string& id, const char* field, const char* label, const char* placeholder,
+        void wideTextRow(const std::string& id, const char* field, I18n::key_id labelKey, const char* placeholderKey,
                          std::function<std::string(const Settings&)> read,
                          std::function<void(Settings&, const std::string&)> write, float rowY, bool blocked) {
-            Page::label(label, rowY);
+            Page::label(std::string(I18n::tr(labelKey)), rowY);
             float fieldX = Page::controlRight() - WIDE_FIELD;
-            textField(textSetting(id, field, placeholder, std::move(read), std::move(write)), fieldX, rowY, WIDE_FIELD,
-                      blocked);
+            textField(textSettingKey(id, field, placeholderKey, std::move(read), std::move(write)), fieldX, rowY,
+                      WIDE_FIELD, blocked);
         }
 
         void commandRows(const Instances::Entry& entry, float y, bool blocked) {
@@ -1129,24 +1230,27 @@ namespace InstancePage {
             float rowY = y;
 
             wideTextRow(
-                    id, "gameArgs", "游戏参数", "无",
+                    id, "gameArgs", I18n::key("ui.instances.page.game_args"), "common.none",
                     [](const Settings& s) { return blb::join_arguments(s.game_args); },
                     [](Settings& s, const std::string& value) { s.game_args = blb::split_arguments(value); }, rowY,
                     blocked);
             rowY += Page::ROW_H;
 
             wideTextRow(
-                    id, "preLaunch", "启动前命令", "无", [](const Settings& s) { return s.pre_launch; },
+                    id, "preLaunch", I18n::key("ui.instances.page.pre_launch"), "common.none",
+                    [](const Settings& s) { return s.pre_launch; },
                     [](Settings& s, const std::string& value) { s.pre_launch = Ui::trim(value); }, rowY, blocked);
             rowY += Page::ROW_H;
 
             wideTextRow(
-                    id, "wrapper", "包装命令", "无", [](const Settings& s) { return s.wrapper; },
+                    id, "wrapper", I18n::key("ui.instances.page.wrapper"), "common.none",
+                    [](const Settings& s) { return s.wrapper; },
                     [](Settings& s, const std::string& value) { s.wrapper = Ui::trim(value); }, rowY, blocked);
             rowY += Page::ROW_H;
 
             wideTextRow(
-                    id, "postExit", "退出后命令", "无", [](const Settings& s) { return s.post_exit; },
+                    id, "postExit", I18n::key("ui.instances.page.post_exit"), "common.none",
+                    [](const Settings& s) { return s.post_exit; },
                     [](Settings& s, const std::string& value) { s.post_exit = Ui::trim(value); }, rowY, blocked);
         }
 
@@ -1155,38 +1259,46 @@ namespace InstancePage {
             float rowY = y;
 
             wideTextRow(
-                    id, "jvmArgs", "JVM 参数", "无", [](const Settings& s) { return blb::join_arguments(s.jvm_args); },
+                    id, "jvmArgs", I18n::key("ui.instances.page.jvm_args"), "common.none",
+                    [](const Settings& s) { return blb::join_arguments(s.jvm_args); },
                     [](Settings& s, const std::string& value) { s.jvm_args = blb::split_arguments(value); }, rowY,
                     blocked);
             rowY += Page::ROW_H;
 
-            Page::label("主类", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.main_class")), rowY);
             float classX = Page::controlRight() - WIDE_FIELD;
             const std::string& versionClass = entry.info.main_class;
-            textField(textSetting(
-                              id, "mainClass", versionClass.empty() ? "无" : versionClass,
-                              [](const Settings& s) { return s.main_class; },
-                              [](Settings& s, const std::string& value) { s.main_class = Ui::trim(value); }),
-                      classX, rowY, WIDE_FIELD, blocked);
+            auto mainClassValue = versionClass.empty()
+                    ? textSettingKey(
+                              id, "mainClass", "common.none", [](const Settings& s) { return s.main_class; },
+                              [](Settings& s, const std::string& value) { s.main_class = Ui::trim(value); })
+                    : textSetting(
+                              id, "mainClass", versionClass, [](const Settings& s) { return s.main_class; },
+                              [](Settings& s, const std::string& value) { s.main_class = Ui::trim(value); });
+            textField(mainClassValue, classX, rowY, WIDE_FIELD, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("最小内存", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.min_memory")), rowY);
             const char* unit = "MB";
             float unitX = Page::controlRight() - UiFont::width(unit, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(unit, unitX, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
-            float fieldX = unitX - 8.0f - 64.0f;
-            textField(textSetting(
-                              id, "minMemory", "不设置",
+            float fieldW = std::max(64.0f,
+                                    UiFont::width(std::string(I18n::tr("ui.instances.page.unset")), UiFont::MEDIUM,
+                                                  UiWidgets::TEXT_CONTROL) +
+                                            20.0f);
+            float fieldX = unitX - 8.0f - fieldW;
+            textField(textSettingKey(
+                              id, "minMemory", "ui.instances.page.unset",
                               [](const Settings& s) {
                                   return s.min_memory_mb != 0 ? std::to_string(s.min_memory_mb) : std::string();
                               },
                               [](Settings& s, const std::string& value) { s.min_memory_mb = parseMegabytes(value); }),
-                      fieldX, rowY, 64.0f, blocked);
+                      fieldX, rowY, fieldW, blocked);
             rowY += Page::ROW_H;
 
             wideTextRow(
-                    id, "environment", "环境变量", "名称=值",
+                    id, "environment", I18n::key("ui.instances.page.env_vars"), "ui.instances.page.env_vars_hint",
                     [](const Settings& s) { return joinEnvironment(s.environment); },
                     [](Settings& s, const std::string& value) { s.environment = splitEnvironment(value); }, rowY,
                     blocked);
@@ -1196,13 +1308,13 @@ namespace InstancePage {
             const std::string& id = entry.key;
             float rowY = y;
 
-            Page::label("不添加默认 JVM 参数", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.no_default_jvm_args")), rowY);
             toggle(
                     id, "noDefaultJvmArgs", [](const Settings& s) { return !s.default_jvm_args; },
                     [](Settings& s, bool value) { s.default_jvm_args = !value; }, rowY, blocked);
             rowY += Page::ROW_H;
 
-            Page::label("不检查游戏完整性", rowY);
+            Page::label(std::string(I18n::tr("ui.instances.page.skip_integrity")), rowY);
             toggle(
                     id, "skipIntegrity", [](const Settings& s) { return !s.check_integrity; },
                     [](Settings& s, bool value) { s.check_integrity = !value; }, rowY, blocked);
@@ -1210,11 +1322,11 @@ namespace InstancePage {
 
         void advancedSection(const Instances::Entry& entry) {
             bool covered = NewUi::overlayCoversMouse();
-            if (Page::back("instance#back", "返回", Page::left() - 4.0f, Page::top() - 2.0f, covered)) {
+            if (Page::back("instance#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f,
+                           Page::top() - 2.0f, covered)) {
                 sections.go(SECTION_MAIN);
             }
-            const char* title = "高级";
-            Page::title(title, Page::left() + 30.0f, Page::top());
+            Page::title(std::string(I18n::tr("ui.instances.page.advanced")), Page::left() + 30.0f, Page::top());
 
             const int commandCount = 4;
             const int jvmCount = 4;
@@ -1227,21 +1339,21 @@ namespace InstancePage {
             float y = body.top - body.offset;
 
             if (Page::shown(y, Page::CAPTION_H + commandCount * Page::ROW_H)) {
-                Page::caption("自定义命令", y);
+                Page::caption(std::string(I18n::tr("ui.instances.page.section_commands")), y);
                 Page::card(y + Page::CAPTION_H, commandCount);
                 commandRows(entry, y + Page::CAPTION_H, blocked);
             }
             y += Page::CAPTION_H + commandCount * Page::ROW_H + Page::GAP;
 
             if (Page::shown(y, Page::CAPTION_H + jvmCount * Page::ROW_H)) {
-                Page::caption("Java 虚拟机", y);
+                Page::caption(std::string(I18n::tr("ui.instances.page.section_jvm")), y);
                 Page::card(y + Page::CAPTION_H, jvmCount);
                 jvmRows(entry, y + Page::CAPTION_H, blocked);
             }
             y += Page::CAPTION_H + jvmCount * Page::ROW_H + Page::GAP;
 
             if (Page::shown(y, Page::CAPTION_H + compatibilityCount * Page::ROW_H)) {
-                Page::caption("兼容性", y);
+                Page::caption(std::string(I18n::tr("ui.downloads.project.compatibility")), y);
                 Page::card(y + Page::CAPTION_H, compatibilityCount);
                 compatibilityRows(entry, y + Page::CAPTION_H, blocked);
             }
@@ -1369,33 +1481,39 @@ namespace InstancePage {
                 "instance#menu#" + id,
                 [id] {
                     MenuItems items;
-                    items.push_back(ActionMenuItem::make("实例设置", 0xf1de, [id] {
-                                        MainWindow::openVersionSettings(id);
-                                    })->enabledIf([id] { return MainWindow::shownInstance() != id; }));
-                    items.push_back(ActionMenuItem::make("测试游戏", 0xf188, [id] {
-                                        Game::launch(id, true);
-                                    })->enabledIf([id] { return Game::state(id) != Game::State::Preparing; }));
+                    items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.settings")), 0xf1de,
+                                                         [id] { MainWindow::openVersionSettings(id); })
+                                            ->enabledIf([id] { return MainWindow::shownInstance() != id; }));
+                    items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.page.menu_test_game")),
+                                                         0xf188, [id] { Game::launch(id, true); })
+                                            ->enabledIf([id] { return Game::state(id) != Game::State::Preparing; }));
 #if !defined(__APPLE__)
-                    items.push_back(ActionMenuItem::make("生成快捷方式", 0xf108, [id] { openShortcut(id); }));
+                    items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.shortcut.title")), 0xf108,
+                                                         [id] { openShortcut(id); }));
 #endif
-                    items.push_back(ActionMenuItem::make("打开游戏目录", 0xf07c, [id] {
-                        if (const Instances::Entry* entry = Instances::find(id)) {
-                            Platform::open(entry->gameDirectory);
-                        }
-                    }));
+                    items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.open_game_dir")),
+                                                         0xf07c, [id] {
+                                                             if (const Instances::Entry* entry = Instances::find(id)) {
+                                                                 Platform::open(entry->gameDirectory);
+                                                             }
+                                                         }));
                     if (!sameFolder(id)) {
-                        items.push_back(ActionMenuItem::make("打开版本文件夹", 0xf07b, [id] {
-                            if (const Instances::Entry* entry = Instances::find(id)) {
-                                Platform::open(entry->info.directory);
-                            }
-                        }));
+                        items.push_back(ActionMenuItem::make(
+                                std::string(I18n::tr("ui.instances.page.menu_open_version_dir")), 0xf07b, [id] {
+                                    if (const Instances::Entry* entry = Instances::find(id)) {
+                                        Platform::open(entry->info.directory);
+                                    }
+                                }));
                     }
                     if (Features::enabled(Features::INSTANCE_EDIT)) {
-                        items.push_back(ActionMenuItem::make("重命名", 0xf044, [id] { beginRename(id); }));
-                        items.push_back(ActionMenuItem::make("复制", 0xf0c5, [id] { copy(id); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.page.menu_rename")),
+                                                             0xf044, [id] { beginRename(id); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.instances.page.menu_duplicate")),
+                                                             0xf0c5, [id] { copy(id); }));
                     }
                     if (Features::enabled(Features::INSTANCE_DELETE)) {
-                        items.push_back(ActionMenuItem::make("删除", 0xf2ed, [id] { remove(id); })
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf2ed,
+                                                             [id] { remove(id); })
                                                 ->dangerous()
                                                 ->confirmFirst());
                     }

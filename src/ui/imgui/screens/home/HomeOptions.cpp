@@ -2,6 +2,8 @@
 #include "app/system/Config.h"
 #include "ui/imgui/panel/UiCommon.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <utility>
 
@@ -131,8 +133,12 @@ public:
 
     std::string label() override {
         std::string out;
+        std::string_view sep = I18n::tr("common.list_separator");
         for (const Item* item : group.shown()) {
-            out += (out.empty() ? "" : "、") + std::string(item->label);
+            if (!out.empty()) {
+                out.append(sep);
+            }
+            out += item->label;
         }
         return out.empty() ? group.emptyLabel : out;
     }

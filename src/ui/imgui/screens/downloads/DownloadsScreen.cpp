@@ -27,11 +27,16 @@
 #include "ui/imgui/widget/NavItemWidget.h"
 #include "ui/imgui/widget/SelectWidget.h"
 
+#include "imgui.h"
+
+#include <core/base/i18n.hpp>
 #include <core/installer/loader.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,7 +50,6 @@ namespace DownloadsScreen {
         using namespace detail;
 
         constexpr float NAV_STEP = 32.0f;
-        const char* const ANY_INSTANCE = "不指定实例";
 
         std::string pickingSource;
 
@@ -124,7 +128,7 @@ namespace DownloadsScreen {
         }
 
         std::vector<std::string> gameVersions(const std::string& keep) {
-            std::vector<std::string> out = {ANY_VERSION};
+            std::vector<std::string> out = {ANY_VERSION_OPTION};
             for (const auto& version : Catalog::minecraft().list) {
                 if (version.type == "release") {
                     out.push_back(version.id);
@@ -249,18 +253,21 @@ namespace DownloadsScreen {
         }
 
         void sidePanel(bool covered) {
+            float sw = sideW();
             float y = Page::top();
-            NavItemWidget aggregate("downloads#aggregate", Ui::glyph(0xf002), "搜索");
-            aggregate.selected(state.side == Side::Aggregate).bounds(Page::left(), y, SIDE_W, NAV_ITEM_H).block(covered);
+            NavItemWidget aggregate("downloads#aggregate", Ui::glyph(0xf002),
+                                    std::string(I18n::tr("ui.panel.popup.search")));
+            aggregate.selected(state.side == Side::Aggregate).bounds(Page::left(), y, sw, NAV_ITEM_H).block(covered);
             aggregate.paint();
             if (aggregate.pressed && (state.side != Side::Aggregate || state.views.page != VIEW_RESULTS)) {
                 enterAggregate();
             }
             y += NAV_STEP;
             for (const KindInfo& info : KINDS) {
-                NavItemWidget item(std::string("downloads#kind#") + info.label, Ui::glyph(info.glyph), info.label);
+                NavItemWidget item(std::string("downloads#kind#") + info.id, Ui::glyph(info.glyph),
+                                   std::string(I18n::tr(info.labelKey)));
                 bool active = state.side == Side::Catalog && state.query.kind == info.kind;
-                item.selected(active).bounds(Page::left(), y, SIDE_W, NAV_ITEM_H).block(covered);
+                item.selected(active).bounds(Page::left(), y, sw, NAV_ITEM_H).block(covered);
                 item.paint();
                 if (item.pressed && (!active || state.views.page != VIEW_RESULTS)) {
                     switchKind(info.kind);
@@ -268,15 +275,16 @@ namespace DownloadsScreen {
                 y += NAV_STEP;
             }
             NavItemWidget runtime("downloads#java", Ui::glyph(0xf0f4), "Java");
-            runtime.selected(state.side == Side::Java).bounds(Page::left(), y, SIDE_W, NAV_ITEM_H).block(covered);
+            runtime.selected(state.side == Side::Java).bounds(Page::left(), y, sw, NAV_ITEM_H).block(covered);
             runtime.paint();
             if (runtime.pressed && state.side != Side::Java) {
                 enterJava();
             }
             y += NAV_STEP;
-            NavItemWidget launcherThemes("downloads#themes", Ui::glyph(0xf1fc), "启动器主题");
+            NavItemWidget launcherThemes("downloads#themes", Ui::glyph(0xf1fc),
+                                         std::string(I18n::tr("ui.downloads.nav.themes")));
             launcherThemes.selected(state.side == Side::Themes)
-                    .bounds(Page::left(), y, SIDE_W, NAV_ITEM_H)
+                    .bounds(Page::left(), y, sw, NAV_ITEM_H)
                     .block(covered);
             launcherThemes.paint();
             if (launcherThemes.pressed && state.side != Side::Themes) {
@@ -287,11 +295,11 @@ namespace DownloadsScreen {
                 return;
             }
             y += 4.0f;
-            UiRender::hLine(Page::left() + 4.0f, Page::left() + SIDE_W - 4.0f, y, UiTheme::divider());
+            UiRender::hLine(Page::left() + 4.0f, Page::left() + sw - 4.0f, y, UiTheme::divider());
             float top = y + 6.0f;
             float bottom = MainWindow::height() - 14.0f;
             Page::Scroll body("downloads#filters#" + std::to_string((int) state.query.kind), top, bottom,
-                              filterHeight(), Page::left(), SIDE_W);
+                              filterHeight(), Page::left(), sw);
             bool outside = body.begin();
             catalogGroups(body.top - body.offset, top, bottom, outside || covered);
             body.end();
@@ -386,8 +394,49 @@ namespace DownloadsScreen {
 
     namespace detail {
 
+        float sideW() {
+            static int frame = -1;
+            static float cached = SIDE_MIN_W;
+            int currentFrame = ImGui::GetFrameCount();
+            if (frame == currentFrame) {
+                return cached;
+            }
+            frame = currentFrame;
+            float w = SIDE_MIN_W;
+            auto fitNav = [&](std::string_view text) {
+                w = std::max(w, 31.0f + UiFont::width(std::string(text), UiFont::MEDIUM, UiWidgets::TEXT_BODY) + 14.0f);
+            };
+            fitNav(I18n::tr("ui.panel.popup.search"));
+            for (const KindInfo& info : KINDS) {
+                fitNav(I18n::tr(info.labelKey));
+            }
+            fitNav("Java");
+            fitNav(I18n::tr("ui.downloads.nav.themes"));
+            auto fitGroup = [&](std::string_view text) {
+                w = std::max(w, 4.0f + UiFont::width(std::string(text), UiFont::MEDIUM, UiWidgets::TEXT_BODY) + 26.0f);
+            };
+            fitGroup(I18n::tr("ui.downloads.filter.categories"));
+            fitGroup(I18n::tr("ui.downloads.filter.features"));
+            fitGroup(I18n::tr("ui.downloads.filter.resolutions"));
+            fitGroup(I18n::tr("ui.downloads.filter.performance"));
+            fitGroup(I18n::tr("downloads.modrinth.tag.environment"));
+            fitGroup(I18n::tr("launch.keys.group.other"));
+            auto fitFilter = [&](std::string_view text) {
+                w = std::max(w,
+                             32.0f + UiFont::width(std::string(text), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 24.0f);
+            };
+            fitFilter(I18n::tr("ui.downloads.filter.client"));
+            fitFilter(I18n::tr("ui.downloads.filter.server"));
+            fitFilter(I18n::tr("ui.downloads.filter.open_source"));
+            fitFilter(I18n::tr("downloads.modrinth.tag.worldgen"));
+            fitFilter(I18n::tr("downloads.modrinth.tag.game_mechanics"));
+            fitFilter(I18n::tr("downloads.modrinth.tag.colored_lighting"));
+            cached = std::min(std::ceil(w), SIDE_MAX_W);
+            return cached;
+        }
+
         float mainX() {
-            return Page::left() + (detailShown() ? 0.0f : SIDE_W + 14.0f);
+            return Page::left() + (detailShown() ? 0.0f : sideW() + 14.0f);
         }
 
         float mainW() {
@@ -496,10 +545,11 @@ namespace DownloadsScreen {
 
         void instancePicker(float x, float y, float w, bool blocked) {
             const Instances::Entry* entry = Instances::find(state.target);
-            std::string label = ANY_INSTANCE;
+            std::string label = std::string(I18n::tr("ui.downloads.instance.none"));
             if (entry != nullptr) {
                 const Instances::Source* source = Instances::source(entry->source);
-                label = entry->info.id + (source != nullptr ? "（" + source->label + "）" : std::string());
+                label = source != nullptr ? I18n::trf("common.paren_note", entry->info.id, source->label)
+                                          : entry->info.id;
             }
             bool open = NewUi::menuOwner == PICKER || (NewUi::popupOpen && NewUi::popupSource == PICKER);
             bool hovered = !blocked && NewUi::hit(x, y, w, Page::FIELD_H);
@@ -520,16 +570,22 @@ namespace DownloadsScreen {
                     PICKER,
                     [x, y, w] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make(ANY_INSTANCE, 0xf05e, [] {
-                                            state.pickedTarget = true;
-                                            chooseTarget(std::string());
-                                        })->checkedIf([] { return state.target.empty(); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.downloads.instance.none")),
+                                                             0xf05e, [] {
+                                                                 state.pickedTarget = true;
+                                                                 chooseTarget(std::string());
+                                                             })
+                                                ->checkedIf([] { return state.target.empty(); }));
                         for (const Instances::Source& source : Instances::sources()) {
                             std::string key = source.key;
                             size_t count =
                                     (size_t) std::count_if(Instances::list().begin(), Instances::list().end(),
                                                            [&](const Instances::Entry& e) { return e.source == key; });
-                            std::string text = source.label + "（" + std::to_string(count) + " 个实例）";
+                            std::string countText = I18n::trf(
+                                    count == 1 ? I18n::key("ui.downloads.instance.count_one")
+                                               : I18n::key("ui.downloads.instance.count_other"),
+                                    count);
+                            std::string text = I18n::trf("common.paren_note", source.label, countText);
                             items.push_back(ActionMenuItem::make(text, 0xf07b,
                                                                  [key, x, y, w] {
                                                                      pickingSource = key;
@@ -545,15 +601,20 @@ namespace DownloadsScreen {
         }
 
         std::shared_ptr<Choice> versionChoice(const std::string& id, std::string* value, bool resetsPage) {
-            return std::make_shared<ModeBinding>(
-                    id, [value] { return value->empty() ? std::string(ANY_VERSION) : *value; },
+            auto choice = std::make_shared<ModeBinding>(
+                    id, [value] { return value->empty() ? std::string(ANY_VERSION_OPTION) : *value; },
                     [value, resetsPage](const std::string& option) {
-                        *value = option == ANY_VERSION ? std::string() : option;
+                        *value = option == ANY_VERSION_OPTION ? std::string() : option;
                         if (resetsPage) {
                             state.query.page = 0;
                         }
                     },
                     [value] { return gameVersions(*value); });
+            choice->labelWith([](const std::string& option) {
+                return option == ANY_VERSION_OPTION ? std::string(I18n::tr("ui.downloads.filter.all_versions"))
+                                                    : option;
+            });
+            return choice;
         }
 
         void pushRoute(const Route& route) {

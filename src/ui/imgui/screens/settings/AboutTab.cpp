@@ -21,6 +21,7 @@
 
 #include "imgui.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <iterator>
 #include <string>
@@ -47,7 +48,8 @@ namespace AboutTab {
             Updates::State state = Updates::state();
             if (state == Updates::State::Checking || state == Updates::State::Latest) {
                 bool checking = state == Updates::State::Checking;
-                std::string text = checking ? "正在检查" : "已是最新版本";
+                std::string text(I18n::tr(checking ? I18n::key("ui.settings.about.update.checking")
+                                                   : I18n::key("ui.settings.about.update.up_to_date")));
                 float textX = right - UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(text, textX, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
@@ -60,7 +62,9 @@ namespace AboutTab {
                 return textX - 20.0f;
             }
             bool available = state == Updates::State::Available;
-            std::string label = available ? "下载 v" + Updates::latest() : std::string("检查更新");
+            std::string label = available
+                    ? I18n::trf("ui.settings.about.update.download_version", Updates::latest())
+                    : std::string(I18n::tr("ui.settings.about.update.check"));
             int glyph = available ? 0xf019 : 0xf2f1;
             float w = Page::buttonWidth(label, glyph);
             float x = right - w;
@@ -72,7 +76,7 @@ namespace AboutTab {
                 }
             }
             if (state == Updates::State::Failed) {
-                std::string status = "检查失败";
+                std::string status(I18n::tr("ui.settings.about.update.failed"));
                 x -= 12.0f + UiFont::width(status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(status, x, y, Page::ROW_H, UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             }
@@ -80,12 +84,16 @@ namespace AboutTab {
         }
 
         void versionRow(float y, bool blocked) {
-            Page::label("版本", y);
+            std::string label(I18n::tr("common.version"));
+            Page::label(label, y);
             float right = updateControl(y, blocked);
             if (Updates::enabled()) {
                 right -= 14.0f;
             }
-            std::string version = About::versionLabel();
+            float labelEnd = Page::columnLeft() + 16.0f +
+                    UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
+            std::string version = UiFont::fitEnd(About::versionLabel(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                 std::max(0.0f, right - labelEnd));
             float w = UiFont::width(version, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(version, right - w, y, Page::ROW_H, UiTheme::textSecondary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
@@ -96,9 +104,14 @@ namespace AboutTab {
         }
 
         void customRow(float y) {
-            Page::label("定制者", y);
+            std::string label(I18n::tr("ui.settings.about.customized_by"));
+            Page::label(label, y);
             std::string made = Customization::by() +
                     (Customization::version().empty() ? std::string() : " " + Customization::version());
+            float labelEnd = Page::columnLeft() + 16.0f +
+                    UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
+            made = UiFont::fitEnd(made, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                  std::max(0.0f, Page::controlRight() - labelEnd));
             float w = UiFont::width(made, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(made, Page::controlRight() - w, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
@@ -172,9 +185,9 @@ namespace AboutTab {
             }
         }
 
-        float linkCard(const char* caption, const char* prefix, const Link* links, int count, float y, bool blocked) {
+        float linkCard(I18n::key_id caption, const char* prefix, const Link* links, int count, float y, bool blocked) {
             if (Page::shown(y, Page::CAPTION_H + count * Page::ROW_H)) {
-                Page::caption(caption, y);
+                Page::caption(std::string(I18n::tr(caption)), y);
                 Page::card(y + Page::CAPTION_H, count);
                 linkRows(prefix, links, count, y + Page::CAPTION_H, blocked);
             }
@@ -202,7 +215,7 @@ namespace AboutTab {
         }
         y += HERO_H + Page::GAP;
         if (Page::shown(y, Page::CAPTION_H + projectRows * Page::ROW_H)) {
-            Page::caption("项目", y);
+            Page::caption(std::string(I18n::tr("ui.settings.about.section.project")), y);
             float rowY = y + Page::CAPTION_H;
             Page::card(rowY, projectRows);
             versionRow(rowY, blocked);
@@ -212,8 +225,10 @@ namespace AboutTab {
             linkRows("settings#project#", About::PROJECT, PROJECT_COUNT, rowY + above * Page::ROW_H, blocked, above);
         }
         y += Page::CAPTION_H + projectRows * Page::ROW_H + Page::GAP;
-        y = linkCard("鸣谢", "settings#thanks#", About::THANKS, THANKS_COUNT, y, blocked);
-        linkCard("开源组件", "settings#credit#", About::CREDITS, CREDIT_COUNT, y, blocked);
+        y = linkCard(I18n::key("ui.settings.about.section.thanks"), "settings#thanks#", About::THANKS, THANKS_COUNT, y,
+                     blocked);
+        linkCard(I18n::key("ui.settings.about.section.credits"), "settings#credit#", About::CREDITS, CREDIT_COUNT, y,
+                 blocked);
         body.end();
     }
 }

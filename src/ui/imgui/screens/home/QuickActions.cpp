@@ -20,8 +20,11 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace QuickActions {
@@ -35,13 +38,47 @@ namespace QuickActions {
         using Action = HomeOptions::Item;
 
         const Action ACTIONS[] = {
-                {"newInstance", "下载游戏", 0xf019},        {"switchVersion", "切换版本", 0xf362},
-                {"addAccount", "添加账号", 0xf234},         {"downloadMods", "下载模组", 0xf12e},
-                {"downloadModpacks", "下载整合包", 0xf187}, {"importModpack", "导入整合包", 0xf56f},
-                {"openFolder", "打开游戏目录", 0xf07c},
+                {"newInstance", I18n::trKey("ui.versions.download_game").data(), 0xf019},
+                {"switchVersion", I18n::trKey("ui.home.switch_version").data(), 0xf362},
+                {"addAccount", I18n::trKey("ui.accounts.login.add_account").data(), 0xf234},
+                {"downloadMods", I18n::trKey("ui.home.quick.download_mods").data(), 0xf12e},
+                {"downloadModpacks", I18n::trKey("ui.home.quick.download_modpacks").data(), 0xf187},
+                {"importModpack", I18n::trKey("ui.home.quick.import_modpack").data(), 0xf56f},
+                {"openFolder", I18n::trKey("ui.shell.instance.open_game_dir").data(), 0xf07c},
         };
 
-        HomeOptions options(SECTION, ACTIONS, {"newInstance", "addAccount", "downloadMods"}, "关闭");
+        HomeOptions options(SECTION, ACTIONS, {"newInstance", "addAccount", "downloadMods"},
+                            std::string(I18n::trKey("common.close")));
+
+        class TranslatedChoice final : public Choice {
+        public:
+            TranslatedChoice(HomeOptions& targetGroup, std::shared_ptr<Choice> wrapped, I18n::key_id fallbackKey)
+                : Choice(wrapped->owner), group_(targetGroup), inner_(std::move(wrapped)), emptyKey_(fallbackKey) {}
+
+            std::vector<std::string> options() override { return inner_->options(); }
+            bool multi() override { return inner_->multi(); }
+            bool selected(const std::string& option) override { return inner_->selected(option); }
+            void choose(const std::string& option) override { inner_->choose(option); }
+            bool reorderable() override { return inner_->reorderable(); }
+            void reorder(int from, int to) override { inner_->reorder(from, to); }
+            std::string optionIcon(const std::string& option) override { return inner_->optionIcon(option); }
+
+            std::string optionLabel(const std::string& option) override { return std::string(I18n::tr(option)); }
+
+            std::string label() override {
+                std::string sep(I18n::tr("common.list_separator"));
+                std::string out;
+                for (const Action* item : group_.shown()) {
+                    out += (out.empty() ? std::string() : sep) + std::string(I18n::tr(item->label));
+                }
+                return out.empty() ? std::string(I18n::tr(emptyKey_)) : out;
+            }
+
+        private:
+            HomeOptions& group_;
+            std::shared_ptr<Choice> inner_;
+            I18n::key_id emptyKey_;
+        };
 
         void perform(const std::string& id) {
             if (id == "newInstance") {
@@ -58,15 +95,18 @@ namespace QuickActions {
             } else if (id == "downloadModpacks") {
                 DownloadsScreen::open(Addons::Kind::Modpack);
             } else if (id == "importModpack") {
+                std::wstring title = I18n::trw("ui.home.quick.import_modpack");
+                std::wstring filter = I18n::trw("ui.downloads.kind.modpack");
                 std::vector<std::filesystem::path> picked =
-                        Platform::pickFiles(Platform::userDirectory(), L"导入整合包", L"整合包", L"*.zip;*.mrpack");
+                        Platform::pickFiles(Platform::userDirectory(), title.c_str(), filter.c_str(), L"*.zip;*.mrpack");
                 if (!picked.empty()) {
                     Drops::importPack(picked.front());
                 }
             } else if (id == "openFolder") {
                 const Instances::Entry* entry = Instances::find(Instances::selected());
                 if (entry == nullptr) {
-                    Notifications::add(Notifications::FAILED, "还没有选择实例", 2500);
+                    Notifications::add(Notifications::FAILED,
+                                       std::string(I18n::tr("ui.home.quick.no_instance_selected")), 2500);
                 } else {
                     Platform::open(entry->gameDirectory);
                 }
@@ -82,7 +122,9 @@ namespace QuickActions {
                 UiRender::roundRect(x, y, w, ROW_H, 12.0f, UiTheme::overlay(Ui::round(14 * hover)), corners);
             }
             UiWidgets::icon(Ui::glyph(action.glyph), x + ICON_X, y + ROW_H * 0.5f, UiTheme::textPrimary(), 13.0f);
-            UiRender::textY(action.label, x + TEXT_X, y, ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
+            std::string label = UiFont::fitEnd(std::string(I18n::tr(action.label)), UiFont::MEDIUM,
+                                               UiWidgets::TEXT_CONTROL, std::max(0.0f, w - TEXT_X - 32.0f));
+            UiRender::textY(label, x + TEXT_X, y, ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
             UiWidgets::icon(Ui::glyph(0xf054), x + w - 20.0f, y + ROW_H * 0.5f,
                             UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), hover), 9.0f);
@@ -94,7 +136,7 @@ namespace QuickActions {
     }
 
     std::shared_ptr<Choice> choice() {
-        return options.choice();
+        return std::make_shared<TranslatedChoice>(options, options.choice(), I18n::key("common.close"));
     }
 
     float height() {

@@ -14,8 +14,11 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <map>
+#include <string_view>
 
 namespace AuthorPage {
 
@@ -44,12 +47,12 @@ namespace AuthorPage {
 
         const char* kindLabel(Kind kind) {
             switch (kind) {
-                case Kind::Modpack: return "整合包";
-                case Kind::ResourcePack: return "资源包";
-                case Kind::Shader: return "光影";
-                case Kind::Datapack: return "数据包";
-                case Kind::World: return "地图";
-                default: return "模组";
+                case Kind::Modpack: return I18n::tr("ui.downloads.kind.modpack").data();
+                case Kind::ResourcePack: return I18n::tr("ui.downloads.kind.resourcepack").data();
+                case Kind::Shader: return I18n::tr("ui.downloads.kind.shader").data();
+                case Kind::Datapack: return I18n::tr("ui.downloads.kind.datapack").data();
+                case Kind::World: return I18n::tr("ui.downloads.kind.world").data();
+                default: return I18n::tr("ui.downloads.kind.mod").data();
             }
         }
 
@@ -77,7 +80,8 @@ namespace AuthorPage {
                 Authors::profile(normalized(route), route.authorId, route.authorName, route.authorAvatar);
         float x0 = DownloadsParts::mainX();
         float right = Page::right();
-        if (Page::back("downloads#back", "返回", x0 - 4.0f, Page::top() - 2.0f + (AVATAR - 28.0f) * 0.5f, covered)) {
+        if (Page::back("downloads#back", std::string(I18n::tr("common.back")), x0 - 4.0f,
+                       Page::top() - 2.0f + (AVATAR - 28.0f) * 0.5f, covered)) {
             DownloadsParts::back();
             return;
         }
@@ -93,13 +97,16 @@ namespace AuthorPage {
         }
         float textX = avatarX + AVATAR + 12.0f;
         bool sortable = route.author != Authors::Kind::Mcmod;
-        std::vector<DownloadsParts::Segment> sorts = {{0, "下载量", 0xf019, 0}, {1, "最近更新", 0xf017, 0}};
+        std::vector<DownloadsParts::Segment> sorts = {
+                {0, std::string(I18n::tr("downloads.sort.downloads")), 0xf019, 0},
+                {1, std::string(I18n::tr("downloads.sort.updated")), 0xf017, 0},
+        };
         float sortW = sortable ? DownloadsParts::segmentsWidth(sorts) : 0.0f;
         float textRight = sortable ? right - sortW - 12.0f : right;
         float linkX = right - 28.0f;
         std::string site = route.author == Authors::Kind::Mcmod
-                ? std::string("在 MC 百科上查看")
-                : std::string("在 ") + Addons::sourceName(route.source) + " 上查看";
+                ? I18n::trf("ui.downloads.view_on_site", I18n::tr("system.about.thanks.mcmod_name"))
+                : I18n::trf("ui.downloads.view_on_site", Addons::sourceName(route.source));
         if (!profile.url.empty() &&
             Page::iconButton("downloads#author#open", 0xf35d, site, linkX, Page::top() - 6.0f, covered)) {
             Platform::openUrl(profile.url);
@@ -110,16 +117,21 @@ namespace AuthorPage {
                         Page::TITLE_SIZE);
         float aliasX = textX + UiFont::width(heading, UiFont::MEDIUM, Page::TITLE_SIZE) + 10.0f;
         std::string aliases;
+        std::string_view sep = I18n::tr("common.list_separator");
         for (const std::string& alias : profile.aliases) {
-            aliases += (aliases.empty() ? "" : "、") + alias;
+            if (!aliases.empty()) {
+                aliases += sep;
+            }
+            aliases += alias;
         }
         if (!aliases.empty() && aliasX < linkX - 8.0f) {
             UiRender::textY(fitEnd(aliases, linkX - 8.0f - aliasX, UiWidgets::TEXT_CONTROL), aliasX, Page::top() - 4.0f,
                             24.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         }
-        std::string role = route.author == Authors::Kind::ModrinthOrganization ? std::string("组织")
-                : route.author == Authors::Kind::Mcmod                         ? std::string("MC百科作者")
-                                                                               : std::string("创作者");
+        std::string role = std::string(I18n::tr(
+                route.author == Authors::Kind::ModrinthOrganization ? I18n::key("downloads.projects.role_organization")
+                : route.author == Authors::Kind::Mcmod              ? I18n::key("ui.downloads.author.role_mcmod")
+                                                                    : I18n::key("ui.downloads.author.role_creator")));
         std::string bio = !profile.bio.empty() ? profile.bio : role;
         std::string flat = bio;
         std::replace(flat.begin(), flat.end(), '\n', ' ');
@@ -128,12 +140,21 @@ namespace AuthorPage {
         float sx = textX;
         float statY = Page::top() + 38.0f;
         if (profile.status == Status::Ready) {
-            sx += stat(0xf1b3, std::to_string(profile.projects.size()) + " 个项目", sx, statY, textRight);
+            sx += stat(0xf1b3,
+                       I18n::trf(profile.projects.size() == 1 ? I18n::key("ui.downloads.author.projects_one")
+                                                              : I18n::key("ui.downloads.author.projects_other"),
+                                 profile.projects.size()),
+                       sx, statY, textRight);
             if (profile.downloads > 0) {
-                sx += stat(0xf019, Addons::count(profile.downloads) + " 次下载", sx, statY, textRight);
+                sx += stat(0xf019,
+                           I18n::trf(profile.downloads == 1 ? I18n::key("ui.downloads.author.downloads_one")
+                                                            : I18n::key("ui.downloads.author.downloads_other"),
+                                     Addons::count(profile.downloads)),
+                           sx, statY, textRight);
             }
             if (!profile.joined.empty()) {
-                sx += stat(0xf073, DownloadsParts::shortDate(profile.joined) + " 加入", sx, statY, textRight);
+                sx += stat(0xf073, I18n::trf("ui.downloads.author.joined", DownloadsParts::shortDate(profile.joined)),
+                           sx, statY, textRight);
             }
         }
 
@@ -141,12 +162,14 @@ namespace AuthorPage {
         float top = tabsY + DownloadsParts::SEGMENT_H + 12.0f;
         float bottom = MainWindow::height() - 14.0f;
         if (profile.status == Status::Loading) {
-            DownloadsParts::message("正在获取作者信息", UiTheme::textMuted(), top, bottom, true);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.author.loading")), UiTheme::textMuted(), top,
+                                    bottom, true);
             return;
         }
         if (profile.status == Status::Failed) {
-            DownloadsParts::message("获取作者信息失败：" + profile.error, UiTheme::danger(), top, bottom, false);
-            std::string label = "重试";
+            DownloadsParts::message(I18n::trf("ui.downloads.author.load_failed", profile.error), UiTheme::danger(), top,
+                                    bottom, false);
+            std::string label = std::string(I18n::tr("common.retry"));
             float w = Page::buttonWidth(label);
             if (Page::button("downloads#author#retry", label, x0 + (DownloadsParts::mainW() - w) * 0.5f,
                              (top + bottom) * 0.5f + 20.0f, w, false, covered)) {
@@ -158,7 +181,8 @@ namespace AuthorPage {
         for (const Authors::Project& project : profile.projects) {
             perKind[project.kind]++;
         }
-        std::vector<DownloadsParts::Segment> items = {{ALL, "全部", 0xf00a, profile.projects.size()}};
+        std::vector<DownloadsParts::Segment> items = {
+                {ALL, std::string(I18n::tr("ui.downloads.author.tab_all")), 0xf00a, profile.projects.size()}};
         for (Kind kind : {Kind::Mod, Kind::Modpack, Kind::ResourcePack, Kind::Shader, Kind::Datapack, Kind::World}) {
             auto found = perKind.find(kind);
             if (found != perKind.end() && perKind.size() > 1) {
@@ -193,7 +217,8 @@ namespace AuthorPage {
             });
         }
         if (list.empty()) {
-            DownloadsParts::message("没有项目", UiTheme::textMuted(), top, bottom, false);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.author.empty")), UiTheme::textMuted(), top,
+                                    bottom, false);
             return;
         }
         float w = DownloadsParts::mainW();

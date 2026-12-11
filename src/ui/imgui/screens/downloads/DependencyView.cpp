@@ -20,6 +20,8 @@
 #include "ui/imgui/panel/UiWidgets.h"
 #include "ui/imgui/value/Bind.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -185,25 +187,31 @@ namespace DependencyView {
             float badges = 0.0f;
             switch (row.role) {
                 case Role::Required:
-                    badges += badge("必需", right, centre, UiTheme::accentSoft(36), UiTheme::accentText());
+                    badges += badge(std::string(I18n::tr("ui.downloads.dep.required")), right, centre,
+                                    UiTheme::accentSoft(36), UiTheme::accentText());
                     break;
                 case Role::Optional:
-                    badges += badge("可选", right, centre, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                    badges += badge(std::string(I18n::tr("ui.downloads.dep.optional")), right, centre,
+                                    UiTheme::surfaceRaised(), UiTheme::textSecondary());
                     break;
                 case Role::Embedded:
-                    badges += badge("内置", right, centre, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                    badges += badge(std::string(I18n::tr("ui.downloads.dep.embedded")), right, centre,
+                                    UiTheme::surfaceRaised(), UiTheme::textSecondary());
                     break;
                 case Role::Incompatible:
-                    badges += badge("不兼容", right, centre, UiTheme::dangerSoft(), UiTheme::danger());
+                    badges += badge(std::string(I18n::tr("ui.downloads.dep.incompatible")), right, centre,
+                                    UiTheme::dangerSoft(), UiTheme::danger());
                     break;
                 default: break;
             }
             if (row.cycle) {
-                badges += badge("循环", right - badges, centre, UiTheme::surfaceRaised(), UiTheme::textMuted());
+                badges += badge(std::string(I18n::tr("ui.downloads.dep.cycle")), right - badges, centre,
+                                UiTheme::surfaceRaised(), UiTheme::textMuted());
             }
             if (row.node != nullptr && row.node->status == Status::Failed) {
                 float before = badges;
-                badges += badge("无兼容版本", right - badges, centre, UiTheme::dangerSoft(), UiTheme::danger());
+                badges += badge(std::string(I18n::tr("ui.downloads.dep.no_compatible")), right - badges, centre,
+                                UiTheme::dangerSoft(), UiTheme::danger());
                 if (hovered && !row.node->error.empty()) {
                     Page::tooltip(row.node->error, right - badges, y, badges - before, ROW);
                 }
@@ -211,7 +219,8 @@ namespace DependencyView {
             if (row.role != Role::Incompatible &&
                 Prerequisites::installed(ctx.owner, ctx.source, row.role == Role::Root ? route.hit.id : row.project,
                                          version)) {
-                badges += badge("已安装", right - badges, centre, UiTheme::surfaceRaised(), UiTheme::textSecondary());
+                badges += badge(std::string(I18n::tr("ui.downloads.status.installed")), right - badges, centre,
+                                UiTheme::surfaceRaised(), UiTheme::textSecondary());
             }
             if (row.node != nullptr && row.node->status == Status::Loading) {
                 Page::spinner(right - badges - 8.0f, centre, 6.0f, UiTheme::accent());
@@ -289,7 +298,8 @@ namespace DependencyView {
             version = versions.front();
         }
         if (version == nullptr) {
-            DownloadsParts::message("没有可查看的版本", UiTheme::textMuted(), top, bottom, false);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.deps.no_versions")), UiTheme::textMuted(), top,
+                                    bottom, false);
             return;
         }
         float x = DownloadsParts::mainX();
@@ -363,7 +373,8 @@ namespace DependencyView {
                                    return !dependency.projectId.empty() || !dependency.versionId.empty();
                                });
         if (!any) {
-            DownloadsParts::message("这个版本没有依赖", UiTheme::textMuted(), listTop, bottom, false);
+            DownloadsParts::message(std::string(I18n::tr("ui.downloads.deps.empty")), UiTheme::textMuted(), listTop,
+                                    bottom, false);
             return;
         }
         std::vector<Row> rows;

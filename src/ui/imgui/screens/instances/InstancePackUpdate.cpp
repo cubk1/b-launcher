@@ -19,6 +19,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <algorithm>
@@ -83,6 +85,7 @@ namespace InstancePackUpdate {
         std::string selected;
         std::string measuredFolder;
         uint64_t measuredSerial = 0;
+        uint64_t measuredGeneration = 0;
         float measuredChange = 0.0f;
         float slotWidths[4] = {};
 
@@ -120,8 +123,12 @@ namespace InstancePackUpdate {
 
         std::string joined(const std::vector<std::string>& parts) {
             std::string out;
+            std::string_view separator = I18n::tr("common.list_separator");
             for (const std::string& part : parts) {
-                out += (out.empty() ? "" : "、") + part;
+                if (!out.empty()) {
+                    out.append(separator);
+                }
+                out += part;
             }
             return out;
         }
@@ -189,8 +196,17 @@ namespace InstancePackUpdate {
                                                     : REMOVE;
         }
 
-        const char* labelOf(int kind) {
-            return kind == MODIFIED ? "本地有修改" : kind == ADD ? "新增" : kind == UPDATE ? "更新" : "删除";
+        std::string_view labelOf(int kind) {
+            return I18n::tr(kind == MODIFIED ? I18n::key("ui.instances.pack_update.kind_modified")
+                            : kind == ADD    ? I18n::key("ui.instances.pack_update.kind_added")
+                            : kind == UPDATE ? I18n::key("ui.instances.pack_update.kind_updated")
+                                             : I18n::key("ui.instances.pack_update.kind_removed"));
+        }
+
+        std::string countTooltip(int kind, int amount) {
+            return I18n::trf(amount == 1 ? I18n::key("ui.instances.pack_update.count_files_one")
+                                         : I18n::key("ui.instances.pack_update.count_files_other"),
+                             labelOf(kind), amount);
         }
 
         int glyphOf(int kind) {
@@ -217,8 +233,7 @@ namespace InstancePackUpdate {
             float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             UiRender::textY(text, x + w - 8.0f - textW, top, h, ink, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             if (!blocked && NewUi::hit(x, top, w, h)) {
-                Page::tooltip(std::string(labelOf(kind)) + " " + std::to_string(amount) + " 个文件", x, cy - h * 0.5f,
-                              w, h);
+                Page::tooltip(countTooltip(kind, amount), x, cy - h * 0.5f, w, h);
             }
             return w;
         }
@@ -259,7 +274,7 @@ namespace InstancePackUpdate {
             UiRender::textY(text, x + 16.0f, top, h, ink, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             float w = cellWidth(amount);
             if (!blocked && NewUi::hit(x - 4.0f, top, w + 8.0f, h)) {
-                Page::tooltip(std::string(labelOf(kind)) + " " + text + " 个文件", x, top, w, h);
+                Page::tooltip(countTooltip(kind, amount), x, top, w, h);
             }
         }
 
@@ -472,7 +487,8 @@ namespace InstancePackUpdate {
                 float amountW = UiFont::width(amount, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(amount, x + rowW - 12.0f - amountW, rowY, FOLDER_ROW, UiTheme::textMuted(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                std::string full = root ? std::string("全部文件") : node.name;
+                std::string full =
+                        root ? std::string(I18n::tr("ui.instances.pack_update.all_files")) : node.name;
                 std::string name = fitMiddle(full, std::max(20.0f, x + rowW - 22.0f - amountW - ix - 38.0f));
                 UiRender::textY(name, ix + 38.0f, rowY, FOLDER_ROW,
                                 current ? UiTheme::accentText() : UiTheme::textPrimary(), UiFont::MEDIUM,
@@ -508,10 +524,12 @@ namespace InstancePackUpdate {
         };
 
         float changeWidth(const Node& folder) {
-            if (measuredFolder == folder.path && measuredSerial == builtSerial) {
+            uint64_t generation = I18n::generation();
+            if (measuredFolder == folder.path && measuredSerial == builtSerial && measuredGeneration == generation) {
                 return measuredChange;
             }
-            float need = UiFont::width("变化", UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            float need = UiFont::width(std::string(I18n::tr("ui.instances.pack_update.col_change")), UiFont::MEDIUM,
+                                       UiWidgets::TEXT_SMALL);
             std::fill(std::begin(slotWidths), std::end(slotWidths), 0.0f);
             for (const auto& [name, dir] : folder.dirs) {
                 const int amounts[] = {dir.added, dir.updated, dir.removed, dir.modified};
@@ -527,10 +545,11 @@ namespace InstancePackUpdate {
             }
             need = std::max(need, slots - SLOT_GAP);
             for (const auto& [name, file] : folder.files) {
-                need = std::max(need, pillWidth(labelOf(kindOf(*file.item))));
+                need = std::max(need, pillWidth(std::string(labelOf(kindOf(*file.item)))));
             }
             measuredFolder = folder.path;
             measuredSerial = builtSerial;
+            measuredGeneration = generation;
             measuredChange = need;
             return need;
         }
@@ -542,9 +561,13 @@ namespace InstancePackUpdate {
         Columns columns(float x, float w, bool keep, float change, float gutter) {
             Columns c;
             float right = x + w - insetOf(gutter);
+            float keepLabelW = keep ? UiFont::width(std::string(I18n::tr("ui.instances.pack_update.col_keep")),
+                                                    UiFont::MEDIUM, UiWidgets::TEXT_SMALL)
+                                    : 0.0f;
+            float keepTotal = std::max(KEEP_W, KEEP_W * 0.5f + BOX * 0.5f + 6.0f + keepLabelW + 12.0f);
             c.keep = keep;
             c.keepCx = right - KEEP_W * 0.5f;
-            c.changeEnd = keep ? right - KEEP_W : right;
+            c.changeEnd = keep ? right - keepTotal : right;
             c.changeX = c.changeEnd - std::min(change, w * 0.34f);
             c.sizeRight = c.changeX - 16.0f;
             c.nameX = x + 16.0f;
@@ -587,13 +610,15 @@ namespace InstancePackUpdate {
             bool cut = shown != text;
             bool hidden = !extra.empty() && c.nameX + 26.0f + shownW + 50.0f >= c.nameRight;
             if (hot && (cut || hidden) && NewUi::hit(c.nameX, rowY, c.nameRight - c.nameX, LIST_ROW)) {
-                Page::tooltip(hidden ? text + "，" + extra : text, c.nameX + 26.0f, rowY, shownW, LIST_ROW);
+                Page::tooltip(hidden ? I18n::trf("ui.instances.pack_update.name_with_extra", text, extra) : text,
+                              c.nameX + 26.0f, rowY, shownW, LIST_ROW);
             }
             return c.nameX + 26.0f + shownW;
         }
 
         void pathBar(float x, float y, float w, float reserve, bool blocked) {
-            std::vector<std::pair<std::string, std::string>> parts{{"全部文件", std::string()}};
+            std::vector<std::pair<std::string, std::string>> parts{
+                    {std::string(I18n::tr("ui.instances.pack_update.all_files")), std::string()}};
             size_t start = 0;
             while (!selected.empty() && start <= selected.size()) {
                 size_t slash = selected.find('/', start);
@@ -669,16 +694,18 @@ namespace InstancePackUpdate {
             pathBar(x, top, w, chipsW + insetOf(gutter) - 4.0f, blocked);
             float headY = top + PATH_H;
             UiRender::hLine(x, x + w, headY, UiTheme::rowDivider(UiTheme::outlineSoft()));
-            UiRender::textY("名称", c.nameX, headY, HEAD_H, UiTheme::textFaint(), UiFont::MEDIUM,
+            UiRender::textY(std::string(I18n::tr("common.name")), c.nameX, headY, HEAD_H,
+                            UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            std::string sizeLabel(I18n::tr("ui.instances.pack_update.col_size"));
+            float sizeW = UiFont::width(sizeLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            UiRender::textY(sizeLabel, c.sizeRight - sizeW, headY, HEAD_H, UiTheme::textFaint(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
-            float sizeW = UiFont::width("大小", UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-            UiRender::textY("大小", c.sizeRight - sizeW, headY, HEAD_H, UiTheme::textFaint(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_SMALL);
-            UiRender::textY("变化", c.changeX, headY, HEAD_H, UiTheme::textFaint(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_SMALL);
+            UiRender::textY(std::string(I18n::tr("ui.instances.pack_update.col_change")), c.changeX, headY, HEAD_H,
+                            UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             if (keepColumn) {
-                float keepW = UiFont::width("保留", UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                UiRender::textY("保留", c.keepCx - BOX * 0.5f - 6.0f - keepW, headY, HEAD_H, UiTheme::textFaint(),
+                std::string keepLabel(I18n::tr("ui.instances.pack_update.col_keep"));
+                float keepW = UiFont::width(keepLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                UiRender::textY(keepLabel, c.keepCx - BOX * 0.5f - 6.0f - keepW, headY, HEAD_H, UiTheme::textFaint(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 keepBox("packupdate#keep#folder", folder.local, c.keepCx, headY + HEAD_H * 0.5f, HEAD_H, blocked);
             }
@@ -711,7 +738,9 @@ namespace InstancePackUpdate {
                 }
                 if (up && i == 0) {
                     bool hovered = rowHover("packupdate#up", x, rowY, w, LIST_ROW, listTop, inactive, 0);
-                    nameCell(0xf062, UiTheme::textMuted(), "上一级", UiTheme::textSecondary(), c, rowY);
+                    nameCell(0xf062, UiTheme::textMuted(),
+                             std::string(I18n::tr("ui.instances.pack_update.parent_folder")), UiTheme::textSecondary(),
+                             c, rowY);
                     if (hovered) {
                         UiCursor::hand();
                         navigateUp = NewUi::click(x, std::max(rowY, listTop), w, LIST_ROW) || navigateUp;
@@ -743,7 +772,9 @@ namespace InstancePackUpdate {
                 }
                 int kind = kindOf(item);
                 bool faded = item.change == Change::Remove && !(keepable(item) && kept.contains(item.path));
-                std::string replaced = item.from.empty() ? std::string() : "替换 " + fileName(item.from);
+                std::string replaced = item.from.empty()
+                        ? std::string()
+                        : I18n::trf("ui.instances.pack_update.replaces", fileName(item.from));
                 float end =
                         nameCell(0xf15b, UiTheme::textMuted(), file.name,
                                  faded ? UiTheme::textMuted() : UiTheme::textPrimary(), c, rowY, !inactive, replaced);
@@ -754,7 +785,7 @@ namespace InstancePackUpdate {
                                     UiWidgets::TEXT_SMALL);
                 }
                 sizeCell(item.change == Change::Remove ? 0 : item.bytes, c, rowY);
-                pill(labelOf(kind), c.changeX, cy, kind);
+                pill(std::string(labelOf(kind)), c.changeX, cy, kind);
             }
             scroll.end();
             if (navigateUp) {
@@ -780,10 +811,13 @@ namespace InstancePackUpdate {
             for (const Addons::Version& version : versions.list) {
                 std::string label = labelOf(version);
                 if (!release(version)) {
-                    label += version.type == "alpha" ? "（预览版）" : "（测试版）";
+                    label += I18n::trf("common.paren_suffix",
+                                       I18n::tr(version.type == "alpha"
+                                                        ? I18n::key("instances.mod_manager.channel_alpha")
+                                                        : I18n::key("instances.mod_manager.channel_beta")));
                 }
                 if (version.id == origin.version) {
-                    label += "（当前）";
+                    label += I18n::trf("common.paren_suffix", I18n::tr("ui.instances.pack_update.current"));
                 }
                 std::string unique = label;
                 for (int n = 2; used.contains(unique); n++) {
@@ -834,7 +868,8 @@ namespace InstancePackUpdate {
                 return;
             }
             UiCursor::hand();
-            Page::tooltip(curseforge ? "在 CurseForge 上查看" : "在 Modrinth 上查看", x, y, ICON, ICON);
+            Page::tooltip(I18n::trf("ui.downloads.view_on_site", Addons::sourceName(origin.source)), x, y,
+                          ICON, ICON);
             if (NewUi::click(x, y, ICON, ICON)) {
                 Platform::openUrl(url);
             }
@@ -845,7 +880,8 @@ namespace InstancePackUpdate {
             const std::string& key = entry.key;
             bool applying = PackUpdates::running();
             float cy = Page::top() + 12.0f;
-            bool back = Page::back("packupdate#back", "返回", Page::left() - 4.0f, cy - 14.0f, covered);
+            bool back = Page::back("packupdate#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f,
+                                   cy - 14.0f, covered);
             float x = Page::left() + 30.0f;
             packIcon(origin, x, cy, covered);
             x += ICON + 10.0f;
@@ -855,7 +891,7 @@ namespace InstancePackUpdate {
             select.bounds(x, cy - Page::FIELD_H * 0.5f, selectW, Page::FIELD_H).block(covered || applying || !ready);
             select.paint();
             x += selectW + 8.0f;
-            std::string restoreLabel = "还原到初始状态";
+            std::string restoreLabel(I18n::tr("ui.instances.pack_update.restore_original"));
             float resetW = Page::buttonWidth(restoreLabel, 0xf0e2);
             if (Page::button("packupdate#restore", restoreLabel, x, cy - Page::FIELD_H * 0.5f, resetW, false,
                              covered || applying || restoring, 0xf0e2)) {
@@ -868,7 +904,9 @@ namespace InstancePackUpdate {
             bool here = applying && mine(key);
             bool planned = state.phase == Phase::Planned && mine(key);
             int glyph = here ? 0 : restoring ? 0xf0e2 : 0xf2f1;
-            std::string label = here ? "取消" : restoring ? "还原" : "更改";
+            std::string label(I18n::tr(here          ? I18n::key("common.cancel")
+                                       : restoring   ? I18n::key("ui.launch.log.restore")
+                                                     : I18n::key("ui.instances.pack_update.action_change")));
             float buttonW = std::max(88.0f, Page::buttonWidth(label, glyph));
             float buttonX = Page::right() - buttonW;
             bool gameBusy = Game::state(key) != Game::State::Idle;
@@ -878,17 +916,21 @@ namespace InstancePackUpdate {
                 note = PackUpdates::progress();
                 noteInk = UiTheme::textSecondary();
             } else if (applying) {
-                note = "另一个实例正在更改版本";
+                note = std::string(I18n::tr("ui.instances.pack_update.other_instance_busy_short"));
             } else if (gameBusy) {
-                note = "游戏运行中";
+                note = std::string(I18n::tr("ui.instances.pack_update.game_running"));
             } else if (planned && pending(state.summary)) {
-                note = "需要下载 " + InstanceScreenshots::sizeText(downloadBytes(state.summary));
+                note = I18n::trf("ui.instances.pack_update.download_size",
+                                 InstanceScreenshots::sizeText(downloadBytes(state.summary)));
                 noteInk = UiTheme::textSecondary();
             }
-            float noteW = UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-            float noteX = buttonX - 14.0f - noteW;
-            if (!note.empty()) {
-                UiRender::textY(note, noteX, cy - 12.0f, 24.0f, noteInk, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float noteRoom = std::max(0.0f, buttonX - 14.0f - x - (here ? 28.0f : 0.0f));
+            float noteX = buttonX - 14.0f;
+            if (!note.empty() && noteRoom > 24.0f) {
+                std::string shownNote = UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, noteRoom);
+                float noteW = UiFont::width(shownNote, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                noteX = buttonX - 14.0f - noteW;
+                UiRender::textY(shownNote, noteX, cy - 12.0f, 24.0f, noteInk, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 if (here) {
                     Page::spinner(noteX - 14.0f, cy, 6.0f, UiTheme::accent());
                     noteX -= 28.0f;
@@ -912,9 +954,10 @@ namespace InstancePackUpdate {
                 }
                 parts.insert(parts.end(), state.summary.loaders.begin(), state.summary.loaders.end());
                 if (!parts.empty()) {
-                    UiRender::textY(UiFont::fitEnd("将切换到 " + joined(parts), UiFont::MEDIUM, UiWidgets::TEXT_SMALL,
-                                                   limit - x),
-                                    x, cy - 12.0f, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                    UiRender::textY(
+                            UiFont::fitEnd(I18n::trf("ui.instances.pack_update.will_switch_to", joined(parts)),
+                                           UiFont::MEDIUM, UiWidgets::TEXT_SMALL, limit - x),
+                            x, cy - 12.0f, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 }
             }
             return back;
@@ -928,21 +971,25 @@ namespace InstancePackUpdate {
                 PackUpdates::identify(key);
             }
             float y = Page::top() + 40.0f;
-            Page::caption("识别整合包", y);
+            Page::caption(std::string(I18n::tr("ui.instances.pack_update.identify_caption")), y);
             y += Page::CAPTION_H;
             if (search.phase == Search::Running || search.phase == Search::Binding || search.instanceKey != key) {
                 Page::card(y, 1);
                 Page::spinner(Page::left() + 24.0f, y + Page::ROW_H * 0.5f, 6.0f, UiTheme::accent());
-                UiRender::textY(search.phase == Search::Binding ? "正在关联整合包" : "正在查找这个整合包",
-                                Page::left() + 40.0f, y, Page::ROW_H, UiTheme::textSecondary(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_CONTROL);
+                UiRender::textY(
+                        std::string(I18n::tr(search.phase == Search::Binding
+                                                     ? I18n::key("ui.instances.pack_update.identifying_binding")
+                                                     : I18n::key("ui.instances.pack_update.identifying_searching"))),
+                        Page::left() + 40.0f, y, Page::ROW_H, UiTheme::textSecondary(), UiFont::MEDIUM,
+                        UiWidgets::TEXT_CONTROL);
                 return;
             }
             if (search.phase == Search::Failed || search.candidates.empty()) {
                 Page::card(y, 1);
-                std::string text = search.phase == Search::Failed ? "识别失败：" + search.error
-                                                                  : std::string("没有找到对应的整合包");
-                std::string retry = "重试";
+                std::string text = search.phase == Search::Failed
+                        ? I18n::trf("ui.instances.pack_update.identify_failed", search.error)
+                        : std::string(I18n::tr("ui.instances.pack_update.identify_not_found"));
+                std::string retry(I18n::tr("common.retry"));
                 float retryW = Page::buttonWidth(retry);
                 text = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, Page::width() - retryW - 48.0f);
                 UiRender::textY(text, Page::left() + 16.0f, y, Page::ROW_H,
@@ -967,8 +1014,10 @@ namespace InstancePackUpdate {
                     UiRender::roundRect(x, rowY, w, Page::ROW_H, Page::CARD_RADIUS,
                                         UiTheme::overlay(Ui::round(14 * lit)), Page::rowCorners(i, count));
                 }
-                std::string match = Addons::sourceName(candidate.source) + std::string("，") +
-                        std::to_string(candidate.matched) + "/" + std::to_string(candidate.total) + " 个文件吻合";
+                std::string match = I18n::trf(candidate.total == 1
+                                                      ? I18n::key("ui.instances.pack_update.candidate_match_one")
+                                                      : I18n::key("ui.instances.pack_update.candidate_match_other"),
+                                              Addons::sourceName(candidate.source), candidate.matched, candidate.total);
                 float matchW = UiFont::width(match, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 float right = x + w - 16.0f;
                 UiRender::textY(match, right - matchW, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -1005,7 +1054,8 @@ namespace InstancePackUpdate {
         void stepsView(float x, float w, float cy) {
             std::vector<PackUpdates::Step> steps = PackUpdates::steps();
             if (steps.empty()) {
-                steps.push_back({"准备", PackUpdates::StepState::Active});
+                steps.push_back({std::string(I18n::tr("ui.instances.pack_update.step_prepare")),
+                                 PackUpdates::StepState::Active});
             }
             float boxW = std::min(440.0f, w - 64.0f);
             float bx = x + (w - boxW) * 0.5f;
@@ -1029,13 +1079,15 @@ namespace InstancePackUpdate {
                     detail = std::to_string(step.done) + " / " + std::to_string(step.total);
                 }
                 float detailW = UiFont::width(detail, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-                UiRender::textY(UiFont::fitEnd(active ? "正在" + step.label + "..." : step.label, UiFont::MEDIUM,
-                                               UiWidgets::TEXT_CONTROL, bx + boxW - textX - detailW - 12.0f),
-                                textX, rowY, 24.0f,
-                                active         ? UiTheme::textPrimary()
-                                        : done ? UiTheme::textSecondary()
-                                               : UiTheme::textFaint(),
-                                UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(
+                        UiFont::fitEnd(active ? I18n::trf("ui.instances.pack_update.step_active", step.label)
+                                              : step.label,
+                                       UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, bx + boxW - textX - detailW - 12.0f),
+                        textX, rowY, 24.0f,
+                        active         ? UiTheme::textPrimary()
+                                : done ? UiTheme::textSecondary()
+                                       : UiTheme::textFaint(),
+                        UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 if (!detail.empty()) {
                     UiRender::textY(detail, bx + boxW - detailW, rowY, 24.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_SMALL);
@@ -1112,34 +1164,36 @@ namespace InstancePackUpdate {
             float cy = (bodyTop + bodyBottom) * 0.5f;
 
             if (versions.status == Addons::Status::Loading) {
-                loading("正在获取版本列表", x, w, cy);
+                loading(std::string(I18n::tr("ui.instances.pack_update.loading_versions")), x, w, cy);
             } else if (versions.status == Addons::Status::Failed) {
-                centred(UiFont::fitEnd("无法获取版本列表：" + versions.error, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                       w - 48.0f),
+                centred(UiFont::fitEnd(I18n::trf("ui.instances.pack_update.versions_failed", versions.error),
+                                       UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 48.0f),
                         x, w, cy - 20.0f, UiTheme::danger());
-                std::string retry = "重试";
+                std::string retry(I18n::tr("common.retry"));
                 float retryW = Page::buttonWidth(retry);
                 if (Page::button("packupdate#versions#retry", retry, x + (w - retryW) * 0.5f, cy + 8.0f, retryW, false,
                                  covered)) {
                     Addons::refreshVersions(origin.source, origin.project);
                 }
             } else if (versions.list.empty()) {
-                centred("没有可用的版本", x, w, cy, UiTheme::textMuted());
+                centred(std::string(I18n::tr("ui.instances.pack_update.no_versions")), x, w, cy, UiTheme::textMuted());
             } else if (applying && !mine(key)) {
-                centred("另一个实例正在更改整合包版本", x, w, cy, UiTheme::textMuted());
+                centred(std::string(I18n::tr("ui.instances.pack_update.other_instance_busy")), x, w, cy,
+                        UiTheme::textMuted());
             } else if (!mine(key) || state.phase == Phase::Idle) {
                 if (wantPlan) {
-                    loading("正在准备", x, w, cy);
+                    loading(std::string(I18n::tr("common.preparing")), x, w, cy);
                 } else {
-                    centred("这个版本没有可下载的文件", x, w, cy, UiTheme::textMuted());
+                    centred(std::string(I18n::tr("downloads.pack_contents.no_downloadable_file")), x, w, cy,
+                            UiTheme::textMuted());
                 }
             } else if (state.phase == Phase::Planning) {
                 stepsView(x, w, cy);
             } else if (state.phase == Phase::Failed) {
-                centred(UiFont::fitEnd("无法比较文件：" + state.error, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
-                                       w - 48.0f),
+                centred(UiFont::fitEnd(I18n::trf("ui.instances.pack_update.compare_failed", state.error),
+                                       UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 48.0f),
                         x, w, cy - 20.0f, UiTheme::danger());
-                std::string retry = "重试";
+                std::string retry(I18n::tr("common.retry"));
                 float retryW = Page::buttonWidth(retry);
                 if (Page::button("packupdate#changes#retry", retry, x + (w - retryW) * 0.5f, cy + 8.0f, retryW, false,
                                  blocked)) {
@@ -1147,10 +1201,12 @@ namespace InstancePackUpdate {
                 }
             } else if (state.summary.items.empty()) {
                 bool same = chosenId == origin.version;
-                centred(state.summary.loadersChanged ? "只有加载器需要更新"
-                                : state.restore      ? "已经是初始状态"
-                                : same               ? "本地文件和这个版本一致"
-                                                     : "没有文件变化",
+                centred(std::string(I18n::tr(
+                                state.summary.loadersChanged
+                                        ? I18n::key("ui.instances.pack_update.empty_loaders_only")
+                                : state.restore ? I18n::key("ui.instances.pack_update.empty_already_original")
+                                : same          ? I18n::key("ui.instances.pack_update.empty_up_to_date")
+                                                : I18n::key("ui.instances.pack_update.empty_no_changes"))),
                         x, w, cy, UiTheme::textMuted());
             } else {
                 float leftW = std::clamp(w * 0.24f, 180.0f, 260.0f);
@@ -1165,13 +1221,15 @@ namespace InstancePackUpdate {
     std::string rowValue(const std::string& instanceKey) {
         const PackUpdates::Origin* origin = PackUpdates::origin(instanceKey);
         if (origin == nullptr) {
-            return PackUpdates::identifiable(instanceKey) ? std::string("需要识别") : std::string();
+            return PackUpdates::identifiable(instanceKey)
+                    ? std::string(I18n::tr("ui.instances.pack_update.needs_identify"))
+                    : std::string();
         }
         const Addons::Versions& versions = Addons::versions(origin->source, origin->project);
         if (versions.status == Addons::Status::Ready) {
             const Addons::Version* latest = newest(versions, *origin);
             if (latest != nullptr && latest->id != origin->version) {
-                return "可更新到 " + labelOf(*latest);
+                return I18n::trf("ui.instances.pack_update.update_available", labelOf(*latest));
             }
         }
         return origin->versionName;
@@ -1194,8 +1252,9 @@ namespace InstancePackUpdate {
         if (origin != nullptr) {
             return browserView(entry, *origin, covered);
         }
-        bool back = Page::back("packupdate#back", "返回", Page::left() - 4.0f, Page::top() - 2.0f, covered);
-        Page::title("整合包版本", Page::left() + 30.0f, Page::top());
+        bool back = Page::back("packupdate#back", std::string(I18n::tr("common.back")), Page::left() - 4.0f,
+                               Page::top() - 2.0f, covered);
+        Page::title(std::string(I18n::tr("ui.instances.pack_update.title")), Page::left() + 30.0f, Page::top());
         if (!PackUpdates::identifiable(entry.key)) {
             return true;
         }

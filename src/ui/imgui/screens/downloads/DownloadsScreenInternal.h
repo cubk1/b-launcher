@@ -7,6 +7,8 @@
 #include "ui/imgui/screens/downloads/DownloadsParts.h"
 #include "ui/imgui/screens/shell/Page.h"
 
+#include <core/base/i18n.hpp>
+
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -23,7 +25,8 @@ namespace DownloadsScreen::detail {
     using DownloadsParts::Route;
     using DownloadsParts::View;
 
-    inline constexpr float SIDE_W = 140.0f;
+    inline constexpr float SIDE_MIN_W = 140.0f;
+    inline constexpr float SIDE_MAX_W = 196.0f;
     inline constexpr float NAV_ITEM_H = 30.0f;
     inline constexpr float FILTER_PAD = 10.0f;
     inline constexpr float FILTER_H = FILTER_PAD * 2 + Page::FIELD_H * 2 + DownloadsParts::GAP;
@@ -36,22 +39,23 @@ namespace DownloadsScreen::detail {
     inline constexpr const char* NAME_OWNER = "downloads#name";
     inline constexpr const char* ASK_OWNER = "downloads#ask";
     inline constexpr const char* PICKER = "downloads#instancePicker";
-    inline constexpr const char* ANY_VERSION = "全部版本";
-    inline constexpr const char* ANY_LOADER = "全部加载器";
+    inline constexpr const char* ANY_VERSION_OPTION = "*";
+    inline constexpr const char* ANY_LOADER_OPTION = "*";
 
     struct KindInfo {
         Kind kind;
-        const char* label;
+        const char* id;
+        I18n::key_id labelKey;
         int glyph;
     };
 
     inline constexpr KindInfo KINDS[] = {
-            {Kind::Mod, "模组", 0xf12e},
-            {Kind::Modpack, "整合包", 0xf187},
-            {Kind::ResourcePack, "资源包", 0xf5fd},
-            {Kind::Shader, "光影", 0xf185},
-            {Kind::Datapack, "数据包", 0xf1c0},
-            {Kind::World, "地图", 0xf279},
+            {Kind::Mod, "mod", I18n::key("ui.downloads.kind.mod"), 0xf12e},
+            {Kind::Modpack, "modpack", I18n::key("ui.downloads.kind.modpack"), 0xf187},
+            {Kind::ResourcePack, "resourcepack", I18n::key("ui.downloads.kind.resourcepack"), 0xf5fd},
+            {Kind::Shader, "shader", I18n::key("ui.downloads.kind.shader"), 0xf185},
+            {Kind::Datapack, "datapack", I18n::key("ui.downloads.kind.datapack"), 0xf1c0},
+            {Kind::World, "world", I18n::key("ui.downloads.kind.world"), 0xf279},
     };
 
     enum class Side { Aggregate, Catalog, Java, Themes };
@@ -106,6 +110,7 @@ namespace DownloadsScreen::detail {
     extern State state;
 
     // DownloadsScreen.cpp
+    float sideW();
     float mainX();
     float mainW();
     std::string fitEnd(const std::string& text, float available, float size);

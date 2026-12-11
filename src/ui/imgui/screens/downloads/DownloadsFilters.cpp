@@ -18,11 +18,16 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace DownloadsScreen::detail {
@@ -133,33 +138,35 @@ namespace DownloadsScreen::detail {
             auto choice = std::make_shared<ModeBinding>(
                     "downloads#loaderFilter",
                     [] {
-                        return state.query.loaders.size() == 1 ? Modrinth::label(state.query.loaders.front())
-                                                               : std::string(ANY_LOADER);
+                        return state.query.loaders.size() == 1 ? state.query.loaders.front()
+                                                               : std::string(ANY_LOADER_OPTION);
                     },
                     [](const std::string& option) {
                         state.query.loaders.clear();
                         state.loaderFilter.clear();
-                        for (const std::string& loader : loaderTags()) {
-                            if (Modrinth::label(loader) == option) {
-                                state.query.loaders.push_back(loader);
-                                state.loaderFilter = loader;
-                            }
+                        if (option != ANY_LOADER_OPTION) {
+                            state.query.loaders.push_back(option);
+                            state.loaderFilter = option;
                         }
                         state.query.page = 0;
                     },
                     [] {
-                        std::vector<std::string> labels = {ANY_LOADER};
+                        std::vector<std::string> tags = {ANY_LOADER_OPTION};
                         for (const std::string& loader : loaderTags()) {
-                            labels.push_back(Modrinth::label(loader));
+                            tags.push_back(loader);
                         }
-                        return labels;
+                        return tags;
                     });
-            choice->icon(ANY_LOADER, 0xf12e);
+            choice->labelWith([](const std::string& option) {
+                return option == ANY_LOADER_OPTION ? std::string(I18n::tr("ui.downloads.filter.all_loaders"))
+                                                   : Modrinth::label(option);
+            });
+            choice->icon(ANY_LOADER_OPTION, 0xf12e);
             for (const std::string& loader : loaderTags()) {
                 if (uint32_t image = loaderImage(loader)) {
-                    choice->image(Modrinth::label(loader), image);
+                    choice->image(loader, image);
                 } else {
-                    choice->icon(Modrinth::label(loader), 0xf12e);
+                    choice->icon(loader, 0xf12e);
                 }
             }
             return choice;
@@ -178,36 +185,32 @@ namespace DownloadsScreen::detail {
             return 0;
         }
 
+        std::string sortKey(Addons::Sort sort) {
+            switch (sort) {
+                case Addons::Sort::Downloads: return "downloads.sort.downloads";
+                case Addons::Sort::Follows: return "downloads.sort.follows";
+                case Addons::Sort::Newest: return "downloads.sort.newest";
+                case Addons::Sort::Updated: return "downloads.sort.updated";
+                case Addons::Sort::Popularity: return "downloads.sort.popularity";
+                case Addons::Sort::Name: return "common.name";
+                default: return "downloads.sort.relevance";
+            }
+        }
+
         std::shared_ptr<Choice> sortChoice() {
-            using ProjectBrowser::SortOption;
-            const auto* sorts = &ProjectBrowser::sorts();
-            auto choice = std::make_shared<ModeBinding>(
-                    "downloads#sort",
-                    [sorts] {
-                        for (const SortOption& option : *sorts) {
-                            if (option.sort == state.query.sort) {
-                                return std::string(option.label);
-                            }
-                        }
-                        return std::string(sorts->front().label);
-                    },
-                    [sorts](const std::string& sortLabel) {
-                        for (const SortOption& option : *sorts) {
-                            if (sortLabel == option.label) {
-                                state.query.sort = option.sort;
-                            }
-                        }
+            std::vector<std::pair<Addons::Sort, std::string>> options;
+            for (const ProjectBrowser::SortOption& option : ProjectBrowser::sorts()) {
+                options.emplace_back(option.sort, sortKey(option.sort));
+            }
+            auto choice = ModeBinding::mappedTranslated<Addons::Sort>(
+                    "downloads#sort", [] { return state.query.sort; },
+                    [](Addons::Sort sort) {
+                        state.query.sort = sort;
                         state.query.page = 0;
                     },
-                    [sorts] {
-                        std::vector<std::string> labels;
-                        for (const SortOption& option : *sorts) {
-                            labels.push_back(option.label);
-                        }
-                        return labels;
-                    });
-            for (const SortOption& option : *sorts) {
-                choice->icon(option.label, sortGlyph(option.sort));
+                    options, "downloads.sort.relevance");
+            for (const auto& [sort, key] : options) {
+                choice->icon(key, sortGlyph(sort));
             }
             return choice;
         }
@@ -221,33 +224,31 @@ namespace DownloadsScreen::detail {
             if (lit > 0.001f) {
                 UiRender::roundRect(x, y, size, size, 5.0f, UiTheme::overlay(Ui::round(22 * lit)));
             }
-            int glyph = 0xf002;
-            for (const ProjectBrowser::SortOption& option : ProjectBrowser::sorts()) {
-                if (option.sort == state.query.sort) {
-                    glyph = sortGlyph(option.sort);
-                }
+            int glyph = sortGlyph(state.query.sort);
+            if (glyph == 0) {
+                glyph = 0xf002;
             }
             UiWidgets::icon(Ui::glyph(glyph), x + size * 0.5f, y + size * 0.5f,
                             UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), lit), 10.0f);
             if (hovered && !open) {
-                std::string hint = "排序方式：";
-                for (const ProjectBrowser::SortOption& option : ProjectBrowser::sorts()) {
-                    if (option.sort == state.query.sort) {
-                        hint += option.label;
-                    }
-                }
+                std::string hint = I18n::trf("ui.downloads.filter.sort_tooltip", I18n::tr(sortKey(state.query.sort)));
                 Page::tooltip(hint, x, y, size, size);
             }
+            float popupW = 120.0f;
+            for (const ProjectBrowser::SortOption& option : ProjectBrowser::sorts()) {
+                popupW = std::max(popupW,
+                                  std::ceil(UiFont::width(option.label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 52.0f));
+            }
             if (open) {
-                NewUi::popupAnchorX = x;
+                NewUi::popupAnchorX = x + size - popupW;
                 NewUi::popupAnchorY = y + size;
-                NewUi::popupWidth = 120.0f;
+                NewUi::popupWidth = popupW;
             }
             if (blocked || !NewUi::click(x, y, size, size)) {
                 return;
             }
             UiSound::request(UiSound::TICK);
-            NewUi::openChoice(sortChoice(), x + size - 120.0f, y + size + 4.0f, 120.0f, SORT_BUTTON);
+            NewUi::openChoice(sortChoice(), x + size - popupW, y + size + 4.0f, popupW, SORT_BUTTON);
         }
 
         class SourceChoice : public Choice {
@@ -290,15 +291,16 @@ namespace DownloadsScreen::detail {
                     }
                 }
                 if (active.empty()) {
-                    return "未选来源";
+                    return std::string(I18n::tr("ui.downloads.filter.no_source"));
                 }
                 if (allOptions.size() == 1) {
                     return allOptions.front();
                 }
                 if (active.size() == allOptions.size()) {
-                    return "全部来源";
+                    return std::string(I18n::tr("ui.downloads.filter.all_sources"));
                 }
-                return active.size() == 1 ? active.front() : std::to_string(active.size()) + " 个来源";
+                return active.size() == 1 ? active.front()
+                                          : I18n::trf("ui.downloads.filter.sources_count", active.size());
             }
         };
 
@@ -317,7 +319,8 @@ namespace DownloadsScreen::detail {
                                 state.query.page = 0;
                             }
                         },
-                        "搜索名称");
+                        "");
+                binding->hintKey("ui.downloads.filter.search_hint");
                 binding->limit = 100;
                 return binding;
             }();
@@ -354,7 +357,7 @@ namespace DownloadsScreen::detail {
         bool filterRow(const std::string& id, const std::string& text, int glyph, uint32_t image, bool on, float y,
                        bool blocked) {
             float x = Page::left();
-            float w = SIDE_W;
+            float w = sideW();
             bool hovered = !blocked && NewUi::hit(x, y, w, FILTER_ROW);
             float lit = UiState::motion(id + "#on", on ? 1.0f : 0.0f, 16.0f);
             float hover = UiState::motion(id + "#hover", hovered ? 1.0f : 0.0f, 20.0f);
@@ -372,8 +375,11 @@ namespace DownloadsScreen::detail {
                                       FILTER_ROW, UiRender::mix(UiTheme::textMuted(), UiTheme::accentText(), lit),
                                       10.0f);
             }
-            UiRender::textY(fitEnd(text, w - 34.0f - 22.0f, UiWidgets::TEXT_CONTROL), x + 32.0f, y, FILTER_ROW, ink,
-                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            std::string shown = fitEnd(text, w - 34.0f - 22.0f, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(shown, x + 32.0f, y, FILTER_ROW, ink, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            if (hovered && shown != text) {
+                Page::tooltip(text, x, y, w, FILTER_ROW);
+            }
             if (lit > 0.01f) {
                 float saved = UiRender::alphaMul;
                 UiRender::alphaMul = saved * lit;
@@ -388,12 +394,14 @@ namespace DownloadsScreen::detail {
         }
 
         bool groupHead(const std::string& key, const std::string& title, float y, bool blocked) {
+            float w = sideW();
             bool open = state.folded.count(key) == 0;
-            bool hovered = !blocked && NewUi::hit(Page::left(), y, SIDE_W, GROUP_HEAD);
+            bool hovered = !blocked && NewUi::hit(Page::left(), y, w, GROUP_HEAD);
             uint32_t ink = hovered ? UiTheme::textPrimary() : UiTheme::textSecondary();
-            UiRender::textY(title, Page::left() + 4.0f, y, GROUP_HEAD, ink, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+            UiRender::textY(fitEnd(title, w - 26.0f, UiWidgets::TEXT_BODY), Page::left() + 4.0f, y, GROUP_HEAD, ink,
+                            UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             float turn = UiState::motion("downloads#group#" + key, open ? 1.0f : 0.0f, 16.0f);
-            float cx = Page::left() + SIDE_W - 12.0f;
+            float cx = Page::left() + w - 12.0f;
             float cy = y + GROUP_HEAD * 0.5f;
             float saved = UiRender::alphaMul;
             UiRender::alphaMul = saved * turn;
@@ -401,7 +409,7 @@ namespace DownloadsScreen::detail {
             UiRender::alphaMul = saved * (1.0f - turn);
             UiWidgets::icon(Ui::glyph(0xf078), cx, cy, UiTheme::textMuted(), 9.0f);
             UiRender::alphaMul = saved;
-            if (!blocked && NewUi::click(Page::left(), y, SIDE_W, GROUP_HEAD)) {
+            if (!blocked && NewUi::click(Page::left(), y, w, GROUP_HEAD)) {
                 UiSound::request(UiSound::TICK);
                 if (open) {
                     state.folded.insert(key);
@@ -457,17 +465,17 @@ namespace DownloadsScreen::detail {
             return y - start + 6.0f;
         }
 
-        const char* headerTitle(const std::string& header) {
+        std::string_view headerTitle(const std::string& header) {
             if (header == "features") {
-                return "特性";
+                return I18n::tr("ui.downloads.filter.features");
             }
             if (header == "resolutions") {
-                return "分辨率";
+                return I18n::tr("ui.downloads.filter.resolutions");
             }
             if (header == "performance impact") {
-                return "性能要求";
+                return I18n::tr("ui.downloads.filter.performance");
             }
-            return "类别";
+            return I18n::tr("ui.downloads.filter.categories");
         }
 
         bool chosenHere(const std::vector<std::string>& keys) {
@@ -513,14 +521,15 @@ namespace DownloadsScreen::detail {
                 }
                 std::string name = tagOf(category);
                 std::vector<std::string> keys = category.keys;
-                rows.push_back(Filter{"downloads#category#" + category.label, category.label,
+                std::string rowId = "downloads#category#" + (keys.empty() ? category.label : keys.front());
+                rows.push_back(Filter{rowId, category.label,
                                       categoryGlyph(name.empty() ? category.label : name), 0, chosenHere(keys),
                                       [keys] { flipKeys(keys); }});
             }
             if (rows.empty()) {
                 return 0.0f;
             }
-            return group(header, headerTitle(header), rows, y, top, bottom, blocked);
+            return group(header, std::string(headerTitle(header)), rows, y, top, bottom, blocked);
         }
     }
 
@@ -588,7 +597,9 @@ namespace DownloadsScreen::detail {
         bool loaders = hasLoaders();
         constexpr float PREFERRED_CELL = 200.0f;
         constexpr float LEAST_NAME = 140.0f;
-        float counterW = UiFont::width("共 99999 个", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + DownloadsParts::GAP;
+        float counterW = UiFont::width(I18n::trf("ui.downloads.catalog.total_other", 99999), UiFont::MEDIUM,
+                                       UiWidgets::TEXT_CONTROL) +
+                DownloadsParts::GAP;
         float sortW = Page::FIELD_H;
         int filterCount = loaders ? 3 : 2;
         float cell = std::min(PREFERRED_CELL,
@@ -621,7 +632,9 @@ namespace DownloadsScreen::detail {
         select(SOURCES_OWNER, sourceChoice(), cellX, rowY, cell, blocked);
         cellX += cell + DownloadsParts::GAP;
         if (counted) {
-            std::string found = "共 " + std::to_string(total) + " 个";
+            std::string found = I18n::trf(
+                    total == 1 ? I18n::key("ui.downloads.catalog.total_one") : I18n::key("ui.downloads.catalog.total_other"),
+                    total);
             float foundW = UiFont::width(found, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             if (x + w - foundW >= cellX) {
                 UiRender::textY(found, x + w - foundW, rowY, Page::FIELD_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -660,27 +673,31 @@ namespace DownloadsScreen::detail {
         if (containsSource(chosenSources(), Source::Modrinth)) {
             if (state.query.kind == Kind::Mod || state.query.kind == Kind::Modpack) {
                 std::vector<Filter> rows = {
-                        {"downloads#env#client", "客户端", 0xf108, 0, state.query.client,
+                        {"downloads#env#client", std::string(I18n::tr("ui.downloads.filter.client")), 0xf108, 0,
+                         state.query.client,
                          [] {
                              state.query.client = !state.query.client;
                              state.query.page = 0;
                          }},
-                        {"downloads#env#server", "服务端", 0xf233, 0, state.query.server,
+                        {"downloads#env#server", std::string(I18n::tr("ui.downloads.filter.server")), 0xf233, 0,
+                         state.query.server,
                          [] {
                              state.query.server = !state.query.server;
                              state.query.page = 0;
                          }},
                 };
-                y += group("environment", "环境", rows, y, top, bottom, blocked);
+                y += group("environment", std::string(I18n::tr("downloads.modrinth.tag.environment")), rows, y, top,
+                           bottom, blocked);
             }
             std::vector<Filter> other = {
-                    {"downloads#opensource", "仅开源", 0xf121, 0, state.query.openSource,
+                    {"downloads#opensource", std::string(I18n::tr("ui.downloads.filter.open_source")), 0xf121, 0,
+                     state.query.openSource,
                      [] {
                          state.query.openSource = !state.query.openSource;
                          state.query.page = 0;
                      }},
             };
-            y += group("other", "其他", other, y, top, bottom, blocked);
+            y += group("other", std::string(I18n::tr("launch.keys.group.other")), other, y, top, bottom, blocked);
         }
         return y - start;
     }

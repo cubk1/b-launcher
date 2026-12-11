@@ -31,10 +31,12 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -46,8 +48,11 @@ namespace SettingsScreen {
     namespace detail {
 
         void select(const std::string& id, const std::shared_ptr<Choice>& choice, float rowY, bool blocked) {
+            float labelW = UiFont::width(choice->label(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 32.0f;
+            float maxW = std::max(SELECT_W, std::min(250.0f, mainW() * 0.55f));
+            float w = std::clamp(std::ceil(labelW), SELECT_W, maxW);
             SelectWidget widget(id, choice);
-            widget.bounds(Page::controlRight() - SELECT_W, rowY + Page::FIELD_Y, SELECT_W, Page::FIELD_H)
+            widget.bounds(Page::controlRight() - w, rowY + Page::FIELD_Y, w, Page::FIELD_H)
                     .block(blocked);
             widget.paint();
         }
@@ -66,12 +71,18 @@ namespace SettingsScreen {
                      std::function<void(const std::string&)> write, float rowY, bool blocked, const char* hint) {
             Page::label(label, rowY);
             auto binding = std::make_shared<TextBinding>(
-                    id, std::move(read), [write](const std::string& value) { write(Ui::trim(value)); }, hint);
+                    id, std::move(read), [write](const std::string& value) { write(Ui::trim(value)); },
+                    hint != nullptr ? std::string(hint) : std::string());
+            if (hint == nullptr) {
+                binding->hintKey(std::string(I18n::trKey("common.none")));
+            }
             binding->limit = 1024;
-            float x = Page::controlRight() - WIDE_FIELD;
+            float labelEnd = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float fieldW = std::min(WIDE_FIELD, std::max(140.0f, Page::controlRight() - labelEnd));
+            float x = Page::controlRight() - fieldW;
             TextFieldWidget field(binding);
-            field.box(x, rowY + Page::FIELD_Y, WIDE_FIELD, Page::FIELD_H)
-                    .bounds(x, rowY + Page::FIELD_Y, WIDE_FIELD, Page::FIELD_H)
+            field.box(x, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
+                    .bounds(x, rowY + Page::FIELD_Y, fieldW, Page::FIELD_H)
                     .block(blocked);
             field.paint();
         }
@@ -120,34 +131,37 @@ namespace SettingsScreen {
 
         struct Group {
             int glyph;
-            const char* label;
+            I18n::key_id label;
         };
 
-        const Group GROUPS[] = {{0xf11b, "游戏设置"}, {0xf108, "启动器选项"}};
+        const Group GROUPS[] = {
+                {0xf11b, I18n::key("ui.settings.screen.group.game")},
+                {0xf108, I18n::key("ui.settings.screen.group.launcher")},
+        };
 
         struct Tab {
             int section;
             int glyph;
-            const char* label;
+            I18n::key_id label;
             int group;
         };
 
         const Tab TABS[] = {
-                {SECTION_LAUNCH, 0xf04b, "全局启动项", GROUP_GAME},
-                {SECTION_OPTIONS, 0xf1de, "全局游戏选项", GROUP_GAME},
-                {SECTION_KEYS, 0xf11c, "按键绑定", GROUP_GAME},
-                {SECTION_PATCH, 0xf462, "补丁", GROUP_GAME},
-                {SECTION_FOLDERS, 0xf07b, "游戏目录", GROUP_GAME},
-                {SECTION_LOOK, 0xf53f, "外观", GROUP_LAUNCHER},
-                {SECTION_THEMES, 0xf1fc, "主题", GROUP_LAUNCHER},
-                {SECTION_WINDOW, 0xf2d0, "窗口", GROUP_LAUNCHER},
-                {SECTION_HOME, 0xf015, "主页", GROUP_LAUNCHER},
-                {SECTION_NETWORK, 0xf019, "下载与网络", GROUP_LAUNCHER},
-                {SECTION_RESET, 0xf085, "高级设置", GROUP_LAUNCHER},
-                {SECTION_FEATURES, 0xf070, "功能隐藏", GROUP_LAUNCHER},
-                {SECTION_JAVA, 0xf0f4, "Java 管理", GROUP_NONE},
-                {SECTION_TOOLS, 0xf0ad, "工具箱", GROUP_NONE},
-                {SECTION_ABOUT, 0xf05a, "关于", GROUP_NONE},
+                {SECTION_LAUNCH, 0xf04b, I18n::key("system.features.section_launch"), GROUP_GAME},
+                {SECTION_OPTIONS, 0xf1de, I18n::key("system.features.section_options"), GROUP_GAME},
+                {SECTION_KEYS, 0xf11c, I18n::key("system.features.section_keys"), GROUP_GAME},
+                {SECTION_PATCH, 0xf462, I18n::key("system.features.section_patch"), GROUP_GAME},
+                {SECTION_FOLDERS, 0xf07b, I18n::key("system.features.section_folders"), GROUP_GAME},
+                {SECTION_LOOK, 0xf53f, I18n::key("system.features.section_look"), GROUP_LAUNCHER},
+                {SECTION_THEMES, 0xf1fc, I18n::key("ui.settings.screen.tab.themes"), GROUP_LAUNCHER},
+                {SECTION_WINDOW, 0xf2d0, I18n::key("system.features.section_window"), GROUP_LAUNCHER},
+                {SECTION_HOME, 0xf015, I18n::key("system.features.section_home"), GROUP_LAUNCHER},
+                {SECTION_NETWORK, 0xf019, I18n::key("system.features.section_network"), GROUP_LAUNCHER},
+                {SECTION_RESET, 0xf085, I18n::key("system.features.section_reset"), GROUP_LAUNCHER},
+                {SECTION_FEATURES, 0xf070, I18n::key("ui.settings.screen.tab.features"), GROUP_LAUNCHER},
+                {SECTION_JAVA, 0xf0f4, I18n::key("system.features.java"), GROUP_NONE},
+                {SECTION_TOOLS, 0xf0ad, I18n::key("system.features.toolbox"), GROUP_NONE},
+                {SECTION_ABOUT, 0xf05a, I18n::key("ui.settings.screen.tab.about"), GROUP_NONE},
         };
 
         Features::Feature featureOf(int section) {
@@ -201,7 +215,8 @@ namespace SettingsScreen {
             static std::shared_ptr<TextBinding> value = [] {
                 auto binding = std::make_shared<TextBinding>(
                         SEARCH_OWNER, [] { return searchText; }, [](const std::string& text) { searchText = text; },
-                        "搜索选项");
+                        std::string());
+                binding->hintKey(std::string(I18n::trKey("ui.settings.screen.search_hint")));
                 binding->limit = 40;
                 return binding;
             }();
@@ -216,100 +231,126 @@ namespace SettingsScreen {
             int section;
             const char* label;
             const char* keywords;
-            const char* labelKey = nullptr;
-            const char* keywordsKey = nullptr;
         };
 
         std::string entryLabel(const Entry& entry) {
-            if (entry.labelKey != nullptr) {
-                return std::string(I18n::tr(entry.labelKey));
-            }
-            return entry.label != nullptr ? std::string(entry.label) : std::string();
+            return entry.label != nullptr ? std::string(I18n::tr(entry.label)) : std::string();
         }
 
         std::string entryKeywords(const Entry& entry) {
-            if (entry.keywordsKey != nullptr) {
-                return std::string(I18n::tr(entry.keywordsKey));
-            }
-            return entry.keywords != nullptr ? std::string(entry.keywords) : std::string();
+            return entry.keywords != nullptr ? std::string(I18n::tr(entry.keywords)) : std::string();
         }
 
         const Entry ENTRIES[] = {
-                {SECTION_LAUNCH, "默认游戏语言", "语言 中文 英文"},
-                {SECTION_LAUNCH, "垃圾回收器", "GC ZGC G1 内存"},
-                {SECTION_LAUNCH, "JVM 参数", "Java 虚拟机"},
-                {SECTION_LAUNCH, "游戏参数", nullptr},
-                {SECTION_LAUNCH, "显示游戏日志", nullptr},
-                {SECTION_LAUNCH, "崩溃时问 AI", "ChatGPT Claude Grok DeepSeek Kimi"},
-                {SECTION_LAUNCH, "崩溃时上传日志", "mclo.gs 二维码"},
-                {SECTION_LAUNCH, "启动前命令", "cmd 脚本"},
-                {SECTION_KEYS, nullptr, "快捷键 键位"},
-                {SECTION_PATCH, "应用给默认设置的实例", "启用"},
-                {SECTION_PATCH, "修复旧版皮肤", nullptr},
-                {SECTION_PATCH, "自定义皮肤", "authlib 披风"},
-                {SECTION_PATCH, "皮肤优先级", nullptr},
-                {SECTION_PATCH, "皮肤来源", "Mojang LittleSkin"},
-                {SECTION_PATCH, "皮肤图片", nullptr},
-                {SECTION_PATCH, "披风图片", nullptr},
-                {SECTION_PATCH, "正版玩家名", nullptr},
-                {SECTION_PATCH, "自定义材质标记为已签名", nullptr},
-                {SECTION_PATCH, "Log4Shell 漏洞修复", "log4j 安全"},
-                {SECTION_PATCH, "中文输入修复", "输入法 IME"},
-                {SECTION_PATCH, "Java 25 LWJGL 兼容", "Unsafe"},
-                {SECTION_PATCH, "窗口标题", nullptr},
-                {SECTION_PATCH, "窗口图标", nullptr},
-                {SECTION_PATCH, "离线加入局域网", "LAN 联机"},
-                {SECTION_PATCH, "输出调试日志", "debug"},
-                {SECTION_FOLDERS, "默认版本隔离", "隔离"},
-                {SECTION_FOLDERS, "实例列表", nullptr},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.default_language").data(),
+                 I18n::trKey("ui.settings.screen.kw.default_language").data()},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.gc").data(),
+                 I18n::trKey("ui.settings.screen.kw.gc").data()},
+                {SECTION_LAUNCH, I18n::trKey("ui.instances.page.jvm_args").data(),
+                 I18n::trKey("ui.settings.screen.kw.jvm_args").data()},
+                {SECTION_LAUNCH, I18n::trKey("ui.instances.page.game_args").data(), nullptr},
+                {SECTION_LAUNCH, I18n::trKey("ui.instances.page.show_game_log").data(), nullptr},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.ask_ai").data(),
+                 "ChatGPT Claude Grok DeepSeek Kimi"},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.crash_upload").data(),
+                 I18n::trKey("ui.settings.screen.kw.crash_upload").data()},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.pre_launch").data(),
+                 I18n::trKey("ui.settings.screen.kw.pre_launch").data()},
+                {SECTION_KEYS, nullptr, I18n::trKey("ui.settings.screen.kw.keys").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.apply_default").data(),
+                 I18n::trKey("ui.settings.screen.kw.patch_enable").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.legacy_skin").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.custom_skin").data(),
+                 I18n::trKey("ui.settings.screen.kw.custom_skin").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.skin_priority").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.skin_source").data(), "Mojang LittleSkin"},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.skin_image").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.cape_image").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.mojang_player").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.signed_textures").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.log4shell").data(),
+                 I18n::trKey("ui.settings.screen.kw.log4shell").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.chinese_input").data(),
+                 I18n::trKey("ui.settings.screen.kw.chinese_input").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.java25_lwjgl").data(), "Unsafe"},
+                {SECTION_PATCH, I18n::trKey("ui.settings.builder.window_title").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.window_icon").data(), nullptr},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.lan_offline").data(),
+                 I18n::trKey("ui.settings.screen.kw.lan_offline").data()},
+                {SECTION_PATCH, I18n::trKey("ui.settings.game.patch.debug_log").data(), "debug"},
+                {SECTION_FOLDERS, I18n::trKey("ui.settings.game.folders.isolation").data(),
+                 I18n::trKey("ui.settings.screen.kw.isolation").data()},
+                {SECTION_FOLDERS, I18n::trKey("ui.settings.game.folders.instance_list").data(), nullptr},
 #if defined(_WIN32)
-                {SECTION_FOLDERS, "搜索硬盘上的 .minecraft", "扫描 游戏目录"},
+                {SECTION_FOLDERS, I18n::trKey("ui.settings.game.folders.scan_minecraft").data(),
+                 I18n::trKey("ui.settings.screen.kw.scan_minecraft").data()},
 #endif
-                {SECTION_LOOK, nullptr, nullptr, I18n::trKey("settings.look.language").data(),
+                {SECTION_LOOK, I18n::trKey("settings.look.language").data(),
                  I18n::trKey("settings.look.language_keywords").data()},
-                {SECTION_LOOK, "主题色", "强调色 颜色 主色"},
-                {SECTION_LOOK, "界面缩放", "缩放 大小"},
-                {SECTION_LOOK, "模组名称", "中文名 原名"},
-                {SECTION_LOOK, "账户头像", "皮肤 上半身 头部 立体头部"},
-                {SECTION_LOOK, "背景图片", nullptr},
-                {SECTION_LOOK, "背景图片文件", nullptr},
-                {SECTION_LOOK, "界面音效", "声音"},
+                {SECTION_LOOK, I18n::trKey("ui.onboarding.step.theme").data(),
+                 I18n::trKey("ui.settings.screen.kw.accent").data()},
+                {SECTION_LOOK, I18n::trKey("ui.onboarding.step.zoom").data(),
+                 I18n::trKey("ui.settings.screen.kw.zoom").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.mod_names").data(),
+                 I18n::trKey("ui.settings.screen.kw.mod_names").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.account_avatar").data(),
+                 I18n::trKey("ui.settings.screen.kw.account_avatar").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.background_image").data(), nullptr},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.background_file").data(), nullptr},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.ui_sounds").data(),
+                 I18n::trKey("ui.settings.screen.kw.ui_sounds").data()},
 #if defined(_WIN32)
-                {SECTION_THEMES, nullptr, "忘却的旋律 界面风格 EXUI"},
+                {SECTION_THEMES, nullptr, I18n::trKey("ui.settings.screen.kw.themes").data()},
 #endif
-                {SECTION_LOOK, "布局", "侧栏 顶栏 启动栏"},
-                {SECTION_LOOK, "主题动画", "动态 渐变"},
-                {SECTION_LOOK, "动画帧率", "FPS 帧数"},
-                {SECTION_LOOK, "主题字体大小", "字号 字体"},
-                {SECTION_LOOK, "自定义着色器", "GLSL shader 着色器"},
-                {SECTION_WINDOW, "紧凑模式", "托盘 迷你 小窗 Ctrl+M"},
-                {SECTION_WINDOW, "记住窗口大小", nullptr},
-                {SECTION_WINDOW, "允许多个启动器同时开启", "多开 单实例"},
-                {SECTION_WINDOW, "使用系统窗口边框", "标题栏 边框"},
-                {SECTION_WINDOW, "窗口标题", "任务栏"},
-                {SECTION_WINDOW, "启动器标志", "图标 logo"},
-                {SECTION_WINDOW, "侧栏标题", nullptr},
-                {SECTION_HOME, "主页内容", "PCL XAML"},
-                {SECTION_HOME, "主页组件", nullptr},
-                {SECTION_HOME, "组件位置", nullptr},
-                {SECTION_HOME, "快捷操作", nullptr},
-                {SECTION_HOME, "已保存的服务器", nullptr},
-                {SECTION_HOME, "服务器地址", nullptr},
-                {SECTION_HOME, "服务器名称", nullptr},
-                {SECTION_HOME, "主页文件", "XAML"},
-                {SECTION_HOME, "联网主页网址", "XAML"},
-                {SECTION_NETWORK, "Minecraft", "下载源 镜像 BMCLAPI"},
-                {SECTION_NETWORK, "资源文件", "下载源 镜像 BMCLAPI"},
-                {SECTION_NETWORK, "Modrinth", "下载源 镜像 MCIM"},
-                {SECTION_NETWORK, "CurseForge", "下载源 镜像 MCIM"},
-                {SECTION_NETWORK, "使用系统代理", "代理 proxy"},
-                {SECTION_RESET, "默认删除方式", "系统回收站 永久删除 回收站 删除 移到回收站 删除方式 彻底删除"},
-                {SECTION_RESET, "永久删除前再次确认", "确认 危险 长按 二次确认 防误删"},
-                {SECTION_RESET, "使用启动引导", "引导"},
-                {SECTION_RESET, "重置启动器选项", "恢复默认"},
-                {SECTION_JAVA, nullptr, "JDK JRE 运行时"},
-                {SECTION_TOOLS, nullptr, "自定义下载 PCL 主题"},
-                {SECTION_ABOUT, nullptr, "版本 更新 鸣谢 开源"},
+                {SECTION_LOOK, I18n::trKey("ui.settings.themes.layout").data(),
+                 I18n::trKey("ui.settings.screen.kw.layout").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.themes.animation").data(),
+                 I18n::trKey("ui.settings.screen.kw.theme_animation").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.screen.entry.animation_fps").data(),
+                 I18n::trKey("ui.settings.screen.kw.animation_fps").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.themes.font_scale").data(),
+                 I18n::trKey("ui.settings.screen.kw.theme_font_size").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.themes.custom_shaders").data(),
+                 I18n::trKey("ui.settings.screen.kw.custom_shaders").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.launcher.compact_mode").data(),
+                 I18n::trKey("ui.settings.screen.kw.compact_mode").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.launcher.remember_window").data(), nullptr},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.screen.entry.multi_instance").data(),
+                 I18n::trKey("ui.settings.screen.kw.multi_instance").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.launcher.system_frame").data(),
+                 I18n::trKey("ui.settings.screen.kw.system_frame").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.builder.window_title").data(),
+                 I18n::trKey("ui.settings.screen.kw.window_title").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.launcher.logo").data(),
+                 I18n::trKey("ui.settings.screen.kw.launcher_logo").data()},
+                {SECTION_WINDOW, I18n::trKey("ui.settings.builder.brand_title").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.settings.builder.homepage_content").data(), "PCL XAML"},
+                {SECTION_HOME, I18n::trKey("ui.onboarding.step.home").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.settings.launcher.widget_position").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("launch.keys.vanilla.quick_actions").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.settings.launcher.saved_servers").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.multiplayer.server_address").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.settings.launcher.server_name").data(), nullptr},
+                {SECTION_HOME, I18n::trKey("ui.settings.builder.homepage_file").data(), "XAML"},
+                {SECTION_HOME, I18n::trKey("ui.settings.screen.entry.home_url").data(), "XAML"},
+                {SECTION_NETWORK, "Minecraft", I18n::trKey("ui.settings.screen.kw.mirror_bmclapi").data()},
+                {SECTION_NETWORK, I18n::trKey("downloads.sources.assets").data(),
+                 I18n::trKey("ui.settings.screen.kw.mirror_bmclapi").data()},
+                {SECTION_NETWORK, "Modrinth", I18n::trKey("ui.settings.screen.kw.mirror_mcim").data()},
+                {SECTION_NETWORK, "CurseForge", I18n::trKey("ui.settings.screen.kw.mirror_mcim").data()},
+                {SECTION_NETWORK, I18n::trKey("ui.settings.launcher.system_proxy").data(),
+                 I18n::trKey("ui.settings.screen.kw.system_proxy").data()},
+                {SECTION_RESET, I18n::trKey("ui.settings.screen.entry.delete_mode").data(),
+                 I18n::trKey("ui.settings.screen.kw.delete_mode").data()},
+                {SECTION_RESET, I18n::trKey("ui.settings.screen.entry.delete_confirm").data(),
+                 I18n::trKey("ui.settings.screen.kw.delete_confirm").data()},
+                {SECTION_RESET, I18n::trKey("ui.settings.launcher.onboarding_guide").data(),
+                 I18n::trKey("ui.settings.screen.kw.setup_guide").data()},
+                {SECTION_RESET, I18n::trKey("ui.settings.screen.entry.reset_launcher").data(),
+                 I18n::trKey("ui.settings.screen.kw.reset_launcher").data()},
+                {SECTION_JAVA, nullptr, I18n::trKey("ui.settings.screen.kw.java").data()},
+                {SECTION_TOOLS, nullptr, I18n::trKey("ui.settings.screen.kw.tools").data()},
+                {SECTION_ABOUT, nullptr, I18n::trKey("ui.settings.screen.kw.about").data()},
         };
 
         struct Hit {
@@ -324,8 +365,7 @@ namespace SettingsScreen {
 
         std::string keywordsOf(int section, const std::string& label) {
             for (const Entry& entry : ENTRIES) {
-                if (entry.section == section && (entry.label != nullptr || entry.labelKey != nullptr) &&
-                    label == entryLabel(entry)) {
+                if (entry.section == section && entry.label != nullptr && label == entryLabel(entry)) {
                     return entryKeywords(entry);
                 }
             }
@@ -345,7 +385,7 @@ namespace SettingsScreen {
                 }
             }
             for (const Entry& entry : ENTRIES) {
-                if (entry.section == section && (entry.label != nullptr || entry.labelKey != nullptr)) {
+                if (entry.section == section && entry.label != nullptr) {
                     add(entryLabel(entry));
                 }
             }
@@ -364,14 +404,15 @@ namespace SettingsScreen {
                 if (!tabShown(tab.section)) {
                     continue;
                 }
-                bool whole = matches(tab.label) || (tab.group != GROUP_NONE && matches(GROUPS[tab.group].label));
+                std::string_view tabLabel = I18n::tr(tab.label);
+                bool whole = matches(tabLabel) ||
+                        (tab.group != GROUP_NONE && matches(I18n::tr(GROUPS[tab.group].label)));
                 for (const Entry& entry : ENTRIES) {
                     whole = whole ||
-                            (entry.section == tab.section && entry.label == nullptr && entry.labelKey == nullptr &&
-                             matches(entryKeywords(entry)));
+                            (entry.section == tab.section && entry.label == nullptr && matches(entryKeywords(entry)));
                 }
                 if (whole) {
-                    hits.push_back({&tab, tab.label, false});
+                    hits.push_back({&tab, std::string(tabLabel), false});
                 }
                 for (const std::string& label : labelsOf(tab.section)) {
                     if (matches(label) || matches(keywordsOf(tab.section, label))) {
@@ -386,15 +427,15 @@ namespace SettingsScreen {
             if (hit.tab->group == GROUP_NONE) {
                 return std::string();
             }
-            std::string group = GROUPS[hit.tab->group].label;
-            return hit.row ? group + " › " + hit.tab->label : group;
+            std::string group(I18n::tr(GROUPS[hit.tab->group].label));
+            return hit.row ? group + " › " + std::string(I18n::tr(hit.tab->label)) : group;
         }
 
-        void searchField(bool covered) {
+        void searchField(bool covered, float sideW) {
             float x = Page::left();
             float y = Page::top();
             bool filled = !typedSearch().empty();
-            float clearX = x + detail::SIDE_W - 14.0f;
+            float clearX = x + sideW - 14.0f;
             bool clearOver = filled && !covered && NewUi::hit(clearX - 10.0f, y, 20.0f, SEARCH_H);
             if (filled && !covered && NewUi::click(clearX - 10.0f, y, 20.0f, SEARCH_H)) {
                 UiSound::request(UiSound::RELEASE);
@@ -408,8 +449,8 @@ namespace SettingsScreen {
             field.lead(22.0f)
                     .radius(8.0f)
                     .room(filled ? 18.0f : 0.0f)
-                    .box(x, y, detail::SIDE_W, SEARCH_H)
-                    .bounds(x, y, filled ? detail::SIDE_W - 24.0f : detail::SIDE_W, SEARCH_H)
+                    .box(x, y, sideW, SEARCH_H)
+                    .bounds(x, y, filled ? sideW - 24.0f : sideW, SEARCH_H)
                     .block(covered);
             field.paint();
             UiWidgets::icon(Ui::glyph(0xf002), x + 16.0f, y + SEARCH_H * 0.5f, UiTheme::textFaint(), 11.0f);
@@ -433,7 +474,7 @@ namespace SettingsScreen {
         void resultsView(const std::string& query, bool covered) {
             std::vector<Hit> hits = hitsFor(query);
             if (hits.empty()) {
-                detail::emptyState(0xf002, "没有找到“" + query + "”");
+                detail::emptyState(0xf002, I18n::trf("ui.settings.screen.no_results", query));
                 return;
             }
             int count = (int) hits.size();
@@ -457,11 +498,12 @@ namespace SettingsScreen {
             body.end();
         }
 
-        void tabItem(const Tab& tab, float y, bool blocked) {
-            NavItemWidget item("settings#tab#" + std::to_string(tab.section), Ui::glyph(tab.glyph), tab.label);
+        void tabItem(const Tab& tab, float y, float sideW, bool blocked) {
+            NavItemWidget item("settings#tab#" + std::to_string(tab.section), Ui::glyph(tab.glyph),
+                               std::string(I18n::tr(tab.label)));
             item.selected(sections.page == tab.section)
                     .nested(tab.group != GROUP_NONE)
-                    .bounds(Page::left(), y, detail::SIDE_W, detail::NAV_ITEM_H)
+                    .bounds(Page::left(), y, sideW, detail::NAV_ITEM_H)
                     .block(blocked);
             item.paint();
             if (item.pressed) {
@@ -470,7 +512,8 @@ namespace SettingsScreen {
         }
 
         void rail(bool covered) {
-            searchField(covered);
+            float sideW = detail::sideWidth();
+            searchField(covered, sideW);
             float y = Page::top() + SEARCH_H + 10.0f;
             int open = groupOf(sections.page);
             std::vector<const Tab*> tabs = shownTabs();
@@ -479,7 +522,7 @@ namespace SettingsScreen {
             while (i < count) {
                 const Tab& first = *tabs[i];
                 if (first.group == GROUP_NONE) {
-                    tabItem(first, y, covered);
+                    tabItem(first, y, sideW, covered);
                     y += detail::NAV_STEP;
                     i++;
                     continue;
@@ -490,8 +533,8 @@ namespace SettingsScreen {
                 }
                 std::string key = "settings#group#" + std::to_string(first.group);
                 const Group& group = GROUPS[first.group];
-                NavItemWidget header(key, Ui::glyph(group.glyph), group.label);
-                header.bounds(Page::left(), y, detail::SIDE_W, detail::NAV_ITEM_H).block(covered);
+                NavItemWidget header(key, Ui::glyph(group.glyph), std::string(I18n::tr(group.label)));
+                header.bounds(Page::left(), y, sideW, detail::NAV_ITEM_H).block(covered);
                 header.paint();
                 if (header.pressed && open != first.group) {
                     sections.go(first.section);
@@ -500,11 +543,11 @@ namespace SettingsScreen {
                 float shown = UiState::motion(key + "#open", open == first.group ? 1.0f : 0.0f, 16.0f);
                 float height = UiRender::snapLayout((float) (end - i) * detail::NAV_STEP * shown);
                 if (shown > 0.001f) {
-                    UiRender::scissor(Page::left() - 4.0f, y, detail::SIDE_W + 8.0f, height);
+                    UiRender::scissor(Page::left() - 4.0f, y, sideW + 8.0f, height);
                     float savedAlpha = UiRender::alphaMul;
                     UiRender::alphaMul = savedAlpha * shown;
                     for (size_t k = i; k < end; k++) {
-                        tabItem(*tabs[k], y + (float) (k - i) * detail::NAV_STEP, covered || shown < 0.999f);
+                        tabItem(*tabs[k], y + (float) (k - i) * detail::NAV_STEP, sideW, covered || shown < 0.999f);
                     }
                     UiRender::alphaMul = savedAlpha;
                     UiRender::unscissor();
@@ -565,6 +608,31 @@ namespace SettingsScreen {
         }
     }
 
+    namespace detail {
+
+        float sideWidth() {
+            float needed = SIDE_W_MIN;
+            auto consider = [&](std::string_view text, float overhead) {
+                needed = std::max(needed,
+                                  UiFont::width(std::string(text), UiFont::MEDIUM, UiWidgets::TEXT_BODY) + overhead);
+            };
+            for (const Group& group : GROUPS) {
+                consider(I18n::tr(group.label), 43.0f);
+            }
+            for (const Tab& tab : TABS) {
+                if (tabShown(tab.section)) {
+                    consider(I18n::tr(tab.label), tab.group != GROUP_NONE ? 57.0f : 43.0f);
+                }
+            }
+            float searchW = UiFont::width(std::string(I18n::tr("ui.settings.screen.search_hint")), UiFont::MEDIUM,
+                                          UiWidgets::TEXT_CONTROL) +
+                    44.0f;
+            needed = std::max(needed, searchW);
+            float cap = std::min(SIDE_W_MAX, std::max(SIDE_W_MIN, Page::width() * 0.36f));
+            return std::ceil(std::min(needed, cap));
+        }
+    }
+
     void showLauncherBuilder() {
         ToolboxTab::openBuilder();
         sections.go(SECTION_TOOLS);
@@ -602,12 +670,17 @@ namespace SettingsScreen {
         std::string query = Ui::trim(typedSearch());
         sections.begin();
         Page::Column column(detail::mainX());
+        uint64_t localeGen = I18n::generation();
+        if (collectedLocaleGeneration != localeGen) {
+            collectedLabels.clear();
+            labelsCollected = false;
+            collectedLocaleGeneration = ~0ull;
+        }
         if (query.empty()) {
             labelsCollected = false;
             drawSection(sections.page, covered);
         } else {
-            uint64_t localeGen = I18n::generation();
-            if ((!labelsCollected || collectedLocaleGeneration != localeGen) && !NewUi::popupOpen) {
+            if (!labelsCollected && !NewUi::popupOpen) {
                 collectLabels();
                 labelsCollected = true;
                 collectedLocaleGeneration = localeGen;

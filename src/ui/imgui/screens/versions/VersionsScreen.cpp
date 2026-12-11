@@ -20,6 +20,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -37,7 +38,7 @@ namespace VersionsScreen {
 
         std::string detailOf(const Instances::Entry& entry) {
             if (!entry.info.valid) {
-                return "无法读取版本信息";
+                return std::string(I18n::tr("ui.versions.invalid_info"));
             }
             std::string text = "Minecraft " + entry.info.minecraft_version;
             for (const auto& loader : entry.info.loaders) {
@@ -69,7 +70,20 @@ namespace VersionsScreen {
             }
 
             const float textX = x + 52.0f;
-            const float tagRoom = 92.0f;
+            float right = x + w - 16.0f;
+            bool running = !current && Game::state(entry.key) != Game::State::Idle;
+            std::string tag;
+            float tagW = 0.0f;
+            float tagRoom = 36.0f;
+            if (current) {
+                tag = std::string(I18n::tr("ui.launch.button.in_use"));
+                tagW = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                tagRoom = tagW + 48.0f;
+            } else if (running) {
+                tag = std::string(I18n::tr("ui.versions.status_running"));
+                tagW = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+                tagRoom = tagW + 32.0f;
+            }
             std::string name = UiFont::fitEnd(entry.info.id, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
                                               std::max(0.0f, w - 52.0f - tagRoom));
             UiRender::textY(name, textX, y + 7.0f, 20.0f,
@@ -81,16 +95,11 @@ namespace VersionsScreen {
                             entry.info.valid ? UiTheme::textMuted() : UiTheme::danger(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
 
-            float right = x + w - 16.0f;
             if (current) {
-                std::string tag = "使用中";
-                float tagW = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(tag, right - tagW, y, ROW, UiTheme::accentText(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
                 UiWidgets::check(right - tagW - 14.0f, y + ROW * 0.5f, UiTheme::accentText(), 9.0f);
-            } else if (Game::state(entry.key) != Game::State::Idle) {
-                std::string tag = "运行中";
-                float tagW = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            } else if (running) {
                 UiRender::textY(tag, right - tagW, y, ROW, UiTheme::textSecondary(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
             } else {
@@ -106,15 +115,19 @@ namespace VersionsScreen {
                         "versions#menu#" + key,
                         [key] {
                             MenuItems items;
-                            items.push_back(ActionMenuItem::make("切换到版本", 0xf00c, [key] {
-                                                Instances::select(key);
-                                                MainWindow::showHome();
-                                            })->enabledIf([key] { return Instances::selected() != key; }));
-                            items.push_back(ActionMenuItem::make("实例设置", 0xf013,
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.versions.menu.switch_to")),
+                                                                 0xf00c,
+                                                                 [key] {
+                                                                     Instances::select(key);
+                                                                     MainWindow::showHome();
+                                                                 })
+                                                    ->enabledIf([key] { return Instances::selected() != key; }));
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.settings")),
+                                                                 0xf013,
                                                                  [key] { MainWindow::openVersionSettings(key); }));
                             return items;
                         },
-                        NewUi::mouseX, NewUi::mouseY, 170.0f);
+                        NewUi::mouseX, NewUi::mouseY, 180.0f);
             }
             if (!blocked && NewUi::click(x, y, w, ROW)) {
                 if (!current) {
@@ -142,9 +155,10 @@ namespace VersionsScreen {
         float width = right - left;
 
         size_t total = Instances::list().size();
-        Page::title("选择版本", left, Page::top());
+        Page::title(std::string(I18n::tr("ui.versions.title")), left, Page::top());
         if (total > 0) {
-            std::string count = std::to_string(total) + " 个版本";
+            std::string count = I18n::trf(
+                    total == 1 ? I18n::key("ui.versions.count_one") : I18n::key("ui.versions.count_other"), total);
             float countW = UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             UiRender::textY(count, right - countW, Page::top() + 4.0f, 20.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
@@ -161,13 +175,14 @@ namespace VersionsScreen {
                           focused ? UiTheme::accent()
                                   : UiRender::mix(UiTheme::border(UiTheme::outlineSoft()),
                                                   UiTheme::border(UiTheme::outline()), over ? 0.5f : 0.0f));
-        std::string hint = hasText ? UiInput::get(SEARCH_ID) : std::string("搜索版本");
+        std::string searchHint(I18n::tr("ui.versions.search_hint"));
+        std::string hint = hasText ? UiInput::get(SEARCH_ID) : searchHint;
         UiWidgets::iconBeside(Ui::glyph(0xf002), left + 16.0f, hint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
                               searchY, SEARCH_H, focused ? UiTheme::textSecondary() : UiTheme::textFaint(), 11.0f);
         InputWidget input(SEARCH_ID);
         input.area(left + 31.0f, searchW - 43.0f - clearRoom, UiWidgets::TEXT_CONTROL, 14.0f)
                 .limit(64)
-                .hint("搜索版本")
+                .hint(searchHint)
                 .bounds(left, searchY, searchW - clearRoom, SEARCH_H)
                 .block(covered);
         input.paint();
@@ -205,11 +220,12 @@ namespace VersionsScreen {
                 Page::spinner((left + right) * 0.5f, (listTop + bottom) * 0.5f, 10.0f, UiTheme::accent());
                 return;
             }
-            std::string text = "还没有安装任何版本";
+            std::string text(I18n::tr("ui.versions.empty"));
             Page::centredText(text, (left + right) * 0.5f, (listTop + bottom) * 0.5f - 26.0f, 22.0f,
                               UiTheme::textMuted(), UiWidgets::TEXT_BODY);
-            float buttonW = std::max(88.0f, Page::buttonWidth("下载游戏"));
-            if (Page::button("versions#install", "下载游戏", (left + right) * 0.5f - buttonW * 0.5f,
+            std::string downloadLabel(I18n::tr("ui.versions.download_game"));
+            float buttonW = std::max(88.0f, Page::buttonWidth(downloadLabel));
+            if (Page::button("versions#install", downloadLabel, (left + right) * 0.5f - buttonW * 0.5f,
                              (listTop + bottom) * 0.5f + 4.0f, buttonW, true, covered)) {
                 MainWindow::startNewInstance();
             }
@@ -240,8 +256,8 @@ namespace VersionsScreen {
                 float labelW = UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(label, left + 2.0f, y + 2.0f, 16.0f, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_SMALL);
-                std::string tail = source.hidden ? "已隐藏 · " + Platform::display(source.root)
-                                                 : Platform::display(source.root);
+                std::string rootText = Platform::display(source.root);
+                std::string tail = source.hidden ? I18n::trf("ui.versions.hidden_source", rootText) : rootText;
                 float tailX = left + 2.0f + labelW + 10.0f;
                 float tailW = right - tailX;
                 if (tailW > 24.0f) {
@@ -253,7 +269,8 @@ namespace VersionsScreen {
             }
             float rowY = y + Page::CAPTION_H;
             if (entries.empty()) {
-                std::string text = Instances::loading() ? "正在读取…" : "这里还没有版本";
+                std::string text(I18n::tr(Instances::loading() ? I18n::key("common.loading")
+                                                               : I18n::key("ui.versions.folder_empty")));
                 UiRender::textY(text, left + 16.0f, rowY, ROW, UiTheme::textFaint(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_BODY);
             } else {
@@ -267,7 +284,7 @@ namespace VersionsScreen {
             y += Page::CAPTION_H + std::max<size_t>(1, entries.size()) * ROW + GAP;
         }
         if (matched == 0 && !query.empty()) {
-            std::string text = "没有匹配的版本";
+            std::string text(I18n::tr("instances.mod_manager.view_no_matching_versions"));
             Page::centredText(text, (left + right) * 0.5f, body.top + 40.0f, 22.0f, UiTheme::textFaint(),
                               UiWidgets::TEXT_BODY);
         }

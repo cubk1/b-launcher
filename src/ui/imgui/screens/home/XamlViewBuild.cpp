@@ -3,6 +3,7 @@
 
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -914,13 +915,13 @@ namespace XamlView::detail {
             }
             if (b.counter >= MAX_BUILD_ELEMENTS) {
                 if (b.error.empty()) {
-                    b.error = "页面元素数量过多";
+                    b.error = std::string(I18n::tr("ui.home.xaml.too_many_elements"));
                 }
                 return nullptr;
             }
             if (b.depth >= MAX_BUILD_DEPTH) {
                 if (b.error.empty()) {
-                    b.error = "页面嵌套层级过深";
+                    b.error = std::string(I18n::tr("ui.home.xaml.page_nesting_too_deep"));
                 }
                 return nullptr;
             }
@@ -962,7 +963,7 @@ namespace XamlView::detail {
                 float columnCount = std::max(0.0f, number(p.get("Columns"), 0.0f));
                 float rowsCount = std::max(0.0f, number(p.get("Rows"), 0.0f));
                 if (columnCount > 4096.0f || rowsCount > 4096.0f) {
-                    b.error = "UniformGrid 行列数不能超过 4096";
+                    b.error = std::string(I18n::tr("ui.home.xaml.uniform_grid_limit"));
                     columnCount = rowsCount = 0.0f;
                 }
                 int cols = (int) columnCount;
@@ -1032,11 +1033,11 @@ namespace XamlView::detail {
                 }
                 if (templ != nullptr && typeOf(templ->name) == "ControlTemplate") {
                     if (std::find(b.templates.begin(), b.templates.end(), templ) != b.templates.end()) {
-                        b.error = "控件模板存在循环引用";
+                        b.error = std::string(I18n::tr("ui.home.xaml.template_cycle"));
                     } else if (b.templates.size() >= MAX_TEMPLATE_DEPTH) {
-                        b.error = "控件模板嵌套过深";
+                        b.error = std::string(I18n::tr("ui.home.xaml.template_nesting_too_deep"));
                     } else if (b.counter >= MAX_BUILD_ELEMENTS) {
-                        b.error = "页面元素数量过多";
+                        b.error = std::string(I18n::tr("ui.home.xaml.too_many_elements"));
                     } else {
                         std::string saved = b.content;
                         b.content = content;

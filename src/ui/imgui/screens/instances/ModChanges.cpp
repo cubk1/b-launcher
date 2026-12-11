@@ -10,6 +10,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <algorithm>
@@ -80,7 +82,9 @@ namespace ModChanges {
                 layout.lines.resize(MAX_LINES - 1);
                 Line more;
                 more.kind = Kind::More;
-                more.text = "还有 " + std::to_string(hidden) + " 项";
+                more.text = I18n::trf(hidden == 1 ? I18n::key("ui.instances.mods.changes_more_one")
+                                                  : I18n::key("ui.instances.mods.changes_more_other"),
+                                      hidden);
                 layout.lines.push_back(std::move(more));
             }
             return layout;
@@ -104,7 +108,8 @@ namespace ModChanges {
                 bool added = change.file.empty();
                 UiWidgets::icon(Ui::glyph(added ? 0xf067 : 0xf021), x + 22.0f, cy, UiTheme::accentText(), 11.0f);
                 float undoX = right - 26.0f;
-                if (Page::iconButton(id + "#undo", 0xf00d, "撤销", undoX, y + 1.0f, blocked)) {
+                if (Page::iconButton(id + "#undo", 0xf00d, std::string(I18n::tr("ui.panel.edit.undo")), undoX,
+                                     y + 1.0f, blocked)) {
                     ModManager::unstage(key, change);
                     return true;
                 }
@@ -137,7 +142,7 @@ namespace ModChanges {
                     Page::spinner(right - 8.0f, cy, 6.0f, UiTheme::accent());
                     limit = right - 24.0f;
                 } else {
-                    std::string label = "添加前置";
+                    std::string label(I18n::tr("ui.instances.mods.add_dependency"));
                     float buttonW = Page::buttonWidth(label, 0xf067);
                     float buttonX = right - buttonW;
                     if (Page::button(id + "#add", label, buttonX, y + (LINE_H - Page::FIELD_H) * 0.5f, buttonW, false,
@@ -201,23 +206,24 @@ namespace ModChanges {
         float buttonY = y + (BAR_H - Page::FIELD_H) * 0.5f;
         float right = x + w - 12.0f;
         if (layout.summary.busy) {
-            float cancelW = Page::buttonWidth("取消");
+            std::string cancel(I18n::tr("common.cancel"));
+            float cancelW = Page::buttonWidth(cancel);
             if (layout.summary.cancellable &&
-                Page::button("mods#changes#cancel", "取消", right - cancelW, buttonY, cancelW, false, blocked)) {
+                Page::button("mods#changes#cancel", cancel, right - cancelW, buttonY, cancelW, false, blocked)) {
                 ModManager::cancel(key);
             }
             progressBlock(progress, changes.size(), x + 16.0f, y, right - cancelW - 16.0f - (x + 16.0f));
             return;
         }
 
-        std::string apply = "应用更改";
+        std::string apply(I18n::tr("ui.instances.mods.changes_apply"));
         float applyW = Page::buttonWidth(apply, 0xf00c);
         float applyX = right - applyW;
         if (Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, true, blocked || !layout.summary.ready,
                          0xf00c)) {
             ModManager::apply(key);
         }
-        std::string discard = "放弃";
+        std::string discard(I18n::tr("ui.instances.mods.changes_discard"));
         float discardW = Page::buttonWidth(discard);
         float discardX = applyX - 8.0f - discardW;
         if (Page::button("mods#changes#discard", discard, discardX, buttonY, discardW, false, blocked)) {
@@ -226,10 +232,13 @@ namespace ModChanges {
         }
 
         float textX = x + 16.0f;
+        std::string count = I18n::trf(changes.size() == 1 ? I18n::key("ui.instances.mods.changes_count_one")
+                                                          : I18n::key("ui.instances.mods.changes_count_other"),
+                                      changes.size());
+        float countW = UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         if (!changes.empty()) {
             bool folded = collapsed[key];
-            float toggleW = 26.0f +
-                    UiFont::width(std::to_string(changes.size()) + " 项更改", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float toggleW = 26.0f + countW;
             bool hovered = !blocked && NewUi::hit(x + 8.0f, y + 8.0f, toggleW + 12.0f, BAR_H - 16.0f);
             UiWidgets::icon(Ui::glyph(folded ? 0xf077 : 0xf078), textX + 6.0f, y + BAR_H * 0.5f,
                             hovered ? UiTheme::textPrimary() : UiTheme::textMuted(), 10.0f);
@@ -238,23 +247,31 @@ namespace ModChanges {
             }
             textX += 22.0f;
         }
-        std::string count = std::to_string(changes.size()) + " 项更改";
         UiRender::textY(count, textX, y, BAR_H, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-        textX += UiFont::width(count, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 14.0f;
-        float room = discardX - 12.0f - textX;
+        textX += countW + 14.0f;
+        float room = std::max(0.0f, discardX - 12.0f - textX);
         if (progress.phase == ModManager::Phase::Failed) {
             UiRender::textY(UiFont::fitEnd(progress.error, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room), textX, y,
                             BAR_H, UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         } else if (layout.summary.checking) {
             Page::spinner(textX + 7.0f, y + BAR_H * 0.5f, 6.0f, UiTheme::accent());
-            UiRender::textY("正在检查", textX + 20.0f, y, BAR_H, UiTheme::textMuted(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.instances.mods.changes_checking")), UiFont::MEDIUM,
+                                           UiWidgets::TEXT_CONTROL, std::max(0.0f, room - 20.0f)),
+                            textX + 20.0f, y, BAR_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         } else if (layout.summary.errors > 0) {
-            UiRender::textY(std::to_string(layout.summary.errors) + " 个冲突", textX, y, BAR_H, UiTheme::danger(),
-                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            std::string text = I18n::trf(layout.summary.errors == 1
+                                                 ? I18n::key("ui.instances.mods.changes_conflicts_one")
+                                                 : I18n::key("ui.instances.mods.changes_conflicts_other"),
+                                         layout.summary.errors);
+            UiRender::textY(UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room), textX, y, BAR_H,
+                            UiTheme::danger(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         } else if (layout.summary.warnings > 0) {
-            UiRender::textY(std::to_string(layout.summary.warnings) + " 个提醒", textX, y, BAR_H, warningInk(),
-                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            std::string text = I18n::trf(layout.summary.warnings == 1
+                                                 ? I18n::key("ui.instances.mods.changes_warnings_one")
+                                                 : I18n::key("ui.instances.mods.changes_warnings_other"),
+                                         layout.summary.warnings);
+            UiRender::textY(UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room), textX, y, BAR_H,
+                            warningInk(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         }
     }
 }

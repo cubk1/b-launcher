@@ -19,6 +19,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -36,7 +37,6 @@ namespace ServerBuilderPage {
         constexpr float WIDE = 300.0f;
         constexpr float SELECT_W = 180.0f;
         constexpr float PICKER_W = 220.0f;
-        const char* const NEW_WORLD = "不导入世界";
         constexpr int TAB_BASIC = 0;
         constexpr int TAB_SERVER = 1;
         constexpr int TAB_FILES = 2;
@@ -79,35 +79,28 @@ namespace ServerBuilderPage {
                 return entry.info.id;
             }
             const Instances::Source* source = Instances::source(entry.source);
-            return entry.info.id + "（" + (source != nullptr ? source->label : entry.source) + "）";
+            return I18n::trf("common.paren_note", entry.info.id, source != nullptr ? source->label : entry.source);
         }
 
         void choose(const std::string& key);
 
         std::shared_ptr<Choice> instanceChoice() {
-            return std::make_shared<ModeBinding>(
-                    "server#instance",
-                    [] {
-                        const Instances::Entry* entry = Instances::find(chosen);
-                        return entry != nullptr ? instanceLabel(*entry) : std::string();
-                    },
-                    [](const std::string& text) {
-                        for (const Instances::Entry& entry : Instances::list()) {
-                            if (entry.info.valid && instanceLabel(entry) == text) {
-                                choose(entry.key);
-                                return;
-                            }
-                        }
-                    },
+            auto binding = std::make_shared<ModeBinding>(
+                    "server#instance", [] { return chosen; }, [](const std::string& key) { choose(key); },
                     [] {
                         std::vector<std::string> out;
                         for (const Instances::Entry& entry : Instances::list()) {
                             if (entry.info.valid) {
-                                out.push_back(instanceLabel(entry));
+                                out.push_back(entry.key);
                             }
                         }
                         return out;
                     });
+            binding->labelWith([](const std::string& key) {
+                const Instances::Entry* entry = Instances::find(key);
+                return entry != nullptr ? instanceLabel(*entry) : std::string();
+            });
+            return binding;
         }
 
         void choose(const std::string& key) {
@@ -187,40 +180,45 @@ namespace ServerBuilderPage {
         }
 
         std::shared_ptr<Choice> javaChoice(const std::string& key) {
-            return ModeBinding::mapped<std::string>(
+            return ModeBinding::mappedTranslated<std::string>(
                     "server#java#" + key, [key] { return ServerBuilds::options(key).java; },
                     [key](std::string value) {
                         ServerBuilds::options(key).java = value;
                         ServerBuilds::save(key);
                     },
-                    {{"instance", "跟随实例"}, {"system", "系统 Java"}, {"custom", "自选路径"}}, "跟随实例");
+                    {{"instance", std::string(I18n::trKey("ui.settings.server.java_instance"))},
+                     {"system", std::string(I18n::trKey("ui.settings.server.java_system"))},
+                     {"custom", std::string(I18n::trKey("ui.settings.server.java_custom"))}},
+                    std::string(I18n::trKey("ui.settings.server.java_instance")));
         }
 
         std::shared_ptr<Choice> worldChoice(const Instances::Entry& entry) {
             std::string key = entry.key;
             std::vector<std::string> saves = ServerBuilds::worlds(entry);
-            return std::make_shared<ModeBinding>(
-                    "server#world#" + key,
-                    [key] {
-                        const std::string& world = ServerBuilds::options(key).world;
-                        return world.empty() ? std::string(NEW_WORLD) : world;
-                    },
+            auto binding = std::make_shared<ModeBinding>(
+                    "server#world#" + key, [key] { return ServerBuilds::options(key).world; },
                     [key](const std::string& value) {
-                        ServerBuilds::options(key).world = value == NEW_WORLD ? std::string() : value;
+                        ServerBuilds::options(key).world = value;
                         ServerBuilds::save(key);
                     },
                     [saves] {
-                        std::vector<std::string> out = {NEW_WORLD};
+                        std::vector<std::string> out = {std::string()};
                         out.insert(out.end(), saves.begin(), saves.end());
                         return out;
                     });
+            binding->labelWith([](const std::string& option) {
+                return option.empty() ? std::string(I18n::tr("ui.settings.server.no_world")) : option;
+            });
+            return binding;
         }
 
         void javaPathRow(const std::string& key, float rowY, bool blocked) {
-            Page::label("Java 路径", rowY);
+            const std::string label(I18n::tr("ui.settings.server.java_path"));
+            Page::label(label, rowY);
             std::string path = ServerBuilds::options(key).javaPath;
             float pickX = Page::controlRight() - 27.0f;
-            if (Page::iconButton("server#javaPick#" + key, 0xf07c, "选择 Java", pickX, rowY + 6.0f, blocked)) {
+            if (Page::iconButton("server#javaPick#" + key, 0xf07c, std::string(I18n::tr("system.platform.dialog.pick_java")),
+                                 pickX, rowY + 6.0f, blocked)) {
                 std::filesystem::path start =
                         path.empty() ? Platform::userDirectory() : blb::path_from_utf8(path).parent_path();
                 if (std::optional<std::filesystem::path> picked = Platform::pickJava(start)) {
@@ -229,10 +227,10 @@ namespace ServerBuilderPage {
                 }
             }
             float right = pickX - 8.0f;
-            float labelRight = Page::columnLeft() + 16.0f +
-                    UiFont::width("Java 路径", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float labelRight =
+                    Page::columnLeft() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
             std::string shown = path.empty()
-                    ? std::string("未选择")
+                    ? std::string(I18n::tr("common.not_selected"))
                     : UiFont::fitStart(Platform::display(blb::path_from_utf8(path)), UiFont::MEDIUM,
                                        UiWidgets::TEXT_CONTROL, std::max(0.0f, right - labelRight));
             float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -258,10 +256,10 @@ namespace ServerBuilderPage {
             const Options& o = ServerBuilds::options(key);
             Page::card(y, basicRows(o));
             if (ServerBuilds::supported(entry)) {
-                valueRow("加载器", ServerBuilds::loaderText(entry), y);
+                valueRow(I18n::tr("launch.crash.detail.loader").data(), ServerBuilds::loaderText(entry), y);
             } else {
-                Page::label("加载器", y);
-                std::string tag = "不支持";
+                Page::label(std::string(I18n::tr("launch.crash.detail.loader")), y);
+                std::string tag(I18n::tr("ui.settings.server.unsupported"));
                 float w = UiFont::width(tag, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
                 Page::tag(tag, Page::controlRight() - w, y, UiTheme::dangerSoft(), UiTheme::danger());
             }
@@ -272,30 +270,36 @@ namespace ServerBuilderPage {
                 javaPathRow(key, y, blocked);
                 y += Page::ROW_H;
             }
-            numberRow(key, "memory", "最大内存 (MB)", ServerBuilds::defaultMemory(entry), &Options::memoryMb, 512,
-                      262144, y, blocked);
+            numberRow(key, "memory", I18n::tr("ui.settings.server.max_memory").data(),
+                      ServerBuilds::defaultMemory(entry), &Options::memoryMb, 512, 262144, y, blocked);
             y += Page::ROW_H;
             textRow(
-                    key, "jvmArgs", "JVM 参数", "无", WIDE, [](const Options& v) { return v.jvmArgs; },
+                    key, "jvmArgs", I18n::tr("ui.instances.page.jvm_args").data(),
+                    std::string(I18n::tr("common.none")), WIDE, [](const Options& v) { return v.jvmArgs; },
                     [](Options& v, const std::string& text) { v.jvmArgs = text; }, y, blocked);
         }
 
         void serverTab(const Instances::Entry& entry, float y, bool blocked) {
             const std::string& key = entry.key;
             Page::card(y, SERVER_ROWS);
-            numberRow(key, "port", "端口", 25565, &Options::port, 1, 65535, y, blocked);
-            toggleRow(key, "online", "正版验证", &Options::onlineMode, y + Page::ROW_H, blocked);
-            numberRow(key, "players", "最大人数", 20, &Options::maxPlayers, 1, 100000, y + 2 * Page::ROW_H, blocked);
+            numberRow(key, "port", I18n::tr("ui.settings.server.port").data(), 25565, &Options::port, 1, 65535, y,
+                      blocked);
+            toggleRow(key, "online", I18n::tr("ui.settings.server.online_mode").data(), &Options::onlineMode,
+                      y + Page::ROW_H, blocked);
+            numberRow(key, "players", I18n::tr("ui.settings.server.max_players").data(), 20, &Options::maxPlayers, 1,
+                      100000, y + 2 * Page::ROW_H, blocked);
             textRow(
-                    key, "motd", "服务器描述", "A Minecraft Server", WIDE, [](const Options& v) { return v.motd; },
+                    key, "motd", I18n::tr("ui.settings.server.motd").data(), "A Minecraft Server", WIDE,
+                    [](const Options& v) { return v.motd; },
                     [](Options& v, const std::string& text) { v.motd = text; }, y + 3 * Page::ROW_H, blocked);
-            selectRow("server#world#" + key, "世界", worldChoice(entry), y + 4 * Page::ROW_H, blocked);
+            selectRow("server#world#" + key, I18n::tr("ui.settings.server.world").data(), worldChoice(entry),
+                      y + 4 * Page::ROW_H, blocked);
         }
 
         void filesTab(const std::string& key, float y, bool blocked) {
             auto tagger = [&key](const FileTree::Node& node) {
                 if (ServerBuilds::clientOnly(key, node.path)) {
-                    return FileTreeView::Tag{"仅客户端", true};
+                    return FileTreeView::Tag{std::string(I18n::tr("ui.settings.server.client_only")), true};
                 }
                 return FileTreeView::purpose(node);
             };
@@ -319,12 +323,12 @@ namespace ServerBuilderPage {
             bool running = ServerBuilds::running();
             bool mine = running && ServerBuilds::runningKey() == entry.key;
             bool detecting = ServerBuilds::detecting(entry.key);
-            std::string label = mine ? "取消" : "构建";
+            std::string label(I18n::tr(mine ? I18n::key("common.cancel") : I18n::key("ui.settings.server.build")));
             float w = std::max(88.0f, Page::buttonWidth(label, mine ? 0 : 0xf233));
             float x = Page::controlRight() - w;
             std::string note = mine ? ServerBuilds::status()
-                    : running       ? std::string("另一个实例正在生成服务端")
-                    : detecting     ? std::string("正在识别仅客户端模组")
+                    : running       ? std::string(I18n::tr("ui.settings.server.other_building"))
+                    : detecting     ? std::string(I18n::tr("ui.settings.server.detecting_client_mods"))
                                     : std::string();
             if (!note.empty()) {
                 float noteW = UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
@@ -359,12 +363,14 @@ namespace ServerBuilderPage {
     }
 
     bool draw(bool covered) {
-        bool back = Page::back("server#back", "返回", Page::columnLeft() - 4.0f, Page::top() - 2.0f, covered);
-        Page::title("生成服务端", Page::columnLeft() + 30.0f, Page::top());
+        bool back = Page::back("server#back", std::string(I18n::tr("common.back")), Page::columnLeft() - 4.0f,
+                               Page::top() - 2.0f, covered);
+        Page::title(std::string(I18n::tr("system.features.server_build")), Page::columnLeft() + 30.0f, Page::top());
         const Instances::Entry* found = current();
         if (found == nullptr) {
-            UiRender::textY("还没有可用的实例", Page::columnLeft(), Page::top() + 40.0f, Page::ROW_H,
-                            UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(std::string(I18n::tr("ui.settings.server.no_instances")), Page::columnLeft(),
+                            Page::top() + 40.0f, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
             return back;
         }
         const Instances::Entry& entry = *found;
@@ -376,7 +382,11 @@ namespace ServerBuilderPage {
         picker.paint();
 
         float tabsY = Page::top() + 40.0f;
-        std::vector<DownloadsParts::Segment> items = {{TAB_BASIC, "基本"}, {TAB_SERVER, "服务器"}, {TAB_FILES, "文件"}};
+        std::vector<DownloadsParts::Segment> items = {
+                {TAB_BASIC, std::string(I18n::tr("ui.settings.server.tab_basic"))},
+                {TAB_SERVER, std::string(I18n::tr("ui.settings.server.tab_server"))},
+                {TAB_FILES, std::string(I18n::tr("common.files"))},
+        };
         int next = DownloadsParts::segments("server", tabs.page, items, Page::columnLeft(), tabsY, covered,
                                             Page::columnWidth());
         if (next != tabs.page) {

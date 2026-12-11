@@ -26,6 +26,7 @@
 #include "ui/imgui/panel/UiWidgets.h"
 #include "ui/imgui/value/Bind.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -36,6 +37,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <string_view>
 
 namespace DownloadsParts {
 
@@ -114,21 +116,21 @@ namespace DownloadsParts {
                         .count();
         long long diff = std::max(0LL, now - then);
         if (diff < 60) {
-            return "刚刚";
+            return std::string(I18n::tr("ui.downloads.time.just_now"));
         }
         if (diff < 3600) {
-            return std::to_string(diff / 60) + " 分钟前";
+            return I18n::trf("ui.downloads.time.minutes_ago", diff / 60);
         }
         if (diff < 86400) {
-            return std::to_string(diff / 3600) + " 小时前";
+            return I18n::trf("ui.downloads.time.hours_ago", diff / 3600);
         }
         if (diff < 86400LL * 30) {
-            return std::to_string(diff / 86400) + " 天前";
+            return I18n::trf("ui.downloads.time.days_ago", diff / 86400);
         }
         if (diff < 86400LL * 365) {
-            return std::to_string(diff / (86400LL * 30)) + " 个月前";
+            return I18n::trf("ui.downloads.time.months_ago", diff / (86400LL * 30));
         }
-        return std::to_string(diff / (86400LL * 365)) + " 年前";
+        return I18n::trf("ui.downloads.time.years_ago", diff / (86400LL * 365));
     }
 
     std::string shortDate(const std::string& iso) {
@@ -213,13 +215,14 @@ namespace DownloadsParts {
             }
         }
         std::string out;
+        std::string_view sep = I18n::tr("common.list_separator");
         for (size_t g = 0; g < groups.size(); g++) {
             if (g == limit) {
-                out += " 等";
+                out = I18n::trf("ui.downloads.game_range_more", out);
                 break;
             }
             if (g > 0) {
-                out += "、";
+                out += sep;
             }
             const auto& [newest, oldest] = groups[g];
             out += newest == oldest ? releases[(size_t) newest]
@@ -230,12 +233,12 @@ namespace DownloadsParts {
 
     const char* versionTypeLabel(const std::string& type) {
         if (type == "beta") {
-            return "测试版";
+            return I18n::tr("instances.mod_manager.channel_beta").data();
         }
         if (type == "alpha") {
-            return "早期版";
+            return I18n::tr("ui.downloads.version_type.alpha").data();
         }
-        return "正式版";
+        return I18n::tr("ui.instances.new.kind_release").data();
     }
 
     void typeTag(const std::string& type, float x, float centreY, float limit) {
@@ -420,30 +423,31 @@ namespace DownloadsParts {
                 "downloads#loaderFilter",
                 [] {
                     return DownloadsScreen::detail::state.loaderFilter.empty()
-                            ? std::string(DownloadsScreen::detail::ANY_LOADER)
-                            : Modrinth::label(DownloadsScreen::detail::state.loaderFilter);
+                            ? std::string(DownloadsScreen::detail::ANY_LOADER_OPTION)
+                            : DownloadsScreen::detail::state.loaderFilter;
                 },
-                [source, kind](const std::string& option) {
-                    DownloadsScreen::detail::state.loaderFilter.clear();
-                    for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
-                        if (Modrinth::label(loader) == option) {
-                            DownloadsScreen::detail::state.loaderFilter = loader;
-                        }
-                    }
+                [](const std::string& option) {
+                    DownloadsScreen::detail::state.loaderFilter =
+                            option == DownloadsScreen::detail::ANY_LOADER_OPTION ? std::string() : option;
                 },
                 [source, kind] {
-                    std::vector<std::string> labels = {DownloadsScreen::detail::ANY_LOADER};
+                    std::vector<std::string> tags = {DownloadsScreen::detail::ANY_LOADER_OPTION};
                     for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
-                        labels.push_back(Modrinth::label(loader));
+                        tags.push_back(loader);
                     }
-                    return labels;
+                    return tags;
                 });
-        choice->icon(DownloadsScreen::detail::ANY_LOADER, 0xf12e);
+        choice->labelWith([](const std::string& option) {
+            return option == DownloadsScreen::detail::ANY_LOADER_OPTION
+                    ? std::string(I18n::tr("ui.downloads.filter.all_loaders"))
+                    : Modrinth::label(option);
+        });
+        choice->icon(DownloadsScreen::detail::ANY_LOADER_OPTION, 0xf12e);
         for (const std::string& loader : ProjectBrowser::loaderTags(source, kind)) {
             if (uint32_t image = loaderImage(loader)) {
-                choice->image(Modrinth::label(loader), image);
+                choice->image(loader, image);
             } else {
-                choice->icon(Modrinth::label(loader), 0xf12e);
+                choice->icon(loader, 0xf12e);
             }
         }
         return choice;
@@ -490,7 +494,7 @@ namespace DownloadsParts {
         if (!saveAs &&
             ((intoInstance && ProjectInstaller::installed(version, kind, owner)) ||
              ((kind == Kind::Modpack || kind == Kind::World) && state == ProjectInstaller::State::Done))) {
-            std::string done = "已安装";
+            std::string done = std::string(I18n::tr("ui.downloads.status.installed"));
             float doneW = UiFont::width(done, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             UiRender::textY(done, right - doneW, rowY, rowH, UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
@@ -502,7 +506,11 @@ namespace DownloadsParts {
             ModManager::prepare(owner);
             replace = Prerequisites::installed(owner, version.source, version.projectId, nullptr);
         }
-        std::string text = saveAs ? "另存为" : kind == Kind::Datapack ? "下载" : replace ? "替换" : "安装";
+        std::string text = std::string(I18n::tr(
+                saveAs                   ? I18n::key("system.platform.dialog.save_as")
+                : kind == Kind::Datapack ? I18n::key("common.download")
+                : replace                ? I18n::key("ui.theme.import.replace_ok")
+                                         : I18n::key("ui.instances.new.install")));
         int glyph = saveAs ? 0xf0c7 : replace ? 0xf2f1 : 0xf019;
         float w = Page::buttonWidth(text, glyph);
         float x = right - w;
