@@ -246,7 +246,7 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = std::string(I18n::tr("instances.exports.status_preparing"));
+            progress = std::string(I18n::tr("common.preparing"));
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -294,7 +294,7 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = std::string(I18n::tr("instances.exports.status_preparing"));
+            progress = std::string(I18n::tr("common.preparing"));
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -304,12 +304,12 @@ namespace Exports {
             blb::function_progress_sink sink([](const blb::progress_event& event) {
                 std::string text;
                 if (event.task == "export:hash") {
-                    text = I18n::trf("instances.exports.status_hashing", event.done_items, event.total_items);
+                    text = I18n::trf("common.resolving_file_sources", event.done_items, event.total_items);
                 } else if (event.total_bytes > 0) {
                     text = I18n::trf("instances.exports.status_packing_percent",
                                      (int) (event.done_bytes * 100 / event.total_bytes));
                 } else {
-                    text = std::string(I18n::tr("instances.exports.status_packing"));
+                    text = std::string(I18n::tr("common.packing"));
                 }
                 std::lock_guard<std::mutex> guard(progressLock);
                 progress = std::move(text);

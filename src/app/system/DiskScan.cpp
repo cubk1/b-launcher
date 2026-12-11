@@ -323,7 +323,7 @@ namespace DiskScan {
             std::vector<Volume> volumes;
             auto fail = [&](wchar_t letter, DWORD error) {
                 found.error = error == ERROR_CANCELLED
-                        ? std::string(I18n::tr("system.disk_scan.cancelled"))
+                        ? std::string(I18n::tr("common.cancelled"))
                         : I18n::trf("system.disk_scan.read_drive_failed", static_cast<char>(letter),
                                     blb::detail::last_error_message(error));
             };
@@ -403,7 +403,7 @@ namespace DiskScan {
         std::string runElevated(const std::filesystem::path& output, const std::wstring& letters,
                                 blb::cancellation_token token) {
             if (token.is_cancelled()) {
-                return std::string(I18n::tr("system.disk_scan.cancelled"));
+                return std::string(I18n::tr("common.cancelled"));
             }
             wchar_t exe[MAX_PATH * 4] = {};
             DWORD length = GetModuleFileNameW(nullptr, exe, (DWORD) std::size(exe));
@@ -426,7 +426,7 @@ namespace DiskScan {
             }
             auto registration = token.on_cancel([handle = cancel.get()] { SetEvent(handle); });
             if (token.is_cancelled()) {
-                return std::string(I18n::tr("system.disk_scan.cancelled"));
+                return std::string(I18n::tr("common.cancelled"));
             }
             std::wstring parameters = std::wstring(HELPER_FLAG) + L" \"" + output.wstring() + L"\" \"" + letters +
                     L"\" \"" + eventName + L"\"";
@@ -455,7 +455,7 @@ namespace DiskScan {
             if (token.is_cancelled()) {
                 SetEvent(cancel.get());
                 WaitForSingleObject(process.get(), 5000);
-                return std::string(I18n::tr("system.disk_scan.cancelled"));
+                return std::string(I18n::tr("common.cancelled"));
             }
             stage = 1;
             DWORD waited;
@@ -467,7 +467,7 @@ namespace DiskScan {
                 return std::string(I18n::tr("system.disk_scan.wait_failed"));
             }
             if (token.is_cancelled()) {
-                return std::string(I18n::tr("system.disk_scan.cancelled"));
+                return std::string(I18n::tr("common.cancelled"));
             }
             DWORD code = 1;
             GetExitCodeProcess(process.get(), &code);

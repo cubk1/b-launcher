@@ -696,7 +696,7 @@ namespace Profiles {
                                             I18n::trf("accounts.profile.optifine_open_failed", problem), 5000);
                         } else if (!Platform::openUrl(url)) {
                             Notices::finish(notice, Notices::Kind::Failed,
-                                            std::string(I18n::tr("accounts.open_browser_failed")), 4000);
+                                            std::string(I18n::tr("common.open_browser_failed")), 4000);
                         } else {
                             Notices::finish(notice, Notices::Kind::Done,
                                             std::string(I18n::tr("accounts.profile.optifine_opened")), 3000);

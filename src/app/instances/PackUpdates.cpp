@@ -163,7 +163,7 @@ namespace PackUpdates {
             if (task.ends_with("modpack-files")) {
                 return std::string(I18n::tr("instances.pack_updates.stage_mods"));
             }
-            return std::string(I18n::tr("instances.pack_updates.stage_game_loaders"));
+            return std::string(I18n::tr("instances.installer.step_modpack_version"));
         }
 
         void track(const blb::progress_event& event, uint64_t id) {
@@ -592,7 +592,7 @@ namespace PackUpdates {
         }
         blb::modpack::pack_origin next{originName(from->source), from->project, current.versionId};
         current.phase = Phase::Applying;
-        setProgress(std::string(I18n::tr("instances.pack_updates.stage_preparing")));
+        setProgress(std::string(I18n::tr("common.preparing")));
         cancelling = std::make_shared<blb::cancellation_source>();
         auto cancelSource = cancelling;
         blb::cancellation_token token = cancelSource->token();
@@ -614,7 +614,7 @@ namespace PackUpdates {
         }
         spec.cancel = [] { PackUpdates::cancel(); };
         transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(transfer, std::string(I18n::tr("instances.pack_updates.stage_preparing")));
+        Transfers::stage(transfer, std::string(I18n::tr("common.preparing")));
         tasks.run(
                 [root = target->root, plan, next, keep, cancelSource, token, deleteMode, key,
                  inherit = Instances::inheritVanilla(), version, restore,

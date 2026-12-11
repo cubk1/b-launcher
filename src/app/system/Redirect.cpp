@@ -221,7 +221,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
     std::vector<std::unique_ptr<Client>> clients;
     while (true) {
         if (token.is_cancelled()) {
-            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("system.redirect.cancelled")));
+            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("common.cancelled")));
         }
         if (Clock::now() >= deadline) {
             return blb::make_error(blb::errc::auth_expired, std::string(I18n::tr("system.redirect.timeout")));
@@ -293,7 +293,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
             continue;
         }
         if (token.is_cancelled()) {
-            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("system.redirect.cancelled")));
+            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("common.cancelled")));
         }
         for (unsigned long long s : sockets) {
             if ((SOCKET) s == INVALID_SOCKET || !isReadable((SOCKET) s)) {

@@ -587,7 +587,7 @@ namespace Crashes {
             std::string crash = readHead(report.crashReport, REPORT_LIMIT);
             if (!blb::trim(crash).empty()) {
                 redact(crash, report.launch.token);
-                out.title = std::string(I18n::tr("launch.crash.excerpt.crash_report"));
+                out.title = std::string(I18n::tr("launch.crash.detail.crash_report"));
                 out.whole = std::string(blb::trim(blb::replace_all(crash, "\r\n", "\n")));
                 return out;
             }
@@ -631,7 +631,7 @@ namespace Crashes {
                 return I18n::trf("launch.crash.duration.seconds", total);
             }
             if (total < 3600) {
-                return I18n::trf("launch.crash.duration.minutes", total / 60, total % 60);
+                return I18n::trf("common.duration_minutes_seconds", total / 60, total % 60);
             }
             return I18n::trf("launch.crash.duration.hours", total / 3600, total / 60 % 60);
         }
@@ -642,7 +642,7 @@ namespace Crashes {
             std::string out = std::string(About::NAME) + " " + About::VERSION + "\n";
             auto line = [&out](std::string_view label, const std::string& value) {
                 if (!value.empty()) {
-                    out += I18n::trf("launch.crash.detail.field", label, value);
+                    out += I18n::trf("common.key_value", label, value);
                     out += '\n';
                 }
             };
@@ -786,8 +786,8 @@ namespace Crashes {
             }
             std::string system = std::string(blb::os_name(host.os)) + " " + host.os_version + " " +
                     std::string(blb::arch_name(host.arch));
-            text += I18n::trf("launch.crash.detail.field", I18n::tr("launch.crash.detail.system"), system) + "\n";
-            text += I18n::trf("launch.crash.detail.field", I18n::tr("launch.crash.detail.exit_code"),
+            text += I18n::trf("common.key_value", I18n::tr("launch.crash.detail.system"), system) + "\n";
+            text += I18n::trf("common.key_value", I18n::tr("launch.crash.detail.exit_code"),
                               exitText(launch.code)) +
                     "\n";
             if (!report.causes.empty()) {
@@ -972,7 +972,7 @@ namespace Crashes {
         }
         char hex[16];
         std::snprintf(hex, sizeof(hex), "0x%08X", (unsigned) code);
-        return I18n::trf("launch.crash.exit_code_hex", code, std::string_view(hex));
+        return I18n::trf("common.paren_note", code, std::string_view(hex));
     }
 
     std::string fileName(const Report& report) {

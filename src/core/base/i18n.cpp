@@ -2,7 +2,11 @@
 #include <core/base/EmbeddedLocales.h>
 #include <core/base/strings.hpp>
 
+#if !defined(BLB_PACKED_LOCALES)
 #include <nlohmann/json.hpp>
+#include <unordered_map>
+#endif
+
 #include <zlib.h>
 
 #include <algorithm>
@@ -11,9 +15,9 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace b_launcher_base::i18n
@@ -28,29 +32,22 @@ constexpr std::array<locale_info, 3> SUPPORTED = {{
     { "en-US", "language.en_US" },
 }};
 
-struct transparent_hash
+struct span_entry
 {
-  using is_transparent = void;
+  std::uint32_t offset = 0;
+  std::uint32_t length = 0;
+};
 
-  std::size_t
-  operator() (std::string_view value) const noexcept
-  {
-    return std::hash<std::string_view>{}(value);
-  }
-
-  std::size_t
-  operator() (const std::string &value) const noexcept
-  {
-    return std::hash<std::string_view>{}(value);
-  }
+struct hash_slot
+{
+  std::uint32_t hash = 0;
+  std::uint32_t index = 0;
 };
 
 struct catalog
 {
   std::string code;
-  std::unordered_map<std::string, std::string, transparent_hash,
-                     std::equal_to<>>
-      entries;
+  std::vector<span_entry> entries;
 };
 
 bool
@@ -109,19 +106,178 @@ inflate_gzip (const unsigned char *data, std::size_t size, std::string &out)
   return true;
 }
 
+#if defined(BLB_PACKED_LOCALES)
+
+bool
+read_varint (const char *buf, std::size_t size, std::size_t &pos,
+             std::uint32_t &out) noexcept
+{
+  std::uint32_t value = 0;
+  unsigned int shift = 0;
+  while (pos < size && shift < 35)
+    {
+      unsigned char byte = static_cast<unsigned char> (buf[pos++]);
+      value |= static_cast<std::uint32_t> (byte & 0x7Fu) << shift;
+      if ((byte & 0x80u) == 0)
+        {
+          out = value;
+          return true;
+        }
+      shift += 7;
+    }
+  return false;
+}
+
+bool
+read_cstr_span (const char *buf, std::size_t size, std::size_t &pos,
+                span_entry &out) noexcept
+{
+  if (pos >= size)
+    return false;
+  const void *nul = std::memchr (buf + pos, '\0', size - pos);
+  if (nul == nullptr)
+    return false;
+  const std::size_t end = static_cast<std::size_t> (
+      static_cast<const char *> (nul) - buf);
+  out.offset = static_cast<std::uint32_t> (pos);
+  out.length = static_cast<std::uint32_t> (end - pos);
+  pos = end + 1;
+  return true;
+}
+
+#endif
+
 struct store
 {
+  std::string owned_arena;
+  const char *arena_data = nullptr;
+  std::size_t arena_size = 0;
+  std::vector<hash_slot> slots;
   std::vector<catalog> catalogs;
   const catalog *fallback = nullptr;
 
   store ()
   {
-    catalogs.reserve (EmbeddedLocales::count);
+#if defined(BLB_PACKED_LOCALES)
+    load_packed ();
+#else
+    load_json_tree ();
+#endif
+    for (const catalog &cat : catalogs)
+      {
+        if (cat.code == DEFAULT_LOCALE)
+          {
+            fallback = &cat;
+            break;
+          }
+      }
+    if (fallback == nullptr && !catalogs.empty ())
+      fallback = &catalogs.front ();
+  }
+
+#if defined(BLB_PACKED_LOCALES)
+  void
+  load_packed ()
+  {
+    if (EmbeddedLocales::packedSize == 0)
+      return;
+    if (is_gzip (EmbeddedLocales::packed, EmbeddedLocales::packedSize))
+      {
+        if (!inflate_gzip (EmbeddedLocales::packed,
+                           EmbeddedLocales::packedSize, owned_arena))
+          return;
+        arena_data = owned_arena.data ();
+        arena_size = owned_arena.size ();
+      }
+    else
+      {
+        arena_data = reinterpret_cast<const char *> (EmbeddedLocales::packed);
+        arena_size = EmbeddedLocales::packedSize;
+      }
+
+    if (arena_size < 6 || std::memcmp (arena_data, "BLOC", 4) != 0)
+      return;
+    const unsigned char version = static_cast<unsigned char> (arena_data[4]);
+    const unsigned char locale_count
+        = static_cast<unsigned char> (arena_data[5]);
+    if (version != 1 || locale_count == 0)
+      return;
+
+    std::size_t pos = 6;
+    std::uint32_t key_count = 0;
+    if (!read_varint (arena_data, arena_size, pos, key_count)
+        || key_count > 1000000u)
+      return;
+
+    catalogs.resize (locale_count);
+    for (unsigned char l = 0; l < locale_count; ++l)
+      {
+        span_entry code_span;
+        if (!read_cstr_span (arena_data, arena_size, pos, code_span))
+          {
+            catalogs.clear ();
+            return;
+          }
+        catalogs[l].code.assign (arena_data + code_span.offset,
+                                 code_span.length);
+      }
+
+    const std::size_t hash_bytes = static_cast<std::size_t> (key_count) * 4u;
+    if (pos + hash_bytes > arena_size)
+      {
+        catalogs.clear ();
+        return;
+      }
+    slots.resize (key_count);
+    for (std::uint32_t i = 0; i < key_count; ++i)
+      {
+        const unsigned char *p
+            = reinterpret_cast<const unsigned char *> (arena_data + pos);
+        const std::uint32_t h = static_cast<std::uint32_t> (p[0])
+                                | (static_cast<std::uint32_t> (p[1]) << 8)
+                                | (static_cast<std::uint32_t> (p[2]) << 16)
+                                | (static_cast<std::uint32_t> (p[3]) << 24);
+        slots[i] = hash_slot{ h, i };
+        pos += 4;
+      }
+    std::sort (slots.begin (), slots.end (),
+               [] (const hash_slot &a, const hash_slot &b) {
+                 return a.hash < b.hash;
+               });
+
+    for (unsigned char l = 0; l < locale_count; ++l)
+      {
+        catalogs[l].entries.resize (key_count);
+        for (std::uint32_t i = 0; i < key_count; ++i)
+          {
+            span_entry s;
+            if (!read_cstr_span (arena_data, arena_size, pos, s))
+              {
+                catalogs.clear ();
+                slots.clear ();
+                return;
+              }
+            if (l > 0 && s.length == 0)
+              catalogs[l].entries[i] = catalogs[0].entries[i];
+            else
+              catalogs[l].entries[i] = s;
+          }
+      }
+  }
+#else
+  void
+  load_json_tree ()
+  {
+    std::vector<std::pair<std::string, nlohmann::json>> parsed_files;
+    parsed_files.reserve (EmbeddedLocales::count);
+    std::unordered_map<std::uint32_t, std::uint32_t> hash_to_index;
+
     for (unsigned int i = 0; i < EmbeddedLocales::count; ++i)
       {
         const EmbeddedLocales::File &file = EmbeddedLocales::files[i];
-        std::string_view name = file.path != nullptr ? std::string_view (file.path)
-                                                     : std::string_view ();
+        std::string_view name = file.path != nullptr
+                                    ? std::string_view (file.path)
+                                    : std::string_view ();
         if (!name.ends_with (".json"))
           continue;
         name.remove_suffix (5);
@@ -142,27 +298,80 @@ struct store
             json_text.begin (), json_text.end (), nullptr, false);
         if (!parsed.is_object ())
           continue;
-        catalog cat;
-        cat.code = std::string (name);
-        cat.entries.reserve (parsed.size ());
         for (auto it = parsed.begin (); it != parsed.end (); ++it)
           {
-            if (it.value ().is_string ())
-              cat.entries.emplace (it.key (), it.value ().get<std::string> ());
+            if (!it.value ().is_string ())
+              continue;
+            const std::uint32_t h = fnv1a_32 (it.key ());
+            if (h != 0 && hash_to_index.find (h) == hash_to_index.end ())
+              {
+                const std::uint32_t idx
+                    = static_cast<std::uint32_t> (slots.size ());
+                hash_to_index.emplace (h, idx);
+                slots.push_back (hash_slot{ h, idx });
+              }
+          }
+        parsed_files.emplace_back (std::string (name), std::move (parsed));
+      }
+
+    std::sort (slots.begin (), slots.end (),
+               [] (const hash_slot &a, const hash_slot &b) {
+                 return a.hash < b.hash;
+               });
+
+    const std::size_t key_count = slots.size ();
+    catalogs.reserve (parsed_files.size ());
+    for (const auto &[code, obj] : parsed_files)
+      {
+        catalog cat;
+        cat.code = code;
+        cat.entries.resize (key_count);
+        for (auto it = obj.begin (); it != obj.end (); ++it)
+          {
+            if (!it.value ().is_string ())
+              continue;
+            auto found = hash_to_index.find (fnv1a_32 (it.key ()));
+            if (found == hash_to_index.end ())
+              continue;
+            const std::string &val = it.value ().get_ref<const std::string &> ();
+            const std::uint32_t offset
+                = static_cast<std::uint32_t> (owned_arena.size ());
+            owned_arena.append (val);
+            owned_arena.push_back ('\0');
+            cat.entries[found->second]
+                = span_entry{ offset, static_cast<std::uint32_t> (val.size ()) };
           }
         catalogs.push_back (std::move (cat));
       }
+
+    arena_data = owned_arena.data ();
+    arena_size = owned_arena.size ();
+
+    // Fill missing entries from base locale.
+    const catalog *base = nullptr;
     for (const catalog &cat : catalogs)
       {
         if (cat.code == DEFAULT_LOCALE)
           {
-            fallback = &cat;
+            base = &cat;
             break;
           }
       }
-    if (fallback == nullptr && !catalogs.empty ())
-      fallback = &catalogs.front ();
+    if (base != nullptr)
+      {
+        for (catalog &cat : catalogs)
+          {
+            if (&cat == base)
+              continue;
+            for (std::size_t i = 0; i < key_count; ++i)
+              {
+                if (cat.entries[i].length == 0)
+                  cat.entries[i] = base->entries[i];
+              }
+          }
+      }
   }
+#endif
 
   const catalog *
   find (std::string_view code) const noexcept
@@ -173,6 +382,28 @@ struct store
           return &cat;
       }
     return fallback;
+  }
+
+  std::string_view
+  lookup (const catalog *cat, key_id id) const noexcept
+  {
+    if (cat == nullptr || id.value == 0 || slots.empty ()
+        || arena_data == nullptr)
+      return {};
+    auto it = std::lower_bound (
+        slots.begin (), slots.end (), id.value,
+        [] (const hash_slot &slot, std::uint32_t target) {
+          return slot.hash < target;
+        });
+    if (it == slots.end () || it->hash != id.value)
+      return {};
+    const std::uint32_t idx = it->index;
+    if (idx >= cat->entries.size ())
+      return {};
+    const span_entry &entry = cat->entries[idx];
+    if (entry.length == 0)
+      return {};
+    return std::string_view (arena_data + entry.offset, entry.length);
   }
 };
 
@@ -265,7 +496,8 @@ set_locale (std::string_view locale_code)
                                : normalize_locale (locale_code);
   const store &s = locale_store ();
   const catalog *next = s.find (normalized);
-  const catalog *prev = active_catalog.exchange (next, std::memory_order_acq_rel);
+  const catalog *prev
+      = active_catalog.exchange (next, std::memory_order_acq_rel);
   if (prev != next)
     locale_generation.fetch_add (1, std::memory_order_acq_rel);
 }
@@ -290,23 +522,25 @@ generation () noexcept
 }
 
 std::string_view
-tr (std::string_view key) noexcept
+tr (key_id id) noexcept
 {
+  const store &s = locale_store ();
   const catalog *cat = current_catalog ();
-  if (cat != nullptr)
-    {
-      auto it = cat->entries.find (key);
-      if (it != cat->entries.end ())
-        return it->second;
-    }
-  const catalog *fallback = locale_store ().fallback;
-  if (fallback != nullptr && fallback != cat)
-    {
-      auto it = fallback->entries.find (key);
-      if (it != fallback->entries.end ())
-        return it->second;
-    }
-  return key;
+  std::string_view hit = s.lookup (cat, id);
+  if (!hit.empty ())
+    return hit;
+  if (s.fallback != nullptr && s.fallback != cat)
+    return s.lookup (s.fallback, id);
+  return {};
+}
+
+std::string_view
+tr_runtime (std::string_view text) noexcept
+{
+  if (text.empty ())
+    return text;
+  std::string_view hit = tr (key_id (fnv1a_32 (text)));
+  return hit.empty () ? text : hit;
 }
 
 std::wstring

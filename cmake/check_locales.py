@@ -11,7 +11,15 @@ LOCALES_DIR = ROOT / "assets" / "locales"
 BASE_LOCALE = "zh-CN"
 
 PLACEHOLDER_RE = re.compile(r"(?<!\{)\{(\d+)(?::[^}]*)?\}(?!\})")
-TR_CALL_RE = re.compile(r'\b(?:tr|trf|trw|trwf|trKey)\s*\(\s*"([A-Za-z0-9_.-]+)"')
+TR_CALL_RE = re.compile(r'\b(?:tr|trf|trw|trwf|trKey|key)\s*\(\s*"([A-Za-z0-9_.-]+)"')
+
+
+def fnv1a_32(text: str) -> int:
+    h = 2166136261
+    for b in text.encode("utf-8"):
+        h ^= b
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
 
 
 def placeholders(text: str) -> set[str]:
@@ -46,6 +54,17 @@ def main() -> int:
     else:
         base = catalogs[BASE_LOCALE]
         base_keys = set(base.keys())
+        seen_hashes: dict[int, str] = {}
+        for k in sorted(base_keys):
+            if not base[k]:
+                errors.append(f"{BASE_LOCALE}.json[{k}]: empty translation value")
+            h = fnv1a_32(k)
+            if h == 0:
+                errors.append(f"{BASE_LOCALE}.json[{k}]: FNV-1a hash is 0 (reserved)")
+            elif h in seen_hashes:
+                errors.append(f"FNV-1a collision (0x{h:08x}): {seen_hashes[h]!r} vs {k!r}")
+            else:
+                seen_hashes[h] = k
         for name, data in catalogs.items():
             if name == BASE_LOCALE:
                 continue

@@ -1077,7 +1077,7 @@ namespace Platform {
 
     std::string runCommand(const std::string& command, const Environment& environment,
                            const std::filesystem::path& directory, const std::function<bool()>& cancelled) {
-        if (cancelled && cancelled()) return std::string(I18n::tr("system.platform.command.cancelled"));
+        if (cancelled && cancelled()) return std::string(I18n::tr("common.cancelled"));
         HANDLE job = CreateJobObjectW(nullptr, nullptr);
         if (job == nullptr) {
             return I18n::trf("system.platform.command.create_job_failed", GetLastError());
@@ -1099,7 +1099,7 @@ namespace Platform {
             if (cancelled && cancelled()) {
                 if (TerminateJobObject(job, 1)) {
                     WaitForSingleObject(process, 5000);
-                    error = I18n::tr("system.platform.command.cancelled");
+                    error = I18n::tr("common.cancelled");
                 } else {
                     error = I18n::trf("system.platform.command.cancel_failed", GetLastError());
                 }

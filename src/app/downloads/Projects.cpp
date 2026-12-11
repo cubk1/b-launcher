@@ -283,7 +283,7 @@ namespace Projects {
                 }
             }
             if (auto authors = m.find("authors"); authors != m.end() && authors->is_array()) {
-                std::string_view authorKey = I18n::trKey("downloads.projects.role_author");
+                std::string_view authorKey = I18n::trKey("common.author");
                 std::string authorRole(I18n::tr(authorKey));
                 for (const json& author : *authors) {
                     Member member;

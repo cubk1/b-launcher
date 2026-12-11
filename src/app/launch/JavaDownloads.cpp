@@ -325,7 +325,7 @@ namespace JavaDownloads {
             unsigned char header[512];
             while (failure.empty()) {
                 if (token.is_cancelled()) {
-                    failure = std::string(I18n::tr("launch.java.err.cancelled"));
+                    failure = std::string(I18n::tr("common.cancelled"));
                     break;
                 }
                 if (!readFully(file, header, sizeof(header))) {
@@ -497,7 +497,7 @@ namespace JavaDownloads {
             auto destinationRoot = blb::fs::absolute(target);
             auto visited = zip->for_each([&](const blb::zip_entry& entry, blb::zip_reader& reader) -> bool {
                 if (token.is_cancelled()) {
-                    failure = std::string(I18n::tr("launch.java.err.cancelled"));
+                    failure = std::string(I18n::tr("common.cancelled"));
                     return false;
                 }
                 std::string name = normalize(entry.name);
@@ -738,7 +738,7 @@ namespace JavaDownloads {
                         }
                     }
                     if (error.empty()) {
-                        Transfers::stage(job->transfer, std::string(I18n::tr("launch.java.stage.verifying")));
+                        Transfers::stage(job->transfer, std::string(I18n::tr("common.verifying")));
                     }
                     if (error.empty() && !verify(archive, package.sha256)) {
                         error = std::string(I18n::tr("launch.java.err.checksum_failed"));

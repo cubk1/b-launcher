@@ -436,7 +436,7 @@ namespace Accounts {
         blb::auth::microsoft_authenticator authenticator(client);
         if (!Platform::openUrl(
                     authenticator.authorization_url(MicrosoftClients::REDIRECT_URI, state, blb::auth::pkce_pair{}))) {
-            notify(std::string(I18n::tr("accounts.open_browser_failed")), true);
+            notify(std::string(I18n::tr("common.open_browser_failed")), true);
             return;
         }
         loginState = (int) Login::Browser;
@@ -507,10 +507,10 @@ namespace Accounts {
                                    const std::string& username, const std::string& password) {
         bool nide8 = type == blb::auth::account_type::nide8;
         if (server.empty()) {
-            return std::string(I18n::tr(nide8 ? "accounts.server.enter_nide8_id" : "accounts.server.enter_url"));
+            return std::string(I18n::tr(nide8 ? "accounts.server.enter_nide8_id" : "core.yggdrasil.enter_server_url"));
         }
         if (nide8 && !blb::auth::valid_nide8_id(server)) {
-            return std::string(I18n::tr("accounts.server.invalid_nide8_id"));
+            return std::string(I18n::tr("core.yggdrasil.invalid_nide8_id"));
         }
         if (username.empty()) {
             return std::string(I18n::tr("accounts.server.enter_username"));
@@ -597,7 +597,7 @@ namespace Accounts {
                     if (found->empty()) {
                         return serverFailed(
                                 current, blb::make_error(blb::errc::auth,
-                                                         std::string(I18n::tr("accounts.server.no_profiles"))));
+                                                         std::string(I18n::tr("core.yggdrasil.no_profiles"))));
                     }
                     LittleSkin::Grant kept = *grant;
                     if (found->size() == 1) {
@@ -1128,7 +1128,7 @@ namespace Accounts {
 
     std::string describe(const blb::error& error) {
         switch (error.code) {
-            case blb::errc::cancelled: return std::string(I18n::tr("accounts.error.cancelled"));
+            case blb::errc::cancelled: return std::string(I18n::tr("common.cancelled"));
             case blb::errc::auth_declined: return std::string(I18n::tr("accounts.error.auth_declined"));
             case blb::errc::auth_expired: return std::string(I18n::tr("accounts.error.auth_expired"));
             case blb::errc::no_xbox_account: return std::string(I18n::tr("accounts.error.no_xbox_account"));

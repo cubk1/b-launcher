@@ -32,7 +32,7 @@ namespace About {
 
     // What 关于 lists: the project, who it thanks and what it is built on.
     inline constexpr Link PROJECT[] = {
-            {I18n::trKey("system.about.author").data(), AUTHOR, AUTHOR_URL},
+            {I18n::trKey("common.author").data(), AUTHOR, AUTHOR_URL},
             {"GitHub", REPOSITORY, REPOSITORY_URL},
     };
     inline constexpr Link THANKS[] = {

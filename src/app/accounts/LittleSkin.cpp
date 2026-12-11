@@ -346,7 +346,7 @@ namespace LittleSkin {
         consent->nonce = blb::random_bytes_hex(16);
         if (!Platform::openUrl(consentUrl(LOGIN_SCOPES, consent->nonce))) {
             consent->redirect->close();
-            error = std::string(I18n::tr("accounts.open_browser_failed"));
+            error = std::string(I18n::tr("common.open_browser_failed"));
             return nullptr;
         }
         return consent;
@@ -422,7 +422,7 @@ namespace LittleSkin {
         std::string nonce = blb::random_bytes_hex(16);
         if (!Platform::openUrl(consentUrl(SCOPES, nonce))) {
             redirect->close();
-            state.error = std::string(I18n::tr("accounts.open_browser_failed"));
+            state.error = std::string(I18n::tr("common.open_browser_failed"));
             return;
         }
         const blb::auth::account* account = Accounts::find(key);
@@ -564,7 +564,7 @@ namespace LittleSkin {
         std::string body = tid > 0 ? nlohmann::json({{type, tid}}).dump()
                                    : nlohmann::json({{"type", nlohmann::json::array({type})}}).dump();
         std::string message =
-                std::string(I18n::tr(cape ? "accounts.littleskin.cape_hidden" : "accounts.littleskin.skin_removed"));
+                std::string(I18n::tr(cape ? "accounts.profile.cape_hidden" : "accounts.littleskin.skin_removed"));
         for (const Texture& texture : cape ? state.capes : state.skins) {
             if (tid > 0 && texture.tid == tid) {
                 message = I18n::trf("accounts.littleskin.texture_applied", texture.name);

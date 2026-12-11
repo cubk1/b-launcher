@@ -305,7 +305,7 @@ namespace Game {
                         }
                     } else if (event.total_items > 0) {
                         detail = I18n::trf(download ? "launch.game.progress.download_items"
-                                                    : "launch.game.progress.verify_items",
+                                                    : "common.verifying_progress",
                                            event.done_items, event.total_items);
                     }
                 }
@@ -690,7 +690,7 @@ namespace Game {
         live.launched = blb::fs::mtime_now();
         settings.environment.insert(settings.environment.begin(), live.variables.begin(), live.variables.end());
 
-        int log = GameLog::begin(I18n::trf("launch.game.log_title", live.name, account->name), logFor(target));
+        int log = GameLog::begin(I18n::trf("common.paren_note", live.name, account->name), logFor(target));
         live.log = log;
         lastLog[target] = log;
         GameLog::note(log,

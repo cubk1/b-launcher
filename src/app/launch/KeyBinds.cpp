@@ -154,75 +154,75 @@ namespace KeyBinds {
 
         enum class VanillaCategory { Movement = 0, Gameplay, Inventory, Creative, Multiplayer, Misc, Count };
 
-        const char* categoryLabel(VanillaCategory category) {
+        I18n::key_id categoryLabel(VanillaCategory category) {
             switch (category) {
-                case VanillaCategory::Movement: return I18n::trKey("launch.keys.category.movement").data();
-                case VanillaCategory::Gameplay: return I18n::trKey("launch.keys.category.gameplay").data();
-                case VanillaCategory::Inventory: return I18n::trKey("launch.keys.category.inventory").data();
-                case VanillaCategory::Creative: return I18n::trKey("launch.keys.category.creative").data();
-                case VanillaCategory::Multiplayer: return I18n::trKey("launch.keys.category.multiplayer").data();
-                case VanillaCategory::Misc: return I18n::trKey("launch.keys.category.misc").data();
+                case VanillaCategory::Movement: return I18n::key("launch.keys.category.movement");
+                case VanillaCategory::Gameplay: return I18n::key("launch.keys.category.gameplay");
+                case VanillaCategory::Inventory: return I18n::key("launch.keys.category.inventory");
+                case VanillaCategory::Creative: return I18n::key("launch.keys.category.creative");
+                case VanillaCategory::Multiplayer: return I18n::key("launch.keys.category.multiplayer");
+                case VanillaCategory::Misc: return I18n::key("launch.keys.category.misc");
                 case VanillaCategory::Count: break;
             }
-            return I18n::trKey("launch.keys.category.misc").data();
+            return I18n::key("launch.keys.category.misc");
         }
 
         struct Vanilla {
             const char* id;
-            const char* name;
+            I18n::key_id name;
             VanillaCategory category;
         };
 
-        const Vanilla VANILLA[] = {
-                {"key.forward", I18n::trKey("launch.keys.vanilla.forward").data(), VanillaCategory::Movement},
-                {"key.left", I18n::trKey("launch.keys.vanilla.left").data(), VanillaCategory::Movement},
-                {"key.back", I18n::trKey("launch.keys.vanilla.back").data(), VanillaCategory::Movement},
-                {"key.right", I18n::trKey("launch.keys.vanilla.right").data(), VanillaCategory::Movement},
-                {"key.jump", I18n::trKey("launch.keys.vanilla.jump").data(), VanillaCategory::Movement},
-                {"key.sneak", I18n::trKey("launch.keys.vanilla.sneak").data(), VanillaCategory::Movement},
-                {"key.sprint", I18n::trKey("launch.keys.vanilla.sprint").data(), VanillaCategory::Movement},
-                {"key.attack", I18n::trKey("launch.keys.vanilla.attack").data(), VanillaCategory::Gameplay},
-                {"key.use", I18n::trKey("launch.keys.vanilla.use").data(), VanillaCategory::Gameplay},
-                {"key.pickItem", I18n::trKey("launch.keys.vanilla.pick_item").data(), VanillaCategory::Gameplay},
-                {"key.drop", I18n::trKey("launch.keys.vanilla.drop").data(), VanillaCategory::Inventory},
-                {"key.inventory", I18n::trKey("launch.keys.vanilla.inventory").data(), VanillaCategory::Inventory},
-                {"key.swapOffhand", I18n::trKey("launch.keys.vanilla.swap_offhand").data(),
+        constexpr Vanilla VANILLA[] = {
+                {"key.forward", I18n::key("launch.keys.vanilla.forward"), VanillaCategory::Movement},
+                {"key.left", I18n::key("launch.keys.vanilla.left"), VanillaCategory::Movement},
+                {"key.back", I18n::key("launch.keys.vanilla.back"), VanillaCategory::Movement},
+                {"key.right", I18n::key("launch.keys.vanilla.right"), VanillaCategory::Movement},
+                {"key.jump", I18n::key("launch.keys.vanilla.jump"), VanillaCategory::Movement},
+                {"key.sneak", I18n::key("launch.keys.vanilla.sneak"), VanillaCategory::Movement},
+                {"key.sprint", I18n::key("launch.keys.vanilla.sprint"), VanillaCategory::Movement},
+                {"key.attack", I18n::key("launch.keys.vanilla.attack"), VanillaCategory::Gameplay},
+                {"key.use", I18n::key("launch.keys.vanilla.use"), VanillaCategory::Gameplay},
+                {"key.pickItem", I18n::key("launch.keys.vanilla.pick_item"), VanillaCategory::Gameplay},
+                {"key.drop", I18n::key("launch.keys.vanilla.drop"), VanillaCategory::Inventory},
+                {"key.inventory", I18n::key("launch.keys.vanilla.inventory"), VanillaCategory::Inventory},
+                {"key.swapOffhand", I18n::key("launch.keys.vanilla.swap_offhand"),
                  VanillaCategory::Inventory},
-                {"key.hotbar.1", I18n::trKey("launch.keys.vanilla.hotbar_1").data(), VanillaCategory::Inventory},
-                {"key.hotbar.2", I18n::trKey("launch.keys.vanilla.hotbar_2").data(), VanillaCategory::Inventory},
-                {"key.hotbar.3", I18n::trKey("launch.keys.vanilla.hotbar_3").data(), VanillaCategory::Inventory},
-                {"key.hotbar.4", I18n::trKey("launch.keys.vanilla.hotbar_4").data(), VanillaCategory::Inventory},
-                {"key.hotbar.5", I18n::trKey("launch.keys.vanilla.hotbar_5").data(), VanillaCategory::Inventory},
-                {"key.hotbar.6", I18n::trKey("launch.keys.vanilla.hotbar_6").data(), VanillaCategory::Inventory},
-                {"key.hotbar.7", I18n::trKey("launch.keys.vanilla.hotbar_7").data(), VanillaCategory::Inventory},
-                {"key.hotbar.8", I18n::trKey("launch.keys.vanilla.hotbar_8").data(), VanillaCategory::Inventory},
-                {"key.hotbar.9", I18n::trKey("launch.keys.vanilla.hotbar_9").data(), VanillaCategory::Inventory},
-                {"key.saveToolbarActivator", I18n::trKey("launch.keys.vanilla.save_toolbar").data(),
+                {"key.hotbar.1", I18n::key("launch.keys.vanilla.hotbar_1"), VanillaCategory::Inventory},
+                {"key.hotbar.2", I18n::key("launch.keys.vanilla.hotbar_2"), VanillaCategory::Inventory},
+                {"key.hotbar.3", I18n::key("launch.keys.vanilla.hotbar_3"), VanillaCategory::Inventory},
+                {"key.hotbar.4", I18n::key("launch.keys.vanilla.hotbar_4"), VanillaCategory::Inventory},
+                {"key.hotbar.5", I18n::key("launch.keys.vanilla.hotbar_5"), VanillaCategory::Inventory},
+                {"key.hotbar.6", I18n::key("launch.keys.vanilla.hotbar_6"), VanillaCategory::Inventory},
+                {"key.hotbar.7", I18n::key("launch.keys.vanilla.hotbar_7"), VanillaCategory::Inventory},
+                {"key.hotbar.8", I18n::key("launch.keys.vanilla.hotbar_8"), VanillaCategory::Inventory},
+                {"key.hotbar.9", I18n::key("launch.keys.vanilla.hotbar_9"), VanillaCategory::Inventory},
+                {"key.saveToolbarActivator", I18n::key("launch.keys.vanilla.save_toolbar"),
                  VanillaCategory::Creative},
-                {"key.loadToolbarActivator", I18n::trKey("launch.keys.vanilla.load_toolbar").data(),
+                {"key.loadToolbarActivator", I18n::key("launch.keys.vanilla.load_toolbar"),
                  VanillaCategory::Creative},
-                {"key.chat", I18n::trKey("launch.keys.vanilla.chat").data(), VanillaCategory::Multiplayer},
-                {"key.playerlist", I18n::trKey("launch.keys.vanilla.playerlist").data(), VanillaCategory::Multiplayer},
-                {"key.command", I18n::trKey("launch.keys.vanilla.command").data(), VanillaCategory::Multiplayer},
-                {"key.socialInteractions", I18n::trKey("launch.keys.vanilla.social_interactions").data(),
+                {"key.chat", I18n::key("launch.keys.vanilla.chat"), VanillaCategory::Multiplayer},
+                {"key.playerlist", I18n::key("launch.keys.vanilla.playerlist"), VanillaCategory::Multiplayer},
+                {"key.command", I18n::key("launch.keys.vanilla.command"), VanillaCategory::Multiplayer},
+                {"key.socialInteractions", I18n::key("launch.keys.vanilla.social_interactions"),
                  VanillaCategory::Multiplayer},
-                {"key.screenshot", I18n::trKey("launch.keys.vanilla.screenshot").data(), VanillaCategory::Misc},
-                {"key.togglePerspective", I18n::trKey("launch.keys.vanilla.toggle_perspective").data(),
+                {"key.screenshot", I18n::key("launch.keys.vanilla.screenshot"), VanillaCategory::Misc},
+                {"key.togglePerspective", I18n::key("launch.keys.vanilla.toggle_perspective"),
                  VanillaCategory::Misc},
-                {"key.smoothCamera", I18n::trKey("launch.keys.vanilla.smooth_camera").data(), VanillaCategory::Misc},
-                {"key.fullscreen", I18n::trKey("launch.keys.vanilla.fullscreen").data(), VanillaCategory::Misc},
-                {"key.spectatorOutlines", I18n::trKey("launch.keys.vanilla.spectator_outlines").data(),
+                {"key.smoothCamera", I18n::key("launch.keys.vanilla.smooth_camera"), VanillaCategory::Misc},
+                {"key.fullscreen", I18n::key("launch.keys.vanilla.fullscreen"), VanillaCategory::Misc},
+                {"key.spectatorOutlines", I18n::key("launch.keys.vanilla.spectator_outlines"),
                  VanillaCategory::Misc},
-                {"key.advancements", I18n::trKey("launch.keys.vanilla.advancements").data(), VanillaCategory::Misc},
-                {"key.streamStartStop", I18n::trKey("launch.keys.vanilla.stream_start_stop").data(),
+                {"key.advancements", I18n::key("launch.keys.vanilla.advancements"), VanillaCategory::Misc},
+                {"key.streamStartStop", I18n::key("launch.keys.vanilla.stream_start_stop"),
                  VanillaCategory::Misc},
-                {"key.streamPauseUnpause", I18n::trKey("launch.keys.vanilla.stream_pause_unpause").data(),
+                {"key.streamPauseUnpause", I18n::key("launch.keys.vanilla.stream_pause_unpause"),
                  VanillaCategory::Misc},
-                {"key.streamCommercials", I18n::trKey("launch.keys.vanilla.stream_commercials").data(),
+                {"key.streamCommercials", I18n::key("launch.keys.vanilla.stream_commercials"),
                  VanillaCategory::Misc},
-                {"key.streamToggleMic", I18n::trKey("launch.keys.vanilla.stream_toggle_mic").data(),
+                {"key.streamToggleMic", I18n::key("launch.keys.vanilla.stream_toggle_mic"),
                  VanillaCategory::Misc},
-                {"key.quickActions", I18n::trKey("launch.keys.vanilla.quick_actions").data(), VanillaCategory::Misc},
+                {"key.quickActions", I18n::key("launch.keys.vanilla.quick_actions"), VanillaCategory::Misc},
         };
 
         struct Names {
@@ -897,7 +897,7 @@ namespace KeyBinds {
                 if (copied > 0) {
                     return I18n::trf("launch.keys.err.copy_partial", copied, file, error);
                 }
-                return I18n::trf("launch.keys.err.copy_failed", file, error);
+                return I18n::trf("common.key_value", file, error);
             }
             ++copied;
         }

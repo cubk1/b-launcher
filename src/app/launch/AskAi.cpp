@@ -59,7 +59,7 @@ namespace AskAi {
             if (Platform::openUrl(url)) {
                 return true;
             }
-            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.ai.open_browser_failed")), 4000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("common.open_browser_failed")), 4000);
             return false;
         }
     }
@@ -102,7 +102,7 @@ namespace AskAi {
             return open(url);
         }
         if (!Platform::setClipboardText(prompt)) {
-            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.ai.copy_failed")), 4000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("common.copy_failed")), 4000);
             return false;
         }
         if (!open(service->home)) {

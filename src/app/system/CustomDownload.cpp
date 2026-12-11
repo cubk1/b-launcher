@@ -217,7 +217,7 @@ namespace CustomDownload {
                             Transfers::finish(progress->transfer, Transfers::State::Failed, error);
                             shown.state = State::Failed;
                             shown.error = error;
-                            Notices::add(Notices::Kind::Failed, I18n::trf("system.custom_download.failed", error),
+                            Notices::add(Notices::Kind::Failed, I18n::trf("common.download_failed", error),
                                          5000);
                             return;
                         }
@@ -226,7 +226,7 @@ namespace CustomDownload {
                         shown.done = progress->done.load();
                         shown.total = std::max(shown.total, shown.done);
                         Notices::add(Notices::Kind::Done,
-                                     I18n::trf("system.custom_download.done", blb::path_to_utf8(target.filename())),
+                                     I18n::trf("common.downloaded", blb::path_to_utf8(target.filename())),
                                      3000);
                     };
                 },
@@ -235,7 +235,7 @@ namespace CustomDownload {
                         Transfers::finish(progress->transfer, Transfers::State::Failed, error);
                         shown.state = State::Failed;
                         shown.error = error;
-                        Notices::add(Notices::Kind::Failed, I18n::trf("system.custom_download.failed", error), 5000);
+                        Notices::add(Notices::Kind::Failed, I18n::trf("common.download_failed", error), 5000);
                     };
                 });
     }

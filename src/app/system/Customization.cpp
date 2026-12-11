@@ -558,7 +558,7 @@ namespace Customization {
                 std::ifstream in(exe, std::ios::binary);
                 std::ofstream out(output, std::ios::binary | std::ios::trunc);
                 if (!in || !out || !copyBytes(in, out, size, nullptr)) {
-                    error = I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output));
+                    error = I18n::trf("common.write_file_failed", blb::path_to_utf8(output));
                     return false;
                 }
             }
@@ -922,12 +922,12 @@ namespace Customization {
             auto writer = blb::zip_writer::create(partial);
             if (!writer || !addProgram(*writer, std::string(), blb::path_to_utf8(output.stem()), pack, ico, error) ||
                 !writer->close()) {
-                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
+                return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
             }
         }
 #else
         if (!copyProgram(partial, ico, error)) {
-            return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
+            return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
         }
         std::uint64_t base = (std::uint64_t) std::filesystem::file_size(partial, ec);
         blb::sha256 sum;
@@ -936,7 +936,7 @@ namespace Customization {
             std::ofstream out(partial, std::ios::binary | std::ios::app);
             if (!in || !out || !copyBytes(in, out, packSize, &sum)) {
                 out.close();
-                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
+                return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
             }
             blb::sha256_digest digest = sum.finish();
             std::string trailer(MAGIC, MAGIC + 8);
@@ -946,12 +946,12 @@ namespace Customization {
             out.write(trailer.data(), (std::streamsize) trailer.size());
             out.close();
             if (!out) {
-                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
+                return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
             }
         }
 #endif
         if (!blb::fs::rename_file(partial, output)) {
-            return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
+            return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
         }
         return true;
     }

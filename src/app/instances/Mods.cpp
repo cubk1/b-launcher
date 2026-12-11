@@ -209,7 +209,7 @@ namespace Mods {
         list.serial++;
         checkDependencies(list);
         Notices::add(Notices::Kind::Done,
-                     I18n::trf(outcome.recycled ? "instances.mods.recycled" : "instances.mods.deleted_permanent", name),
+                     I18n::trf(outcome.recycled ? "common.recycled" : "common.deleted_permanent", name),
                      2500);
         return outcome;
     }
@@ -242,7 +242,7 @@ namespace Mods {
                 }
                 auto copiedFile = blb::fs::copy_file(file, destination);
                 if (!copiedFile) {
-                    problem = I18n::trf("instances.mods.copy_file_error", blb::path_to_utf8(file.filename()),
+                    problem = I18n::trf("common.key_value", blb::path_to_utf8(file.filename()),
                                         copiedFile.err().message);
                 } else {
                     copied++;

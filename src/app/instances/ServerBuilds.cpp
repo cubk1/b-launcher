@@ -331,10 +331,10 @@ namespace ServerBuilds {
                 properties += "level-name=world\n";
             }
             if (!blb::fs::write_file(job.target / "server.properties", properties)) {
-                return I18n::trf("instances.server_builds.write_file_failed", "server.properties");
+                return I18n::trf("common.write_file_failed", "server.properties");
             }
             if (!blb::fs::write_file(job.target / "eula.txt", "eula=true\n")) {
-                return I18n::trf("instances.server_builds.write_file_failed", "eula.txt");
+                return I18n::trf("common.write_file_failed", "eula.txt");
             }
             if (result->user_jvm_args) {
                 std::string args = "-Xmx" + std::to_string(job.memoryMb) + "M\n";
@@ -342,7 +342,7 @@ namespace ServerBuilds {
                     args += job.options.jvmArgs + "\n";
                 }
                 if (!blb::fs::write_file(job.target / "user_jvm_args.txt", args)) {
-                    return I18n::trf("instances.server_builds.write_file_failed", "user_jvm_args.txt");
+                    return I18n::trf("common.write_file_failed", "user_jvm_args.txt");
                 }
             }
             std::string local = "java";
@@ -515,7 +515,7 @@ namespace ServerBuilds {
                 default: break;
             }
         }
-        return std::string(I18n::tr("instances.server_builds.loader_vanilla"));
+        return std::string(I18n::tr("common.vanilla"));
     }
 
     bool supported(const Instances::Entry& entry) {
@@ -567,7 +567,7 @@ namespace ServerBuilds {
         spec.folder = job->target;
         spec.cancel = [] { ServerBuilds::cancel(); };
         transfer = Transfers::begin(std::move(spec));
-        say(std::string(I18n::tr("instances.server_builds.stage_preparing")));
+        say(std::string(I18n::tr("common.preparing")));
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
         std::filesystem::path target = job->target;

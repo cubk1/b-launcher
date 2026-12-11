@@ -592,7 +592,7 @@ namespace Platform {
 
     std::string runCommand(const std::string& command, const Environment& environment,
                            const std::filesystem::path& directory, const std::function<bool()>& cancelled) {
-        if (cancelled && cancelled()) return std::string(I18n::tr("system.platform.command.cancelled"));
+        if (cancelled && cancelled()) return std::string(I18n::tr("common.cancelled"));
         int failure = 0;
         pid_t pid = spawn(shellCommand(command), environmentList(environment), directory, false, failure);
         if (pid < 0) {
@@ -612,7 +612,7 @@ namespace Platform {
                 if (kill(-pid, SIGKILL) == 0 || errno == ESRCH) {
                     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
                     }
-                    error = I18n::tr("system.platform.command.cancelled");
+                    error = I18n::tr("common.cancelled");
                 } else {
                     error = I18n::trf("system.platform.command.cancel_failed", errno);
                 }

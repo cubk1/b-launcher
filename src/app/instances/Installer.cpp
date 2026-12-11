@@ -125,7 +125,8 @@ namespace Installer {
         void describe(Tracked& part) {
             if (part.part.status == Part::Status::Done) {
                 part.part.detail = std::string(I18n::tr(
-                        idle(part) ? "instances.installer.detail_no_download" : "instances.installer.detail_done"));
+                        idle(part) ? I18n::key("instances.installer.detail_no_download")
+                                   : I18n::key("instances.installer.detail_done")));
                 return;
             }
             if (part.part.status == Part::Status::Failed) {
@@ -148,16 +149,17 @@ namespace Installer {
                     part.part.detail += "  " + megabytes(speed) + " MB/s";
                 }
             } else if (part.checked.second > 0 && part.checked.first < part.checked.second) {
-                part.part.detail = I18n::trf("instances.installer.detail_verifying", part.checked.first,
+                part.part.detail = I18n::trf("common.verifying_progress", part.checked.first,
                                              part.checked.second);
             } else if (part.copied > 0) {
                 part.part.detail = I18n::trf(
-                        part.copied == 1 ? "instances.installer.detail_imported_one" : "instances.installer.detail_imported",
+                        part.copied == 1 ? I18n::key("instances.installer.detail_imported_one")
+                                         : I18n::key("instances.installer.detail_imported"),
                         part.copied);
             } else {
                 part.part.detail = std::string(I18n::tr(part.part.status == Part::Status::Waiting
-                                                                ? "instances.installer.detail_waiting"
-                                                                : "instances.installer.detail_running"));
+                                                                ? I18n::key("instances.installer.detail_waiting")
+                                                                : I18n::key("instances.installer.detail_running")));
             }
         }
 
@@ -339,7 +341,7 @@ namespace Installer {
                 return I18n::trf("instances.installer.duration_seconds", seconds);
             }
             int whole = (int) (seconds + 0.5);
-            return I18n::trf("instances.installer.duration_minutes_seconds", whole / 60, whole % 60);
+            return I18n::trf("common.duration_minutes_seconds", whole / 60, whole % 60);
         }
 
         void finishAll(Part::Status status) {
@@ -373,7 +375,7 @@ namespace Installer {
         if (lingering) {
             return std::string(I18n::tr("instances.installer.activity_done"));
         }
-        return steps.empty() ? std::string(I18n::tr("instances.installer.activity_preparing")) : describe(steps.back());
+        return steps.empty() ? std::string(I18n::tr("common.preparing")) : describe(steps.back());
     }
 
     double elapsed() {

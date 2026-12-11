@@ -485,8 +485,8 @@ yggdrasil_login (account_type type, std::string_view server,
     return make_error (
         errc::auth,
         std::string (i18n::tr (type == account_type::nide8
-                                   ? "core.yggdrasil.nide8_not_joined"
-                                   : "core.yggdrasil.no_profiles")));
+                                   ? i18n::key ("core.yggdrasil.nide8_not_joined")
+                                   : i18n::key ("core.yggdrasil.no_profiles"))));
   if (session.profiles.size () == 1)
     {
       BLB_TRY_ASSIGN (

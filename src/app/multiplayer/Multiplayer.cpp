@@ -345,7 +345,7 @@ namespace Multiplayer {
                 text = I18n::trf("multiplayer.tech.http_error", text, reply.error);
             }
             if (!reply.message.empty()) {
-                text = I18n::trf("multiplayer.tech.http_message", text, reply.message);
+                text = I18n::trf("common.key_value", text, reply.message);
             }
             return text;
         }
@@ -419,7 +419,7 @@ namespace Multiplayer {
                 return Failure();
             }
             if (started == ZeroTier::Start::Cancelled) {
-                return failure(std::string(I18n::tr("multiplayer.err.cancelled")), std::string());
+                return failure(std::string(I18n::tr("common.cancelled")), std::string());
             }
             if (started == ZeroTier::Start::Failed) {
                 return failure(std::string(I18n::tr("multiplayer.err.zt_start.title")),

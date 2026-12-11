@@ -213,7 +213,7 @@ namespace ModManager {
 
         blb::result<json> request(const std::string& method, const std::string& path, const std::string& body,
                                   blb::cancellation_token token) {
-            std::string problem = std::string(I18n::tr("instances.mod_manager.modrinth_connect_failed"));
+            std::string problem = std::string(I18n::tr("downloads.modrinth.connect_failed"));
             for (const std::string& url : DownloadSources::provider()->resolve(std::string(API) + path)) {
                 blb::net::http_request call;
                 call.method = method;
@@ -239,7 +239,7 @@ namespace ModManager {
                 }
                 json doc = json::parse(response->body, nullptr, false);
                 if (doc.is_discarded()) {
-                    problem = std::string(I18n::tr("instances.mod_manager.modrinth_invalid_response"));
+                    problem = std::string(I18n::tr("downloads.modrinth.invalid_response"));
                     continue;
                 }
                 return doc;
@@ -757,7 +757,7 @@ namespace ModManager {
         void enter(const std::shared_ptr<Shared>& shared, Phase phase) {
             Transfers::stage(
                     shared->transfer,
-                    std::string(I18n::tr(phase == Phase::Verifying ? "instances.mod_manager.stage_verifying"
+                    std::string(I18n::tr(phase == Phase::Verifying ? "common.verifying"
                                                                    : "instances.mod_manager.stage_replacing")));
             std::lock_guard<std::mutex> guard(shared->lock);
             shared->phase = phase;
@@ -800,7 +800,7 @@ namespace ModManager {
             } cleanupGuard{staging};
             auto cleanup = [&] { (void) blb::fs::remove_all(staging); };
             if (!blb::fs::create_directories(fresh) || !blb::fs::create_directories(old)) {
-                out.error = std::string(I18n::tr("instances.mod_manager.temp_dir_failed"));
+                out.error = std::string(I18n::tr("common.temp_dir_failed"));
                 cleanup();
                 return out;
             }
@@ -833,7 +833,7 @@ namespace ModManager {
                     return out;
                 }
                 if (!report.ok()) {
-                    out.error = I18n::trf("instances.mod_manager.download_failed",
+                    out.error = I18n::trf("common.download_failed",
                                           report.failures.front().reason.message);
                     cleanup();
                     return out;

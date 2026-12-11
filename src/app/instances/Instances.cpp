@@ -1335,8 +1335,8 @@ namespace Instances {
                                     ids.erase(ids.begin() + (long long) at);
                                 });
                                 Notices::finish(notice, Notices::Kind::Done,
-                                                I18n::trf(toRecycle ? "instances.remove.recycled"
-                                                                    : "instances.remove.deleted_permanent",
+                                                I18n::trf(toRecycle ? "common.recycled"
+                                                                    : "common.deleted_permanent",
                                                           id),
                                                 2500);
                             } else if (removal.needsPermanent) {

@@ -382,7 +382,7 @@ namespace LauncherBuilder {
                 std::filesystem::temp_directory_path(ec) / ("blbbuild-" + blb::random_bytes_hex(6));
         std::filesystem::create_directories(temp, ec);
         if (ec) {
-            return std::string(I18n::tr("system.launcher_builder.temp_dir_failed"));
+            return std::string(I18n::tr("common.temp_dir_failed"));
         }
         struct Cleanup {
             std::filesystem::path folder;
@@ -397,7 +397,7 @@ namespace LauncherBuilder {
             say(std::string(I18n::tr("system.launcher_builder.step_exporting_modpack")));
             blb::function_progress_sink sink([&say](const blb::progress_event& event) {
                 if (event.task == "export:hash") {
-                    say(I18n::trf("system.launcher_builder.step_hashing_files", (unsigned long long) event.done_items,
+                    say(I18n::trf("common.resolving_file_sources", (unsigned long long) event.done_items,
                                   (unsigned long long) event.total_items));
                 } else {
                     say(std::string(I18n::tr("system.launcher_builder.step_exporting_modpack")));
@@ -415,7 +415,7 @@ namespace LauncherBuilder {
         if (token.is_cancelled()) {
             return {};
         }
-        say(std::string(I18n::tr("system.launcher_builder.step_packing")));
+        say(std::string(I18n::tr("common.packing")));
         std::filesystem::path pack = temp / "customize.blbpack";
         std::string ico;
         {
@@ -466,7 +466,7 @@ namespace LauncherBuilder {
             }
             if (!writer->add_buffer("customize.json", describe(job, logo, icon, iconImage).dump(2)) ||
                 !writer->close()) {
-                return std::string(I18n::tr("system.launcher_builder.write_pack_failed"));
+                return std::string(I18n::tr("system.customization.write_pack_failed"));
             }
         }
         if (token.is_cancelled()) {
@@ -485,7 +485,7 @@ namespace LauncherBuilder {
         {
             auto writer = blb::zip_writer::create(partial);
             if (!writer) {
-                return I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output));
+                return I18n::trf("common.write_file_failed", blb::path_to_utf8(job.output));
             }
             std::string prefix = job.folder.empty() ? std::string() : job.folder + "/";
             std::string name = job.folder.empty() ? std::string("b-launcher") : job.folder;
@@ -493,12 +493,12 @@ namespace LauncherBuilder {
         }
         if (!wrote) {
             std::filesystem::remove(partial, ec);
-            return error.empty() ? I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output))
+            return error.empty() ? I18n::trf("common.write_file_failed", blb::path_to_utf8(job.output))
                                  : error;
         }
         if (!blb::fs::rename_file(partial, job.output)) {
             std::filesystem::remove(partial, ec);
-            return I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output));
+            return I18n::trf("common.write_file_failed", blb::path_to_utf8(job.output));
         }
         return {};
     }
@@ -522,7 +522,7 @@ namespace LauncherBuilder {
         busy = true;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = I18n::tr("system.launcher_builder.step_preparing");
+            progress = I18n::tr("common.preparing");
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();

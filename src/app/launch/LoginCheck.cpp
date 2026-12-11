@@ -61,7 +61,7 @@ namespace LoginCheck {
 
         void present(Problem problem) {
             if (!Interface::loginFailed(problem)) {
-                Notices::add(Notices::Kind::Failed, I18n::trf("launch.login.failed", problem.reason), 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("launch.game.launch_failed", problem.reason), 5000);
             }
         }
     }

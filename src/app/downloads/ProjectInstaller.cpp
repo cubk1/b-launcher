@@ -154,7 +154,7 @@ namespace ProjectInstaller {
                             task->state = (int) State::Failed;
                             next = [message] {
                                 Notices::add(Notices::Kind::Failed,
-                                             I18n::trf("downloads.installer.download_failed_reason", message), 5000);
+                                             I18n::trf("common.download_failed", message), 5000);
                             };
                         } catch (...) {
                             Transfers::finish(transfer, Transfers::State::Failed);
@@ -1100,7 +1100,7 @@ namespace ProjectInstaller {
             }
             return [task, problem, title, name] {
                 finish(task, problem.empty(),
-                       problem.empty() ? I18n::trf("downloads.installer.downloaded_file", name)
+                       problem.empty() ? I18n::trf("common.downloaded", name)
                                        : I18n::trf("downloads.installer.download_item_failed", title, problem),
                        problem);
             };

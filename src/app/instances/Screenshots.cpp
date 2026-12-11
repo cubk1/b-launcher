@@ -361,7 +361,7 @@ namespace Screenshots {
                             }
                         } else {
                             Notices::add(Notices::Kind::Failed,
-                                         std::string(I18n::tr("instances.screenshots.copy_failed")), 4000);
+                                         std::string(I18n::tr("common.copy_failed")), 4000);
                         }
                     };
                 },
