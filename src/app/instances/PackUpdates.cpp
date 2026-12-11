@@ -11,6 +11,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/game_installer.hpp>
@@ -19,7 +20,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <functional>
 #include <map>
 #include <memory>
@@ -75,10 +75,10 @@ namespace PackUpdates {
             }
             if (planSteps.empty()) {
                 if (stage == "origin") {
-                    planSteps.push_back({"读取已安装版本的信息"});
+                    planSteps.push_back({std::string(I18n::tr("instances.pack_updates.step_read_installed"))});
                 }
-                planSteps.push_back({"读取 " + target + " 的信息"});
-                planSteps.push_back({"比较本地文件"});
+                planSteps.push_back({I18n::trf("instances.pack_updates.step_read_target", target)});
+                planSteps.push_back({std::string(I18n::tr("instances.pack_updates.step_compare_local"))});
             }
             size_t at = stage == "origin" ? 0 : stage == "index" ? planSteps.size() - 2 : planSteps.size() - 1;
             for (size_t i = 0; i < planSteps.size(); i++) {
@@ -158,12 +158,12 @@ namespace PackUpdates {
         std::string stageOf(const blb::progress_event& event) {
             std::string_view task = event.task;
             if (task == "update:overrides") {
-                return "正在更新配置文件";
+                return std::string(I18n::tr("instances.pack_updates.stage_overrides"));
             }
             if (task.ends_with("modpack-files")) {
-                return "正在下载模组";
+                return std::string(I18n::tr("instances.pack_updates.stage_mods"));
             }
-            return "正在安装游戏和加载器";
+            return std::string(I18n::tr("instances.pack_updates.stage_game_loaders"));
         }
 
         void track(const blb::progress_event& event, uint64_t id) {
@@ -175,17 +175,14 @@ namespace PackUpdates {
         }
 
         std::string describe(const blb::progress_event& event) {
-            char text[96];
             if (event.task == "update:overrides") {
-                std::snprintf(text, sizeof(text), "正在更新配置文件 %llu/%llu", (unsigned long long) event.done_items,
-                              (unsigned long long) event.total_items);
-            } else if (event.task == "download:modpack-files" && event.total_bytes > 0) {
-                std::snprintf(text, sizeof(text), "正在下载模组 %d%%",
-                              (int) (event.done_bytes * 100 / event.total_bytes));
-            } else {
-                return stageOf(event);
+                return I18n::trf("instances.pack_updates.progress_overrides", event.done_items, event.total_items);
             }
-            return text;
+            if (event.task == "download:modpack-files" && event.total_bytes > 0) {
+                return I18n::trf("instances.pack_updates.progress_mods_percent",
+                                 (int) (event.done_bytes * 100 / event.total_bytes));
+            }
+            return stageOf(event);
         }
 
         void finished(const std::string& key, const std::string& version, const std::string& error, bool cancelled,
@@ -204,14 +201,19 @@ namespace PackUpdates {
             if (!error.empty()) {
                 current.phase = Phase::Failed;
                 current.error = error;
-                Notices::add(Notices::Kind::Failed, (restore ? "还原整合包失败：" : "更改整合包版本失败：") + error,
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf(restore ? "instances.pack_updates.restore_failed"
+                                               : "instances.pack_updates.change_failed",
+                                       error),
                              5000);
                 return;
             }
             const Instances::Entry* entry = Instances::find(key);
             std::string name = entry != nullptr ? entry->info.id : key;
             Notices::add(Notices::Kind::Done,
-                         restore ? "已将 " + name + " 还原到初始状态" : "已将 " + name + " 更改到 " + version, 4000);
+                         restore ? I18n::trf("instances.pack_updates.restore_done", name)
+                                 : I18n::trf("instances.pack_updates.change_done", name, version),
+                         4000);
             current = State{};
             Instances::refresh();
         }
@@ -474,7 +476,7 @@ namespace PackUpdates {
             current.instanceKey = instanceKey;
             current.versionId = versionId;
             current.restore = restore;
-            setProgress("正在比较文件");
+            setProgress(std::string(I18n::tr("instances.pack_updates.progress_comparing")));
             uint64_t generation;
             {
                 std::lock_guard<std::mutex> guard(progressLock);
@@ -590,7 +592,7 @@ namespace PackUpdates {
         }
         blb::modpack::pack_origin next{originName(from->source), from->project, current.versionId};
         current.phase = Phase::Applying;
-        setProgress("正在准备");
+        setProgress(std::string(I18n::tr("instances.pack_updates.stage_preparing")));
         cancelling = std::make_shared<blb::cancellation_source>();
         auto cancelSource = cancelling;
         blb::cancellation_token token = cancelSource->token();
@@ -600,9 +602,11 @@ namespace PackUpdates {
         std::string version = current.summary.version;
         bool restore = current.restore;
         const Instances::Entry* entry = Instances::find(key);
+        std::string instanceLabel = entry != nullptr ? entry->info.id : key;
         Transfers::Spec spec;
         spec.kind = Transfers::Kind::Modpack;
-        spec.title = (entry != nullptr ? entry->info.id : key) + (restore ? " 还原到初始状态" : " 更改到 " + version);
+        spec.title = restore ? I18n::trf("instances.pack_updates.transfer_restore_title", instanceLabel)
+                             : I18n::trf("instances.pack_updates.transfer_change_title", instanceLabel, version);
         spec.minecraft = current.summary.minecraft;
         spec.instance = key;
         if (entry != nullptr) {
@@ -610,7 +614,7 @@ namespace PackUpdates {
         }
         spec.cancel = [] { PackUpdates::cancel(); };
         transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(transfer, "正在准备");
+        Transfers::stage(transfer, std::string(I18n::tr("instances.pack_updates.stage_preparing")));
         tasks.run(
                 [root = target->root, plan, next, keep, cancelSource, token, deleteMode, key,
                  inherit = Instances::inheritVanilla(), version, restore,
@@ -623,14 +627,21 @@ namespace PackUpdates {
                     blb::install::game_installer installer(blb::meta::game_layout(root), installOptions(inherit));
                     blb::modpack::file_remover discard =
                             [id, deleteMode](const std::vector<std::filesystem::path>& paths) -> blb::result<void> {
-                        Transfers::stage(id, "正在删除 " + std::to_string(paths.size()) + " 个本地文件");
+                        Transfers::stage(
+                                id,
+                                I18n::trf(paths.size() == 1 ? "instances.pack_updates.stage_deleting_one"
+                                                            : "instances.pack_updates.stage_deleting",
+                                          paths.size()));
                         Deletion::Outcome outcome = Deletion::removeResources(paths, deleteMode);
                         if (outcome.ok) {
                             return blb::ok();
                         }
-                        return blb::make_error(blb::errc::io,
-                                               outcome.reason.empty() ? std::string("无法删除本地文件")
-                                                                      : "无法删除本地文件：" + outcome.reason);
+                        return blb::make_error(
+                                blb::errc::io,
+                                outcome.reason.empty()
+                                        ? std::string(I18n::tr("instances.pack_updates.delete_local_failed"))
+                                        : I18n::trf("instances.pack_updates.delete_local_failed_reason",
+                                                    outcome.reason));
                     };
                     auto done = blb::modpack::apply_update(installer, *plan, next, keep, &sink, token, discard);
                     std::string error = done ? std::string() : done.err().message;

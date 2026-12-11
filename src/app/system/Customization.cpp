@@ -3,6 +3,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/process.hpp>
 #include <core/base/strings.hpp>
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <string>
 
 namespace Customization {
 
@@ -162,7 +164,7 @@ namespace Customization {
             }
             blb::sha256_digest sum = hasher.finish();
             if (std::memcmp(sum.data(), digest.data(), 32) != 0) {
-                state.problems.push_back("定制包校验失败");
+                state.problems.emplace_back(I18n::tr("system.customization.checksum_failed"));
                 return false;
             }
             return true;
@@ -283,12 +285,12 @@ namespace Customization {
         bool adopt(blb::zip_reader zip) {
             auto config = zip.read("customize.json");
             if (!config) {
-                state.problems.push_back("定制包里没有 customize.json");
+                state.problems.emplace_back(I18n::tr("system.customization.missing_manifest"));
                 return false;
             }
             nlohmann::json doc = nlohmann::json::parse(*config, nullptr, false, true);
             if (!doc.is_object()) {
-                state.problems.push_back("customize.json 不是有效的 JSON");
+                state.problems.emplace_back(I18n::tr("system.customization.invalid_manifest"));
                 return false;
             }
             auto entries = zip.entries();
@@ -308,7 +310,7 @@ namespace Customization {
         bool openFile(const std::filesystem::path& file) {
             auto zip = blb::zip_reader::open(file);
             if (!zip) {
-                state.problems.push_back("无法打开定制包");
+                state.problems.emplace_back(I18n::tr("system.customization.open_failed"));
                 return false;
             }
             return adopt(std::move(*zip));
@@ -330,7 +332,7 @@ namespace Customization {
             }
             auto zip = blb::zip_reader::open_memory(std::move(*bytes));
             if (!zip) {
-                state.problems.push_back("无法打开定制包");
+                state.problems.emplace_back(I18n::tr("system.customization.open_failed"));
                 return false;
             }
             return adopt(std::move(*zip));
@@ -360,7 +362,7 @@ namespace Customization {
                 std::filesystem::path temp = tempFile(".zip");
                 auto writer = blb::zip_writer::create(temp);
                 if (!writer) {
-                    error = "无法创建临时文件";
+                    error = I18n::tr("system.customization.create_temp_failed");
                     return false;
                 }
                 for (std::filesystem::recursive_directory_iterator it(source, ec), end; !ec && it != end;
@@ -371,12 +373,12 @@ namespace Customization {
                     std::string name = blb::path_to_utf8(std::filesystem::relative(it->path(), source, ec));
                     std::replace(name.begin(), name.end(), '\\', '/');
                     if (!writer->add_file(name, it->path())) {
-                        error = "无法打包 " + name;
+                        error = I18n::trf("system.customization.pack_entry_failed", name);
                         return false;
                     }
                 }
                 if (!writer->close()) {
-                    error = "无法写入定制包";
+                    error = I18n::tr("system.customization.write_pack_failed");
                     std::filesystem::remove(temp, ec);
                     return false;
                 }
@@ -385,7 +387,7 @@ namespace Customization {
             }
             auto zip = blb::zip_reader::open(pack);
             if (!zip || !zip->contains("customize.json")) {
-                error = "定制包里没有 customize.json";
+                error = I18n::tr("system.customization.missing_manifest");
                 if (temporary) {
                     std::filesystem::remove(pack, ec);
                 }
@@ -457,12 +459,12 @@ namespace Customization {
 
         bool replaceIcon(const std::filesystem::path& exe, const std::string& ico, std::string& error) {
             if (ico.size() < 6 + sizeof(IconEntry)) {
-                error = "图标文件无效";
+                error = I18n::tr("system.customization.invalid_icon");
                 return false;
             }
             WORD count = *(const WORD*) (ico.data() + 4);
             if (count == 0 || ico.size() < 6 + count * sizeof(IconEntry)) {
-                error = "图标文件无效";
+                error = I18n::tr("system.customization.invalid_icon");
                 return false;
             }
             GroupName group;
@@ -499,7 +501,7 @@ namespace Customization {
             }
             HANDLE update = BeginUpdateResourceW(exe.c_str(), FALSE);
             if (update == nullptr) {
-                error = "无法修改程序图标";
+                error = I18n::tr("system.customization.update_icon_failed");
                 return false;
             }
             const IconEntry* entries = (const IconEntry*) (ico.data() + 6);
@@ -509,14 +511,14 @@ namespace Customization {
                 const IconEntry& entry = entries[i];
                 if ((size_t) entry.offset + entry.size > ico.size()) {
                     EndUpdateResourceW(update, TRUE);
-                    error = "图标文件无效";
+                    error = I18n::tr("system.customization.invalid_icon");
                     return false;
                 }
                 WORD id = (WORD) (200 + i);
                 if (!UpdateResourceW(update, MAKEINTRESOURCEW(3), MAKEINTRESOURCEW(id), group.language,
                                      (LPVOID) (ico.data() + entry.offset), entry.size)) {
                     EndUpdateResourceW(update, TRUE);
-                    error = "无法修改程序图标";
+                    error = I18n::tr("system.customization.update_icon_failed");
                     return false;
                 }
                 GroupEntry out = {entry.width,  entry.height, entry.colors, entry.reserved,
@@ -527,11 +529,11 @@ namespace Customization {
             if (!UpdateResourceW(update, MAKEINTRESOURCEW(14), name, group.language, directory.data(),
                                  (DWORD) directory.size())) {
                 EndUpdateResourceW(update, TRUE);
-                error = "无法修改程序图标";
+                error = I18n::tr("system.customization.update_icon_failed");
                 return false;
             }
             if (!EndUpdateResourceW(update, FALSE)) {
-                error = "无法修改程序图标";
+                error = I18n::tr("system.customization.update_icon_failed");
                 return false;
             }
             return true;
@@ -544,7 +546,7 @@ namespace Customization {
             std::error_code ec;
             std::uint64_t size = (std::uint64_t) std::filesystem::file_size(exe, ec);
             if (ec) {
-                error = "无法读取启动器程序";
+                error = I18n::tr("system.customization.read_launcher_failed");
                 return false;
             }
             std::uint64_t offset = 0;
@@ -556,7 +558,7 @@ namespace Customization {
                 std::ifstream in(exe, std::ios::binary);
                 std::ofstream out(output, std::ios::binary | std::ios::trunc);
                 if (!in || !out || !copyBytes(in, out, size, nullptr)) {
-                    error = "无法写入 " + blb::path_to_utf8(output);
+                    error = I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output));
                     return false;
                 }
             }
@@ -644,7 +646,7 @@ namespace Customization {
         auto extract = [&](const std::string& name, const std::string& target) -> std::string {
             std::optional<std::string> data = read(name);
             if (!data) {
-                state.problems.push_back("定制包里缺少 " + name);
+                state.problems.push_back(I18n::trf("system.customization.missing_asset", name));
                 return {};
             }
             std::filesystem::create_directories(folder, ec);
@@ -719,11 +721,12 @@ namespace Customization {
         std::string error;
         int code = 1;
         if (source.empty() || target.empty()) {
-            error = "用法：--make-pack <目录或压缩包> --out <新程序>";
+            error = I18n::tr("system.customization.cli_usage");
         } else {
             code = makePack(blb::path_from_utf8(source), blb::path_from_utf8(target), error);
         }
-        std::string message = code == 0 ? "已生成定制版：" + target : "生成定制版失败：" + error;
+        std::string message = code == 0 ? I18n::trf("system.customization.cli_created", target)
+                                        : I18n::trf("system.customization.cli_failed", error);
 #if defined(_WIN32)
         bool quiet = std::find(args.begin(), args.end(), "--quiet") != args.end();
         int size = MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, nullptr, 0);
@@ -903,7 +906,7 @@ namespace Customization {
         std::error_code ec;
         std::uint64_t packSize = (std::uint64_t) std::filesystem::file_size(pack, ec);
         if (ec || packSize == 0) {
-            error = "无法读取定制包";
+            error = I18n::tr("system.customization.read_pack_failed");
             return false;
         }
         std::filesystem::path partial = blb::fs::temp_sibling(output);
@@ -919,12 +922,12 @@ namespace Customization {
             auto writer = blb::zip_writer::create(partial);
             if (!writer || !addProgram(*writer, std::string(), blb::path_to_utf8(output.stem()), pack, ico, error) ||
                 !writer->close()) {
-                return fail("无法写入 " + blb::path_to_utf8(output));
+                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
             }
         }
 #else
         if (!copyProgram(partial, ico, error)) {
-            return fail("无法写入 " + blb::path_to_utf8(output));
+            return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
         }
         std::uint64_t base = (std::uint64_t) std::filesystem::file_size(partial, ec);
         blb::sha256 sum;
@@ -933,7 +936,7 @@ namespace Customization {
             std::ofstream out(partial, std::ios::binary | std::ios::app);
             if (!in || !out || !copyBytes(in, out, packSize, &sum)) {
                 out.close();
-                return fail("无法写入 " + blb::path_to_utf8(output));
+                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
             }
             blb::sha256_digest digest = sum.finish();
             std::string trailer(MAGIC, MAGIC + 8);
@@ -943,12 +946,12 @@ namespace Customization {
             out.write(trailer.data(), (std::streamsize) trailer.size());
             out.close();
             if (!out) {
-                return fail("无法写入 " + blb::path_to_utf8(output));
+                return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
             }
         }
 #endif
         if (!blb::fs::rename_file(partial, output)) {
-            return fail("无法写入 " + blb::path_to_utf8(output));
+            return fail(I18n::trf("system.customization.write_path_failed", blb::path_to_utf8(output)));
         }
         return true;
     }
@@ -960,7 +963,7 @@ namespace Customization {
         (void) ico;
         std::filesystem::path app = selfPath().parent_path().parent_path().parent_path();
         if (app.extension() != ".app") {
-            error = "找不到启动器的 .app";
+            error = I18n::tr("system.customization.app_bundle_not_found");
             return false;
         }
         std::filesystem::path staging = tempFile("");
@@ -973,7 +976,7 @@ namespace Customization {
         }
         if (ec) {
             std::filesystem::remove_all(staging, ec);
-            error = "无法复制启动器";
+            error = I18n::tr("system.customization.copy_launcher_failed");
             return false;
         }
         blb::process_options sign;
@@ -992,7 +995,7 @@ namespace Customization {
         }
         std::filesystem::remove_all(staging, ec);
         if (!ok) {
-            error = "无法写入启动器";
+            error = I18n::tr("system.customization.write_launcher_failed");
         }
         return ok;
 #else
@@ -1006,7 +1009,7 @@ namespace Customization {
         ok = ok && (bool) zip.add_file(prefix + "customize.blbpack", pack);
         std::filesystem::remove(program, ec);
         if (!ok && error.empty()) {
-            error = "无法写入启动器";
+            error = I18n::tr("system.customization.write_launcher_failed");
         }
         return ok;
 #endif

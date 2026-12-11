@@ -6,6 +6,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/download_client.hpp>
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <memory>
 #include <span>
+#include <string>
 
 namespace CustomDownload {
 
@@ -115,16 +117,16 @@ namespace CustomDownload {
     Prepared prepare(const std::string& url, const std::string& folder, const std::string& name) {
         Prepared out;
         if (!Platform::webUrl(url)) {
-            out.error = "下载地址需要以 http:// 或 https:// 开头";
+            out.error = I18n::tr("system.custom_download.invalid_url");
             return out;
         }
         if (folder.empty()) {
-            out.error = "请选择保存文件夹";
+            out.error = I18n::tr("system.custom_download.select_folder");
             return out;
         }
         std::string filename = name.empty() ? nameOf(url) : name;
         if (!blb::fs::safe_filename(filename)) {
-            out.error = "文件名无效，含有不能使用的字符";
+            out.error = I18n::tr("system.custom_download.invalid_filename");
             return out;
         }
         std::error_code error;
@@ -132,13 +134,13 @@ namespace CustomDownload {
                 std::filesystem::absolute(blb::path_from_utf8(folder) / blb::path_from_utf8(filename), error);
         bool exists = !error && std::filesystem::exists(target, error);
         if (error) {
-            out.error = "无法检查目标文件";
+            out.error = I18n::tr("system.custom_download.cannot_check_target");
             return out;
         }
         if (exists) {
             bool directory = std::filesystem::is_directory(target, error);
             if (directory || error) {
-                out.error = "目标路径无法写入文件，请更换文件名或目录";
+                out.error = I18n::tr("system.custom_download.target_unwritable");
                 return out;
             }
         }
@@ -164,7 +166,7 @@ namespace CustomDownload {
         spec.folder = target.parent_path();
         spec.cancel = [] { cancel(); };
         live->transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(live->transfer, "正在连接");
+        Transfers::stage(live->transfer, std::string(I18n::tr("system.custom_download.connecting")));
         std::shared_ptr<Live> progress = live;
         blb::cancellation_token token = cancelling->token();
         tasks.run(
@@ -207,21 +209,25 @@ namespace CustomDownload {
                         if (cancelled) {
                             Transfers::finish(progress->transfer, Transfers::State::Cancelled);
                             shown.state = State::Idle;
-                            Notices::add(Notices::Kind::Info, "已取消下载", 2500);
+                            Notices::add(Notices::Kind::Info, std::string(I18n::tr("system.custom_download.cancelled")),
+                                         2500);
                             return;
                         }
                         if (!error.empty()) {
                             Transfers::finish(progress->transfer, Transfers::State::Failed, error);
                             shown.state = State::Failed;
                             shown.error = error;
-                            Notices::add(Notices::Kind::Failed, "下载失败：" + error, 5000);
+                            Notices::add(Notices::Kind::Failed, I18n::trf("system.custom_download.failed", error),
+                                         5000);
                             return;
                         }
                         Transfers::finish(progress->transfer, Transfers::State::Done);
                         shown.state = State::Done;
                         shown.done = progress->done.load();
                         shown.total = std::max(shown.total, shown.done);
-                        Notices::add(Notices::Kind::Done, "已下载 " + blb::path_to_utf8(target.filename()), 3000);
+                        Notices::add(Notices::Kind::Done,
+                                     I18n::trf("system.custom_download.done", blb::path_to_utf8(target.filename())),
+                                     3000);
                     };
                 },
                 [progress](const std::string& error) -> Continuation {
@@ -229,7 +235,7 @@ namespace CustomDownload {
                         Transfers::finish(progress->transfer, Transfers::State::Failed, error);
                         shown.state = State::Failed;
                         shown.error = error;
-                        Notices::add(Notices::Kind::Failed, "下载失败：" + error, 5000);
+                        Notices::add(Notices::Kind::Failed, I18n::trf("system.custom_download.failed", error), 5000);
                     };
                 });
     }

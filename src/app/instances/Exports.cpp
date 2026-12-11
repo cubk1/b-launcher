@@ -10,12 +10,12 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/game_installer.hpp>
 #include <core/meta/game_layout.hpp>
 
-#include <cstdio>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -108,17 +108,19 @@ namespace Exports {
                 return;
             }
             if (!finished.error.empty()) {
-                Notices::add(Notices::Kind::Failed, "导出失败：" + finished.error, 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("instances.exports.failed", finished.error), 5000);
                 return;
             }
             if (finished.notes.empty()) {
-                Notices::add(Notices::Kind::Done, "已导出 " + blb::path_to_utf8(finished.file.filename()), 4000);
+                Notices::add(Notices::Kind::Done,
+                             I18n::trf("instances.exports.done", blb::path_to_utf8(finished.file.filename())), 4000);
             } else {
-                Notices::add(Notices::Kind::Info, "已导出，但存在兼容性或文件来源问题", 15000);
+                Notices::add(Notices::Kind::Info,
+                             std::string(I18n::tr("instances.exports.done_with_warnings")), 15000);
                 for (const auto& note : finished.notes) {
                     // The legacy UI queues failed notices in dialogs; both UIs
                     // otherwise render ordinary notices as a single line.
-                    Notices::add(Notices::Kind::Failed, "导出提示：" + note, 15000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("instances.exports.warning_note", note), 15000);
                 }
             }
             Platform::reveal(finished.file);
@@ -221,7 +223,7 @@ namespace Exports {
 
     void startBundle(const std::string& instanceKey, LauncherBuilder::ThemeFiles themes) {
         if (std::string issue = LauncherBuilder::problem(); !issue.empty()) {
-            Notices::add(Notices::Kind::Failed, "无法附带自定义启动器：" + issue, 5000);
+            Notices::add(Notices::Kind::Failed, I18n::trf("instances.exports.bundle_launcher_failed", issue), 5000);
             return;
         }
         Options chosen = options(instanceKey);
@@ -244,7 +246,7 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = "正在准备";
+            progress = std::string(I18n::tr("instances.exports.status_preparing"));
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -292,7 +294,7 @@ namespace Exports {
         busyKey = instanceKey;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = "正在准备";
+            progress = std::string(I18n::tr("instances.exports.status_preparing"));
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
@@ -300,18 +302,17 @@ namespace Exports {
             Finished finished;
             finished.file = output;
             blb::function_progress_sink sink([](const blb::progress_event& event) {
-                char text[64];
+                std::string text;
                 if (event.task == "export:hash") {
-                    std::snprintf(text, sizeof(text), "正在查找文件来源 %llu/%llu",
-                                  (unsigned long long) event.done_items, (unsigned long long) event.total_items);
+                    text = I18n::trf("instances.exports.status_hashing", event.done_items, event.total_items);
                 } else if (event.total_bytes > 0) {
-                    std::snprintf(text, sizeof(text), "正在打包 %d%%",
-                                  (int) (event.done_bytes * 100 / event.total_bytes));
+                    text = I18n::trf("instances.exports.status_packing_percent",
+                                     (int) (event.done_bytes * 100 / event.total_bytes));
                 } else {
-                    std::snprintf(text, sizeof(text), "正在打包");
+                    text = std::string(I18n::tr("instances.exports.status_packing"));
                 }
                 std::lock_guard<std::mutex> guard(progressLock);
-                progress = text;
+                progress = std::move(text);
             });
             blb::install::install_options installOptions;
             installOptions.mirror = DownloadSources::provider();

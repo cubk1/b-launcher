@@ -4,6 +4,7 @@
 
 #include <core/auth/account.hpp>
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 
 #include <array>
 #include <memory>
@@ -19,9 +20,9 @@ namespace Avatars {
     };
 
     inline constexpr std::array<StyleOption, 3> STYLE_OPTIONS = {{
-            {Style::Bust, "上半身"},
-            {Style::Head, "头部"},
-            {Style::Cube, "立体头部"},
+            {Style::Bust, I18n::trKey("accounts.avatar.bust").data()},
+            {Style::Head, I18n::trKey("accounts.avatar.head").data()},
+            {Style::Cube, I18n::trKey("accounts.avatar.cube").data()},
     }};
 
     Style style();

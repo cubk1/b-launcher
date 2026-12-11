@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 
 #include <array>
 #include <filesystem>
@@ -17,14 +18,14 @@ namespace Patches {
     };
 
     inline constexpr std::array<Option, 2> SKIN_MODES = {{
-            {"fallback", "只补全没有皮肤的玩家"},
-            {"override", "强制使用自定义皮肤"},
+            {"fallback", I18n::trKey("launch.patch.skin_mode.fallback").data()},
+            {"override", I18n::trKey("launch.patch.skin_mode.override").data()},
     }};
 
     inline constexpr std::array<Option, 3> SKIN_SOURCES = {{
             {"mojang", "Mojang"},
             {"littleskin", "LittleSkin"},
-            {"custom", "自定义"},
+            {"custom", I18n::trKey("launch.patch.skin_source.custom").data()},
     }};
 
     bool all();

@@ -6,6 +6,7 @@
 #include "app/system/Notices.h"
 
 #include <core/auth/yggdrasil.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <string>
@@ -60,7 +61,7 @@ namespace LoginCheck {
 
         void present(Problem problem) {
             if (!Interface::loginFailed(problem)) {
-                Notices::add(Notices::Kind::Failed, "启动失败：" + problem.reason, 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("launch.login.failed", problem.reason), 5000);
             }
         }
     }

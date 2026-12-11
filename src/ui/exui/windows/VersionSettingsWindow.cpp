@@ -24,6 +24,7 @@
 #include "ui/exui/windows/ScreenshotsWindow.h"
 #include "ui/exui/windows/ShortcutWindow.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/auth/yggdrasil.hpp>
 
@@ -133,7 +134,7 @@ namespace ForgottenMelody {
             std::vector<std::wstring> out;
             out.reserve(options.size());
             for (const InstanceSettings::Choice& option : options) {
-                out.push_back(Platform::widen(option.label));
+                out.push_back(I18n::trw(option.label));
             }
             return out;
         }

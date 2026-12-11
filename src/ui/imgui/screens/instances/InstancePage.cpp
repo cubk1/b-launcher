@@ -48,6 +48,7 @@
 #include "ui/imgui/widget/ToggleWidget.h"
 
 #include <core/auth/yggdrasil.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/strings.hpp>
 #include <core/modpack/modpack.hpp>
@@ -325,7 +326,7 @@ namespace InstancePage {
         std::shared_ptr<ModeBinding> optionSetting(const std::string& id, const char* field,
                                                    std::span<const InstanceSettings::Choice> options,
                                                    std::string Settings::* member) {
-            return std::make_shared<ModeBinding>(
+            auto binding = std::make_shared<ModeBinding>(
                     owner(id, field),
                     [id, options, member] {
                         const Settings* settings = settingsOf(id);
@@ -356,6 +357,8 @@ namespace InstancePage {
                         }
                         return labels;
                     });
+            binding->labelWith([](const std::string& key) { return std::string(I18n::tr(key)); });
+            return binding;
         }
 
         std::shared_ptr<ModeBinding> optionalSetting(const std::string& id, const char* field,
@@ -848,7 +851,7 @@ namespace InstancePage {
         }
 
         std::shared_ptr<ModeBinding> loginSetting(const std::string& id) {
-            return std::make_shared<ModeBinding>(
+            auto binding = std::make_shared<ModeBinding>(
                     owner(id, "login"),
                     [id] {
                         const Settings* settings = settingsOf(id);
@@ -880,6 +883,8 @@ namespace InstancePage {
                         }
                         return labels;
                     });
+            binding->labelWith([](const std::string& key) { return std::string(I18n::tr(key)); });
+            return binding;
         }
 
         void serverRows(const Instances::Entry& entry, float y, bool blocked) {

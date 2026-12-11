@@ -6,6 +6,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -181,7 +182,8 @@ namespace Screenshots {
                                 scanFolder(folder);
                                 return;
                             }
-                            Notices::add(Notices::Kind::Failed, "无法读取截图：" + error, 5000);
+                            Notices::add(Notices::Kind::Failed,
+                                         I18n::trf("instances.screenshots.read_failed_reason", error), 5000);
                         };
                     });
         }
@@ -334,24 +336,32 @@ namespace Screenshots {
                 [copied, onCopied](blb::cancellation_token token) -> Continuation {
                     auto data = blb::fs::read_file(copied);
                     if (!data) {
-                        return [] { Notices::add(Notices::Kind::Failed, "无法读取截图", 4000); };
+                        return [] {
+                            Notices::add(Notices::Kind::Failed,
+                                         std::string(I18n::tr("instances.screenshots.read_failed")), 4000);
+                        };
                     }
                     if (token.is_cancelled()) {
                         return nullptr;
                     }
                     std::shared_ptr<const Pixels> pixels = Pixels::decode(data->data(), data->size());
                     if (!pixels) {
-                        return [] { Notices::add(Notices::Kind::Failed, "无法解码截图", 4000); };
+                        return [] {
+                            Notices::add(Notices::Kind::Failed,
+                                         std::string(I18n::tr("instances.screenshots.decode_failed")), 4000);
+                        };
                     }
                     return [pixels, onCopied] {
                         bool ok = Platform::setClipboardImage(*pixels);
                         if (ok) {
-                            Notices::add(Notices::Kind::Done, "已复制到剪贴板", 2500);
+                            Notices::add(Notices::Kind::Done, std::string(I18n::tr("instances.screenshots.copied")),
+                                         2500);
                             if (onCopied) {
                                 onCopied();
                             }
                         } else {
-                            Notices::add(Notices::Kind::Failed, "无法复制到剪贴板", 4000);
+                            Notices::add(Notices::Kind::Failed,
+                                         std::string(I18n::tr("instances.screenshots.copy_failed")), 4000);
                         }
                     };
                 },

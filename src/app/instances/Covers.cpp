@@ -3,6 +3,7 @@
 #include "app/system/Catalog.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/zip.hpp>
 #include <core/modpack/remote_zip.hpp>
 #include <core/network/http_client.hpp>
@@ -107,7 +108,7 @@ namespace Covers {
             if (numbered && id[0] == 'b') {
                 return "Beta";
             }
-            return "远古版";
+            return std::string(I18n::tr("instances.covers.stage_old"));
         }
 
         std::filesystem::path folder() {

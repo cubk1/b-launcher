@@ -4,6 +4,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/instance_channel.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
@@ -30,6 +31,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <string>
 #include <thread>
 
 extern char** environ;
@@ -345,12 +347,16 @@ namespace Platform {
     std::optional<std::filesystem::path> pickShortcut(const std::filesystem::path& suggested) {
         std::filesystem::path file = suggested;
         file.replace_extension(".desktop");
-        return pickOne(SDL_FILEDIALOG_SAVEFILE, "快捷方式保存位置", file, {{"快捷方式 (*.desktop)", "desktop"}});
+        return pickOne(SDL_FILEDIALOG_SAVEFILE, std::string(I18n::tr("system.platform.dialog.save_shortcut")), file,
+                       {{std::string(I18n::tr("system.platform.filter.shortcut_desktop")), "desktop"}});
     }
 
     std::optional<std::filesystem::path> pickIcon(const std::filesystem::path& initial) {
-        return pickOne(SDL_FILEDIALOG_OPENFILE, "选择快捷方式图标", folderOf(initial),
-                       {{"图标或图片", "png;svg;ico;jpg;jpeg;bmp;gif"}, {"所有文件", "*"}});
+        return pickOne(SDL_FILEDIALOG_OPENFILE, std::string(I18n::tr("system.platform.dialog.pick_icon")),
+                       folderOf(initial),
+                       {{std::string(I18n::tr("system.platform.filter.icon_or_image")),
+                         "png;svg;ico;jpg;jpeg;bmp;gif"},
+                        {std::string(I18n::tr("system.platform.filter.all_files")), "*"}});
     }
 
     std::string launchArgument() {
@@ -459,23 +465,30 @@ namespace Platform {
     std::optional<std::filesystem::path> pickFolder(const std::filesystem::path& initial, const wchar_t* title) {
         std::error_code error;
         bool exists = !initial.empty() && std::filesystem::exists(initial, error);
-        return pickOne(SDL_FILEDIALOG_OPENFOLDER, narrow(title), exists ? initial : std::filesystem::path(), {});
+        std::string resolved = (title == nullptr || *title == L'\0')
+                ? std::string(I18n::tr("system.platform.dialog.pick_game_dir"))
+                : narrow(title);
+        return pickOne(SDL_FILEDIALOG_OPENFOLDER, resolved, exists ? initial : std::filesystem::path(), {});
     }
 
     std::optional<std::filesystem::path> pickJava(const std::filesystem::path& initial) {
-        return pickOne(SDL_FILEDIALOG_OPENFILE, "选择 Java", folderOf(initial), {});
+        return pickOne(SDL_FILEDIALOG_OPENFILE, std::string(I18n::tr("system.platform.dialog.pick_java")),
+                       folderOf(initial), {});
     }
 
     std::vector<std::filesystem::path> pickFiles(const std::filesystem::path& initial, const wchar_t* title,
                                                  const wchar_t* typeName, const wchar_t* pattern) {
         return showDialog(SDL_FILEDIALOG_OPENFILE, narrow(title), folderOf(initial),
-                          {{narrow(typeName), extensions(pattern)}, {"所有文件", "*"}}, true);
+                          {{narrow(typeName), extensions(pattern)},
+                           {std::string(I18n::tr("system.platform.filter.all_files")), "*"}},
+                          true);
     }
 
     std::optional<std::filesystem::path> pickSaveFile(const std::filesystem::path& suggested, const wchar_t* title,
                                                       void*) {
         return pickOne(SDL_FILEDIALOG_SAVEFILE, narrow(title), suggested,
-                       {{"日志文件 (*.log)", "log"}, {"文本文件 (*.txt)", "txt"}});
+                       {{std::string(I18n::tr("system.platform.filter.log_files")), "log"},
+                        {std::string(I18n::tr("system.platform.filter.text_files")), "txt"}});
     }
 
     std::optional<std::filesystem::path> pickSaveAs(const std::filesystem::path& suggested) {
@@ -491,24 +504,30 @@ namespace Platform {
                     c = (char) (c - 'a' + 'A');
                 }
             }
-            filters.push_back({upper + " 文件 (*." + extension + ")", extension});
+            filters.push_back({I18n::trf("system.platform.filter.extension_file", upper, extension), extension});
         }
-        filters.push_back({"所有文件", "*"});
-        return pickOne(SDL_FILEDIALOG_SAVEFILE, "另存为", suggested, filters);
+        filters.push_back({std::string(I18n::tr("system.platform.filter.all_files")), "*"});
+        return pickOne(SDL_FILEDIALOG_SAVEFILE, std::string(I18n::tr("system.platform.dialog.save_as")), suggested,
+                       filters);
     }
 
     std::optional<std::filesystem::path> pickSavePack(const std::filesystem::path& suggested) {
-        return pickOne(SDL_FILEDIALOG_SAVEFILE, "导出整合包", suggested, {{"Modrinth 整合包 (*.mrpack)", "mrpack"}});
+        return pickOne(SDL_FILEDIALOG_SAVEFILE, std::string(I18n::tr("system.platform.dialog.export_modpack")),
+                       suggested, {{std::string(I18n::tr("system.platform.filter.mrpack")), "mrpack"}});
     }
 
     std::optional<std::filesystem::path> pickImage(const std::filesystem::path& initial) {
-        return pickOne(SDL_FILEDIALOG_OPENFILE, "选择背景图片", folderOf(initial),
-                       {{"图片", "png;jpg;jpeg;bmp;gif;webp"}, {"所有文件", "*"}});
+        return pickOne(SDL_FILEDIALOG_OPENFILE, std::string(I18n::tr("system.platform.dialog.pick_background")),
+                       folderOf(initial),
+                       {{std::string(I18n::tr("system.platform.filter.images")), "png;jpg;jpeg;bmp;gif;webp"},
+                        {std::string(I18n::tr("system.platform.filter.all_files")), "*"}});
     }
 
     std::optional<std::filesystem::path> pickLogo(const std::filesystem::path& initial) {
-        return pickOne(SDL_FILEDIALOG_OPENFILE, "选择启动器标志", folderOf(initial),
-                       {{"图片", "png;svg;ico;jpg;jpeg;bmp;gif;webp"}, {"所有文件", "*"}});
+        return pickOne(SDL_FILEDIALOG_OPENFILE, std::string(I18n::tr("system.platform.dialog.pick_logo")),
+                       folderOf(initial),
+                       {{std::string(I18n::tr("system.platform.filter.images")), "png;svg;ico;jpg;jpeg;bmp;gif;webp"},
+                        {std::string(I18n::tr("system.platform.filter.all_files")), "*"}});
     }
 
     std::optional<std::string> loadValue(const std::string& name) {
@@ -573,11 +592,11 @@ namespace Platform {
 
     std::string runCommand(const std::string& command, const Environment& environment,
                            const std::filesystem::path& directory, const std::function<bool()>& cancelled) {
-        if (cancelled && cancelled()) return "已取消";
+        if (cancelled && cancelled()) return std::string(I18n::tr("system.platform.command.cancelled"));
         int failure = 0;
         pid_t pid = spawn(shellCommand(command), environmentList(environment), directory, false, failure);
         if (pid < 0) {
-            return "无法运行命令（错误 " + std::to_string(failure) + "）";
+            return I18n::trf("system.platform.command.run_failed", failure);
         }
         std::string error;
         int status = 0;
@@ -585,7 +604,7 @@ namespace Platform {
             pid_t done = waitpid(pid, &status, WNOHANG);
             if (done == pid) break;
             if (done < 0 && errno != EINTR) {
-                error = "无法等待命令退出（错误 " + std::to_string(errno) + "）";
+                error = I18n::trf("system.platform.command.wait_failed", errno);
                 kill(-pid, SIGKILL);
                 break;
             }
@@ -593,9 +612,9 @@ namespace Platform {
                 if (kill(-pid, SIGKILL) == 0 || errno == ESRCH) {
                     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
                     }
-                    error = "已取消";
+                    error = I18n::tr("system.platform.command.cancelled");
                 } else {
-                    error = "无法取消命令（错误 " + std::to_string(errno) + "）";
+                    error = I18n::trf("system.platform.command.cancel_failed", errno);
                 }
                 break;
             }
@@ -604,7 +623,7 @@ namespace Platform {
         if (error.empty()) {
             int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
             if (code != 0) {
-                error = "命令执行失败（退出代码 " + std::to_string(code) + "）";
+                error = I18n::trf("system.platform.command.exit_failed", code);
             }
         }
         return error;
@@ -614,7 +633,7 @@ namespace Platform {
                              const std::filesystem::path& directory) {
         int failure = 0;
         if (spawn(shellCommand(command), environmentList(environment), directory, true, failure) < 0) {
-            return "无法运行命令（错误 " + std::to_string(failure) + "）";
+            return I18n::trf("system.platform.command.run_failed", failure);
         }
         return {};
     }

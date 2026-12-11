@@ -3,10 +3,12 @@
 
 #include <core/network/http_client.hpp>
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
 #include <cstdio>
+#include <string>
 #include <utility>
 
 namespace RoomApi {
@@ -107,45 +109,45 @@ namespace RoomApi {
 
     std::string describe(const Reply& reply) {
         if (reply.status == 0) {
-            return "无法连接联机服务器，请检查网络";
+            return std::string(I18n::tr("multiplayer.api.unreachable"));
         }
         if (reply.error == "room_not_found") {
-            return "房间不存在或已关闭";
+            return std::string(I18n::tr("multiplayer.api.room_not_found"));
         }
         if (reply.error == "room_full") {
-            return "房间已满，最多 10 台设备";
+            return std::string(I18n::tr("multiplayer.api.room_full"));
         }
         if (reply.error == "no_free_network") {
-            return "联机服务器暂时没有空闲网络，请稍后再试";
+            return std::string(I18n::tr("multiplayer.api.no_free_network"));
         }
         if (reply.error == "upstream_error") {
-            return "联机服务暂时出错，请稍后再试";
+            return std::string(I18n::tr("multiplayer.api.upstream_error"));
         }
         if (reply.error == "invalid_token" || reply.error == "token_required") {
-            return "房间凭证无效";
+            return std::string(I18n::tr("multiplayer.api.invalid_token"));
         }
         if (reply.error == "invalid_device_id") {
-            return "设备 ID 无效";
+            return std::string(I18n::tr("multiplayer.api.invalid_device_id"));
         }
         if (reply.error == "device_banned") {
-            return "你已被房主封禁，不能加入这个房间";
+            return std::string(I18n::tr("multiplayer.api.device_banned"));
         }
         if (reply.error == "device_not_found") {
-            return "这台设备不在房间里";
+            return std::string(I18n::tr("multiplayer.api.device_not_found"));
         }
         if (reply.error == "invalid_port") {
-            return "端口无效";
+            return std::string(I18n::tr("multiplayer.api.invalid_port"));
         }
         if (reply.error == "invalid_username") {
-            return "用户名无效";
+            return std::string(I18n::tr("multiplayer.api.invalid_username"));
         }
         if (reply.error == "invalid_response") {
-            return "联机服务器的响应无法识别";
+            return std::string(I18n::tr("multiplayer.api.invalid_response"));
         }
         if (!reply.message.empty()) {
             return reply.message;
         }
-        return "联机服务出错（HTTP " + std::to_string(reply.status) + "）";
+        return I18n::trf("multiplayer.api.http_error", reply.status);
     }
 
     Reply service(Service& out, const blb::cancellation_token& token) {

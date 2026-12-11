@@ -4,6 +4,9 @@
 #include "app/system/Interface.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
+
+#include <string>
 #include <utility>
 
 namespace ShortcutLaunch {
@@ -48,9 +51,9 @@ namespace ShortcutLaunch {
         std::string name = key.substr(key.find('/') + 1);
         bool launched = false;
         if (Instances::find(key) == nullptr) {
-            Instances::notify("找不到实例 " + name + "，快捷方式可能已失效", true);
+            Instances::notify(I18n::trf("launch.shortcut.not_found", name), true);
         } else if (Game::state(key) != Game::State::Idle) {
-            Instances::notify(name + " 已在启动或运行中", true);
+            Instances::notify(I18n::trf("launch.shortcut.already_running", name), true);
         } else {
             Instances::select(key);
             Interface::showInstance(key);

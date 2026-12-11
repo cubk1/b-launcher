@@ -1,6 +1,8 @@
 #include "app/system/UiStyles.h"
 #include "app/system/Config.h"
 
+#include <core/base/i18n.hpp>
+
 namespace UiStyles {
 
     namespace {
@@ -8,12 +10,12 @@ namespace UiStyles {
         // the default one. Settings of another interface go under a key of their own.
 #if defined(_WIN32)
         const std::vector<Style> STYLES = {
-                {"default", "默认", true},
-                {"forgotten-melody", "忘却的旋律", true},
+                {"default", I18n::trKey("system.ui_style.default").data(), true},
+                {"forgotten-melody", I18n::trKey("system.ui_style.forgotten_melody").data(), true},
         };
 #else
         const std::vector<Style> STYLES = {
-                {"default", "默认", true},
+                {"default", I18n::trKey("system.ui_style.default").data(), true},
         };
 #endif
 

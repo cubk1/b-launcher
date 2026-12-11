@@ -17,6 +17,8 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <cstdint>
@@ -154,13 +156,14 @@ namespace AboutTab {
                 std::string id = std::string(prefix) + link.name;
                 bool hovered = !blocked && NewUi::hit(left, rowY, width, Page::ROW_H);
                 Page::rowHover(id, rowY, hovered, Page::rowCorners(i + above, count + above));
-                Page::label(link.name, rowY);
+                Page::label(std::string(I18n::tr(link.name)), rowY);
                 float amount = UiState::motion(id + "#hover", hovered ? 1.0f : 0.0f, 20.0f);
                 float linkX = Page::controlRight() - 6.0f;
                 UiWidgets::icon(Ui::glyph(0xf35d), linkX, rowY + Page::ROW_H * 0.5f,
                                 UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), amount), 10.0f);
-                float w = UiFont::width(link.value, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(link.value, linkX - 18.0f - w, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                std::string valueText(I18n::tr(link.value));
+                float w = UiFont::width(valueText, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(valueText, linkX - 18.0f - w, rowY, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
                 if (!blocked && NewUi::click(left, rowY, width, Page::ROW_H)) {
                     UiSound::request(UiSound::PAGE);

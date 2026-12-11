@@ -3,6 +3,7 @@
 #include "app/system/Platform.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 namespace Deletion {
@@ -17,7 +18,7 @@ namespace Deletion {
             Outcome outcome;
             auto removed = blb::fs::remove_all(path);
             if (!removed) {
-                outcome.reason = "永久删除失败：" + removed.err().message;
+                outcome.reason = I18n::trf("system.deletion.permanent_failed", removed.err().message);
                 return outcome;
             }
             outcome.ok = true;

@@ -14,6 +14,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
@@ -212,7 +213,7 @@ namespace ModManager {
 
         blb::result<json> request(const std::string& method, const std::string& path, const std::string& body,
                                   blb::cancellation_token token) {
-            std::string problem = "无法连接 Modrinth";
+            std::string problem = std::string(I18n::tr("instances.mod_manager.modrinth_connect_failed"));
             for (const std::string& url : DownloadSources::provider()->resolve(std::string(API) + path)) {
                 blb::net::http_request call;
                 call.method = method;
@@ -233,12 +234,12 @@ namespace ModManager {
                     continue;
                 }
                 if (!response->ok()) {
-                    problem = "Modrinth 返回 " + std::to_string(response->status);
+                    problem = I18n::trf("instances.mod_manager.modrinth_http_status", response->status);
                     continue;
                 }
                 json doc = json::parse(response->body, nullptr, false);
                 if (doc.is_discarded()) {
-                    problem = "Modrinth 返回的内容无效";
+                    problem = std::string(I18n::tr("instances.mod_manager.modrinth_invalid_response"));
                     continue;
                 }
                 return doc;
@@ -381,7 +382,10 @@ namespace ModManager {
                                     fetched.versions.front().id == id && !fetched.versions.front().projectId.empty();
                             entry.status = valid ? Addons::Status::Ready : Addons::Status::Failed;
                             entry.error = valid ? std::string()
-                                                : fetched.error.empty() ? "版本信息无效" : fetched.error;
+                                                : fetched.error.empty()
+                                                        ? std::string(
+                                                                  I18n::tr("instances.mod_manager.invalid_version_info"))
+                                                        : fetched.error;
                             if (valid) {
                                 entry.list = std::move(fetched.versions);
                             }
@@ -751,7 +755,10 @@ namespace ModManager {
         };
 
         void enter(const std::shared_ptr<Shared>& shared, Phase phase) {
-            Transfers::stage(shared->transfer, phase == Phase::Verifying ? "正在校验" : "正在替换文件");
+            Transfers::stage(
+                    shared->transfer,
+                    std::string(I18n::tr(phase == Phase::Verifying ? "instances.mod_manager.stage_verifying"
+                                                                   : "instances.mod_manager.stage_replacing")));
             std::lock_guard<std::mutex> guard(shared->lock);
             shared->phase = phase;
             shared->fraction = -1.0f;
@@ -772,8 +779,9 @@ namespace ModManager {
                         blb::modpack::version_in_range(target->version, dependency.version)) {
                         continue;
                     }
-                    found[mod.id + "\n" + dependency.id + "\n" + target->version] = mod.name + " 需要 " + target->name +
-                            " " + dependency.version + "，新版本为 " + target->version;
+                    found[mod.id + "\n" + dependency.id + "\n" + target->version] =
+                            I18n::trf("instances.mod_manager.issue_version_range_conflict", mod.name, target->name,
+                                      dependency.version, target->version);
                 }
             }
             return found;
@@ -792,7 +800,7 @@ namespace ModManager {
             } cleanupGuard{staging};
             auto cleanup = [&] { (void) blb::fs::remove_all(staging); };
             if (!blb::fs::create_directories(fresh) || !blb::fs::create_directories(old)) {
-                out.error = "无法创建临时文件夹";
+                out.error = std::string(I18n::tr("instances.mod_manager.temp_dir_failed"));
                 cleanup();
                 return out;
             }
@@ -801,7 +809,7 @@ namespace ModManager {
             std::set<std::string> names;
             for (const Step& step : steps) {
                 if (!names.insert(blb::to_lower(step.file.filename)).second) {
-                    out.error = "有两项更改使用了同名文件 " + step.file.filename;
+                    out.error = I18n::trf("instances.mod_manager.duplicate_filename", step.file.filename);
                     cleanup();
                     return out;
                 }
@@ -825,7 +833,8 @@ namespace ModManager {
                     return out;
                 }
                 if (!report.ok()) {
-                    out.error = "下载失败：" + report.failures.front().reason.message;
+                    out.error = I18n::trf("instances.mod_manager.download_failed",
+                                          report.failures.front().reason.message);
                     cleanup();
                     return out;
                 }
@@ -840,7 +849,8 @@ namespace ModManager {
                 }
                 auto info = blb::modpack::read_mod(fresh / blb::path_from_utf8(step.file.filename));
                 if (!info) {
-                    out.problems.push_back("无法读取 " + step.file.filename + "：" + info.err().message);
+                    out.problems.push_back(
+                            I18n::trf("instances.mod_manager.read_mod_failed", step.file.filename, info.err().message));
                     continue;
                 }
                 info->enabled = !step.disabled;
@@ -865,7 +875,8 @@ namespace ModManager {
                     continue;
                 }
                 const blb::modpack::mod_info* mod = blb::modpack::find_mod(after, issue.mod_id);
-                out.problems.push_back((mod != nullptr ? mod->name : issue.mod_id) + " 缺少前置 " + issue.missing);
+                out.problems.push_back(I18n::trf("instances.mod_manager.missing_dependency",
+                                                 mod != nullptr ? mod->name : issue.mod_id, issue.missing));
             }
             std::map<std::string, std::string> earlier = rangeIssues(before);
             for (const auto& item : rangeIssues(after)) {
@@ -879,12 +890,13 @@ namespace ModManager {
                     std::error_code error;
                     if (std::filesystem::exists(existing, error) &&
                         replaced.count(blb::fs::path_key(existing)) == 0) {
-                        out.problems.push_back("模组文件夹里已经有 " + step.file.filename + suffix);
+                        out.problems.push_back(
+                                I18n::trf("instances.mod_manager.file_already_exists", step.file.filename + suffix));
                     }
                 }
             }
             if (!out.problems.empty()) {
-                out.error = "应用后会出现问题，没有做任何更改";
+                out.error = std::string(I18n::tr("instances.mod_manager.aborted_due_to_problems"));
                 cleanup();
                 return out;
             }
@@ -897,18 +909,18 @@ namespace ModManager {
             enter(shared, Phase::Replacing);
             (void) blb::fs::create_directories(folder);
             std::vector<std::pair<std::filesystem::path, std::filesystem::path>> moved;
-            auto fail = [&](const std::string& what, const blb::error& reason) {
+            auto fail = [&](std::string_view key, const std::string& name, const blb::error& reason) {
                 bool restored = true;
                 for (auto it = moved.rbegin(); it != moved.rend(); ++it) {
                     if (!blb::fs::rename_file(it->second, it->first)) {
                         restored = false;
                     }
                 }
-                out.error = what + "：" + reason.message;
+                out.error = I18n::trf(key, name, reason.message);
                 if (restored) {
                     cleanup();
                 } else {
-                    out.error += "，原文件保存在 " + blb::path_to_utf8(staging);
+                    out.error = I18n::trf("instances.mod_manager.backup_kept", out.error, blb::path_to_utf8(staging));
                 }
             };
             for (const Step& step : steps) {
@@ -918,7 +930,7 @@ namespace ModManager {
                 std::filesystem::path backup = old / step.old.filename();
                 auto renamed = blb::fs::rename_file(step.old, backup);
                 if (!renamed) {
-                    fail("无法移动 " + step.name, renamed.err());
+                    fail("instances.mod_manager.move_failed", step.name, renamed.err());
                     return out;
                 }
                 moved.push_back({step.old, backup});
@@ -929,7 +941,7 @@ namespace ModManager {
                         folder / blb::path_from_utf8(step.file.filename + (step.disabled ? ".disabled" : ""));
                 auto renamed = blb::fs::rename_file(from, to);
                 if (!renamed) {
-                    fail("无法放入 " + step.name, renamed.err());
+                    fail("instances.mod_manager.place_failed", step.name, renamed.err());
                     return out;
                 }
                 moved.push_back({from, to});
@@ -948,7 +960,10 @@ namespace ModManager {
                 state.changes.clear();
                 state.progress = Progress{};
                 Mods::scan(key);
-                Notices::add(Notices::Kind::Done, "已应用 " + std::to_string(count) + " 项模组更改", 3000);
+                Notices::add(Notices::Kind::Done,
+                             I18n::trf(count == 1 ? "instances.mod_manager.applied_one" : "instances.mod_manager.applied",
+                                       count),
+                             3000);
             } else if (outcome.cancelled) {
                 state.progress = Progress{};
             } else {
@@ -1145,7 +1160,8 @@ namespace ModManager {
         }
         std::set<std::string> pins = requiredVersions(key, state, projectId);
         if (pins.size() > 1) {
-            Notices::add(Notices::Kind::Failed, title(projectId) + " 的前置版本要求冲突，请调整待应用的版本", 4000);
+            Notices::add(Notices::Kind::Failed,
+                         I18n::trf("instances.mod_manager.dependency_pin_conflict", title(projectId)), 4000);
             return;
         }
         std::string pin = pins.empty() ? std::string() : *pins.begin();
@@ -1193,11 +1209,14 @@ namespace ModManager {
                         }
                         state.adding.erase(projectId);
                         if (requiredVersions(key, state, projectId) != pins || gameVersion(key) != game) {
-                            Notices::add(Notices::Kind::Info, "前置要求已改变，请重新添加 " + title(projectId), 4000);
+                            Notices::add(Notices::Kind::Info,
+                                         I18n::trf("instances.mod_manager.dependency_changed", title(projectId)), 4000);
                             return;
                         }
                         if (!ok) {
-                            Notices::add(Notices::Kind::Failed, "无法获取 " + title(projectId) + " 的版本：" + error,
+                            Notices::add(Notices::Kind::Failed,
+                                         I18n::trf("instances.mod_manager.fetch_versions_failed", title(projectId),
+                                                   error),
                                          4000);
                             return;
                         }
@@ -1207,7 +1226,10 @@ namespace ModManager {
                             entry.list = kept;
                         }
                         if (kept.empty()) {
-                            Notices::add(Notices::Kind::Failed, "没有适用于 " + game + " 的 " + title(projectId), 4000);
+                            Notices::add(Notices::Kind::Failed,
+                                         I18n::trf("instances.mod_manager.no_compatible_version", game,
+                                                   title(projectId)),
+                                         4000);
                             return;
                         }
                         const Addons::Version* chosen = &kept.front();
@@ -1222,7 +1244,9 @@ namespace ModManager {
                                 continue;
                             }
                             if (!mod.info.enabled) {
-                                Notices::add(Notices::Kind::Failed, "请先启用前置 " + mod.info.name, 4000);
+                                Notices::add(Notices::Kind::Failed,
+                                             I18n::trf("instances.mod_manager.enable_dependency_first", mod.info.name),
+                                             4000);
                                 return;
                             }
                             stage(key, mod.info.file, *chosen);
@@ -1246,7 +1270,9 @@ namespace ModManager {
                             return;
                         }
                         state.adding.erase(projectId);
-                        Notices::add(Notices::Kind::Failed, "无法获取 " + title(projectId) + " 的版本：" + error, 4000);
+                        Notices::add(Notices::Kind::Failed,
+                                     I18n::trf("instances.mod_manager.fetch_versions_failed", title(projectId), error),
+                                     4000);
                     };
                 });
     }
@@ -1348,11 +1374,12 @@ namespace ModManager {
             const Addons::Version* pinned = dependencyVersion(dependency.versionId);
             if (!dependency.versionId.empty() &&
                 (pinned == nullptr || (!projectId.empty() && pinned->projectId != projectId))) {
-                push(Severity::Error, "无法确认 " + item.name + " 的前置版本 " + dependency.versionId, {});
+                push(Severity::Error,
+                     I18n::trf("instances.mod_manager.issue_unknown_dep_version", item.name, dependency.versionId), {});
                 continue;
             }
             if (projectId.empty()) {
-                push(Severity::Error, item.name + " 的前置信息无效", {});
+                push(Severity::Error, I18n::trf("instances.mod_manager.issue_invalid_dep", item.name), {});
                 continue;
             }
             auto installed = present.find(projectId);
@@ -1371,17 +1398,23 @@ namespace ModManager {
                 }
             }
             if (!exact && unknown) {
-                push(Severity::Error, "无法确认 " + item.name + " 的指定前置版本，请从 " +
-                             Addons::sourceName(pinned->source) + " 选择 " + title(projectId) + " 的对应版本", {});
+                push(Severity::Error,
+                     I18n::trf("instances.mod_manager.issue_ambiguous_dep_version", item.name,
+                               Addons::sourceName(pinned->source), title(projectId)),
+                     {});
                 continue;
             }
             if (dependency.incompatible) {
                 if (dependency.versionId.empty() ? installed != present.end() : exact) {
-                    push(Severity::Error, item.name + " 与 " + title(projectId) + " 不兼容", {});
+                    push(Severity::Error,
+                         I18n::trf("instances.mod_manager.issue_incompatible", item.name, title(projectId)), {});
                 }
             } else if (dependency.versionId.empty() ? !satisfied(projectId) : !exact) {
-                std::string version = pinned != nullptr ? " " + pinned->number : std::string();
-                push(Severity::Error, item.name + " 需要前置 " + title(projectId) + version, projectId);
+                std::string message = pinned != nullptr
+                        ? I18n::trf("instances.mod_manager.issue_requires_version", item.name, title(projectId),
+                                    pinned->number)
+                        : I18n::trf("instances.mod_manager.issue_requires", item.name, title(projectId));
+                push(Severity::Error, message, projectId);
             }
         }
         for (const Change& change : state.changes) {
@@ -1391,10 +1424,12 @@ namespace ModManager {
             const Addons::Version& target = change.target;
             if (!game.empty() && !target.gameVersions.empty() &&
                 std::find(target.gameVersions.begin(), target.gameVersions.end(), game) == target.gameVersions.end()) {
-                push(Severity::Warning, change.name + " " + target.number + " 不支持 " + game, {});
+                push(Severity::Warning,
+                     I18n::trf("instances.mod_manager.issue_unsupported_game", change.name, target.number, game), {});
             }
             if (!fits(target, loader)) {
-                push(Severity::Warning, change.name + " " + target.number + " 不支持当前加载器", {});
+                push(Severity::Warning,
+                     I18n::trf("instances.mod_manager.issue_unsupported_loader", change.name, target.number), {});
             }
             if (change.file.empty()) {
                 continue;
@@ -1414,7 +1449,9 @@ namespace ModManager {
                     if (names && dependency.required && dependency.client && !dependency.version.empty() &&
                         target.source == Addons::Source::Modrinth &&
                         !blb::modpack::version_in_range(target.number, dependency.version)) {
-                        push(Severity::Warning, other.info.name + " 要求 " + change.name + " " + dependency.version,
+                        push(Severity::Warning,
+                             I18n::trf("instances.mod_manager.issue_dep_requires_range", other.info.name, change.name,
+                                       dependency.version),
                              {});
                     }
                 }
@@ -1458,7 +1495,7 @@ namespace ModManager {
             return false;
         }
         if (Game::state(key) != Game::State::Idle) {
-            Notices::add(Notices::Kind::Failed, "请先关闭游戏再应用更改", 4000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("instances.mod_manager.close_game_first")), 4000);
             return false;
         }
         for (const Issue& issue : check(key)) {
@@ -1470,7 +1507,8 @@ namespace ModManager {
         for (const Change& change : state.changes) {
             const Addons::File* file = change.target.file();
             if (file == nullptr || file->url.empty() || !blb::fs::safe_filename(file->filename)) {
-                Notices::add(Notices::Kind::Failed, change.name + " 的下载文件无效", 4000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("instances.mod_manager.invalid_download_file", change.name), 4000);
                 return false;
             }
             steps.push_back(Step{change.file, change.disabled, *file, change.name});
@@ -1496,7 +1534,7 @@ namespace ModManager {
         spec.folder = folder;
         spec.cancel = [key] { ModManager::cancel(key); };
         shared->transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(shared->transfer, "正在下载模组更新");
+        Transfers::stage(shared->transfer, std::string(I18n::tr("instances.mod_manager.stage_downloading_updates")));
         applying.run(
                 [key, steps, before, folder, shared, source, count](blb::cancellation_token) -> Continuation {
                     Outcome outcome = transact(steps, before, folder, shared, source->token());
@@ -1547,19 +1585,24 @@ namespace ModManager {
 
     std::string changeDetail(const Change& change) {
         if (change.file.empty()) {
-            return "新增 " + change.target.number;
+            return I18n::trf("instances.mod_manager.change_add", change.target.number);
         }
         return (change.from.empty() ? std::string("?") : change.from) + " → " + change.target.number;
     }
 
     std::string phaseText(Phase phase, size_t count) {
         if (phase == Phase::Verifying) {
-            return "正在校验新文件";
+            return std::string(I18n::tr("instances.mod_manager.phase_verifying"));
         }
         if (phase == Phase::Replacing) {
-            return "正在替换文件";
+            return std::string(I18n::tr("instances.mod_manager.stage_replacing"));
         }
-        return count > 0 ? "正在下载 " + std::to_string(count) + " 个文件" : std::string("正在下载");
+        if (count > 0) {
+            return I18n::trf(count == 1 ? "instances.mod_manager.phase_downloading_one"
+                                        : "instances.mod_manager.phase_downloading_many",
+                             count);
+        }
+        return std::string(I18n::tr("instances.mod_manager.phase_downloading"));
     }
 
     Summary summary(const std::string& key) {
@@ -1600,15 +1643,15 @@ namespace ModManager {
             std::string error = identifyError(key, source);
             if (identifying(key, source)) {
                 out.state = VersionState::Identifying;
-                out.message = "正在从 " + site + " 识别…";
+                out.message = I18n::trf("instances.mod_manager.view_identifying", site);
                 out.loading = true;
             } else if (!error.empty()) {
                 out.state = VersionState::IdentifyFailed;
-                out.message = "无法连接 " + site + "：" + error;
+                out.message = I18n::trf("instances.mod_manager.view_connect_failed", site, error);
                 out.retryable = true;
             } else {
                 out.state = VersionState::NotFound;
-                out.message = "没有在 " + site + " 上找到这个模组";
+                out.message = I18n::trf("instances.mod_manager.view_not_found", site);
             }
             return out;
         }
@@ -1616,13 +1659,13 @@ namespace ModManager {
         const Addons::Versions& list = versions(key, found->projectId);
         if (list.status == Addons::Status::Loading) {
             out.state = VersionState::Loading;
-            out.message = "正在获取版本…";
+            out.message = std::string(I18n::tr("instances.mod_manager.view_loading_versions"));
             out.loading = true;
             return out;
         }
         if (list.status == Addons::Status::Failed) {
             out.state = VersionState::Failed;
-            out.message = "无法获取版本：" + list.error;
+            out.message = I18n::trf("instances.mod_manager.view_versions_failed", list.error);
             out.retryable = true;
             return out;
         }
@@ -1635,20 +1678,24 @@ namespace ModManager {
             VersionOption option;
             option.version = &version;
             option.date = version.published.substr(0, std::min<size_t>(10, version.published.size()));
-            option.channel = version.type == "beta" ? "测试版" : version.type == "alpha" ? "预览版" : "";
+            option.channel = version.type == "beta" ? I18n::tr("instances.mod_manager.channel_beta").data()
+                    : version.type == "alpha"       ? I18n::tr("instances.mod_manager.channel_alpha").data()
+                                                    : "";
             option.installed = version.source == source && version.id == found->versionId;
             option.staged = out.hasStaged && staged->target.id == version.id;
             out.options.push_back(std::move(option));
         }
         if (list.list.empty()) {
             out.state = VersionState::Empty;
-            out.message = "没有适用于 " + gameVersion(key) + " 的版本";
+            out.message = I18n::trf("instances.mod_manager.view_no_versions_for_game", gameVersion(key));
         } else if (out.options.empty()) {
             out.state = VersionState::NoMatch;
-            out.message = "没有匹配的版本";
+            out.message = std::string(I18n::tr("instances.mod_manager.view_no_matching_versions"));
         } else {
             out.state = VersionState::Ready;
-            out.message = "共 " + std::to_string(out.options.size()) + " 个版本";
+            out.message = I18n::trf(out.options.size() == 1 ? "instances.mod_manager.view_version_count_one"
+                                                            : "instances.mod_manager.view_version_count",
+                                    out.options.size());
         }
         return out;
     }

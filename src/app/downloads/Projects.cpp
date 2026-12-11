@@ -4,12 +4,16 @@
 #include "app/downloads/Recent.h"
 #include "app/system/AsyncTasks.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace Projects {
@@ -27,8 +31,18 @@ namespace Projects {
         constexpr size_t KEPT_CHANGELOGS = 80;
         constexpr size_t BRIEF_BATCH = 80;
 
+        struct DetailEntry {
+            Detail detail;
+            std::uint64_t localeGeneration = 0;
+            std::string licenseId;
+            std::string licenseRawName;
+            std::vector<std::string_view> linkKeys;
+            std::vector<std::string_view> memberRoleKeys;
+            std::string_view errorKey;
+        };
+
         AsyncTasks tasks;
-        std::map<std::string, Detail> details;
+        std::map<std::string, DetailEntry> details;
         std::map<std::string, Changelog> changelogs;
         std::map<std::string, Brief> briefs;
         std::set<std::string> wanted[2];
@@ -56,14 +70,47 @@ namespace Projects {
             return it->is_string() ? it->get<std::string>() : std::string();
         }
 
-        void addLink(Detail& d, const std::string& label, const std::string& url, int glyph) {
+        void addLink(DetailEntry& entry, const std::string& label, const std::string& url, int glyph) {
             if (!url.empty()) {
-                d.links.push_back(Link{label, url, glyph});
+                entry.detail.links.push_back(Link{label, url, glyph});
+                entry.linkKeys.push_back({});
             }
         }
 
-        Detail modrinthDetail(const json& p) {
-            Detail d;
+        void addLinkKey(DetailEntry& entry, std::string_view key, const std::string& url, int glyph) {
+            if (!url.empty()) {
+                entry.detail.links.push_back(Link{std::string(I18n::tr(key)), url, glyph});
+                entry.linkKeys.push_back(key);
+            }
+        }
+
+        void localizeDetail(DetailEntry& entry) {
+            std::uint64_t gen = I18n::generation();
+            if (entry.localeGeneration == gen) {
+                return;
+            }
+            entry.localeGeneration = gen;
+            if (!entry.licenseId.empty() || !entry.licenseRawName.empty()) {
+                entry.detail.license = licenseName(entry.licenseId, entry.licenseRawName);
+            }
+            for (size_t i = 0; i < entry.detail.links.size() && i < entry.linkKeys.size(); ++i) {
+                if (!entry.linkKeys[i].empty()) {
+                    entry.detail.links[i].label = std::string(I18n::tr(entry.linkKeys[i]));
+                }
+            }
+            for (size_t i = 0; i < entry.detail.members.size() && i < entry.memberRoleKeys.size(); ++i) {
+                if (!entry.memberRoleKeys[i].empty()) {
+                    entry.detail.members[i].role = std::string(I18n::tr(entry.memberRoleKeys[i]));
+                }
+            }
+            if (!entry.errorKey.empty()) {
+                entry.detail.error = std::string(I18n::tr(entry.errorKey));
+            }
+        }
+
+        DetailEntry modrinthDetail(const json& p) {
+            DetailEntry entry;
+            Detail& d = entry.detail;
             d.status = Status::Ready;
             d.source = Source::Modrinth;
             d.id = blb::json_text(p, "id");
@@ -82,7 +129,9 @@ namespace Projects {
             d.published = blb::json_text(p, "published");
             d.updated = blb::json_text(p, "updated");
             if (auto license = p.find("license"); license != p.end() && license->is_object()) {
-                d.license = licenseName(blb::json_text(*license, "id"), blb::json_text(*license, "name"));
+                entry.licenseId = blb::json_text(*license, "id");
+                entry.licenseRawName = blb::json_text(*license, "name");
+                d.license = licenseName(entry.licenseId, entry.licenseRawName);
                 d.licenseUrl = blb::json_text(*license, "url");
             }
             d.gameVersions = blb::json_strings(p, "game_versions");
@@ -95,18 +144,22 @@ namespace Projects {
             }
             d.client = blb::json_text(p, "client_side");
             d.server = blb::json_text(p, "server_side");
-            addLink(d, "问题反馈", blb::json_text(p, "issues_url"), 0xf188);
-            addLink(d, "源代码", blb::json_text(p, "source_url"), 0xf121);
-            addLink(d, "Wiki", blb::json_text(p, "wiki_url"), 0xf02d);
-            addLink(d, "Discord", blb::json_text(p, "discord_url"), 0xf086);
+            addLinkKey(entry, I18n::trKey("downloads.projects.link_issues"), blb::json_text(p, "issues_url"), 0xf188);
+            addLinkKey(entry, I18n::trKey("downloads.projects.link_source"), blb::json_text(p, "source_url"), 0xf121);
+            addLink(entry, "Wiki", blb::json_text(p, "wiki_url"), 0xf02d);
+            addLink(entry, "Discord", blb::json_text(p, "discord_url"), 0xf086);
             if (auto donations = p.find("donation_urls"); donations != p.end() && donations->is_array()) {
                 for (const json& donation : *donations) {
                     if (!donation.is_object()) {
                         continue;
                     }
                     std::string platform = blb::json_text(donation, "platform");
-                    addLink(d, platform.empty() || platform == "Other" ? "捐助" : platform,
-                            blb::json_text(donation, "url"), 0xf004);
+                    std::string url = blb::json_text(donation, "url");
+                    if (platform.empty() || platform == "Other") {
+                        addLinkKey(entry, I18n::trKey("downloads.projects.link_donate"), url, 0xf004);
+                    } else {
+                        addLink(entry, platform, url, 0xf004);
+                    }
                 }
             }
             if (auto gallery = p.find("gallery"); gallery != p.end() && gallery->is_array()) {
@@ -135,24 +188,28 @@ namespace Projects {
                     d.gallery.push_back(std::move(image));
                 }
             }
-            return d;
+            return entry;
         }
 
-        std::vector<Member> modrinthMembers(const json& members, const json& organization) {
+        std::pair<std::vector<Member>, std::vector<std::string_view>> modrinthMembers(const json& members,
+                                                                                       const json& organization) {
             std::vector<Member> out;
+            std::vector<std::string_view> roleKeys;
             if (organization.is_object() && !blb::json_text(organization, "id").empty()) {
                 Member org;
                 org.id = blb::json_text(organization, "id");
                 org.name = blb::json_text(organization, "name");
                 org.avatar = blb::json_text(organization, "icon_url");
-                org.role = "组织";
+                std::string_view roleKey = I18n::trKey("downloads.projects.role_organization");
+                org.role = std::string(I18n::tr(roleKey));
                 org.organization = true;
                 std::string slug = blb::json_text(organization, "slug");
                 org.url = "https://modrinth.com/organization/" + (slug.empty() ? org.id : slug);
                 out.push_back(std::move(org));
+                roleKeys.push_back(roleKey);
             }
             if (!members.is_array()) {
-                return out;
+                return {std::move(out), std::move(roleKeys)};
             }
             std::vector<std::pair<long long, Member>> ordered;
             for (const json& member : members) {
@@ -172,12 +229,14 @@ namespace Projects {
                              [](const auto& a, const auto& b) { return a.first < b.first; });
             for (auto& [order, m] : ordered) {
                 out.push_back(std::move(m));
+                roleKeys.push_back({});
             }
-            return out;
+            return {std::move(out), std::move(roleKeys)};
         }
 
-        Detail curseDetail(const json& m) {
-            Detail d;
+        DetailEntry curseDetail(const json& m) {
+            DetailEntry entry;
+            Detail& d = entry.detail;
             d.status = Status::Ready;
             d.source = Source::CurseForge;
             Addons::Hit hit = CurseForge::hitFrom(m);
@@ -195,9 +254,11 @@ namespace Projects {
             d.published = blb::json_text(m, "dateCreated");
             d.updated = blb::json_text(m, "dateModified");
             if (auto links = m.find("links"); links != m.end() && links->is_object()) {
-                addLink(d, "问题反馈", blb::json_text(*links, "issuesUrl"), 0xf188);
-                addLink(d, "源代码", blb::json_text(*links, "sourceUrl"), 0xf121);
-                addLink(d, "Wiki", blb::json_text(*links, "wikiUrl"), 0xf02d);
+                addLinkKey(entry, I18n::trKey("downloads.projects.link_issues"), blb::json_text(*links, "issuesUrl"),
+                           0xf188);
+                addLinkKey(entry, I18n::trKey("downloads.projects.link_source"), blb::json_text(*links, "sourceUrl"),
+                           0xf121);
+                addLink(entry, "Wiki", blb::json_text(*links, "wikiUrl"), 0xf02d);
             }
             std::set<std::string> versions;
             if (auto files = m.find("latestFilesIndexes"); files != m.end() && files->is_array()) {
@@ -222,35 +283,42 @@ namespace Projects {
                 }
             }
             if (auto authors = m.find("authors"); authors != m.end() && authors->is_array()) {
+                std::string_view authorKey = I18n::trKey("downloads.projects.role_author");
+                std::string authorRole(I18n::tr(authorKey));
                 for (const json& author : *authors) {
                     Member member;
                     member.id = idText(author, "id");
                     member.name = blb::json_text(author, "name");
                     member.avatar = blb::json_text(author, "avatarUrl");
                     member.url = blb::json_text(author, "url");
-                    member.role = "作者";
+                    member.role = authorRole;
                     d.members.push_back(std::move(member));
+                    entry.memberRoleKeys.push_back(authorKey);
                 }
             }
             d.membersLoaded = true;
-            return d;
+            return entry;
         }
 
-        void failDetail(const std::string& key, const std::string& error) {
+        void failDetail(const std::string& key, const std::string& error, std::string_view errorKey = {}) {
             auto found = details.find(key);
             if (found != details.end()) {
-                found->second.status = Status::Failed;
-                found->second.error = error;
+                found->second.detail.status = Status::Failed;
+                found->second.errorKey = errorKey;
+                found->second.detail.error = errorKey.empty() ? error : std::string(I18n::tr(errorKey));
+                found->second.localeGeneration = I18n::generation();
             }
         }
 
         void fetchDetail(Source source, const std::string& id) {
             std::string key = keyOf(source, id);
-            Detail& entry = details[key];
-            entry.status = Status::Loading;
-            entry.error.clear();
-            entry.source = source;
-            entry.id = id;
+            DetailEntry& entry = details[key];
+            entry.detail.status = Status::Loading;
+            entry.detail.error.clear();
+            entry.detail.source = source;
+            entry.detail.id = id;
+            entry.errorKey = {};
+            entry.localeGeneration = 0;
             auto failure = [key](const std::string& error) -> Continuation {
                 return [key, error] { failDetail(key, error); };
             };
@@ -264,16 +332,18 @@ namespace Projects {
                             }
                             auto data = doc->find("data");
                             if (data == doc->end() || !data->is_object()) {
-                                return [key] { failDetail(key, "CurseForge 上找不到这个项目"); };
+                                return [key] {
+                                    failDetail(key, {}, I18n::trKey("downloads.projects.curseforge_not_found"));
+                                };
                             }
-                            Detail d = curseDetail(*data);
+                            DetailEntry d = curseDetail(*data);
                             auto description = CurseForge::call("/mods/" + blb::url_encode(id) + "/description",
                                                                 std::string(), token);
                             if (description) {
-                                d.body = blb::json_text(*description, "data");
-                                d.html = true;
+                                d.detail.body = blb::json_text(*description, "data");
+                                d.detail.html = true;
                             }
-                            d.bodyLoaded = true;
+                            d.detail.bodyLoaded = true;
                             return [key, d = std::move(d)]() mutable { details[key] = std::move(d); };
                         },
                         failure);
@@ -287,16 +357,19 @@ namespace Projects {
                             return [key, error] { failDetail(key, error); };
                         }
                         if (!doc->is_object()) {
-                            return [key] { failDetail(key, "Modrinth 上找不到这个项目"); };
+                            return [key] { failDetail(key, {}, I18n::trKey("downloads.projects.modrinth_not_found")); };
                         }
-                        Detail d = modrinthDetail(*doc);
+                        DetailEntry d = modrinthDetail(*doc);
                         return [key, d = std::move(d)]() mutable {
-                            Detail& slot = details[key];
-                            std::vector<Member> members = std::move(slot.members);
-                            bool loaded = slot.membersLoaded;
+                            DetailEntry& slot = details[key];
+                            std::vector<Member> members = std::move(slot.detail.members);
+                            std::vector<std::string_view> memberRoleKeys = std::move(slot.memberRoleKeys);
+                            bool loaded = slot.detail.membersLoaded;
                             slot = std::move(d);
-                            slot.members = std::move(members);
-                            slot.membersLoaded = loaded;
+                            slot.detail.members = std::move(members);
+                            slot.memberRoleKeys = std::move(memberRoleKeys);
+                            slot.detail.membersLoaded = loaded;
+                            slot.localeGeneration = 0;
                         };
                     },
                     failure);
@@ -305,21 +378,23 @@ namespace Projects {
                         auto members = Modrinth::api("/project/" + blb::url_encode(id) + "/members", token);
                         auto organization = Modrinth::fetchJson(
                                 "https://api.modrinth.com/v3/project/" + blb::url_encode(id) + "/organization", token);
-                        std::vector<Member> list =
+                        auto parsed =
                                 modrinthMembers(members ? *members : json(), organization ? *organization : json());
-                        return [key, list = std::move(list)]() mutable {
+                        return [key, list = std::move(parsed.first), roleKeys = std::move(parsed.second)]() mutable {
                             auto it = details.find(key);
                             if (it == details.end()) {
                                 return;
                             }
-                            it->second.members = std::move(list);
-                            it->second.membersLoaded = true;
+                            it->second.detail.members = std::move(list);
+                            it->second.memberRoleKeys = std::move(roleKeys);
+                            it->second.detail.membersLoaded = true;
+                            it->second.localeGeneration = 0;
                         };
                     },
                     [key](const std::string&) -> Continuation {
                         return [key] {
                             if (auto it = details.find(key); it != details.end()) {
-                                it->second.membersLoaded = true;
+                                it->second.detail.membersLoaded = true;
                             }
                         };
                     });
@@ -408,12 +483,13 @@ namespace Projects {
             fetchDetail(source, id);
             found = details.find(key);
         }
-        return found->second;
+        localizeDetail(found->second);
+        return found->second.detail;
     }
 
     void refresh(Source source, const std::string& id) {
         auto found = details.find(keyOf(source, id));
-        if (found == details.end() || found->second.status != Status::Loading) {
+        if (found == details.end() || found->second.detail.status != Status::Loading) {
             fetchDetail(source, id);
         }
     }
@@ -474,7 +550,7 @@ namespace Projects {
             return std::string();
         }
         if (text == "All Rights Reserved") {
-            return "保留所有权利";
+            return std::string(I18n::tr("downloads.projects.license_arr"));
         }
         return text;
     }
@@ -486,7 +562,7 @@ namespace Projects {
                 fetchBriefs(source);
             }
         }
-        detailUse.trim(details, KEPT_DETAILS, [](const Detail& d) { return d.status != Status::Loading; });
+        detailUse.trim(details, KEPT_DETAILS, [](const DetailEntry& e) { return e.detail.status != Status::Loading; });
         changelogUse.trim(changelogs, KEPT_CHANGELOGS, [](const Changelog& c) { return c.status != Status::Loading; });
     }
 

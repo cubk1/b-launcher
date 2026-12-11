@@ -13,6 +13,7 @@
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
 
@@ -116,25 +117,25 @@ namespace Accounts {
             }
             std::optional<std::string> plain = protect(*sealed, false);
             if (!plain) {
-                Notices::add(Notices::Kind::Failed, "无法读取保存的账户，请重新添加", 5000);
+                Notices::add(Notices::Kind::Failed, std::string(I18n::tr("accounts.storage.read_failed")), 5000);
                 return;
             }
             auto parsed = blb::auth::parse_accounts(*plain);
             if (parsed) {
                 accounts = std::move(*parsed);
             } else {
-                Notices::add(Notices::Kind::Failed, "保存的账户数据无效，请重新添加", 5000);
+                Notices::add(Notices::Kind::Failed, std::string(I18n::tr("accounts.storage.invalid_data")), 5000);
             }
         }
 
         void save() {
             std::optional<std::string> sealed = protect(blb::auth::serialize_accounts(accounts), true);
             if (!sealed) {
-                notify("无法保存账户", true);
+                notify(std::string(I18n::tr("accounts.storage.save_failed")), true);
                 return;
             }
             if (!Platform::storeValue(STORE_VALUE, *sealed, false)) {
-                notify("无法保存账户", true);
+                notify(std::string(I18n::tr("accounts.storage.save_failed")), true);
             }
         }
 
@@ -194,7 +195,7 @@ namespace Accounts {
             return [error] {
                 loginState = (int) Login::Idle;
                 if (error.code != blb::errc::cancelled) {
-                    notify("登录失败：" + describe(error), true);
+                    notify(I18n::trf("accounts.login.failed", describe(error)), true);
                 }
             };
         }
@@ -216,7 +217,7 @@ namespace Accounts {
                 }
                 serverState = profiles.empty() ? ServerLogin::Idle : ServerLogin::Choosing;
                 if (error.code != blb::errc::cancelled) {
-                    notify("登录失败：" + describe(error), true);
+                    notify(I18n::trf("accounts.login.failed", describe(error)), true);
                 }
             };
         }
@@ -231,7 +232,7 @@ namespace Accounts {
                 pendingBase = blb::auth::account();
                 pendingGrant.reset();
                 put(account, true);
-                notify("已登录 " + account.name, false);
+                notify(I18n::trf("accounts.login.signed_in", account.name), false);
             };
         }
 
@@ -249,12 +250,11 @@ namespace Accounts {
                     put(made[i], i == 0);
                 }
                 if (failure && failure->code != blb::errc::cancelled) {
-                    notify("已添加 " + std::to_string(made.size()) + " 个账户，其余角色登录失败：" + describe(*failure),
-                           true);
+                    notify(I18n::trf("accounts.login.partial_added", made.size(), describe(*failure)), true);
                 } else if (made.size() == 1) {
-                    notify("已登录 " + made.front().name, false);
+                    notify(I18n::trf("accounts.login.signed_in", made.front().name), false);
                 } else {
-                    notify("已添加 " + std::to_string(made.size()) + " 个账户", false);
+                    notify(I18n::trf("accounts.login.added_count", made.size()), false);
                 }
             };
         }
@@ -399,14 +399,15 @@ namespace Accounts {
     std::string addOffline(const std::string& typed) {
         std::string name(blb::trim(typed));
         if (!canAddOffline()) {
-            return Customization::loginAllowed("offline", "") ? "先登录一个微软账户才能添加离线账户"
-                                                              : "当前已禁止添加离线账户";
+            return std::string(I18n::tr(Customization::loginAllowed("offline", "")
+                                                ? "accounts.offline.require_microsoft"
+                                                : "accounts.offline.disabled"));
         }
         if (name.empty()) {
-            return "请输入玩家名";
+            return std::string(I18n::tr("accounts.offline.enter_name"));
         }
         if (!blb::auth::valid_player_name(name)) {
-            return "玩家名只能用 3 到 16 个字母、数字或下划线";
+            return std::string(I18n::tr("accounts.offline.invalid_name"));
         }
         auto account = blb::auth::offline_account(name);
         if (!account) {
@@ -427,7 +428,7 @@ namespace Accounts {
         auto redirect = std::make_shared<Redirect>();
         auto opened = redirect->open(MicrosoftClients::REDIRECT_PORT);
         if (!opened) {
-            notify("无法开始登录：" + opened.err().message, true);
+            notify(I18n::trf("accounts.login.start_failed", opened.err().message), true);
             return;
         }
         blb::auth::microsoft_client client = MicrosoftClients::client(App::Launcher);
@@ -435,7 +436,7 @@ namespace Accounts {
         blb::auth::microsoft_authenticator authenticator(client);
         if (!Platform::openUrl(
                     authenticator.authorization_url(MicrosoftClients::REDIRECT_URI, state, blb::auth::pkce_pair{}))) {
-            notify("无法打开浏览器", true);
+            notify(std::string(I18n::tr("accounts.open_browser_failed")), true);
             return;
         }
         loginState = (int) Login::Browser;
@@ -463,7 +464,8 @@ namespace Accounts {
                                                            detail.empty() ? value("error") : detail));
                     }
                     if (value("state") != state || value("code").empty()) {
-                        return loginFailed(blb::make_error(blb::errc::auth, "登录页面返回的内容无效"));
+                        return loginFailed(
+                                blb::make_error(blb::errc::auth, std::string(I18n::tr("accounts.login.invalid_callback"))));
                     }
                     loginState = (int) Login::SigningIn;
                     blb::auth::microsoft_authenticator authenticator(client);
@@ -483,7 +485,7 @@ namespace Accounts {
                             return;
                         }
                         put(signedIn, true);
-                        notify("已登录 " + signedIn.name, false);
+                        notify(I18n::trf("accounts.login.signed_in", signedIn.name), false);
                     };
                 },
                 [](const std::string& message) -> Continuation {
@@ -505,15 +507,15 @@ namespace Accounts {
                                    const std::string& username, const std::string& password) {
         bool nide8 = type == blb::auth::account_type::nide8;
         if (server.empty()) {
-            return nide8 ? "请填写服务器 ID" : "请填写认证服务器地址";
+            return std::string(I18n::tr(nide8 ? "accounts.server.enter_nide8_id" : "accounts.server.enter_url"));
         }
         if (nide8 && !blb::auth::valid_nide8_id(server)) {
-            return "服务器 ID 应该是 32 位的字母和数字";
+            return std::string(I18n::tr("accounts.server.invalid_nide8_id"));
         }
         if (username.empty()) {
-            return "请填写账号";
+            return std::string(I18n::tr("accounts.server.enter_username"));
         }
-        return password.empty() ? "请填写密码" : std::string();
+        return password.empty() ? std::string(I18n::tr("accounts.server.enter_password")) : std::string();
     }
 
     std::string registrationUrl(blb::auth::account_type type, const std::string& server) {
@@ -557,7 +559,7 @@ namespace Accounts {
 
     void startBrowserLogin() {
         if (login() != Login::Idle) {
-            notify("正在进行微软登录，请稍后再试", true);
+            notify(std::string(I18n::tr("accounts.login.microsoft_in_progress")), true);
             return;
         }
         std::string problem;
@@ -594,8 +596,8 @@ namespace Accounts {
                     }
                     if (found->empty()) {
                         return serverFailed(
-                                current,
-                                blb::make_error(blb::errc::auth, "这个账号还没有角色，先到皮肤站创建一个角色"));
+                                current, blb::make_error(blb::errc::auth,
+                                                         std::string(I18n::tr("accounts.server.no_profiles"))));
                     }
                     LittleSkin::Grant kept = *grant;
                     if (found->size() == 1) {
@@ -696,8 +698,12 @@ namespace Accounts {
                             made.push_back(*chosen);
                         }
                         if (made.empty()) {
-                            return serverFailed(current,
-                                                failure ? *failure : blb::make_error(blb::errc::auth, "无法选择角色"));
+                            return serverFailed(
+                                    current,
+                                    failure ? *failure
+                                            : blb::make_error(
+                                                      blb::errc::auth,
+                                                      std::string(I18n::tr("accounts.server.select_profile_failed"))));
                         }
                         Continuation added = serverAdded(current, made, failure);
                         return [current, made, grant, added] {
@@ -741,8 +747,12 @@ namespace Accounts {
                         made.push_back(*chosen);
                     }
                     if (made.empty()) {
-                        return serverFailed(current,
-                                            failure ? *failure : blb::make_error(blb::errc::auth, "无法选择角色"));
+                        return serverFailed(
+                                current,
+                                failure ? *failure
+                                        : blb::make_error(
+                                                  blb::errc::auth,
+                                                  std::string(I18n::tr("accounts.server.select_profile_failed"))));
                     }
                     return serverAdded(current, made, failure);
                 },
@@ -796,22 +806,22 @@ namespace Accounts {
         updatedKey = key;
         const blb::auth::account* existing = find(key);
         if (existing == nullptr || existing->type != blb::auth::account_type::offline) {
-            return "找不到这个离线账户";
+            return std::string(I18n::tr("accounts.offline.not_found"));
         }
         std::string trimmed(blb::trim(name));
         if (!blb::auth::valid_player_name(trimmed)) {
-            return "名称需要是 3 到 16 位字母、数字或下划线";
+            return std::string(I18n::tr("accounts.offline.invalid_name_edit"));
         }
         std::string id = blb::auth::strip_uuid(blb::trim(uuid));
         auto made = blb::auth::offline_account(trimmed, id.empty() ? std::nullopt : std::optional<std::string>(id));
         if (!made) {
-            return "UUID 需要是 32 位十六进制数";
+            return std::string(I18n::tr("accounts.offline.invalid_uuid"));
         }
         made->access_token = existing->access_token;
         std::string oldKey = keyOf(*existing);
         std::string newKey = keyOf(*made);
         if (newKey != oldKey && find(newKey) != nullptr) {
-            return "已经有使用这个 UUID 的离线账户";
+            return std::string(I18n::tr("accounts.offline.duplicate_uuid"));
         }
         bool wasCurrent = current() == existing;
         auto at = std::find_if(accounts.begin(), accounts.end(),
@@ -856,11 +866,12 @@ namespace Accounts {
 
     std::string kindOf(const blb::auth::account& account) {
         switch (account.type) {
-            case blb::auth::account_type::microsoft: return "微软";
+            case blb::auth::account_type::microsoft: return std::string(I18n::tr("accounts.kind.microsoft"));
             case blb::auth::account_type::yggdrasil:
-                return account.server_name.empty() ? std::string("第三方") : account.server_name;
-            case blb::auth::account_type::nide8: return "统一通行证";
-            default: return "离线";
+                return account.server_name.empty() ? std::string(I18n::tr("accounts.kind.third_party"))
+                                                   : account.server_name;
+            case blb::auth::account_type::nide8: return std::string(I18n::tr("accounts.kind.nide8"));
+            default: return std::string(I18n::tr("accounts.kind.offline"));
         }
     }
 
@@ -907,19 +918,19 @@ namespace Accounts {
     std::string requirement(const std::string& login, const std::string& server) {
         std::string wanted(blb::trim(server));
         if (login == "microsoft") {
-            return "这个实例要求使用微软账户";
+            return std::string(I18n::tr("accounts.requirement.microsoft"));
         }
         if (login == "offline") {
-            return "这个实例要求使用离线账户";
+            return std::string(I18n::tr("accounts.requirement.offline"));
         }
         if (login == "yggdrasil") {
-            return wanted.empty() ? std::string("这个实例要求使用第三方账户")
-                                  : "这个实例要求使用 " + wanted + " 的第三方账户";
+            return wanted.empty() ? std::string(I18n::tr("accounts.requirement.yggdrasil"))
+                                  : I18n::trf("accounts.requirement.yggdrasil_server", wanted);
         }
         if (login == "nide8") {
-            return "这个实例要求使用统一通行证账户";
+            return std::string(I18n::tr("accounts.requirement.nide8"));
         }
-        return "先添加一个账户再启动";
+        return std::string(I18n::tr("accounts.requirement.any"));
     }
 
     void refresh(const std::string& key) {
@@ -949,7 +960,7 @@ namespace Accounts {
                             if (error.code == blb::errc::auth_expired) {
                                 expiredKeys.insert(key);
                             }
-                            notify("刷新失败：" + describe(error), true);
+                            notify(I18n::trf("accounts.refresh.failed", describe(error)), true);
                         };
                     }
                     blb::auth::account fresh = *result;
@@ -957,14 +968,14 @@ namespace Accounts {
                         busyKeys.erase(key);
                         if (find(key) != nullptr) {
                             put(fresh, false);
-                            notify("已刷新 " + fresh.name, false);
+                            notify(I18n::trf("accounts.refresh.done", fresh.name), false);
                         }
                     };
                 },
                 [key](const std::string& message) -> Continuation {
                     return [key, message] {
                         busyKeys.erase(key);
-                        notify("刷新失败：" + message, true);
+                        notify(I18n::trf("accounts.refresh.failed", message), true);
                     };
                 });
     }
@@ -1037,7 +1048,7 @@ namespace Accounts {
                         return [refreshToken, error, launcher] {
                             markImport(refreshToken, Found::State::Failed);
                             if (error.code != blb::errc::cancelled) {
-                                notify("无法导入 " + launcher + " 的账户：" + describe(error), true);
+                                notify(I18n::trf("accounts.import.failed", launcher, describe(error)), true);
                             }
                         };
                     }
@@ -1046,11 +1057,11 @@ namespace Accounts {
                         markImport(refreshToken, Found::State::Imported);
                         std::string key = keyOf(imported);
                         if (find(key) != nullptr && !expired(key)) {
-                            notify(imported.name + " 已经在账户列表里", false);
+                            notify(I18n::trf("accounts.import.already_exists", imported.name), false);
                             return;
                         }
                         put(imported, find(key) == nullptr && accounts.empty());
-                        notify("已导入 " + imported.name, false);
+                        notify(I18n::trf("accounts.import.done", imported.name), false);
                     };
                 },
                 [refreshToken](const std::string&) -> Continuation {
@@ -1117,13 +1128,13 @@ namespace Accounts {
 
     std::string describe(const blb::error& error) {
         switch (error.code) {
-            case blb::errc::cancelled: return "已取消";
-            case blb::errc::auth_declined: return "没有同意授权";
-            case blb::errc::auth_expired: return "登录已失效，请重新登录";
-            case blb::errc::no_xbox_account: return "这个微软账户还没有 Xbox 档案，先在 xbox.com 登录一次";
-            case blb::errc::child_account: return "未成年账户需要先加入微软家庭组";
-            case blb::errc::no_minecraft_profile: return "这个微软账户没有 Minecraft";
-            case blb::errc::network: return "网络错误：" + error.message;
+            case blb::errc::cancelled: return std::string(I18n::tr("accounts.error.cancelled"));
+            case blb::errc::auth_declined: return std::string(I18n::tr("accounts.error.auth_declined"));
+            case blb::errc::auth_expired: return std::string(I18n::tr("accounts.error.auth_expired"));
+            case blb::errc::no_xbox_account: return std::string(I18n::tr("accounts.error.no_xbox_account"));
+            case blb::errc::child_account: return std::string(I18n::tr("accounts.error.child_account"));
+            case blb::errc::no_minecraft_profile: return std::string(I18n::tr("accounts.error.no_minecraft_profile"));
+            case blb::errc::network: return I18n::trf("accounts.error.network", error.message);
             default: return error.message;
         }
     }

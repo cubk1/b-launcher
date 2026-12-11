@@ -219,7 +219,7 @@ namespace ForgottenMelody {
             std::vector<std::wstring> out;
             out.reserve(list.size());
             for (const auto& item : list) {
-                out.push_back(Platform::widen(item.label));
+                out.push_back(I18n::trw(item.label));
             }
             return out;
         }
@@ -1056,20 +1056,30 @@ namespace ForgottenMelody {
                     }
                 }
                 UpdateOptions(UI_LANGUAGE, languageLabels, selectedLanguage);
+                std::vector<std::wstring> styleOptions;
+                int selectedStyle = 0;
+                const auto& styles = UiStyles::all();
+                for (int i = 0; i < (int) styles.size(); i++) {
+                    styleOptions.push_back(I18n::trw(styles[i].label));
+                    selectedStyle = &styles[i] == &UiStyles::current() ? i : selectedStyle;
+                }
+                UpdateOptions(STYLE, styleOptions, selectedStyle);
+                UpdateOptions(AVATAR, optionLabels(Avatars::STYLE_OPTIONS),
+                              optionIndex(Avatars::STYLE_OPTIONS, Avatars::style()));
+                UpdateOptions(ISOLATION, optionLabels(Instances::ISOLATION_OPTIONS),
+                              optionIndex(Instances::ISOLATION_OPTIONS, Instances::isolation()));
+                UpdateOptions(LANGUAGE, optionLabels(LaunchDefaults::LANGUAGE_OPTIONS),
+                              optionIndex(LaunchDefaults::LANGUAGE_OPTIONS, LaunchDefaults::language()));
+                UpdateOptions(GC, optionLabels(LaunchDefaults::GC_OPTIONS),
+                              optionIndex(LaunchDefaults::GC_OPTIONS, LaunchDefaults::gc()));
+                UpdateOptions(SKIN_MODE, optionLabels(Patches::SKIN_MODES),
+                              optionIndex(Patches::SKIN_MODES, Patches::value("skin.mode")));
+                UpdateOptions(SKIN_SOURCE, optionLabels(Patches::SKIN_SOURCES),
+                              optionIndex(Patches::SKIN_SOURCES, Patches::value("skin.source")));
             }
 
             void fillLauncher() {
                 applyLanguage();
-                std::vector<std::wstring> options;
-                int selected = 0;
-                const auto& styles = UiStyles::all();
-                for (int i = 0; i < (int) styles.size(); i++) {
-                    options.push_back(Platform::widen(styles[i].label));
-                    selected = &styles[i] == &UiStyles::current() ? i : selected;
-                }
-                choose(STYLE, options, selected);
-                choose(AVATAR, optionLabels(Avatars::STYLE_OPTIONS),
-                       optionIndex(Avatars::STYLE_OPTIONS, Avatars::style()));
                 SetChecked(SYSTEM_PROXY, Network::systemProxy());
                 SetChecked(OFFLINE_LAUNCH, Network::offlineLaunch());
                 FindControl(RESET_SETTINGS)->SetTextColor(0xD2C00000);
@@ -1085,7 +1095,7 @@ namespace ForgottenMelody {
                 FindControl(RESET_SETTINGS)->SetEnabled(!busy);
                 SetChecked(SYSTEM_PROXY, Network::systemProxy());
                 SetChecked(OFFLINE_LAUNCH, Network::offlineLaunch());
-                static const std::vector<std::wstring> orderLabels = optionLabels(DownloadSources::ORDERS);
+                const std::vector<std::wstring> orderLabels = optionLabels(DownloadSources::ORDERS);
                 for (const auto& source : DOWNLOAD_SOURCES) {
                     UpdateOptions(source.control, orderLabels,
                                   optionIndex(DownloadSources::ORDERS, DownloadSources::order(source.kind)));
@@ -1251,11 +1261,11 @@ namespace ForgottenMelody {
                 AddControl({.id = name,
                             .kind = valueOpens ? ControlKind::Label : ControlKind::Hyperlink,
                             .bounds = {},
-                            .caption = Platform::widen(link.name)});
+                            .caption = I18n::trw(link.name)});
                 AddControl({.id = value,
                             .kind = valueOpens ? ControlKind::Hyperlink : ControlKind::Label,
                             .bounds = {},
-                            .caption = Platform::widen(link.value),
+                            .caption = I18n::trw(link.value),
                             .textColor = valueOpens ? 0xD2000000 : MUTED});
                 auto& hyperlink = Control<exui::Hyperlink>(valueOpens ? value : name);
                 hyperlink.SetTargetUrl(Platform::widen(link.url));

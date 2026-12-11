@@ -22,6 +22,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 #include "ui/imgui/widget/ToggleWidget.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <nlohmann/json.hpp>
@@ -159,9 +160,14 @@ namespace LauncherBuilderPage {
             std::vector<std::string> options() override {
                 std::vector<std::string> out;
                 for (const Features::Info& info : Features::all()) {
-                    out.push_back(info.label);
+                    out.push_back(info.key);
                 }
                 return out;
+            }
+
+            std::string optionLabel(const std::string& option) override {
+                const Features::Info* info = find(option);
+                return info != nullptr ? std::string(I18n::tr(info->label)) : option;
             }
 
             bool multi() override {
@@ -191,13 +197,13 @@ namespace LauncherBuilderPage {
 
             std::string label() override {
                 size_t count = project().hidden.size();
-                return count == 0 ? std::string("无") : "已隐藏 " + std::to_string(count) + " 项";
+                return count == 0 ? std::string(I18n::tr("common.none")) : "已隐藏 " + std::to_string(count) + " 项";
             }
 
         private:
-            static const Features::Info* find(const std::string& label) {
+            static const Features::Info* find(const std::string& key) {
                 for (const Features::Info& info : Features::all()) {
-                    if (label == info.label) {
+                    if (key == info.key) {
                         return &info;
                     }
                 }

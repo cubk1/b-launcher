@@ -7,6 +7,7 @@
 #include "app/system/Platform.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
@@ -22,6 +23,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace Crashes {
@@ -263,8 +265,10 @@ namespace Crashes {
                 if (id.empty() || by.empty()) {
                     continue;
                 }
-                std::string entry = by + " 需要 " + id + (range.empty() ? "" : " " + range);
-                entry += actual.empty() || actual == "[MISSING]" ? "，但没有安装" : "，当前是 " + actual;
+                std::string needed = range.empty() ? id : id + " " + range;
+                std::string entry = actual.empty() || actual == "[MISSING]"
+                        ? I18n::trf("launch.crash.forge_dep_missing", by, needed)
+                        : I18n::trf("launch.crash.forge_dep_mismatch", by, needed, actual);
                 if (std::find(out.begin(), out.end(), entry) == out.end()) {
                     out.push_back(entry);
                 }
@@ -299,17 +303,18 @@ namespace Crashes {
             text.append(crash).append("\n").append(native).append("\n").append(tail);
             std::string_view all(text);
             std::vector<Cause> out;
-            auto add = [&out](std::string title, std::string detail) {
+            auto add = [&out](std::string_view title, std::string_view detail) {
                 if (out.size() >= MAX_CAUSES ||
                     std::any_of(out.begin(), out.end(), [&](const Cause& cause) { return cause.title == title; })) {
                     return;
                 }
-                out.push_back(Cause{std::move(title), std::move(detail)});
+                out.push_back(Cause{std::string(title), std::string(detail)});
             };
             std::string major = launch.javaMajor > 0 ? std::to_string(launch.javaMajor) : std::string();
 
             if (has(all, "Manually triggered debug crash")) {
-                add("手动触发的调试崩溃", "在游戏里同时按住 F3 和 C 几秒会让游戏故意崩溃，这不是错误。");
+                add(I18n::tr("launch.crash.cause.debug_crash.title"),
+                    I18n::tr("launch.crash.cause.debug_crash.detail"));
                 return out;
             }
             std::string option = between(all, "Unrecognized VM option '", '\'');
@@ -317,28 +322,30 @@ namespace Crashes {
                 option = lineAfter(all, "Unrecognized option: ");
             }
             if (!option.empty()) {
-                add("Java 不支持某个启动参数", "Java 不认识参数 " + option + "，请检查 JVM 参数，或换用其他 Java。");
+                add(I18n::tr("launch.crash.cause.unknown_vm_option.title"),
+                    I18n::trf("launch.crash.cause.unknown_vm_option.detail", option));
             }
             if (any(all,
                     {"Could not reserve enough space for", "Invalid maximum heap size", "Invalid initial heap size",
                      "exceeds the maximum representable size"})) {
                 if (launch.javaBits == 32) {
-                    add("32 位 Java 无法分配这么多内存",
-                        "32 位 Java 最多只能使用约 1 GB 内存，请换用 64 位 Java，或调低最大内存。");
+                    add(I18n::tr("launch.crash.cause.java32_memory.title"),
+                        I18n::tr("launch.crash.cause.java32_memory.detail"));
                 } else {
-                    add("最大内存设置过大", "Java 无法分配设置的内存，请在实例设置里调低最大内存。");
+                    add(I18n::tr("launch.crash.cause.max_memory_too_high.title"),
+                        I18n::tr("launch.crash.cause.max_memory_too_high.detail"));
                 }
             }
             if (any(all,
                     {"There is insufficient memory for the Java Runtime Environment",
                      "Native memory allocation (malloc) failed", "Native memory allocation (mmap) failed"})) {
-                add("电脑可用内存不足", "系统剩余内存不够 Java 使用。请关闭其他程序、调低最大内存，或增大虚拟内存。");
+                add(I18n::tr("launch.crash.cause.system_memory_low.title"),
+                    I18n::tr("launch.crash.cause.system_memory_low.detail"));
             }
             if (has(all, "java.lang.OutOfMemoryError")) {
-                add("游戏内存不足",
-                    launch.memoryMb > 0 ? "分配给游戏的 " + std::to_string(launch.memoryMb) +
-                                    " MB 内存已经用完，请在实例设置里调高最大内存。"
-                                        : "分配给游戏的内存已经用完，请在实例设置里调高最大内存。");
+                add(I18n::tr("launch.crash.cause.game_oom.title"),
+                    launch.memoryMb > 0 ? I18n::trf("launch.crash.cause.game_oom.detail_with_mb", launch.memoryMb)
+                                        : std::string(I18n::tr("launch.crash.cause.game_oom.detail")));
             }
             int required = 0;
             if (has(all, "UnsupportedClassVersionError")) {
@@ -347,25 +354,27 @@ namespace Crashes {
             }
             required = std::max(required, number(between(all, "compatibility level JAVA_", ' ')));
             if (required > 0) {
-                add("Java 版本过低",
-                    "需要 Java " + std::to_string(required) + " 或更高版本" +
-                            (major.empty() ? "" : "，当前是 Java " + major) + "。请在实例设置里换用更新的 Java。");
+                add(I18n::tr("launch.crash.cause.java_too_old.title"),
+                    major.empty() ? I18n::trf("launch.crash.cause.java_too_old.detail", required)
+                                  : I18n::trf("launch.crash.cause.java_too_old.detail_with_current", required, major));
             }
             if (any(all, {"cannot be cast to class java.net.URLClassLoader", "Unsupported class file major version"})) {
-                add("Java 版本过高",
-                    "这个版本的游戏或模组加载器不支持当前的 Java" + (major.empty() ? "" : " " + major) +
-                            "，请在实例设置里换用较旧的 Java，比如 Java 8。");
+                add(I18n::tr("launch.crash.cause.java_too_new.title"),
+                    major.empty() ? std::string(I18n::tr("launch.crash.cause.java_too_new.detail"))
+                                  : I18n::trf("launch.crash.cause.java_too_new.detail_with_current", major));
             }
             if (any(all,
                     {"Pixel format not accelerated", "GLFW error 65542", "GLFW error 65543",
                      "The driver does not appear to support OpenGL", "Couldn't set pixel format",
                      "No OpenGL context found in the current thread"})) {
-                add("显卡驱动不支持 OpenGL", "请到显卡厂商官网更新显卡驱动；笔记本请让 Java 使用独立显卡。");
+                add(I18n::tr("launch.crash.cause.opengl_unsupported.title"),
+                    I18n::tr("launch.crash.cause.opengl_unsupported.detail"));
             }
             std::string frame = frameOf(native);
             std::string module = frame.substr(0, frame.find('+'));
             if (!module.empty() && driver(module)) {
-                add("显卡驱动崩溃", "崩溃发生在显卡驱动 " + module + " 中。请更新显卡驱动，或关闭光影后再试。");
+                add(I18n::tr("launch.crash.cause.gpu_driver_crash.title"),
+                    I18n::trf("launch.crash.cause.gpu_driver_crash.detail", module));
             }
             if (any(all,
                     {"Mod resolution encountered an incompatible mod set", "Incompatible mods found!",
@@ -374,25 +383,26 @@ namespace Crashes {
                 if (lines.empty()) {
                     lines = bullets(all, "Unmet dependency listing");
                 }
-                add("模组依赖不满足或互相冲突",
-                    lines.empty() ? "请检查模组的前置模组和适用的游戏版本。" : joined(lines));
+                add(I18n::tr("launch.crash.cause.mod_conflict.title"),
+                    lines.empty() ? std::string(I18n::tr("launch.crash.cause.mod_conflict.detail")) : joined(lines));
             }
             if (has(all, "Missing or unsupported mandatory dependencies")) {
                 std::vector<std::string> lines = forgeDependencies(all);
-                add("缺少前置模组或版本不对",
-                    lines.empty() ? "请安装缺少的前置模组，或换用版本匹配的模组。" : joined(lines));
+                add(I18n::tr("launch.crash.cause.mod_missing_dep.title"),
+                    lines.empty() ? std::string(I18n::tr("launch.crash.cause.mod_missing_dep.detail")) : joined(lines));
             } else if (std::string missing = lineAfter(all, "MissingModsException: "); !missing.empty()) {
-                add("缺少前置模组或版本不对", missing);
+                add(I18n::tr("launch.crash.cause.mod_missing_dep.title"), missing);
             } else if (has(all, "Currently, ") && has(all, " is not installed")) {
                 std::vector<std::string> lines = requirements(all);
                 if (!lines.empty()) {
-                    add("缺少前置模组或版本不对", joined(lines));
+                    add(I18n::tr("launch.crash.cause.mod_missing_dep.title"), joined(lines));
                 }
             }
             if (any(all,
                     {"DuplicateModsFoundException", "Found duplicate mods", "Duplicate mods found",
                      "Found a duplicate mod"})) {
-                add("安装了重复的模组", "同一个模组装了不止一个文件，请在模组管理里删掉多余的。");
+                add(I18n::tr("launch.crash.cause.duplicate_mods.title"),
+                    I18n::tr("launch.crash.cause.duplicate_mods.detail"));
             }
             std::string mixin = between(all, "Mixin apply for mod ", ' ');
             if (mixin.empty() &&
@@ -403,56 +413,63 @@ namespace Crashes {
                 mixin = config.empty() ? std::string("?") : config.substr(0, config.find('.'));
             }
             if (!mixin.empty()) {
-                add("模组注入失败",
-                    mixin != "?" ? "模组 " + mixin + " 与当前版本的游戏或其他模组不兼容，请更新或删除它。"
-                                 : "有模组与当前版本的游戏或其他模组不兼容，请检查最近添加或更新的模组。");
+                add(I18n::tr("launch.crash.cause.mixin_failed.title"),
+                    mixin != "?" ? I18n::trf("launch.crash.cause.mixin_failed.detail_named", mixin)
+                                 : std::string(I18n::tr("launch.crash.cause.mixin_failed.detail")));
             }
             std::string failed = between(all, "Failed to create mod instance. ModID: ", ',');
             if (failed.empty()) {
                 failed = lineAfter(all, "Caught exception from ");
             }
             if (!failed.empty()) {
-                add("模组加载出错", "模组 " + failed + " 在加载时出错，请更新或删除它。");
+                add(I18n::tr("launch.crash.cause.mod_load_failed.title"),
+                    I18n::trf("launch.crash.cause.mod_load_failed.detail", failed));
             }
             std::string suspected = lineAfter(crash, "Suspected Mods: ");
             if (suspected.empty()) {
                 suspected = lineAfter(crash, "Suspected Mod: ");
             }
             if (!suspected.empty() && !blb::iequals(suspected, "NONE") && !blb::icontains(suspected, "unknown")) {
-                add("可能有问题的模组", suspected);
+                add(I18n::tr("launch.crash.cause.suspected_mods.title"), suspected);
             }
             if (any(all,
                     {"Invalid or corrupt jarfile", "java.util.zip.ZipException", "zip END header not found",
                      "error in opening zip file", "java.util.zip.ZipError"})) {
-                add("有文件已经损坏", "有 jar 文件损坏或不完整，请重新下载对应的模组。");
+                add(I18n::tr("launch.crash.cause.corrupt_file.title"),
+                    I18n::tr("launch.crash.cause.corrupt_file.detail"));
             }
             if (any(all,
                     {"Could not find or load main class", "ClassNotFoundException: net.minecraft.client.main.Main",
                      "ClassNotFoundException: net.fabricmc.loader.impl.launch.knot.KnotClient",
                      "ClassNotFoundException: cpw.mods.modlauncher.Launcher",
                      "ClassNotFoundException: cpw.mods.bootstraplauncher.BootstrapLauncher"})) {
-                add("游戏文件不完整", "找不到游戏的启动入口，请重新安装这个实例的游戏或模组加载器。");
+                add(I18n::tr("launch.crash.cause.incomplete_game.title"),
+                    I18n::tr("launch.crash.cause.incomplete_game.detail"));
             }
             if (any(all,
                     {"java.lang.UnsatisfiedLinkError", "Failed to locate library:", "no lwjgl in java.library.path"})) {
-                add("本地库无法加载", "可能是本地库文件损坏，或 Java 的位数和架构与系统不符。");
+                add(I18n::tr("launch.crash.cause.native_lib_failed.title"),
+                    I18n::tr("launch.crash.cause.native_lib_failed.detail"));
             }
             if (std::string denied = lineAfter(all, "java.nio.file.AccessDeniedException: "); !denied.empty()) {
-                add("文件无法访问", denied + " 被其他程序占用，或没有访问权限。");
+                add(I18n::tr("launch.crash.cause.access_denied.title"),
+                    I18n::trf("launch.crash.cause.access_denied.detail", denied));
             }
             if (any(all, {"Open J9 is not supported", "OpenJ9 is incompatible"})) {
-                add("不支持 OpenJ9", "请换用 HotSpot 版本的 Java，比如 Microsoft、Adoptium 或 Zulu 的 Java。");
+                add(I18n::tr("launch.crash.cause.openj9.title"), I18n::tr("launch.crash.cause.openj9.detail"));
             }
             if (out.empty() && !native.empty()) {
-                add("Java 虚拟机崩溃",
-                    module.empty() ? "Java 本身崩溃了，可以尝试更新显卡驱动或换用其他 Java。"
-                                   : "崩溃发生在 " + module + " 中，可以尝试更新显卡驱动或换用其他 Java。");
+                add(I18n::tr("launch.crash.cause.jvm_crash.title"),
+                    module.empty() ? std::string(I18n::tr("launch.crash.cause.jvm_crash.detail"))
+                                   : I18n::trf("launch.crash.cause.jvm_crash.detail_module", module));
             }
             if (out.empty() && launch.code == -1073741819) {
-                add("游戏进程发生访问冲突", "常见原因是显卡驱动、光影或带有原生代码的模组，可以先更新显卡驱动。");
+                add(I18n::tr("launch.crash.cause.access_violation.title"),
+                    I18n::tr("launch.crash.cause.access_violation.detail"));
             }
             if (out.empty() && has(all, "Could not create the Java Virtual Machine")) {
-                add("Java 虚拟机无法启动", "请检查 Java 和 JVM 参数设置。");
+                add(I18n::tr("launch.crash.cause.jvm_create_failed.title"),
+                    I18n::tr("launch.crash.cause.jvm_create_failed.detail"));
             }
             return out;
         }
@@ -570,7 +587,7 @@ namespace Crashes {
             std::string crash = readHead(report.crashReport, REPORT_LIMIT);
             if (!blb::trim(crash).empty()) {
                 redact(crash, report.launch.token);
-                out.title = "崩溃报告";
+                out.title = std::string(I18n::tr("launch.crash.excerpt.crash_report"));
                 out.whole = std::string(blb::trim(blb::replace_all(crash, "\r\n", "\n")));
                 return out;
             }
@@ -586,7 +603,7 @@ namespace Crashes {
                 keep(body);
             }
             if (!out.lines.empty()) {
-                out.title = "JVM 崩溃日志（节选）";
+                out.title = std::string(I18n::tr("launch.crash.excerpt.jvm_log"));
                 return out;
             }
             std::string_view tail(report.output);
@@ -603,7 +620,7 @@ namespace Crashes {
                 }
                 end = start;
             }
-            out.title = "游戏日志（末尾）";
+            out.title = std::string(I18n::tr("launch.crash.excerpt.game_log_tail"));
             out.fromEnd = true;
             return out;
         }
@@ -611,49 +628,50 @@ namespace Crashes {
         std::string duration(double seconds) {
             long long total = (long long) seconds;
             if (total < 60) {
-                return std::to_string(total) + " 秒";
+                return I18n::trf("launch.crash.duration.seconds", total);
             }
             if (total < 3600) {
-                return std::to_string(total / 60) + " 分 " + std::to_string(total % 60) + " 秒";
+                return I18n::trf("launch.crash.duration.minutes", total / 60, total % 60);
             }
-            return std::to_string(total / 3600) + " 小时 " + std::to_string(total / 60 % 60) + " 分";
+            return I18n::trf("launch.crash.duration.hours", total / 3600, total / 60 % 60);
         }
 
         std::string details(const Report& report) {
             const Launch& launch = report.launch;
             const blb::platform_info& host = blb::current_platform();
             std::string out = std::string(About::NAME) + " " + About::VERSION + "\n";
-            auto line = [&out](const std::string& label, const std::string& value) {
+            auto line = [&out](std::string_view label, const std::string& value) {
                 if (!value.empty()) {
-                    out += label + "：" + value + "\n";
+                    out += I18n::trf("launch.crash.detail.field", label, value);
+                    out += '\n';
                 }
             };
-            line("时间", stamp(report.at, "%Y-%m-%d %H:%M:%S"));
-            line("系统",
+            line(I18n::tr("launch.crash.detail.time"), stamp(report.at, "%Y-%m-%d %H:%M:%S"));
+            line(I18n::tr("launch.crash.detail.system"),
                  std::string(blb::os_name(host.os)) + " " + host.os_version + " " +
                          std::string(blb::arch_name(host.arch)));
-            line("处理器", std::to_string(host.cpu_count) + " 线程");
-            line("内存", "共 " + megabytes(host.total_memory) + "，可用 " + megabytes(blb::available_memory()));
+            line(I18n::tr("launch.crash.detail.cpu"), I18n::trf("launch.crash.detail.cpu_threads", host.cpu_count));
+            line(I18n::tr("launch.crash.detail.memory"),
+                 I18n::trf("launch.crash.detail.memory_summary", megabytes(host.total_memory),
+                           megabytes(blb::available_memory())));
             out += "\n";
-            line("实例", launch.name);
+            line(I18n::tr("launch.crash.detail.instance"), launch.name);
             line("Minecraft", launch.minecraft);
-            std::string loaders;
-            for (const std::string& loader : launch.loaders) {
-                loaders += (loaders.empty() ? "" : "，") + loader;
-            }
-            line("加载器", loaders);
-            line("游戏目录", blb::path_to_utf8(launch.gameDirectory));
+            line(I18n::tr("launch.crash.detail.loader"),
+                 blb::join(launch.loaders, I18n::tr("launch.crash.list_separator")));
+            line(I18n::tr("launch.crash.detail.game_dir"), blb::path_to_utf8(launch.gameDirectory));
             line("Java", launch.java);
-            line("Java 版本",
+            line(I18n::tr("launch.crash.detail.java_version"),
                  launch.javaVersion.empty() || launch.javaBits == 0
                          ? launch.javaVersion
-                         : launch.javaVersion + "（" + std::to_string(launch.javaBits) + " 位）");
-            line("最大内存", launch.memoryMb > 0 ? std::to_string(launch.memoryMb) + " MB" : std::string());
-            line("退出代码", exitText(launch.code));
-            line("运行时长", duration(launch.uptime));
-            line("崩溃报告", blb::path_to_utf8(report.crashReport.filename()));
+                         : I18n::trf("launch.crash.java_bits", launch.javaVersion, launch.javaBits));
+            line(I18n::tr("launch.crash.detail.max_memory"),
+                 launch.memoryMb > 0 ? std::to_string(launch.memoryMb) + " MB" : std::string());
+            line(I18n::tr("launch.crash.detail.exit_code"), exitText(launch.code));
+            line(I18n::tr("launch.crash.detail.uptime"), duration(launch.uptime));
+            line(I18n::tr("launch.crash.detail.crash_report"), blb::path_to_utf8(report.crashReport.filename()));
             if (!report.causes.empty()) {
-                out += "\n可能的原因：\n";
+                out += "\n" + std::string(I18n::tr("launch.crash.detail.causes_heading")) + "\n";
                 for (const Cause& cause : report.causes) {
                     out += "- " + cause.title + "\n";
                     for (std::string_view part : blb::split(cause.detail, '\n')) {
@@ -662,7 +680,8 @@ namespace Crashes {
                 }
             }
             if (!report.summary.empty()) {
-                out += "\n错误信息：\n" + report.summary + "\n";
+                out += "\n" + std::string(I18n::tr("launch.crash.detail.summary_heading")) + "\n" + report.summary +
+                        "\n";
             }
             std::vector<std::string> mods;
             for (const auto& [name, stat] : blb::fs::list_directory(launch.gameDirectory / "mods")) {
@@ -672,7 +691,7 @@ namespace Crashes {
             }
             if (!mods.empty()) {
                 std::sort(mods.begin(), mods.end());
-                out += "\n模组（" + std::to_string(mods.size()) + "）：\n";
+                out += "\n" + I18n::trf("launch.crash.detail.mods_heading", mods.size()) + "\n";
                 for (const std::string& name : mods) {
                     out += name + "\n";
                 }
@@ -730,12 +749,12 @@ namespace Crashes {
         }
 
         struct Share {
-            std::string title;
+            std::string_view titleKey;
             std::string content;
         };
 
         struct Shared {
-            std::string title;
+            std::string_view titleKey;
             std::string link;
         };
 
@@ -749,26 +768,35 @@ namespace Crashes {
         std::string opening(const Report& report) {
             const Launch& launch = report.launch;
             const blb::platform_info& host = blb::current_platform();
-            std::string text = "我的 Minecraft 游戏崩溃了，请根据下面的信息分析原因，并告诉我具体怎么解决。\n\n";
+            std::string text = std::string(I18n::tr("launch.crash.ai.intro")) + "\n\n";
             std::string game = "Minecraft " + launch.minecraft;
+            std::string_view sep = I18n::tr("launch.crash.list_separator");
             for (const std::string& loader : launch.loaders) {
-                game += "，" + loader;
+                game += sep;
+                game += loader;
             }
-            text += "游戏版本：" + game + "\n";
+            text += I18n::trf("launch.crash.ai.game_version", game) + "\n";
             if (!launch.javaVersion.empty()) {
-                text += "Java：" + launch.javaVersion +
-                        (launch.javaBits > 0 ? "（" + std::to_string(launch.javaBits) + " 位）" : std::string()) +
-                        (launch.memoryMb > 0 ? "，最大内存 " + std::to_string(launch.memoryMb) + " MB"
-                                             : std::string()) +
+                std::string javaInfo = launch.javaBits > 0
+                        ? I18n::trf("launch.crash.java_bits", launch.javaVersion, launch.javaBits)
+                        : launch.javaVersion;
+                text += (launch.memoryMb > 0 ? I18n::trf("launch.crash.ai.java_with_memory", javaInfo, launch.memoryMb)
+                                             : I18n::trf("launch.crash.ai.java", javaInfo)) +
                         "\n";
             }
-            text += "系统：" + std::string(blb::os_name(host.os)) + " " + host.os_version + " " +
-                    std::string(blb::arch_name(host.arch)) + "\n";
-            text += "退出代码：" + exitText(launch.code) + "\n";
+            std::string system = std::string(blb::os_name(host.os)) + " " + host.os_version + " " +
+                    std::string(blb::arch_name(host.arch));
+            text += I18n::trf("launch.crash.detail.field", I18n::tr("launch.crash.detail.system"), system) + "\n";
+            text += I18n::trf("launch.crash.detail.field", I18n::tr("launch.crash.detail.exit_code"),
+                              exitText(launch.code)) +
+                    "\n";
             if (!report.causes.empty()) {
-                text += "启动器的初步判断：\n";
+                text += std::string(I18n::tr("launch.crash.ai.diagnosis_heading")) + "\n";
+                std::string_view detailSep = I18n::tr("launch.crash.ai.detail_separator");
                 for (const Cause& cause : report.causes) {
-                    text += "- " + cause.title + "：" + blb::replace_all(cause.detail, "\n", "；") + "\n";
+                    text += I18n::trf("launch.crash.ai.cause_item", cause.title,
+                                      blb::replace_all(cause.detail, "\n", detailSep)) +
+                            "\n";
                 }
             }
             return text;
@@ -778,18 +806,19 @@ namespace Crashes {
             std::string text = opening(report);
             if (!link.link.empty()) {
                 if (!report.summary.empty()) {
-                    text += "错误信息：" + report.summary + "\n";
+                    text += I18n::trf("launch.crash.ai.error_summary", report.summary) + "\n";
                 }
-                return text + "\n完整的" + link.title + "在这里，请先打开阅读：" + link.link + "\n";
+                return text + "\n" + I18n::trf("launch.crash.ai.full_log_link", I18n::tr(link.titleKey), link.link) +
+                        "\n";
             }
             Excerpt excerpt = excerptOf(report);
+            std::string head = "\n" + I18n::trf("launch.crash.ai.excerpt_heading", excerpt.title) + "\n```\n";
             if (!excerpt.whole.empty()) {
-                return text + "\n" + excerpt.title + "：\n```\n" + excerpt.whole + "\n```\n";
+                return text + head + excerpt.whole + "\n```\n";
             }
             if (!report.summary.empty()) {
-                text += "错误信息：" + report.summary + "\n";
+                text += I18n::trf("launch.crash.ai.error_summary", report.summary) + "\n";
             }
-            std::string head = "\n" + excerpt.title + "：\n```\n";
             std::string foot = "\n```\n";
             size_t used = encodedSize(text) + encodedSize(head) + encodedSize(foot);
             std::vector<std::string> kept;
@@ -850,9 +879,9 @@ namespace Crashes {
             std::string crash = readHead(report.crashReport, SHARE_BYTES);
             if (!blb::trim(crash).empty()) {
                 redact(crash, report.launch.token);
-                return {"崩溃报告", fitted(crash, false)};
+                return {I18n::trKey("launch.crash.share.crash_report"), fitted(crash, false)};
             }
-            return {"游戏日志", fitted(report.output, true)};
+            return {I18n::trKey("launch.crash.share.game_log"), fitted(report.output, true)};
         }
 
         std::string upload(const std::string& content, blb::cancellation_token token) {
@@ -883,7 +912,7 @@ namespace Crashes {
             tasks.run(
                     [report](blb::cancellation_token token) -> Continuation {
                         Share share = shareable(*report);
-                        Shared result{share.title,
+                        Shared result{share.titleKey,
                                       share.content.empty() ? std::string() : upload(share.content, token)};
                         return [report, result] { finish(report, result); };
                     },
@@ -909,7 +938,7 @@ namespace Crashes {
                 return;
             }
             if (result.link.empty()) {
-                Notices::add(Notices::Kind::Info, "无法上传到 mclo.gs，改为直接发送", 4000);
+                Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.crash.upload_fallback")), 4000);
             }
             AskAi::ask(key, question(*report, result, AskAi::budget(key)));
         }
@@ -941,9 +970,9 @@ namespace Crashes {
         if (code > -256 && code < 65536) {
             return std::to_string(code);
         }
-        char text[48];
-        std::snprintf(text, sizeof(text), "%d（0x%08X）", code, (unsigned) code);
-        return text;
+        char hex[16];
+        std::snprintf(hex, sizeof(hex), "0x%08X", (unsigned) code);
+        return I18n::trf("launch.crash.exit_code_hex", code, std::string_view(hex));
     }
 
     std::string fileName(const Report& report) {
@@ -1015,17 +1044,17 @@ namespace Crashes {
                     return [problem, target] {
                         busy = false;
                         if (!problem.empty()) {
-                            Notices::add(Notices::Kind::Failed, "无法导出崩溃信息：" + problem, 5000);
+                            Notices::add(Notices::Kind::Failed, I18n::trf("launch.crash.export_failed", problem), 5000);
                             return;
                         }
-                        Notices::add(Notices::Kind::Done, "已导出崩溃信息", 3000);
+                        Notices::add(Notices::Kind::Done, std::string(I18n::tr("launch.crash.exported")), 3000);
                         Platform::reveal(target);
                     };
                 },
                 [](const std::string& error) -> Continuation {
                     return [error] {
                         busy = false;
-                        Notices::add(Notices::Kind::Failed, "无法导出崩溃信息：" + error, 5000);
+                        Notices::add(Notices::Kind::Failed, I18n::trf("launch.crash.export_failed", error), 5000);
                     };
                 });
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/base/i18n.hpp>
 #include <core/installer/loader.hpp>
 #include <core/modpack/modpack.hpp>
 
@@ -19,7 +20,7 @@ namespace Installer {
         std::string label;
         Status status = Status::Waiting;
         float fraction = -1.0f;
-        std::string detail = "等待中";
+        std::string detail = std::string(I18n::tr("instances.installer.detail_waiting"));
     };
 
     bool running();

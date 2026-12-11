@@ -1,6 +1,7 @@
 #include "app/system/Platform.h"
 #include "app/system/Pixels.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/win_util.hpp>
 
@@ -22,6 +23,7 @@
 #include <cwctype>
 #include <cstdio>
 #include <map>
+#include <string>
 
 namespace Platform {
 
@@ -146,12 +148,12 @@ namespace Platform {
             if (!CreateProcessW(nullptr, buffer.data(), nullptr, nullptr, FALSE,
                                 CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | (job ? CREATE_SUSPENDED : 0),
                                 block.data(), folder.empty() ? nullptr : folder.c_str(), &startup, &info)) {
-                error = "无法运行命令（错误 " + std::to_string(GetLastError()) + "）";
+                error = I18n::trf("system.platform.command.run_failed", GetLastError());
                 return nullptr;
             }
             if (job != nullptr &&
                 (!AssignProcessToJobObject(job, info.hProcess) || ResumeThread(info.hThread) == (DWORD) -1)) {
-                error = "无法准备命令进程（错误 " + std::to_string(GetLastError()) + "）";
+                error = I18n::trf("system.platform.command.prepare_failed", GetLastError());
                 TerminateProcess(info.hProcess, 1);
                 CloseHandle(info.hThread);
                 CloseHandle(info.hProcess);
@@ -358,7 +360,7 @@ namespace Platform {
         if (FAILED(result)) {
             char code[16];
             std::snprintf(code, sizeof(code), "%08lX", (unsigned long) result);
-            return std::string("无法创建快捷方式（0x") + code + "）";
+            return I18n::trf("system.platform.shortcut.create_failed_code", code);
         }
         return {};
     }
@@ -660,23 +662,23 @@ namespace Platform {
             const std::wstring policy = L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer";
             if (registryNumber(HKEY_CURRENT_USER, policy, L"NoRecycleFiles") != 0 ||
                 registryNumber(HKEY_LOCAL_MACHINE, policy, L"NoRecycleFiles") != 0) {
-                return "系统策略关闭了回收站";
+                return std::string(I18n::tr("system.platform.recycle.policy_disabled"));
             }
             std::wstring mount = mountOf(path);
             UINT type = mount.empty() ? DRIVE_UNKNOWN : GetDriveTypeW(mount.c_str());
             if (type == DRIVE_REMOTE) {
-                return "网络位置上的文件不能放入回收站";
+                return std::string(I18n::tr("system.platform.recycle.network_drive"));
             }
             if (type == DRIVE_REMOVABLE) {
-                return "可移动磁盘上的文件不能放入回收站";
+                return std::string(I18n::tr("system.platform.recycle.removable_drive"));
             }
             Bin bin = binOf(mount);
             if (bin.nuke) {
-                return "这个磁盘的回收站设置为不保留删除的文件";
+                return std::string(I18n::tr("system.platform.recycle.nuke_on_delete"));
             }
             if (bin.capacity > 0 && sizeOf(path, bin.capacity) > bin.capacity) {
                 tooLarge = true;
-                return "文件比回收站的容量还大";
+                return std::string(I18n::tr("system.platform.recycle.too_large"));
             }
             return {};
         }
@@ -684,21 +686,21 @@ namespace Platform {
         std::string failure(int code) {
             switch (code) {
                 case ERROR_FILE_NOT_FOUND:
-                case ERROR_PATH_NOT_FOUND: return "文件已不存在";
+                case ERROR_PATH_NOT_FOUND: return std::string(I18n::tr("system.platform.recycle.not_found"));
                 case ERROR_ACCESS_DENIED:
-                case 0x78: return "没有权限删除这个文件";
+                case 0x78: return std::string(I18n::tr("system.platform.recycle.access_denied"));
                 case ERROR_SHARING_VIOLATION:
-                case ERROR_LOCK_VIOLATION: return "文件正在被其他程序使用";
+                case ERROR_LOCK_VIOLATION: return std::string(I18n::tr("system.platform.recycle.in_use"));
                 case ERROR_CANCELLED:
-                case 0x75: return "操作已取消";
-                case 0x79: return "文件路径太深";
-                case 0x7C: return "文件路径无效";
-                case 0x81: return "文件名太长";
+                case 0x75: return std::string(I18n::tr("system.platform.recycle.cancelled"));
+                case 0x79: return std::string(I18n::tr("system.platform.recycle.path_too_deep"));
+                case 0x7C: return std::string(I18n::tr("system.platform.recycle.invalid_path"));
+                case 0x81: return std::string(I18n::tr("system.platform.recycle.name_too_long"));
                 default: break;
             }
-            char text[32];
-            std::snprintf(text, sizeof(text), "系统错误 0x%X", (unsigned) code);
-            return text;
+            char hex[16];
+            std::snprintf(hex, sizeof(hex), "%X", (unsigned) code);
+            return I18n::trf("system.platform.recycle.system_error", hex);
         }
 
         int shellDelete(const std::filesystem::path& path, FILEOP_FLAGS flags) {
@@ -722,7 +724,7 @@ namespace Platform {
         RecycleResult result;
         std::error_code error;
         if (path.empty() || !std::filesystem::exists(std::filesystem::symlink_status(path, error))) {
-            result.reason = "文件已不存在";
+            result.reason = I18n::tr("system.platform.recycle.not_found");
             return result;
         }
         result.reason = refusal(path, result.tooLarge);
@@ -794,6 +796,11 @@ namespace Platform {
     }
 
     std::optional<std::filesystem::path> pickFolder(const std::filesystem::path& initial, const wchar_t* title) {
+        std::wstring defaultTitle;
+        if (title == nullptr || *title == L'\0') {
+            defaultTitle = I18n::trw("system.platform.dialog.pick_game_dir");
+            title = defaultTitle.c_str();
+        }
         ComApartment com;
         std::optional<std::filesystem::path> picked;
         IFileOpenDialog* dialog = nullptr;
@@ -839,9 +846,11 @@ namespace Platform {
     }
 
     std::optional<std::filesystem::path> pickJava(const std::filesystem::path& initial) {
+        std::wstring title = I18n::trw("system.platform.dialog.pick_java");
+        std::wstring exeLabel = I18n::trw("system.platform.filter.executables");
         const COMDLG_FILTERSPEC filters[] = {{L"Java (java.exe, javaw.exe)", L"java.exe;javaw.exe"},
-                                             {L"程序 (*.exe)", L"*.exe"}};
-        return pickFile(initial, L"选择 Java", filters, 2);
+                                             {exeLabel.c_str(), L"*.exe"}};
+        return pickFile(initial, title.c_str(), filters, 2);
     }
 
     std::vector<std::filesystem::path> pickFiles(const std::filesystem::path& initial, const wchar_t* title,
@@ -854,7 +863,8 @@ namespace Platform {
             dialog->GetOptions(&options);
             dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT);
             dialog->SetTitle(title);
-            const COMDLG_FILTERSPEC filters[] = {{typeName, pattern}, {L"所有文件", L"*.*"}};
+            std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
+            const COMDLG_FILTERSPEC filters[] = {{typeName, pattern}, {allFiles.c_str(), L"*.*"}};
             dialog->SetFileTypes(2, filters);
             std::error_code error;
             if (!initial.empty() && std::filesystem::is_directory(initial, error)) {
@@ -910,53 +920,71 @@ namespace Platform {
 
     std::optional<std::filesystem::path> pickSaveFile(const std::filesystem::path& suggested, const wchar_t* title,
                                                       void* owner) {
-        const COMDLG_FILTERSPEC filters[] = {{L"日志文件 (*.log)", L"*.log"}, {L"文本文件 (*.txt)", L"*.txt"}};
+        std::wstring logLabel = I18n::trw("system.platform.filter.log_files");
+        std::wstring txtLabel = I18n::trw("system.platform.filter.text_files");
+        const COMDLG_FILTERSPEC filters[] = {{logLabel.c_str(), L"*.log"}, {txtLabel.c_str(), L"*.txt"}};
         return saveDialog(suggested, title, owner, filters, 2, L"log");
     }
 
     std::optional<std::filesystem::path> pickSaveAs(const std::filesystem::path& suggested) {
+        std::wstring title = I18n::trw("system.platform.dialog.save_as");
+        std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
         std::wstring extension = suggested.extension().wstring();
         if (!extension.empty()) {
             extension.erase(0, 1);
         }
         if (extension.empty()) {
-            const COMDLG_FILTERSPEC filters[] = {{L"所有文件", L"*.*"}};
-            return saveDialog(suggested, L"另存为", nullptr, filters, 1, L"");
+            const COMDLG_FILTERSPEC filters[] = {{allFiles.c_str(), L"*.*"}};
+            return saveDialog(suggested, title.c_str(), nullptr, filters, 1, L"");
         }
         std::wstring upper = extension;
         std::transform(upper.begin(), upper.end(), upper.begin(), [](wchar_t c) { return (wchar_t) towupper(c); });
-        std::wstring name = upper + L" 文件 (*." + extension + L")";
+        std::wstring name =
+                I18n::trwf("system.platform.filter.extension_file", wide_to_utf8(upper), wide_to_utf8(extension));
         std::wstring pattern = L"*." + extension;
-        const COMDLG_FILTERSPEC filters[] = {{name.c_str(), pattern.c_str()}, {L"所有文件", L"*.*"}};
-        return saveDialog(suggested, L"另存为", nullptr, filters, 2, extension.c_str());
+        const COMDLG_FILTERSPEC filters[] = {{name.c_str(), pattern.c_str()}, {allFiles.c_str(), L"*.*"}};
+        return saveDialog(suggested, title.c_str(), nullptr, filters, 2, extension.c_str());
     }
 
     std::optional<std::filesystem::path> pickShortcut(const std::filesystem::path& suggested) {
-        const COMDLG_FILTERSPEC filters[] = {{L"快捷方式 (*.lnk)", L"*.lnk"}};
-        return saveDialog(suggested, L"快捷方式保存位置", nullptr, filters, 1, L"lnk");
+        std::wstring title = I18n::trw("system.platform.dialog.save_shortcut");
+        std::wstring shortcutLabel = I18n::trw("system.platform.filter.shortcut_lnk");
+        const COMDLG_FILTERSPEC filters[] = {{shortcutLabel.c_str(), L"*.lnk"}};
+        return saveDialog(suggested, title.c_str(), nullptr, filters, 1, L"lnk");
     }
 
     std::optional<std::filesystem::path> pickIcon(const std::filesystem::path& initial) {
-        const COMDLG_FILTERSPEC filters[] = {{L"图标或图片", L"*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif"},
-                                             {L"所有文件", L"*.*"}};
-        return pickFile(initial, L"选择快捷方式图标", filters, 2);
+        std::wstring title = I18n::trw("system.platform.dialog.pick_icon");
+        std::wstring iconLabel = I18n::trw("system.platform.filter.icon_or_image");
+        std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
+        const COMDLG_FILTERSPEC filters[] = {{iconLabel.c_str(), L"*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif"},
+                                             {allFiles.c_str(), L"*.*"}};
+        return pickFile(initial, title.c_str(), filters, 2);
     }
 
     std::optional<std::filesystem::path> pickSavePack(const std::filesystem::path& suggested) {
-        const COMDLG_FILTERSPEC filters[] = {{L"Modrinth 整合包 (*.mrpack)", L"*.mrpack"}};
-        return saveDialog(suggested, L"导出整合包", nullptr, filters, 1, L"mrpack");
+        std::wstring title = I18n::trw("system.platform.dialog.export_modpack");
+        std::wstring packLabel = I18n::trw("system.platform.filter.mrpack");
+        const COMDLG_FILTERSPEC filters[] = {{packLabel.c_str(), L"*.mrpack"}};
+        return saveDialog(suggested, title.c_str(), nullptr, filters, 1, L"mrpack");
     }
 
     std::optional<std::filesystem::path> pickImage(const std::filesystem::path& initial) {
-        const COMDLG_FILTERSPEC filters[] = {{L"图片", L"*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp"},
-                                             {L"所有文件", L"*.*"}};
-        return pickFile(initial, L"选择背景图片", filters, 2);
+        std::wstring title = I18n::trw("system.platform.dialog.pick_background");
+        std::wstring imgLabel = I18n::trw("system.platform.filter.images");
+        std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
+        const COMDLG_FILTERSPEC filters[] = {{imgLabel.c_str(), L"*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp"},
+                                             {allFiles.c_str(), L"*.*"}};
+        return pickFile(initial, title.c_str(), filters, 2);
     }
 
     std::optional<std::filesystem::path> pickLogo(const std::filesystem::path& initial) {
-        const COMDLG_FILTERSPEC filters[] = {{L"图片", L"*.png;*.svg;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp"},
-                                             {L"所有文件", L"*.*"}};
-        return pickFile(initial, L"选择启动器标志", filters, 2);
+        std::wstring title = I18n::trw("system.platform.dialog.pick_logo");
+        std::wstring imgLabel = I18n::trw("system.platform.filter.images");
+        std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
+        const COMDLG_FILTERSPEC filters[] = {{imgLabel.c_str(), L"*.png;*.svg;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp"},
+                                             {allFiles.c_str(), L"*.*"}};
+        return pickFile(initial, title.c_str(), filters, 2);
     }
 
     std::optional<std::string> loadValue(const std::string& name) {
@@ -1049,10 +1077,10 @@ namespace Platform {
 
     std::string runCommand(const std::string& command, const Environment& environment,
                            const std::filesystem::path& directory, const std::function<bool()>& cancelled) {
-        if (cancelled && cancelled()) return "已取消";
+        if (cancelled && cancelled()) return std::string(I18n::tr("system.platform.command.cancelled"));
         HANDLE job = CreateJobObjectW(nullptr, nullptr);
         if (job == nullptr) {
-            return "无法创建命令任务（错误 " + std::to_string(GetLastError()) + "）";
+            return I18n::trf("system.platform.command.create_job_failed", GetLastError());
         }
         std::string error;
         HANDLE process = spawn(command, environment, directory, error, job);
@@ -1064,25 +1092,25 @@ namespace Platform {
             DWORD waited = WaitForSingleObject(process, 100);
             if (waited == WAIT_OBJECT_0) break;
             if (waited == WAIT_FAILED) {
-                error = "无法等待命令退出（错误 " + std::to_string(GetLastError()) + "）";
+                error = I18n::trf("system.platform.command.wait_failed", GetLastError());
                 TerminateJobObject(job, 1);
                 break;
             }
             if (cancelled && cancelled()) {
                 if (TerminateJobObject(job, 1)) {
                     WaitForSingleObject(process, 5000);
-                    error = "已取消";
+                    error = I18n::tr("system.platform.command.cancelled");
                 } else {
-                    error = "无法取消命令（错误 " + std::to_string(GetLastError()) + "）";
+                    error = I18n::trf("system.platform.command.cancel_failed", GetLastError());
                 }
                 break;
             }
         }
         DWORD code = 0;
         if (error.empty() && !GetExitCodeProcess(process, &code)) {
-            error = "无法读取命令退出代码（错误 " + std::to_string(GetLastError()) + "）";
+            error = I18n::trf("system.platform.command.read_exit_failed", GetLastError());
         } else if (error.empty() && code != 0) {
-            error = "命令执行失败（退出代码 " + std::to_string(code) + "）";
+            error = I18n::trf("system.platform.command.exit_failed", code);
         }
         CloseHandle(process);
         CloseHandle(job);

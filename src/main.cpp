@@ -25,6 +25,7 @@ int main() {
     if (std::optional<DiskScan::Helper> helper = DiskScan::helperArgument()) {
         return DiskScan::runHelper(*helper);
     }
+    Language::init();
     if (std::optional<int> code = Customization::command()) {
         return *code;
     }

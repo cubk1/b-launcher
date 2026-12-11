@@ -5,15 +5,17 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/format.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
 
 #include <core/base/json.hpp>
 
 #include <algorithm>
-#include <utility>
 #include <map>
 #include <set>
+#include <string>
+#include <utility>
 
 namespace CurseForge {
 
@@ -61,7 +63,8 @@ namespace CurseForge {
         }
 
         blb::result<json> api(const std::string& path, const std::string& body, blb::cancellation_token token) {
-            blb::error last = blb::make_error(blb::errc::network, "无法连接 CurseForge");
+            blb::error last = blb::make_error(blb::errc::network,
+                                              std::string(I18n::tr("downloads.curseforge.connect_failed")));
             for (const std::string& url : DownloadSources::provider()->resolve(std::string(API) + path)) {
                 blb::net::http_request request;
                 request.url = url;
@@ -88,7 +91,8 @@ namespace CurseForge {
                 }
                 json doc = json::parse(response->body, nullptr, false);
                 if (doc.is_discarded() || !doc.is_object()) {
-                    last = blb::make_error(blb::errc::parse, "CurseForge 返回的内容无效");
+                    last = blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("downloads.curseforge.invalid_response")));
                     continue;
                 }
                 return doc;
@@ -538,7 +542,7 @@ namespace CurseForge {
     Fetched fetchVersion(const std::string& fileId, blb::cancellation_token token) {
         Fetched out;
         if (!numeric(fileId)) {
-            out.error = "CurseForge 上找不到这个文件";
+            out.error = std::string(I18n::tr("downloads.curseforge.file_not_found"));
             return out;
         }
         json body = {{"fileIds", json::array({std::stoll(fileId)})}};
@@ -550,7 +554,7 @@ namespace CurseForge {
         out.versions = parseFiles(*doc);
         out.ok = !out.versions.empty();
         if (!out.ok) {
-            out.error = "CurseForge 上找不到这个文件";
+            out.error = std::string(I18n::tr("downloads.curseforge.file_not_found"));
         }
         return out;
     }

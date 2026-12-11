@@ -2,6 +2,7 @@
 #include "app/downloads/Addons.h"
 #include "app/downloads/Modrinth.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/modpack/modpack.hpp>
 
@@ -10,7 +11,8 @@ namespace blb = b_launcher_base;
 ModpackSetup ModpackSetup::fromFile(const std::filesystem::path& file, const blb::modpack::pack_manifest& manifest) {
     ModpackSetup setup;
     setup.title = manifest.name.empty() ? blb::path_to_utf8(file.stem()) : manifest.name;
-    setup.version = manifest.version.empty() ? std::string("未知") : manifest.version;
+    setup.version = manifest.version.empty() ? std::string(I18n::tr("instances.modpack_setup.unknown_version"))
+                                             : manifest.version;
     setup.minecraft = manifest.minecraft;
     for (const auto& loader : manifest.loaders) {
         setup.loaders.push_back(Installer::loaderName(loader.type) +

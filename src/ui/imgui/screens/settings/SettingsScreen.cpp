@@ -351,7 +351,7 @@ namespace SettingsScreen {
             }
             if (section == SECTION_OPTIONS) {
                 for (const GameOptions::OptionSpec& option : GameOptions::OPTIONS) {
-                    add(option.label);
+                    add(std::string(I18n::tr(option.label)));
                 }
             }
             return labels;

@@ -12,6 +12,8 @@
 #include "ui/imgui/widget/SelectWidget.h"
 #include "ui/imgui/widget/SliderWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <charconv>
 #include <memory>
 #include <string_view>
@@ -35,7 +37,7 @@ namespace GameOptionRows {
 
         void slider(const std::string& id, const std::filesystem::path& file, const Option& option, float rowY,
                     bool blocked) {
-            Page::label(option.label, rowY);
+            Page::label(std::string(I18n::tr(option.label)), rowY);
             std::string name = id + "#" + option.key;
             const Option* shown = &option;
             auto value = std::make_shared<NumberBinding>(
@@ -44,6 +46,9 @@ namespace GameOptionRows {
                         if (picked != GameOptions::value(file, shown->id)) store(file, shown->id, picked);
                     },
                     option.low, option.high, 1.0, option.unit);
+            if (option.unit != nullptr && *option.unit != '\0') {
+                value->unitKey(option.unit);
+            }
             float trackX = Page::controlRight() - TRACK_W;
             SliderWidget widget(name, value);
             widget.compactTrack(trackX, rowY + (Page::ROW_H - BAR_H) * 0.5f, TRACK_W);
@@ -53,7 +58,7 @@ namespace GameOptionRows {
 
         void scale(const std::string& id, const std::filesystem::path& file, float rowY, bool blocked) {
             const auto& option = GameOptions::OPTIONS.back();
-            Page::label(option.label, rowY);
+            Page::label(std::string(I18n::tr(option.label)), rowY);
             std::string name = id + "#guiScale";
             auto choice = std::make_shared<ModeBinding>(
                     name,

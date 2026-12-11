@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/base/i18n.hpp>
 #include <core/instance/instance_manager.hpp>
 
 #include <array>
@@ -60,9 +61,9 @@ namespace Instances {
     };
 
     inline constexpr std::array<IsolationOption, 3> ISOLATION_OPTIONS = {{
-            {blb::instance::isolation_mode::none, "不隔离"},
-            {blb::instance::isolation_mode::modded, "仅隔离 Mod 实例"},
-            {blb::instance::isolation_mode::all, "全部隔离"},
+            {blb::instance::isolation_mode::none, I18n::trKey("instances.isolation.none").data()},
+            {blb::instance::isolation_mode::modded, I18n::trKey("instances.isolation.modded").data()},
+            {blb::instance::isolation_mode::all, I18n::trKey("instances.isolation.all").data()},
     }};
 
     blb::instance::isolation_mode isolation();

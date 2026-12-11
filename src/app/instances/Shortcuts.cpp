@@ -7,6 +7,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/loader.hpp>
 #include <core/meta/game_layout.hpp>
@@ -133,7 +134,7 @@ namespace Shortcuts {
                                                        std::string& problem) {
             const Instances::Source* source = Instances::source(entry.source);
             if (source == nullptr) {
-                problem = "找不到实例所在的游戏目录";
+                problem = std::string(I18n::tr("instances.shortcuts.game_folder_not_found"));
                 return std::nullopt;
             }
             std::filesystem::path folder = blb::meta::game_layout(source->root).cache() / L"shortcuts";
@@ -149,7 +150,7 @@ namespace Shortcuts {
             auto made = blb::fs::create_directories(folder);
             auto written = made ? blb::fs::write_file_atomic(file, bytes) : made;
             if (!written) {
-                problem = "无法保存图标：" + written.err().message;
+                problem = I18n::trf("instances.shortcuts.save_icon_failed", written.err().message);
                 return std::nullopt;
             }
             return file;
@@ -169,7 +170,7 @@ namespace Shortcuts {
         const Instances::Entry entry = *found;
         const Draft draft = drafts[instanceKey];
         if (draft.icon == Icon::Custom && draft.custom.empty()) {
-            Instances::notify("先选择图标文件", true);
+            Instances::notify(std::string(I18n::tr("instances.shortcuts.pick_icon_first")), true);
             return false;
         }
         std::filesystem::path folder = lastFolder.empty() ? Platform::desktopDirectory() : lastFolder;
@@ -182,12 +183,13 @@ namespace Shortcuts {
         Platform::Shortcut shortcut;
         shortcut.file = *target;
         shortcut.arguments = "--launch \"" + entry.key + "\"" + (draft.headless ? " --headless" : "");
-        shortcut.description = "用 " + std::string(About::NAME) + " 启动 " + entry.info.id;
+        shortcut.description = I18n::trf("instances.shortcuts.description", About::NAME, entry.info.id);
         shortcut.relative = Platform::insideLauncher(*target);
         if (draft.icon != Icon::Launcher) {
             std::string bytes = iconBytes(entry, draft);
             if (bytes.empty()) {
-                Instances::notify("无法读取图标 " + Platform::display(draft.custom), true);
+                Instances::notify(I18n::trf("instances.shortcuts.read_icon_failed", Platform::display(draft.custom)),
+                                  true);
                 return false;
             }
             std::string problem;
@@ -203,9 +205,10 @@ namespace Shortcuts {
             Instances::notify(problem, true);
             return false;
         }
-        Instances::notify(std::string(shortcut.relative ? "已创建快捷方式（相对路径） " : "已创建快捷方式 ") +
-                                  Platform::display(*target),
-                          false);
+        Instances::notify(
+                I18n::trf(shortcut.relative ? "instances.shortcuts.created_relative" : "instances.shortcuts.created",
+                          Platform::display(*target)),
+                false);
         return true;
     }
 

@@ -5,6 +5,7 @@
 #include "app/system/Notices.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -177,7 +178,9 @@ namespace Mods {
         auto renamed = blb::modpack::set_mod_enabled(mod->info, enabled);
         if (!renamed) {
             Notices::add(Notices::Kind::Failed,
-                         (enabled ? "无法启用 " : "无法禁用 ") + mod->info.name + "：" + renamed.err().message, 5000);
+                         I18n::trf(enabled ? "instances.mods.enable_failed" : "instances.mods.disable_failed",
+                                   mod->info.name, renamed.err().message),
+                         5000);
             return;
         }
         mod->info.file = *renamed;
@@ -191,7 +194,7 @@ namespace Mods {
         Mod* mod = findMod(instanceKey, file);
         if (mod == nullptr) {
             Deletion::Outcome outcome;
-            outcome.reason = "找不到这个文件";
+            outcome.reason = std::string(I18n::tr("instances.mods.file_not_found"));
             return outcome;
         }
         std::string name = mod->info.name;
@@ -206,7 +209,8 @@ namespace Mods {
         list.serial++;
         checkDependencies(list);
         Notices::add(Notices::Kind::Done,
-                     outcome.recycled ? "已将 " + name + " 移到回收站" : "已永久删除 " + name, 2500);
+                     I18n::trf(outcome.recycled ? "instances.mods.recycled" : "instances.mods.deleted_permanent", name),
+                     2500);
         return outcome;
     }
 
@@ -238,19 +242,20 @@ namespace Mods {
                 }
                 auto copiedFile = blb::fs::copy_file(file, destination);
                 if (!copiedFile) {
-                    problem = blb::path_to_utf8(file.filename()) + "：" + copiedFile.err().message;
+                    problem = I18n::trf("instances.mods.copy_file_error", blb::path_to_utf8(file.filename()),
+                                        copiedFile.err().message);
                 } else {
                     copied++;
                 }
             }
             return [instanceKey, copied, problem, what, instanceName, mods, total = files.size()]() {
                 if (copied > 0) {
-                    Notices::add(Notices::Kind::Done,
-                                 "已添加 " + std::to_string(copied) + " 个" + what + "到 " + instanceName, 3000);
+                    Notices::add(Notices::Kind::Done, I18n::trf("instances.mods.added", copied, what, instanceName),
+                                 3000);
                 }
                 if (!problem.empty()) {
                     Notices::add(Notices::Kind::Failed,
-                                 std::to_string(total - copied) + " 个" + what + "添加失败：" + problem, 5000);
+                                 I18n::trf("instances.mods.add_failed", total - copied, what, problem), 5000);
                 }
                 if (mods && lists.count(instanceKey) != 0) {
                     scan(instanceKey);

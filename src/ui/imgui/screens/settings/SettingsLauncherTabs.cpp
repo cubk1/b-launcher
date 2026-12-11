@@ -252,7 +252,7 @@ namespace SettingsScreen::detail {
             y += Page::ROW_H;
 
             Page::label("账户头像", y);
-            static auto avatars = ModeBinding::mapped<Avatars::Style>(
+            static auto avatars = ModeBinding::mappedTranslated<Avatars::Style>(
                     "settings#avatars", Avatars::style, Avatars::setStyle,
                     optionPairs<Avatars::Style>(Avatars::STYLE_OPTIONS));
             select("settings#avatars", avatars, y, blocked);
@@ -520,9 +520,9 @@ namespace SettingsScreen::detail {
             for (const DownloadSources::KindOption& row : DownloadSources::KINDS) {
                 DownloadSources::Kind kind = row.kind;
                 std::string id = std::string("settings#source") + row.key;
-                Page::label(row.label, y);
+                Page::label(std::string(I18n::tr(row.label)), y);
                 select(id,
-                       ModeBinding::mapped<blb::net::source_order>(
+                       ModeBinding::mappedTranslated<blb::net::source_order>(
                                id, [kind] { return DownloadSources::order(kind); },
                                [kind](blb::net::source_order value) { DownloadSources::setOrder(kind, value); },
                                optionPairs<blb::net::source_order>(DownloadSources::ORDERS)),
@@ -699,7 +699,7 @@ namespace SettingsScreen::detail {
             y += Page::CAPTION_H;
             Page::card(y, (int) groups[g].size());
             for (const Features::Info* info : groups[g]) {
-                Page::label(info->label, y);
+                Page::label(std::string(I18n::tr(info->label)), y);
                 Features::Feature id = info->id;
                 if (Features::locked(id)) {
                     std::string tag = "已锁定";

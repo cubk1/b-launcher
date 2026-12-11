@@ -5,6 +5,7 @@
 #include "app/downloads/Recent.h"
 #include "app/system/AsyncTasks.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/loader.hpp>
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <string>
 
 namespace PackContents {
 
@@ -282,7 +284,8 @@ namespace PackContents {
         blb::result<Contents> read(const Addons::Version& version, blb::cancellation_token token) {
             const Addons::File* file = version.file();
             if (file == nullptr || file->url.empty()) {
-                return blb::make_error(blb::errc::not_found, "这个版本没有可下载的文件");
+                return blb::make_error(blb::errc::not_found,
+                                       std::string(I18n::tr("downloads.pack_contents.no_downloadable_file")));
             }
             BLB_TRY_ASSIGN(auto zip,
                            blb::modpack::remote_zip::open(Addons::fileUrls(file->url),
@@ -291,7 +294,8 @@ namespace PackContents {
                     : zip.find("manifest.json") != nullptr                 ? "manifest.json"
                                                                            : std::string();
             if (index.empty()) {
-                return blb::make_error(blb::errc::unsupported, "不是 Modrinth 或 CurseForge 格式的整合包");
+                return blb::make_error(blb::errc::unsupported,
+                                       std::string(I18n::tr("downloads.pack_contents.unsupported_format")));
             }
             BLB_TRY_ASSIGN(std::string text, zip.read(index, token));
             BLB_TRY_ASSIGN(auto manifest, blb::modpack::parse_pack_index(index, text));

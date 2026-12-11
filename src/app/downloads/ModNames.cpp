@@ -6,6 +6,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -169,11 +171,12 @@ namespace ModNames {
                 return response.err();
             }
             if (!response->ok()) {
-                return blb::make_error(blb::errc::http_status, "中文名服务返回 " + std::to_string(response->status));
+                return blb::make_error(blb::errc::http_status,
+                                       I18n::trf("downloads.mod_names.http_error", response->status));
             }
             json doc = json::parse(response->body, nullptr, false);
             if (doc.is_discarded() || !doc.is_object()) {
-                return blb::make_error(blb::errc::parse, "中文名服务返回的内容无效");
+                return blb::make_error(blb::errc::parse, std::string(I18n::tr("downloads.mod_names.invalid_response")));
             }
             return doc;
         }

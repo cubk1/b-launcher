@@ -23,6 +23,7 @@
 #include <core/auth/offline.hpp>
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/progress.hpp>
@@ -37,6 +38,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
 #include <map>
 #include <memory>
@@ -55,7 +57,13 @@ namespace Game {
         constexpr std::chrono::milliseconds WATCH_INTERVAL{250};
 
         const char* const NODES[] = {"auth", "integrity", "java", "natives", "command"};
-        const char* const LABELS[] = {"验证账户", "检查游戏文件", "准备 Java", "准备本地库", "运行启动前命令"};
+        constexpr std::string_view LABEL_KEYS[] = {
+                I18n::trKey("launch.game.step.auth"),
+                I18n::trKey("launch.game.step.integrity"),
+                I18n::trKey("launch.game.step.java"),
+                I18n::trKey("launch.game.step.natives"),
+                I18n::trKey("launch.game.step.command"),
+        };
         constexpr int NODE_COUNT = 5;
         std::atomic<bool> shuttingDown{false};
 
@@ -119,7 +127,7 @@ namespace Game {
             std::lock_guard<std::mutex> guard(live.stepLock);
             live.steps.clear();
             for (int i = 0; i < NODE_COUNT - (command ? 0 : 1); i++) {
-                live.steps.push_back(Step{LABELS[i], Step::Status::Waiting, std::string()});
+                live.steps.push_back(Step{std::string(I18n::tr(LABEL_KEYS[i])), Step::Status::Waiting, std::string()});
             }
         }
 
@@ -246,8 +254,8 @@ namespace Game {
             }
             GameLog::show(live.log);
             if (!Interface::crashed(report)) {
-                Notices::add(Notices::Kind::Failed, live.name + " 崩溃了（退出代码 " + Crashes::exitText(code) + "）",
-                             5000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("launch.game.crashed_notice", live.name, Crashes::exitText(code)), 5000);
                 Interface::showLog();
             }
         }
@@ -287,13 +295,18 @@ namespace Game {
                 std::string detail;
                 if (!event.finished) {
                     if (download && event.total_bytes > 0) {
-                        detail = "下载 " + megabytes(event.done_bytes) + "/" + megabytes(event.total_bytes) + " MB";
                         if (event.bytes_per_second > 0) {
-                            detail += "  " + megabytes((uint64_t) event.bytes_per_second) + " MB/s";
+                            detail = I18n::trf("launch.game.progress.download_bytes_speed",
+                                               megabytes(event.done_bytes), megabytes(event.total_bytes),
+                                               megabytes((uint64_t) event.bytes_per_second));
+                        } else {
+                            detail = I18n::trf("launch.game.progress.download_bytes", megabytes(event.done_bytes),
+                                               megabytes(event.total_bytes));
                         }
                     } else if (event.total_items > 0) {
-                        detail = (download ? "下载 " : "校验 ") + std::to_string(event.done_items) + "/" +
-                                std::to_string(event.total_items);
+                        detail = I18n::trf(download ? "launch.game.progress.download_items"
+                                                    : "launch.game.progress.verify_items",
+                                           event.done_items, event.total_items);
                     }
                 }
                 {
@@ -381,7 +394,7 @@ namespace Game {
                 live.state = State::Running;
                 live.since = Clock::now();
                 live.nextWatch = Clock::now() + WATCH_INTERVAL;
-                Notices::add(Notices::Kind::Done, "已启动 " + live.name, 2500);
+                Notices::add(Notices::Kind::Done, I18n::trf("launch.game.launched_notice", live.name), 2500);
                 if (quiet) {
                     return;
                 }
@@ -401,15 +414,15 @@ namespace Game {
             live.state = State::Idle;
             GameLog::finish(live.log);
             if (wasCancelled) {
-                GameLog::note(live.log, "已取消启动");
-                Notices::add(Notices::Kind::Info, "已取消启动", 2000);
+                GameLog::note(live.log, std::string(I18n::tr("launch.game.cancelled")));
+                Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.game.cancelled")), 2000);
             } else {
-                std::string reason = error.empty() ? std::string("游戏没有启动") : error;
-                GameLog::note(live.log, "启动失败：" + reason);
+                std::string reason = error.empty() ? std::string(I18n::tr("launch.game.not_started")) : error;
+                GameLog::note(live.log, I18n::trf("launch.game.launch_failed", reason));
                 if (noLogin) {
                     LoginCheck::report(live.key, live.name, live.accountKey, live.server, live.test, reason);
                 } else {
-                    Notices::add(Notices::Kind::Failed, "启动失败：" + reason, 5000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("launch.game.launch_failed", reason), 5000);
                 }
             }
         }
@@ -431,14 +444,14 @@ namespace Game {
             if (!live.postExit.empty()) {
                 std::string problem = Platform::startCommand(live.postExit, live.variables, live.commandDirectory);
                 if (!problem.empty()) {
-                    Notices::add(Notices::Kind::Failed, "退出后命令：" + problem, 5000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("launch.game.post_exit_failed", problem), 5000);
                 }
             }
             GameLog::note(live.log,
-                          live.killed ? std::string("游戏已被结束")
-                                      : "游戏已退出，退出代码 " + Crashes::exitText(code));
+                          live.killed ? std::string(I18n::tr("launch.game.killed_log"))
+                                      : I18n::trf("launch.game.exited_log", Crashes::exitText(code)));
             if (live.killed) {
-                Notices::add(Notices::Kind::Info, "已结束 " + live.name, 2000);
+                Notices::add(Notices::Kind::Info, I18n::trf("launch.game.killed_notice", live.name), 2000);
             } else {
                 crashed(live, code, pid);
             }
@@ -452,7 +465,7 @@ namespace Game {
             auto result = live.game.kill();
             if (!result) {
                 live.killed = false;
-                Notices::add(Notices::Kind::Failed, "无法结束游戏：" + result.err().message, 4000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("launch.game.kill_failed", result.err().message), 4000);
             }
             live.nextWatch = Clock::now();
         }
@@ -579,7 +592,7 @@ namespace Game {
     int launch(const std::string& target, bool test, const std::string& who, const std::string& server,
                bool offlineOnly) {
         if (ModManager::busy(target)) {
-            Instances::notify("模组正在更新，请稍后再启动游戏", true);
+            Instances::notify(std::string(I18n::tr("launch.game.mods_updating")), true);
             return 0;
         }
         const Instances::Entry* entry = Instances::find(target);
@@ -588,7 +601,8 @@ namespace Game {
             return 0;
         }
         if (!entry->info.valid) {
-            Instances::notify("无法启动 " + entry->info.id + "：" + entry->info.problem, true);
+            Instances::notify(I18n::trf("launch.game.cannot_launch_invalid", entry->info.id, entry->info.problem),
+                              true);
             return 0;
         }
         const std::string& login = entry->info.settings.login;
@@ -607,7 +621,7 @@ namespace Game {
                          [&](const Customization::Login& rule) {
                              return Accounts::matches(*account, rule.type, rule.server);
                          })) {
-            Instances::notify("这个启动器不允许用 " + Accounts::kindOf(*account) + " 账户启动游戏", true);
+            Instances::notify(I18n::trf("launch.game.login_type_disallowed", Accounts::kindOf(*account)), true);
             return 0;
         }
         const blb::auth::account* chosen = Accounts::current();
@@ -676,23 +690,23 @@ namespace Game {
         live.launched = blb::fs::mtime_now();
         settings.environment.insert(settings.environment.begin(), live.variables.begin(), live.variables.end());
 
-        int log = GameLog::begin(live.name + "（" + account->name + "）", logFor(target));
+        int log = GameLog::begin(I18n::trf("launch.game.log_title", live.name, account->name), logFor(target));
         live.log = log;
         lastLog[target] = log;
         GameLog::note(log,
-                      "正在启动 " + live.name + "（Minecraft " + entry->info.minecraft_version + "），账户 " +
-                              account->name + "（" + Accounts::kindOf(*account) + "）");
+                      I18n::trf("launch.game.starting_log", live.name, entry->info.minecraft_version, account->name,
+                                Accounts::kindOf(*account)));
         if (!patchJar.empty()) {
             GameLog::note(log,
-                          optionsFile.empty() ? std::string("已启用启动器补丁")
-                                              : "已启用启动器补丁，游戏设置保存在 " + optionsFile);
+                          optionsFile.empty() ? std::string(I18n::tr("launch.game.patch_enabled"))
+                                              : I18n::trf("launch.game.patch_enabled_options", optionsFile));
         }
         if (substituted && entry->info.settings.account.empty()) {
-            GameLog::note(log, "这个实例指定了登录方式，没有使用当前账户");
+            GameLog::note(log, std::string(I18n::tr("launch.game.substituted_account")));
         }
         if (alongside > 0) {
-            GameLog::note(log, "这个实例已有 " + std::to_string(alongside) + " 个在运行");
-            Notices::add(Notices::Kind::Info, live.name + " 已在运行", 4000);
+            GameLog::note(log, I18n::trf("launch.game.already_running_count", alongside));
+            Notices::add(Notices::Kind::Info, I18n::trf("launch.game.already_running_notice", live.name), 4000);
         }
         const std::optional<bool>& showLogs = entry->info.settings.show_logs;
         if (test || (!quiet && (showLogs ? *showLogs : LaunchDefaults::showLogs()))) {
@@ -708,7 +722,7 @@ namespace Game {
                 offline->skin_url = player.skin_url;
                 offline->xuid = player.xuid;
                 player = std::move(*offline);
-                GameLog::note(log, "已开启以离线模式启动，只使用账户的名字、UUID 和皮肤");
+                GameLog::note(log, std::string(I18n::tr("launch.game.offline_mode_note")));
             }
         }
         std::shared_ptr<blb::auth::microsoft_authenticator> authenticator = Accounts::authenticator(player);
@@ -729,7 +743,7 @@ namespace Game {
                 if (!patchJar.empty()) {
                     std::string problem = Patches::extract(patchJar);
                     if (!problem.empty()) {
-                        throw std::runtime_error("无法准备启动器补丁：" + problem);
+                        throw std::runtime_error(I18n::trf("launch.game.patch_prepare_failed", problem));
                     }
                     std::string warning = Patches::resolve(patchPlan, token);
                     if (!warning.empty()) {
@@ -772,7 +786,7 @@ namespace Game {
                 } else {
                     GameLog::conceal(log, ready->account.access_token);
                     std::string java = blb::path_to_utf8(ready->java.executable);
-                    GameLog::note(log, "Java：" + java + "（" + ready->java.version + "）");
+                    GameLog::note(log, I18n::trf("launch.game.java_used", java, ready->java.version));
                     ready->command.environment.insert(ready->command.environment.begin(), {"INST_JAVA", java});
                     // The Java list is also for loader installs, which do not use the instance wrapper.
                     bool standalone = settings.wrapper.empty() || blb::runs_generic_binaries() ||
@@ -802,7 +816,7 @@ namespace Game {
                         }
                         sink.on_stage("command", error.empty() && !token.is_cancelled() ? "done" : "failed");
                         if (!error.empty()) {
-                            error = "启动前命令：" + error;
+                            error = I18n::trf("launch.game.pre_launch_failed", error);
                         }
                     }
                     if (token.is_cancelled()) {

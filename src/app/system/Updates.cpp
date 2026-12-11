@@ -8,12 +8,13 @@
 #include "app/system/Notices.h"
 
 #include <core/base/cancellation.hpp>
-#include <core/network/http_client.hpp>
-
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
+#include <core/network/http_client.hpp>
 
 #include <algorithm>
 #include <chrono>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -85,7 +86,7 @@ namespace Updates {
             if (!done.ok) {
                 current = State::Failed;
                 if (notifyFailure) {
-                    Notices::add(Notices::Kind::Failed, "检查更新失败：" + done.error, 5000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("system.updates.check_failed", done.error), 5000);
                 }
                 return;
             }
@@ -93,7 +94,7 @@ namespace Updates {
             downloadUrl = done.url.empty() ? std::string(About::RELEASES_URL) : done.url;
             current = newer(done.version, About::VERSION) ? State::Available : State::Latest;
             if (current == State::Available && notifyFound) {
-                Notices::add(Notices::Kind::Info, "发现新版本 v" + latestVersion + "，可在 设置 → 关于 中下载", 6000);
+                Notices::add(Notices::Kind::Info, I18n::trf("system.updates.available_notice", latestVersion), 6000);
             }
         }
     }
@@ -128,7 +129,7 @@ namespace Updates {
                 nlohmann::json doc = nlohmann::json::parse(response->body, nullptr, false);
                 fetched.version = doc.is_object() ? blb::json_text(doc, "latest_version") : std::string();
                 if (fetched.version.empty()) {
-                    fetched.error = "更新信息无法识别";
+                    fetched.error = I18n::tr("system.updates.invalid_info");
                 } else {
                     fetched.ok = true;
                     fetched.url = blb::json_text(doc, "download_url");

@@ -57,7 +57,7 @@ namespace SettingsScreen::detail {
 
         void instanceRows(float y, bool blocked) {
             Page::label("默认版本隔离", y);
-            static auto isolation = ModeBinding::mapped<blb::instance::isolation_mode>(
+            static auto isolation = ModeBinding::mappedTranslated<blb::instance::isolation_mode>(
                     "settings#isolation", Instances::isolation, Instances::setIsolation,
                     optionPairs<blb::instance::isolation_mode>(Instances::ISOLATION_OPTIONS));
             select("settings#isolation", isolation, y, blocked);
@@ -81,14 +81,14 @@ namespace SettingsScreen::detail {
 
         void launchRows(float y, bool blocked) {
             Page::label("默认游戏语言", y);
-            static auto language = ModeBinding::mapped<LaunchDefaults::Language>(
+            static auto language = ModeBinding::mappedTranslated<LaunchDefaults::Language>(
                     "settings#language", LaunchDefaults::language, LaunchDefaults::setLanguage,
                     optionPairs<LaunchDefaults::Language>(LaunchDefaults::LANGUAGE_OPTIONS));
             select("settings#language", language, y, blocked);
             y += Page::ROW_H;
 
             Page::label("垃圾回收器", y);
-            static auto gc = ModeBinding::mapped<blb::launch::gc_mode>(
+            static auto gc = ModeBinding::mappedTranslated<blb::launch::gc_mode>(
                     "settings#gc", LaunchDefaults::gc, LaunchDefaults::setGc,
                     optionPairs<blb::launch::gc_mode>(LaunchDefaults::GC_OPTIONS));
             select("settings#gc", gc, y, blocked);
@@ -405,7 +405,7 @@ namespace SettingsScreen::detail {
         std::shared_ptr<ModeBinding> patchChoice(std::string key,
                                                  std::vector<std::pair<std::string, std::string>> options) {
             std::string fallback = options.empty() ? std::string() : options.front().second;
-            return ModeBinding::mapped<std::string>(
+            return ModeBinding::mappedTranslated<std::string>(
                     patchId(key.c_str()), [key] { return Patches::value(key); },
                     [key](const std::string& value) { Patches::setValue(key, value); }, std::move(options),
                     std::move(fallback));

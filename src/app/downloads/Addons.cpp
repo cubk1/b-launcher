@@ -13,6 +13,7 @@
 #include "app/system/CallbackQueue.h"
 
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 #include <core/network/http_client.hpp>
 
 #if defined(_WIN32)
@@ -29,11 +30,11 @@
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
-#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -279,15 +280,25 @@ namespace Addons {
     }
 
     std::string count(long long value) {
-        char text[32];
-        if (value >= 100000000LL) {
-            std::snprintf(text, sizeof(text), "%.1f亿", value / 100000000.0);
-        } else if (value >= 10000LL) {
-            std::snprintf(text, sizeof(text), "%.1f万", value / 10000.0);
-        } else {
-            std::snprintf(text, sizeof(text), "%lld", value);
+        if (I18n::current_locale().starts_with("zh")) {
+            if (value >= 100000000LL) {
+                return I18n::trf("downloads.count.hundred_million", value / 100000000.0);
+            }
+            if (value >= 10000LL) {
+                return I18n::trf("downloads.count.ten_thousand", value / 10000.0);
+            }
+            return std::to_string(value);
         }
-        return text;
+        if (value >= 1000000000LL) {
+            return I18n::trf("downloads.count.billion", value / 1000000000.0);
+        }
+        if (value >= 1000000LL) {
+            return I18n::trf("downloads.count.million", value / 1000000.0);
+        }
+        if (value >= 1000LL) {
+            return I18n::trf("downloads.count.thousand", value / 1000.0);
+        }
+        return std::to_string(value);
     }
 
     std::vector<std::string> fileUrls(const std::string& url) {

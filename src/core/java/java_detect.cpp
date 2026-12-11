@@ -1,5 +1,6 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/log.hpp>
 #include <core/base/process.hpp>
 #include <core/base/strings.hpp>
@@ -259,8 +260,8 @@ error
 needs_nix_ld (const std::filesystem::path &executable)
 {
   return make_error (errc::java_not_found,
-                     sformat ("NixOS 需要 nix-ld 才能运行 {}",
-                              path_to_utf8 (executable)));
+                     i18n::trf ("core.java.nixos_needs_nix_ld",
+                                path_to_utf8 (executable)));
 }
 
 result<java_installation>

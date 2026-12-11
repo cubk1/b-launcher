@@ -3,7 +3,7 @@
 #include "app/system/PlatformPosix.h"
 
 #include <core/base/fs.hpp>
-
+#include <core/base/i18n.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
 
@@ -19,6 +19,7 @@
 #include <ctime>
 #include <fstream>
 #include <sstream>
+#include <string>
 
 namespace Platform {
 
@@ -208,7 +209,7 @@ namespace Platform {
                                                                                   EmbeddedIcons::logoSvgSize))
                                     : made;
                 if (!written) {
-                    return "无法保存快捷方式图标";
+                    return std::string(I18n::tr("system.platform.shortcut.save_icon_failed"));
                 }
             }
         }
@@ -241,7 +242,7 @@ namespace Platform {
                 "\nIcon=" + desktopValue(blb::path_to_utf8(icon)) + "\nTerminal=false\nCategories=Game;\n";
         auto written = blb::fs::write_file_atomic(file, text);
         if (!written) {
-            return "无法创建快捷方式：" + written.err().message;
+            return I18n::trf("system.platform.shortcut.create_failed_reason", written.err().message);
         }
         std::error_code error;
         std::filesystem::permissions(file,
@@ -319,7 +320,7 @@ namespace Platform {
         RecycleResult result;
         std::error_code error;
         if (path.empty() || !std::filesystem::exists(std::filesystem::symlink_status(path, error))) {
-            result.reason = "文件已不存在";
+            result.reason = I18n::tr("system.platform.recycle.not_found");
             return result;
         }
         if (recycle(path)) {
@@ -327,7 +328,7 @@ namespace Platform {
             return result;
         }
         result.refused = true;
-        result.reason = "无法移到系统回收站，可能是没有操作权限，或文件所在的磁盘不支持回收站";
+        result.reason = I18n::tr("system.platform.recycle.posix_failed");
         return result;
     }
 

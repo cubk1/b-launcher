@@ -1,6 +1,7 @@
 #include "app/system/ServerStatus.h"
 
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 #include <core/network/server_ping.hpp>
 
 #include <chrono>
@@ -8,6 +9,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -42,11 +44,11 @@ namespace ServerStatus {
 
         std::string describe(const blb::error& error) {
             switch (error.code) {
-                case blb::errc::invalid_argument: return "服务器地址无效";
-                case blb::errc::not_found: return "找不到这个服务器";
-                case blb::errc::timeout: return "连接超时";
-                case blb::errc::parse: return "服务器响应无法识别";
-                default: return "无法连接到服务器";
+                case blb::errc::invalid_argument: return std::string(I18n::tr("system.server_status.invalid_address"));
+                case blb::errc::not_found: return std::string(I18n::tr("system.server_status.not_found"));
+                case blb::errc::timeout: return std::string(I18n::tr("system.server_status.timeout"));
+                case blb::errc::parse: return std::string(I18n::tr("system.server_status.invalid_response"));
+                default: return std::string(I18n::tr("system.server_status.connect_failed"));
             }
         }
 

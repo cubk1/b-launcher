@@ -11,6 +11,8 @@
 #include "ui/exui/widgets/Label.h"
 #include "ui/exui/widgets/Slider.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 
 namespace ForgottenMelody {
@@ -18,7 +20,7 @@ namespace ForgottenMelody {
         m_paints = true;
         uint32_t nextSliderId = 1;
         for (const auto& spec : GameOptions::OPTIONS) {
-            auto* label = &Add<exui::Label>(0, 0, 0, 0, Platform::widen(spec.label));
+            auto* label = &Add<exui::Label>(0, 0, 0, 0, I18n::trw(spec.label));
             if (spec.id == GameOptions::Option::GuiScale) {
                 scaleLabel = label;
                 continue;
@@ -32,7 +34,7 @@ namespace ForgottenMelody {
             sliderRows.push_back(SliderRow{spec.id, spec.unit, label, slider, valueLabel});
             slider->OnChanged = [this, rowIndex](int value) {
                 const SliderRow& row = sliderRows[rowIndex];
-                row.value->SetCaption(std::to_wstring(value) + Platform::widen(row.unit));
+                row.value->SetCaption(std::to_wstring(value) + (!row.unit.empty() ? I18n::trw(row.unit) : L""));
             };
             slider->OnCommit = [this, id = spec.id](int value) { Save(id, value); };
         }
@@ -70,7 +72,8 @@ namespace ForgottenMelody {
             if (!enabled) slider.CancelInteraction();
             if (slider.IsEnabled() != enabled) slider.SetEnabled(enabled);
             if (!slider.IsDragging()) slider.SetPosition(GameOptions::value(file, row.option));
-            std::wstring text = std::to_wstring(slider.GetPosition()) + Platform::widen(row.unit);
+            std::wstring text =
+                    std::to_wstring(slider.GetPosition()) + (!row.unit.empty() ? I18n::trw(row.unit) : L"");
             if (row.value->GetCaption() != text) row.value->SetCaption(text);
         }
         int current = GameOptions::value(file, GameOptions::Option::GuiScale);

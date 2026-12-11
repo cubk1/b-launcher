@@ -1,6 +1,7 @@
 #include "app/system/Platform.h"
 #include "app/system/PlatformPosix.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
 
@@ -11,6 +12,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace Platform {
 
@@ -80,7 +82,7 @@ namespace Platform {
     }
 
     std::string createShortcut(const Shortcut&) {
-        return "这个系统不支持创建快捷方式";
+        return std::string(I18n::tr("system.platform.shortcut.unsupported"));
     }
 
     Memory memory() {

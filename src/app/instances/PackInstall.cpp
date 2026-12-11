@@ -7,6 +7,7 @@
 #include "app/system/Customization.h"
 #include "app/system/Notices.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
@@ -37,23 +38,27 @@ namespace PackInstall {
             std::filesystem::path folder = blb::launcher_data_directory() / "customize";
             std::filesystem::path packName = blb::path_from_utf8(Customization::modpack()).filename();
             if (packName.empty()) {
-                Notices::add(Notices::Kind::Failed, "定制包里缺少整合包 " + Customization::modpack(), 5000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("instances.pack_install.missing_modpack", Customization::modpack()), 5000);
                 return;
             }
             std::filesystem::path file = folder / packName;
             if (!Customization::extract(Customization::modpack(), file)) {
-                Notices::add(Notices::Kind::Failed, "定制包里缺少整合包 " + Customization::modpack(), 5000);
+                Notices::add(Notices::Kind::Failed,
+                             I18n::trf("instances.pack_install.missing_modpack", Customization::modpack()), 5000);
                 return;
             }
             auto manifest = blb::modpack::read_modpack(file);
             if (!manifest) {
-                Notices::add(Notices::Kind::Failed, "无法识别定制包里的整合包", 5000);
+                Notices::add(Notices::Kind::Failed,
+                             std::string(I18n::tr("instances.pack_install.unrecognized_modpack")), 5000);
                 return;
             }
             ModpackSetup setup = ModpackSetup::fromFile(file, *manifest);
             const Instances::Source* source = Instances::installSource(std::string());
             if (source == nullptr) {
-                Notices::add(Notices::Kind::Failed, "没有可以安装整合包的游戏目录", 5000);
+                Notices::add(Notices::Kind::Failed, std::string(I18n::tr("instances.pack_install.no_game_folder")),
+                             5000);
                 return;
             }
             std::string problem = setup.pack.multimc ? Instances::checkId(source->key, name)
@@ -62,7 +67,7 @@ namespace PackInstall {
             Installer::startModpack(source->key, setup.pack, id);
             Config::data()["packModpackDone"] = true;
             Config::save();
-            Notices::add(Notices::Kind::Info, "正在安装整合包 " + id, 4000);
+            Notices::add(Notices::Kind::Info, I18n::trf("instances.pack_install.installing", id), 4000);
         }
     }
 

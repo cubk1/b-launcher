@@ -1,6 +1,8 @@
 #include "app/system/PclThemes.h"
 #include "app/system/Notices.h"
 
+#include <core/base/i18n.hpp>
+
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -14,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #pragma comment(lib, "advapi32.lib")
@@ -193,29 +196,32 @@ namespace PclThemes {
 
     void unlock() {
         current = Status();
-        auto fail = [](const char* message) {
+        auto fail = [](std::string_view message) {
             current.state = State::Failed;
             current.error = message;
             Notices::add(Notices::Kind::Failed,
-                         "解锁失败：" + (current.error.empty() ? std::string("未知错误") : current.error), 5000);
+                         I18n::trf("system.pcl_themes.unlock_failed",
+                                   current.error.empty() ? I18n::tr("system.pcl_themes.unknown_error")
+                                                         : std::string_view(current.error)),
+                         5000);
         };
         std::string id = hardwareId();
         if (id.empty()) {
-            fail("无法获取 PCL 识别码，请确保 PCL 已经运行过至少一次");
+            fail(I18n::tr("system.pcl_themes.no_hardware_id"));
             return;
         }
         current.id = id;
         std::string value = secretEncrypt("0|1|2|3|4|5|6|7|8|9|10|11|12|13|14", "PCL" + id);
         if (value.empty()) {
-            fail("加密失败");
+            fail(I18n::tr("system.pcl_themes.encrypt_failed"));
             return;
         }
         if (!writeReg("UiLauncherThemeHide2", value)) {
-            fail("写入注册表失败");
+            fail(I18n::tr("system.pcl_themes.write_registry_failed"));
             return;
         }
         writeReg("HintBuy", "True");
         current.state = State::Done;
-        Notices::add(Notices::Kind::Done, "PCL 主题已解锁，重启 PCL 后生效", 4000);
+        Notices::add(Notices::Kind::Done, std::string(I18n::tr("system.pcl_themes.unlocked")), 4000);
     }
 }

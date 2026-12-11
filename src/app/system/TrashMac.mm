@@ -1,6 +1,10 @@
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
+
 #include <Foundation/Foundation.h>
+
+#include <string>
 
 namespace Platform {
 
@@ -27,7 +31,7 @@ namespace Platform {
         RecycleResult result;
         std::error_code error;
         if (path.empty() || !std::filesystem::exists(std::filesystem::symlink_status(path, error))) {
-            result.reason = "文件已不存在";
+            result.reason = I18n::tr("system.platform.recycle.not_found");
             return result;
         }
         if (recycle(path)) {
@@ -35,7 +39,7 @@ namespace Platform {
             return result;
         }
         result.refused = true;
-        result.reason = "无法移到系统回收站，可能是没有操作权限，或文件所在的磁盘不支持回收站";
+        result.reason = I18n::tr("system.platform.recycle.posix_failed");
         return result;
     }
 

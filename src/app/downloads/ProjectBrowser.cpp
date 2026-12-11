@@ -3,9 +3,14 @@
 #include "app/downloads/ProjectInstaller.h"
 #include "app/instances/Instances.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
 #include <map>
 #include <string>
+#include <string_view>
 
 namespace ProjectBrowser {
 
@@ -94,14 +99,37 @@ namespace ProjectBrowser {
 
     const std::vector<SortOption>& sorts(Addons::Source source) {
         using Addons::Sort;
-        static const std::vector<SortOption> modrinth = {
-                {Sort::Relevance, "相关度"}, {Sort::Downloads, "下载量"}, {Sort::Follows, "关注数"},
-                {Sort::Newest, "最新发布"}, {Sort::Updated, "最近更新"},
+        struct SortDef {
+            Sort sort;
+            std::string_view key;
         };
-        static const std::vector<SortOption> curseforge = {
-                {Sort::Popularity, "热门"}, {Sort::Downloads, "下载量"}, {Sort::Updated, "最近更新"},
-                {Sort::Newest, "最新发布"}, {Sort::Name, "名称"},
+        static constexpr SortDef MODRINTH_DEFS[] = {
+                {Sort::Relevance, I18n::trKey("downloads.sort.relevance")},
+                {Sort::Downloads, I18n::trKey("downloads.sort.downloads")},
+                {Sort::Follows, I18n::trKey("downloads.sort.follows")},
+                {Sort::Newest, I18n::trKey("downloads.sort.newest")},
+                {Sort::Updated, I18n::trKey("downloads.sort.updated")},
         };
+        static constexpr SortDef CURSEFORGE_DEFS[] = {
+                {Sort::Popularity, I18n::trKey("downloads.sort.popularity")},
+                {Sort::Downloads, I18n::trKey("downloads.sort.downloads")},
+                {Sort::Updated, I18n::trKey("downloads.sort.updated")},
+                {Sort::Newest, I18n::trKey("downloads.sort.newest")},
+                {Sort::Name, I18n::trKey("downloads.sort.name")},
+        };
+        static std::uint64_t localeGen = 0;
+        static std::vector<SortOption> modrinth(std::size(MODRINTH_DEFS));
+        static std::vector<SortOption> curseforge(std::size(CURSEFORGE_DEFS));
+        std::uint64_t current = I18n::generation();
+        if (localeGen != current) {
+            localeGen = current;
+            for (size_t i = 0; i < std::size(MODRINTH_DEFS); ++i) {
+                modrinth[i] = {MODRINTH_DEFS[i].sort, I18n::tr(MODRINTH_DEFS[i].key).data()};
+            }
+            for (size_t i = 0; i < std::size(CURSEFORGE_DEFS); ++i) {
+                curseforge[i] = {CURSEFORGE_DEFS[i].sort, I18n::tr(CURSEFORGE_DEFS[i].key).data()};
+            }
+        }
         return source == Addons::Source::CurseForge ? curseforge : modrinth;
     }
 
@@ -175,10 +203,25 @@ namespace ProjectBrowser {
 
     const std::vector<SortOption>& sorts() {
         using Addons::Sort;
-        static const std::vector<SortOption> common = {
-                {Sort::Relevance, "相关度"}, {Sort::Downloads, "下载量"}, {Sort::Updated, "最近更新"},
-                {Sort::Newest, "最新发布"},
+        struct SortDef {
+            Sort sort;
+            std::string_view key;
         };
+        static constexpr SortDef COMMON_DEFS[] = {
+                {Sort::Relevance, I18n::trKey("downloads.sort.relevance")},
+                {Sort::Downloads, I18n::trKey("downloads.sort.downloads")},
+                {Sort::Updated, I18n::trKey("downloads.sort.updated")},
+                {Sort::Newest, I18n::trKey("downloads.sort.newest")},
+        };
+        static std::uint64_t localeGen = 0;
+        static std::vector<SortOption> common(std::size(COMMON_DEFS));
+        std::uint64_t current = I18n::generation();
+        if (localeGen != current) {
+            localeGen = current;
+            for (size_t i = 0; i < std::size(COMMON_DEFS); ++i) {
+                common[i] = {COMMON_DEFS[i].sort, I18n::tr(COMMON_DEFS[i].key).data()};
+            }
+        }
         return common;
     }
 
@@ -262,9 +305,16 @@ namespace ProjectBrowser {
 
     const std::vector<MergedCategory>& categories(const std::vector<Addons::Source>& sources, Addons::Kind kind) {
         using Addons::Source;
+        struct CachedCategories {
+            bool complete = false;
+            std::uint64_t localeGeneration = 0;
+            std::vector<MergedCategory> list;
+        };
         static const std::vector<MergedCategory> none;
-        // The lists are loaded once, so a complete answer is kept for good; while they arrive it is rebuilt instead.
-        static std::map<std::string, std::pair<bool, std::vector<MergedCategory>>> cache;
+        // The lists are loaded once, so a complete answer is kept until the locale changes; while they arrive it is
+        // rebuilt instead.
+        static std::map<std::string, CachedCategories> cache;
+        std::uint64_t localeGen = I18n::generation();
         std::string key = std::to_string((int) kind);
         bool complete = true;
         for (Source source : sources) {
@@ -272,8 +322,8 @@ namespace ProjectBrowser {
             complete = complete && (!supports(source, kind) || !Addons::categories(source, kind).empty());
         }
         auto cached = cache.find(key);
-        if (cached != cache.end() && cached->second.first) {
-            return cached->second.second;
+        if (cached != cache.end() && cached->second.complete && cached->second.localeGeneration == localeGen) {
+            return cached->second.list;
         }
         // Modrinth first, so its grouping and labels win, then the CurseForge rows it does not have.
         std::vector<MergedCategory> out;
@@ -318,8 +368,9 @@ namespace ProjectBrowser {
             return none;
         }
         auto& kept = cache[key];
-        kept.first = complete;
-        kept.second = std::move(out);
-        return kept.second;
+        kept.complete = complete;
+        kept.localeGeneration = localeGen;
+        kept.list = std::move(out);
+        return kept.list;
     }
 }

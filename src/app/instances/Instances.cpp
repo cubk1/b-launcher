@@ -9,6 +9,7 @@
 
 #include <core/base/hash.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/instance/loader_editor.hpp>
@@ -60,6 +61,7 @@ namespace Instances {
         bool stopping = false;
 
         std::vector<Source> roots;
+        uint64_t labelGeneration = 0;
         std::set<std::string> hiddenKeys;
         blb::instance::isolation_mode mode = blb::instance::isolation_mode::modded;
         std::vector<Entry> entries;
@@ -265,7 +267,7 @@ namespace Instances {
         void saveOrder() {
             Config::data()[ORDER] = arranged;
             if (!Config::save()) {
-                notify("无法保存启动器配置", true);
+                notify(std::string(I18n::tr("instances.error.save_config")), true);
             }
         }
 
@@ -336,7 +338,7 @@ namespace Instances {
                         if (failed) {
                             failed(text);
                         } else {
-                            notify("操作失败：" + text, true);
+                            notify(I18n::trf("instances.error.operation_failed", text), true);
                         }
                     };
                 }
@@ -356,9 +358,9 @@ namespace Instances {
                 }
             }
             if (found.size() == 1) {
-                notify("发现新实例 " + found.front() + "，已加入列表", false);
+                notify(I18n::trf("instances.announce.one", found.front()), false);
             } else if (found.size() > 1) {
-                notify("发现 " + std::to_string(found.size()) + " 个新实例，已加入列表", false);
+                notify(I18n::trf("instances.announce.many", found.size()), false);
             }
         }
 
@@ -373,7 +375,7 @@ namespace Instances {
         void scanFailed(const std::string& error) {
             --scansInFlight;
             scanned = true;
-            notify("读取实例失败：" + error, true);
+            notify(I18n::trf("instances.error.scan_failed", error), true);
         }
 
         void loadConfig() {
@@ -407,7 +409,7 @@ namespace Instances {
             doc["isolation"] = std::string(blb::instance::isolation_name(mode));
             doc["selectedInstance"] = selection;
             if (!Config::save()) {
-                notify("无法保存启动器配置", true);
+                notify(std::string(I18n::tr("instances.error.save_config")), true);
             }
         }
 
@@ -448,7 +450,7 @@ namespace Instances {
             }
             Config::data()[FOLDERS] = list;
             if (!Config::save()) {
-                notify("无法保存启动器配置", true);
+                notify(std::string(I18n::tr("instances.error.save_config")), true);
             }
         }
 
@@ -493,7 +495,7 @@ namespace Instances {
             Config::data()[FOLDER_ORDER] = keys;
             Config::data()[HIDDEN] = std::vector<std::string>(hiddenKeys.begin(), hiddenKeys.end());
             if (!Config::save()) {
-                notify("无法保存启动器配置", true);
+                notify(std::string(I18n::tr("instances.error.save_config")), true);
             }
         }
 
@@ -542,7 +544,7 @@ namespace Instances {
             auto saved = managerFor(pending.root).save_settings(pending.id, pending.settings);
             if (!saved) {
                 if (!pending.failed) {
-                    notify("保存 " + pending.id + " 的设置失败，将自动重试：" + saved.err().message, true);
+                    notify(I18n::trf("instances.error.save_settings_retry", pending.id, saved.err().message), true);
                 }
                 pending.failed = true;
             } else {
@@ -671,8 +673,29 @@ namespace Instances {
             sortEntries();
         }
 
-        void operate(const std::string& key, const std::string& activity, const std::string& success,
-                     const std::string& failure,
+        void syncSourceLabels() {
+            uint64_t current = I18n::generation();
+            if (labelGeneration == current) {
+                return;
+            }
+            labelGeneration = current;
+            for (Source& source : roots) {
+                if (source.custom) {
+                    continue;
+                }
+                if (source.key == "local") {
+                    source.label = std::string(I18n::tr("instances.source.local"));
+                }
+#if !defined(_WIN32)
+                else if (source.key == "appdata") {
+                    source.label = std::string(I18n::tr("instances.source.default"));
+                }
+#endif
+            }
+        }
+
+        void operate(const std::string& key, std::string_view statusKey, std::string_view activityKey,
+                     const std::string& success, std::string_view failureKey,
                      std::function<blb::result<void>(const blb::instance::instance_manager&, const std::string& id)>
                              operation,
                      Done done) {
@@ -680,13 +703,13 @@ namespace Instances {
             const Source* from = entry != nullptr ? sourceMutable(entry->source) : nullptr;
             if (from == nullptr) {
                 if (done) {
-                    done("找不到这个实例");
+                    done(std::string(I18n::tr("instances.error.not_found")));
                 }
                 return;
             }
             flushSaves();
             if (pendingSaves.contains(key)) {
-                std::string error = "实例设置尚未保存，请稍后再试";
+                std::string error = std::string(I18n::tr("instances.error.settings_pending"));
                 notify(error, true);
                 if (done) done(error);
                 return;
@@ -697,14 +720,15 @@ namespace Instances {
             blb::instance::isolation_mode isolation = mode;
             uint64_t revision = settingsRevision;
             running++;
-            activityText = activity + " " + id;
-            operating[key] = activity;
+            activityText = I18n::trf(activityKey, id);
+            operating[key] = std::string(I18n::tr(statusKey));
             std::string notice = Notices::live(Notices::Kind::Info, activityText);
-            submit([key, with, id, all, isolation, revision, success, failure, notice, operation, done]() -> Continuation {
+            submit([key, with, id, all, isolation, revision, success, failureKey, notice, operation,
+                    done]() -> Continuation {
                 blb::result<void> outcome = operation(with, id);
                 std::string error = outcome ? std::string() : outcome.err().message;
                 Scan fresh = scan(all, isolation, revision);
-                return [key, success, failure, notice, done, error, fresh = std::move(fresh)]() mutable {
+                return [key, success, failureKey, notice, done, error, fresh = std::move(fresh)]() mutable {
                     if (--running == 0) {
                         activityText.clear();
                     }
@@ -713,18 +737,18 @@ namespace Instances {
                     if (error.empty()) {
                         Notices::finish(notice, Notices::Kind::Done, success, 2500);
                     } else {
-                        Notices::finish(notice, Notices::Kind::Failed, failure + error, 4000);
+                        Notices::finish(notice, Notices::Kind::Failed, I18n::trf(failureKey, error), 4000);
                     }
                     if (done) {
                         done(error);
                     }
                 };
-            }, [key, failure, notice, done](const std::string& error) {
+            }, [key, failureKey, notice, done](const std::string& error) {
                 if (--running == 0) {
                     activityText.clear();
                 }
                 operating.erase(key);
-                Notices::finish(notice, Notices::Kind::Failed, failure + error, 4000);
+                Notices::finish(notice, Notices::Kind::Failed, I18n::trf(failureKey, error), 4000);
                 if (done) {
                     done(error);
                 }
@@ -761,15 +785,16 @@ namespace Instances {
         bool writable = Platform::userDirectory() == Platform::exeDirectory();
         if ((writable || std::filesystem::is_directory(local, error)) &&
             (appData.empty() || !std::filesystem::equivalent(appData, local, error))) {
-            roots.push_back(Source{"local", "当前目录", local, false});
+            roots.push_back(Source{"local", std::string(I18n::tr("instances.source.local")), local, false});
         }
         if (!appData.empty()) {
 #if defined(_WIN32)
             roots.push_back(Source{"appdata", "APPDATA", appData, false});
 #else
-            roots.push_back(Source{"appdata", "默认目录", appData, false});
+            roots.push_back(Source{"appdata", std::string(I18n::tr("instances.source.default")), appData, false});
 #endif
         }
+        labelGeneration = I18n::generation();
         loadFolders();
         loadPrefs();
         worker = std::thread(runWorker);
@@ -777,6 +802,7 @@ namespace Instances {
     }
 
     void poll() {
+        syncSourceLabels();
         finished.poll();
         Clock::time_point now = Clock::now();
         for (auto it = pendingSaves.begin(); it != pendingSaves.end();) {
@@ -824,7 +850,7 @@ namespace Instances {
                     };
                 }, [](const std::string& error) {
                     checkingRoots = false;
-                    notify("检查游戏目录失败：" + error, true);
+                    notify(I18n::trf("instances.error.check_folders_failed", error), true);
                 });
             }
         }
@@ -900,14 +926,17 @@ namespace Instances {
     }
 
     const std::vector<Source>& sources() {
+        syncSourceLabels();
         return roots;
     }
 
     const Source* source(const std::string& key) {
+        syncSourceLabels();
         return sourceMutable(key);
     }
 
     const Source* installSource(const std::string& preferred) {
+        syncSourceLabels();
         if (const Source* chosen = source(preferred)) {
             return chosen;
         }
@@ -930,6 +959,7 @@ namespace Instances {
     }
 
     const Source* soleSource() {
+        syncSourceLabels();
         const Source* only = nullptr;
         for (const Source& entry : roots) {
             if (!entry.exists || entry.hidden) {
@@ -1071,10 +1101,11 @@ namespace Instances {
         std::error_code error;
         std::filesystem::create_directories(target->root / L"versions", error);
         if (error) {
-            notify("无法创建 " + Platform::display(target->root) + "：" + error.message(), true);
+            notify(I18n::trf("instances.folder.create_failed", Platform::display(target->root), error.message()),
+                   true);
             return;
         }
-        notify("已创建 " + Platform::display(target->root), false);
+        notify(I18n::trf("instances.folder.created", Platform::display(target->root)), false);
         refresh();
     }
 
@@ -1083,12 +1114,12 @@ namespace Instances {
         const Entry* entry = find(key);
         const Source* from = entry != nullptr ? source(entry->source) : nullptr;
         if (from == nullptr) {
-            done(blb::make_error(blb::errc::not_found, "找不到这个实例"));
+            done(blb::make_error(blb::errc::not_found, std::string(I18n::tr("instances.error.not_found"))));
             return;
         }
         flushSaves();
         if (pendingSaves.contains(key)) {
-            done(blb::make_error(blb::errc::io, "实例设置尚未保存，请稍后再试"));
+            done(blb::make_error(blb::errc::io, std::string(I18n::tr("instances.error.settings_pending"))));
             return;
         }
         auto with = managerFor(from->root);
@@ -1100,6 +1131,7 @@ namespace Instances {
     }
 
     std::string addFolder(const std::filesystem::path& picked) {
+        syncSourceLabels();
         std::error_code error;
         std::filesystem::path root = picked;
         if (!std::filesystem::is_directory(root / L"versions", error) &&
@@ -1107,18 +1139,18 @@ namespace Instances {
             root /= L".minecraft";
         }
         if (!std::filesystem::is_directory(root, error)) {
-            return "找不到这个文件夹";
+            return std::string(I18n::tr("instances.folder.not_found"));
         }
         for (const Source& source : roots) {
             if (sameFolder(source.root, root)) {
-                return "这个游戏目录已经在列表里（" + source.label + "）";
+                return I18n::trf("instances.folder.already_added", source.label);
             }
         }
         roots.push_back(Source{folderKey(root), folderLabel(root), root, true, true});
         hiddenKeys.erase(roots.back().key);
         saveFolders();
         savePrefs();
-        notify("已添加游戏目录 " + roots.back().label, false);
+        notify(I18n::trf("instances.folder.added", roots.back().label), false);
         refresh();
         return {};
     }
@@ -1134,7 +1166,7 @@ namespace Instances {
         if (std::any_of(pendingSaves.begin(), pendingSaves.end(), [&](const auto& item) {
                 return item.second.root == found->root;
             })) {
-            notify("这个目录还有未保存的实例设置，暂时不能移除", true);
+            notify(std::string(I18n::tr("instances.folder.remove_pending_settings")), true);
             return;
         }
         roots.erase(found);
@@ -1147,7 +1179,7 @@ namespace Instances {
                 std::remove_if(entries.begin(), entries.end(), [&](const Entry& entry) { return entry.source == key; }),
                 entries.end());
         saveFolders();
-        notify("已移除游戏目录 " + label + "，文件夹里的文件不会被删除", false);
+        notify(I18n::trf("instances.folder.removed", label), false);
         refresh();
     }
 
@@ -1196,7 +1228,8 @@ namespace Instances {
     void rename(const std::string& key, const std::string& to, Done done) {
         std::string renamed = keyOf(sourceOf(key), to);
         operate(
-                key, "正在重命名", "已重命名为 " + to, "重命名失败：",
+                key, "instances.rename.status", "instances.rename.activity", I18n::trf("instances.rename.done", to),
+                "instances.rename.failed",
                 [to](const blb::instance::instance_manager& with, const std::string& id) {
                     return with.rename(id, to);
                 },
@@ -1215,7 +1248,8 @@ namespace Instances {
 
     void duplicate(const std::string& key, const std::string& to, Done done) {
         operate(
-                key, "正在复制", "已复制为 " + to, "复制失败：",
+                key, "instances.duplicate.status", "instances.duplicate.activity",
+                I18n::trf("instances.duplicate.done", to), "instances.duplicate.failed",
                 [to](const blb::instance::instance_manager& with, const std::string& id) {
                     return with.duplicate(id, to, true);
                 },
@@ -1236,7 +1270,8 @@ namespace Instances {
         const Entry* entry = findMutable(key);
         std::string name = entry != nullptr ? entry->info.id : key;
         operate(
-                key, "正在删除", "已删除 " + name, "删除失败：",
+                key, "instances.remove.status", "instances.remove.activity", I18n::trf("instances.remove.done", name),
+                "instances.remove.failed",
                 [](const blb::instance::instance_manager& with, const std::string& id) { return with.remove(id); },
                 [key, done](const std::string& error) {
                     if (error.empty()) {
@@ -1259,7 +1294,7 @@ namespace Instances {
             if (from == nullptr) {
                 if (done) {
                     Removal removal;
-                    removal.reason = "找不到这个实例";
+                    removal.reason = std::string(I18n::tr("instances.error.not_found"));
                     done(removal);
                 }
                 return;
@@ -1272,8 +1307,10 @@ namespace Instances {
             blb::instance::isolation_mode isolation = mode;
             uint64_t revision = settingsRevision;
             running++;
-            std::string activity = toRecycle ? "正在删除" : "正在永久删除";
-            activityText = activity + " " + id;
+            std::string activity = std::string(
+                    I18n::tr(toRecycle ? "instances.remove.status" : "instances.remove.status_permanent"));
+            activityText =
+                    I18n::trf(toRecycle ? "instances.remove.activity" : "instances.remove.activity_permanent", id);
             operating[key] = activity;
             std::string notice = Notices::live(Notices::Kind::Info, activityText);
             submit(
@@ -1298,13 +1335,17 @@ namespace Instances {
                                     ids.erase(ids.begin() + (long long) at);
                                 });
                                 Notices::finish(notice, Notices::Kind::Done,
-                                                toRecycle ? "已将 " + id + " 移到回收站" : "已永久删除 " + id,
+                                                I18n::trf(toRecycle ? "instances.remove.recycled"
+                                                                    : "instances.remove.deleted_permanent",
+                                                          id),
                                                 2500);
                             } else if (removal.needsPermanent) {
-                                Notices::finish(notice, Notices::Kind::Failed, "无法移到系统回收站，请确认是否永久删除",
+                                Notices::finish(notice, Notices::Kind::Failed,
+                                                std::string(I18n::tr("instances.remove.recycle_failed_confirm")),
                                                 3000);
                             } else {
-                                Notices::finish(notice, Notices::Kind::Failed, "删除失败：" + removal.reason, 4000);
+                                Notices::finish(notice, Notices::Kind::Failed,
+                                                I18n::trf("instances.remove.failed", removal.reason), 4000);
                             }
                             if (done) {
                                 done(removal);
@@ -1316,7 +1357,8 @@ namespace Instances {
                             activityText.clear();
                         }
                         operating.erase(key);
-                        Notices::finish(notice, Notices::Kind::Failed, "删除失败：" + error, 4000);
+                        Notices::finish(notice, Notices::Kind::Failed, I18n::trf("instances.remove.failed", error),
+                                        4000);
                         if (done) {
                             Removal removal;
                             removal.reason = error;
@@ -1367,12 +1409,12 @@ namespace Instances {
 
         std::string describeIdProblem(IdProblem problem) {
             switch (problem) {
-                case IdProblem::TooLong: return "名称太长";
-                case IdProblem::Empty: return "名称不能为空";
-                case IdProblem::Dot: return "名称无效";
-                case IdProblem::InvalidCharacter: return "名称不能包含 / \\ : * ? \" < > |";
-                case IdProblem::TrailingDotOrSpace: return "名称不能以点或空格结尾";
-                case IdProblem::AlreadyExists: return "已有同名实例";
+                case IdProblem::TooLong: return std::string(I18n::tr("instances.id.too_long"));
+                case IdProblem::Empty: return std::string(I18n::tr("instances.id.empty"));
+                case IdProblem::Dot: return std::string(I18n::tr("instances.id.invalid"));
+                case IdProblem::InvalidCharacter: return std::string(I18n::tr("instances.id.invalid_chars"));
+                case IdProblem::TrailingDotOrSpace: return std::string(I18n::tr("instances.id.trailing_dot_or_space"));
+                case IdProblem::AlreadyExists: return std::string(I18n::tr("instances.id.already_exists"));
                 case IdProblem::None: break;
             }
             return std::string();

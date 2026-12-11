@@ -14,6 +14,7 @@
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/win_util.hpp>
@@ -45,6 +46,8 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 
@@ -149,11 +152,17 @@ namespace ProjectInstaller {
                             std::string message = error.what();
                             Transfers::finish(transfer, Transfers::State::Failed, message);
                             task->state = (int) State::Failed;
-                            next = [message] { Notices::add(Notices::Kind::Failed, "下载失败：" + message, 5000); };
+                            next = [message] {
+                                Notices::add(Notices::Kind::Failed,
+                                             I18n::trf("downloads.installer.download_failed_reason", message), 5000);
+                            };
                         } catch (...) {
                             Transfers::finish(transfer, Transfers::State::Failed);
                             task->state = (int) State::Failed;
-                            next = [] { Notices::add(Notices::Kind::Failed, "下载失败，请重试", 5000); };
+                            next = [] {
+                                Notices::add(Notices::Kind::Failed,
+                                             std::string(I18n::tr("downloads.installer.download_failed_retry")), 5000);
+                            };
                         }
                         if (!next) {
                             Transfers::finish(transfer,
@@ -220,7 +229,7 @@ namespace ProjectInstaller {
 
         blb::net::download_task taskAt(const Addons::File& file, const std::filesystem::path& target) {
             if (!target.has_filename() || blb::fs::stat(target).is_link) {
-                throw std::runtime_error("保存位置无效");
+                throw std::runtime_error(std::string(I18n::tr("downloads.installer.invalid_save_location")));
             }
             blb::net::download_task task;
             task.urls = Addons::fileUrls(file.url);
@@ -234,11 +243,11 @@ namespace ProjectInstaller {
 
         blb::net::download_task taskFor(const Addons::File& file, const std::filesystem::path& directory) {
             if (!blb::fs::safe_filename(file.filename) || directory.empty()) {
-                throw std::runtime_error("下载文件名或保存目录无效");
+                throw std::runtime_error(std::string(I18n::tr("downloads.installer.invalid_filename_or_dir")));
             }
             auto target = directory / blb::path_from_utf8(file.filename);
             if (!blb::fs::is_inside(directory, target) || blb::fs::stat(target).is_link) {
-                throw std::runtime_error("下载路径超出保存目录或指向链接");
+                throw std::runtime_error(std::string(I18n::tr("downloads.installer.path_outside_or_link")));
             }
             return taskAt(file, target);
         }
@@ -402,7 +411,8 @@ namespace ProjectInstaller {
                 std::error_code error;
                 if (create(target, error)) return target;
                 if (error && error != std::errc::file_exists) {
-                    throw std::filesystem::filesystem_error("无法创建保存路径", target, error);
+                    throw std::filesystem::filesystem_error(
+                            std::string(I18n::tr("downloads.installer.create_path_failed")), target, error);
                 }
             }
         }
@@ -421,7 +431,7 @@ namespace ProjectInstaller {
             }
             std::vector<std::string> roots = worldRoots(*entries);
             if (roots.empty()) {
-                throw std::runtime_error("压缩包里没有找到存档（缺少 level.dat）");
+                throw std::runtime_error(std::string(I18n::tr("downloads.installer.world_no_level_dat")));
             }
             std::vector<std::string> names;
             for (const std::string& root : roots) {
@@ -496,7 +506,9 @@ namespace ProjectInstaller {
                 if (Platform::recycle(old)) {
                     replaced++;
                 } else {
-                    Notices::add(Notices::Kind::Failed, "无法移除旧版本 " + blb::path_to_utf8(old.filename()), 5000);
+                    Notices::add(Notices::Kind::Failed,
+                                 I18n::trf("downloads.installer.recycle_old_failed", blb::path_to_utf8(old.filename())),
+                                 5000);
                 }
             }
             return replaced;
@@ -509,12 +521,35 @@ namespace ProjectInstaller {
             Notices::add(ok ? Notices::Kind::Done : Notices::Kind::Failed, text, ok ? 3000 : 5000);
         }
 
+        std::string kindCount(Addons::Kind kind, size_t count) {
+            if (kind == Addons::Kind::Mod) {
+                return count == 1 ? I18n::trf("downloads.installer.count_mod_one", count)
+                                  : I18n::trf("downloads.installer.count_mod_other", count);
+            }
+            if (kind == Addons::Kind::ResourcePack) {
+                return count == 1 ? I18n::trf("downloads.installer.count_resourcepack_one", count)
+                                  : I18n::trf("downloads.installer.count_resourcepack_other", count);
+            }
+            return count == 1 ? I18n::trf("downloads.installer.count_shader_one", count)
+                              : I18n::trf("downloads.installer.count_shader_other", count);
+        }
+
+        std::string kindBatchFailed(Addons::Kind kind, const std::string& problem) {
+            if (kind == Addons::Kind::Mod) {
+                return I18n::trf("downloads.installer.batch_failed_mod", problem);
+            }
+            if (kind == Addons::Kind::ResourcePack) {
+                return I18n::trf("downloads.installer.batch_failed_resourcepack", problem);
+            }
+            return I18n::trf("downloads.installer.batch_failed_shader", problem);
+        }
+
         blb::result<std::vector<Addons::Version>> resolveDependencies(
                 const Addons::Version& root, const std::string& gameVersion,
                 const std::string& loader, blb::cancellation_token token) {
             using Key = std::pair<Addons::Source, std::string>;
             if (root.id.empty() || root.projectId.empty()) {
-                return blb::make_error(blb::errc::parse, "模组缺少项目或版本信息");
+                return blb::make_error(blb::errc::parse, std::string(I18n::tr("downloads.installer.mod_missing_info")));
             }
             Key rootKey{root.source, root.projectId};
             std::map<Key, Addons::Version> selected{{rootKey, root}};
@@ -532,22 +567,28 @@ namespace ProjectInstaller {
                             : Addons::fetchVersion(source, version, token);
                     BLB_TRY(token.check());
                     if (!response.ok || response.versions.empty()) {
-                        auto error = blb::make_error(blb::errc::network, "无法获取必需前置 " +
-                                (version.empty() ? project : version) + "：" +
-                                (response.error.empty() ? "没有兼容版本" : response.error));
+                        std::string reason = response.error.empty()
+                                ? std::string(I18n::tr("downloads.dependencies.no_compatible_version"))
+                                : response.error;
+                        auto error = blb::make_error(
+                                blb::errc::network,
+                                I18n::trf("downloads.installer.dep_fetch_failed", version.empty() ? project : version,
+                                          reason));
                         unavailable.emplace(lookup, error);
                         return error;
                     }
                     auto value = std::move(response.versions.front());
                     if (value.id.empty() || value.projectId.empty() ||
                         (!version.empty() && value.id != version)) {
-                        return blb::make_error(blb::errc::parse, "前置返回的版本信息无效");
+                        return blb::make_error(blb::errc::parse,
+                                               std::string(I18n::tr("downloads.installer.dep_invalid_version")));
                     }
                     value.source = source;
                     found = cached.insert_or_assign(Key{source, value.id}, value).first;
                 }
                 if (!project.empty() && found->second.projectId != project) {
-                    return blb::make_error(blb::errc::parse, "前置版本不属于指定的项目");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("downloads.installer.dep_project_mismatch")));
                 }
                 return found->second;
             };
@@ -570,7 +611,8 @@ namespace ProjectInstaller {
                         std::string project = dependency.projectId;
                         if (project.empty()) {
                             if (dependency.versionId.empty()) {
-                                return blb::make_error(blb::errc::parse, "必需前置缺少项目或版本信息");
+                                return blb::make_error(blb::errc::parse,
+                                                       std::string(I18n::tr("downloads.installer.dep_missing_info")));
                             }
                             auto exact = fetch(value.source, {}, dependency.versionId);
                             if (!exact) {
@@ -584,7 +626,8 @@ namespace ProjectInstaller {
                         if (!dependency.versionId.empty()) pins[next].insert(dependency.versionId);
                         if (!selected.contains(next)) {
                             if (selected.size() >= DEPENDENCY_LIMIT) {
-                                return blb::make_error(blb::errc::parse, "依赖关系过多，无法完成安装");
+                                return blb::make_error(blb::errc::parse,
+                                                       std::string(I18n::tr("downloads.installer.too_many_deps")));
                             }
                             auto candidate = fetch(value.source, project, dependency.versionId);
                             if (!candidate) {
@@ -618,14 +661,17 @@ namespace ProjectInstaller {
                 for (const auto& [key, versions] : pins) {
                     if (versions.size() > 1) {
                         std::vector<std::string> ids(versions.begin(), versions.end());
-                        return blb::make_error(blb::errc::incompatible,
-                                "前置版本冲突：" + key.second + " 同时要求 " + blb::join(ids, "、"));
+                        return blb::make_error(
+                                blb::errc::incompatible,
+                                I18n::trf("downloads.installer.dep_version_conflict", key.second,
+                                          blb::join(ids, I18n::tr("common.list_separator"))));
                     }
                 }
                 if (failure) return *failure;
                 return reached;
             }
-            return blb::make_error(blb::errc::incompatible, "依赖版本约束无法满足");
+            return blb::make_error(blb::errc::incompatible,
+                                   std::string(I18n::tr("downloads.installer.dep_constraints_unsatisfied")));
         }
 
         struct Lookup {
@@ -820,13 +866,13 @@ namespace ProjectInstaller {
                 auto add = [&](const Addons::Version& version) {
                     const Addons::File* file = version.file();
                     if (file == nullptr || file->url.empty()) {
-                        throw std::runtime_error("模组文件信息无效");
+                        throw std::runtime_error(std::string(I18n::tr("downloads.installer.invalid_mod_file")));
                     }
                     auto task = taskFor(*file, target);
                     auto name = task.target.filename().wstring();
                     if (std::any_of(names.begin(), names.end(),
                                     [&](const auto& existing) { return sameName(existing, name); })) {
-                        throw std::runtime_error("模组文件名冲突：" + file->filename);
+                        throw std::runtime_error(I18n::trf("downloads.installer.filename_conflict", file->filename));
                     }
                     names.push_back(std::move(name));
                     files.push_back(std::move(task));
@@ -837,7 +883,7 @@ namespace ProjectInstaller {
                     for (const Addons::Version& found : *picked) {
                         const auto* file = found.file();
                         if (file == nullptr || !blb::fs::safe_filename(file->filename)) {
-                            throw std::runtime_error("必需前置没有有效的下载文件");
+                            throw std::runtime_error(std::string(I18n::tr("downloads.installer.dep_no_valid_file")));
                         }
                         add(found);
                         dependencies++;
@@ -852,7 +898,7 @@ namespace ProjectInstaller {
                         const auto& found = (*resolved)[i];
                         const auto* file = found.file();
                         if (file == nullptr || !blb::fs::safe_filename(file->filename)) {
-                            throw std::runtime_error("必需前置没有有效的下载文件");
+                            throw std::runtime_error(std::string(I18n::tr("downloads.installer.dep_no_valid_file")));
                         }
                         // The downloader verifies size and hash before reusing an existing file.
                         add(found);
@@ -871,17 +917,25 @@ namespace ProjectInstaller {
                 }
                 return [task, problem, title, instanceName, instanceKey, kind, dependencies, outdated] {
                     if (!problem.empty()) {
-                        finish(task, false, "无法安装 " + title + "：" + problem, problem);
+                        finish(task, false, I18n::trf("downloads.installer.install_failed", title, problem), problem);
                         return;
                     }
                     size_t replaced = recycle(outdated);
                     if (kind == Addons::Kind::Mod) {
                         Mods::scan(instanceKey);
                     }
-                    std::string extra =
-                            dependencies > 0 ? "（含 " + std::to_string(dependencies) + " 个前置）" : std::string();
-                    std::string moved = replaced > 0 ? "，旧版本已移到回收站" : std::string();
-                    finish(task, true, "已将 " + title + " 安装到 " + instanceName + extra + moved, {});
+                    std::string text;
+                    if (dependencies == 1) {
+                        text = I18n::trf("downloads.installer.installed_with_dep", title, instanceName, dependencies);
+                    } else if (dependencies > 1) {
+                        text = I18n::trf("downloads.installer.installed_with_deps", title, instanceName, dependencies);
+                    } else {
+                        text = I18n::trf("downloads.installer.installed", title, instanceName);
+                    }
+                    if (replaced > 0) {
+                        text = I18n::trf("downloads.installer.with_old_recycled", text);
+                    }
+                    finish(task, true, text, {});
                 };
             });
     }
@@ -904,17 +958,16 @@ namespace ProjectInstaller {
             }
         }
         std::filesystem::path target = entry->gameDirectory / sub;
-        std::string noun = kind == Addons::Kind::Mod ? "模组" : kind == Addons::Kind::ResourcePack ? "资源包" : "光影";
         std::shared_ptr<Task> task =
                 begin("batch:" + std::to_string(++batches),
-                      specOf(std::to_string(picks.size()) + " 个" + noun, picks.front().icon, target, instanceKey));
+                      specOf(kindCount(kind, picks.size()), picks.front().icon, target, instanceKey));
         std::string gameVersion = entry->info.minecraft_version;
         std::string loader = kind == Addons::Kind::Mod ? loaderOf(instanceKey) : std::string();
         std::string instanceName = entry->info.id;
         run(task,
-            [task, picks, kind, present, target, noun, gameVersion, loader, instanceName,
+            [task, picks, kind, present, target, gameVersion, loader, instanceName,
              instanceKey](blb::cancellation_token token) -> Continuation {
-                Transfers::stage(task->transfer, "正在查找兼容版本");
+                Transfers::stage(task->transfer, std::string(I18n::tr("downloads.installer.finding_compatible")));
                 std::vector<Lookup> found = lookupAll(picks, kind, gameVersion, loader, token);
                 if (token.is_cancelled()) {
                     return nullptr;
@@ -966,17 +1019,20 @@ namespace ProjectInstaller {
                         }
                     }
                 }
+                std::string_view listSep = I18n::tr("common.list_separator");
                 std::vector<std::string> skipped;
                 if (!missing.empty()) {
-                    skipped.push_back(blb::join(missing, "、") + " 没有兼容版本");
+                    skipped.push_back(I18n::trf("downloads.installer.skipped_no_compatible", blb::join(missing, listSep)));
                 }
                 if (!broken.empty()) {
-                    skipped.push_back(blb::join(broken, "、") + " 获取失败");
+                    skipped.push_back(I18n::trf("downloads.installer.skipped_fetch_failed", blb::join(broken, listSep)));
                 }
-                std::string left = blb::join(skipped, "，");
+                std::string left = blb::join(skipped, I18n::tr("downloads.installer.clause_separator"));
                 if (files.empty()) {
-                    std::string problem = left.empty() ? std::string("没有可下载的文件") : left;
-                    return [task, noun, problem] { finish(task, false, "无法安装" + noun + "：" + problem, problem); };
+                    std::string problem = left.empty()
+                            ? std::string(I18n::tr("downloads.installer.no_downloadable_files"))
+                            : left;
+                    return [task, kind, problem] { finish(task, false, kindBatchFailed(kind, problem), problem); };
                 }
                 Transfers::stage(task->transfer, std::string());
                 std::error_code error;
@@ -989,24 +1045,31 @@ namespace ProjectInstaller {
                 if (problem.empty() && kind == Addons::Kind::Mod) {
                     outdated = superseded(files, target);
                 }
-                return [task, problem, noun, instanceName, instanceKey, kind, installed, dependencies, outdated, left] {
+                return [task, problem, instanceName, instanceKey, kind, installed, dependencies, outdated, left] {
                     if (!problem.empty()) {
-                        finish(task, false, "无法安装" + noun + "：" + problem, problem);
+                        finish(task, false, kindBatchFailed(kind, problem), problem);
                         return;
                     }
                     size_t replaced = recycle(outdated);
                     if (kind == Addons::Kind::Mod) {
                         Mods::scan(instanceKey);
                     }
-                    std::string text = "已将 " + std::to_string(installed) + " 个" + noun + "安装到 " + instanceName;
-                    if (dependencies > 0) {
-                        text += "（含 " + std::to_string(dependencies) + " 个前置）";
+                    std::string what = kindCount(kind, installed);
+                    std::string text;
+                    if (dependencies == 1) {
+                        text = I18n::trf("downloads.installer.batch_installed_with_dep", what, instanceName,
+                                         dependencies);
+                    } else if (dependencies > 1) {
+                        text = I18n::trf("downloads.installer.batch_installed_with_deps", what, instanceName,
+                                         dependencies);
+                    } else {
+                        text = I18n::trf("downloads.installer.batch_installed", what, instanceName);
                     }
                     if (replaced > 0) {
-                        text += "，旧版本已移到回收站";
+                        text = I18n::trf("downloads.installer.with_old_recycled", text);
                     }
                     if (!left.empty()) {
-                        text += "；" + left;
+                        text = I18n::trf("downloads.installer.with_skipped", text, left);
                     }
                     finish(task, true, text, {});
                 };
@@ -1036,7 +1099,9 @@ namespace ProjectInstaller {
                 return nullptr;
             }
             return [task, problem, title, name] {
-                finish(task, problem.empty(), problem.empty() ? "已下载 " + name : "无法下载 " + title + "：" + problem,
+                finish(task, problem.empty(),
+                       problem.empty() ? I18n::trf("downloads.installer.downloaded_file", name)
+                                       : I18n::trf("downloads.installer.download_item_failed", title, problem),
                        problem);
             };
         });
@@ -1061,7 +1126,8 @@ namespace ProjectInstaller {
             }
             return [task, problem, title, where] {
                 finish(task, problem.empty(),
-                       problem.empty() ? "已将 " + title + " 保存到 " + where : "无法下载 " + title + "：" + problem,
+                       problem.empty() ? I18n::trf("downloads.installer.saved_to", title, where)
+                                       : I18n::trf("downloads.installer.download_item_failed", title, problem),
                        problem);
             };
         });
@@ -1098,10 +1164,17 @@ namespace ProjectInstaller {
                 return nullptr;
             }
             return [task, problem, title, where, extra] {
-                std::string what = extra > 0 ? title + "（含 " + std::to_string(extra) + " 个前置）" : title;
-                finish(task, problem.empty(),
-                       problem.empty() ? "已将 " + what + " 保存到 " + where : "无法下载 " + title + "：" + problem,
-                       problem);
+                std::string message;
+                if (!problem.empty()) {
+                    message = I18n::trf("downloads.installer.download_item_failed", title, problem);
+                } else if (extra == 1) {
+                    message = I18n::trf("downloads.installer.saved_to_with_dep", title, where, extra);
+                } else if (extra > 1) {
+                    message = I18n::trf("downloads.installer.saved_to_with_deps", title, where, extra);
+                } else {
+                    message = I18n::trf("downloads.installer.saved_to", title, where);
+                }
+                finish(task, problem.empty(), message, problem);
             };
         });
     }
@@ -1135,7 +1208,9 @@ namespace ProjectInstaller {
                 return nullptr;
             }
             if (!problem.empty()) {
-                return [task, title, problem] { finish(task, false, "无法下载 " + title + "：" + problem, problem); };
+                return [task, title, problem] {
+                    finish(task, false, I18n::trf("downloads.installer.download_item_failed", title, problem), problem);
+                };
             }
             std::vector<std::string> names;
             std::string failure;
@@ -1165,15 +1240,14 @@ namespace ProjectInstaller {
             }
             return [task, title, instanceName, names, failure, kept] {
                 if (!failure.empty()) {
-                    finish(task, false, "无法安装 " + title + "：" + failure, failure);
+                    finish(task, false, I18n::trf("downloads.installer.install_failed", title, failure), failure);
                 } else if (!kept.empty()) {
-                    finish(task, true,
-                           title + " 不是 zip 压缩包，已把 " + kept + " 放进 " + instanceName +
-                                   " 的 saves 文件夹，请手动解压",
-                           {});
+                    finish(task, true, I18n::trf("downloads.installer.world_not_zip", title, kept, instanceName), {});
                 } else {
                     finish(task, true,
-                           "已将 " + title + " 安装到 " + instanceName + "，存档：" + blb::join(names, "、"), {});
+                           I18n::trf("downloads.installer.world_installed", title, instanceName,
+                                     blb::join(names, I18n::tr("common.list_separator"))),
+                           {});
                 }
             };
         });

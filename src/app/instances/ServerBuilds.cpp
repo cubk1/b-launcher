@@ -9,6 +9,7 @@
 #include "app/system/Transfers.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
@@ -211,7 +212,7 @@ namespace ServerBuilds {
         }
 
         std::string build(const Job& job, blb::cancellation_token token) {
-            say("正在读取实例");
+            say(std::string(I18n::tr("instances.server_builds.stage_reading")));
             auto resolved = blb::meta::resolve_version(blb::meta::game_layout(job.root), job.id);
             if (!resolved) {
                 return resolved.err().message;
@@ -237,7 +238,8 @@ namespace ServerBuilds {
                 if (auto chosen = blb::java::select_java(found, requirement)) {
                     return *chosen;
                 }
-                return blb::make_error(blb::errc::java_not_found, "没有可用的 Java");
+                return blb::make_error(blb::errc::java_not_found,
+                                       std::string(I18n::tr("instances.server_builds.no_java")));
             };
             blb::install::server_options options;
             options.install.mirror = DownloadSources::provider();
@@ -252,18 +254,16 @@ namespace ServerBuilds {
                             Transfers::report(transfer, event);
                         }
                         if (download && event.total_bytes > 0) {
-                            char text[64];
-                            std::snprintf(text, sizeof(text), "正在下载 %d%%",
-                                          (int) (event.done_bytes * 100 / event.total_bytes));
-                            show(text);
+                            show(I18n::trf("instances.server_builds.progress_downloading_percent",
+                                           (int) (event.done_bytes * 100 / event.total_bytes)));
                         }
                     },
                     [](std::string_view task, std::string_view stage) {
                         if (stage == "start" && task.rfind("processor", 0) == 0) {
-                            say("正在处理加载器文件");
+                            say(std::string(I18n::tr("instances.server_builds.stage_processors")));
                         }
                     });
-            say("正在安装服务端");
+            say(std::string(I18n::tr("instances.server_builds.stage_installing")));
             auto result = blb::install::install_server(*resolved, job.target, options, &sink, token);
             if (!result) {
                 return token.is_cancelled() ? std::string() : result.err().message;
@@ -276,20 +276,20 @@ namespace ServerBuilds {
                     return {};
                 }
                 if (i % 16 == 0) {
-                    say("正在复制文件 " + std::to_string(i) + "/" + std::to_string(picked.size()));
+                    say(I18n::trf("instances.server_builds.stage_copying_files", i, picked.size()));
                 }
                 std::filesystem::path to = job.target / blb::path_from_utf8(picked[i]);
                 std::filesystem::create_directories(to.parent_path(), ec);
                 std::filesystem::copy_file(job.gameDirectory / blb::path_from_utf8(picked[i]), to,
                                            std::filesystem::copy_options::overwrite_existing, ec);
                 if (ec) {
-                    return "无法复制 " + picked[i];
+                    return I18n::trf("instances.server_builds.copy_file_failed", picked[i]);
                 }
                 copied(to);
                 Transfers::fraction(transfer, (float) (i + 1) / (float) picked.size());
             }
             if (!job.options.world.empty() && blb::fs::safe_component(job.options.world)) {
-                say("正在复制世界");
+                say(std::string(I18n::tr("instances.server_builds.stage_copying_world")));
                 std::filesystem::path from = job.gameDirectory / "saves" / blb::path_from_utf8(job.options.world);
                 std::error_code walkEc;
                 for (std::filesystem::recursive_directory_iterator it(from, walkEc), end; !walkEc && it != end;
@@ -303,22 +303,22 @@ namespace ServerBuilds {
                     }
                     std::filesystem::path rel = std::filesystem::relative(it->path(), from, itemEc);
                     if (itemEc) {
-                        return "无法复制世界 " + job.options.world;
+                        return I18n::trf("instances.server_builds.copy_world_failed", job.options.world);
                     }
                     std::filesystem::path to = job.target / "world" / rel;
                     std::filesystem::create_directories(to.parent_path(), itemEc);
                     if (itemEc) {
-                        return "无法复制世界 " + job.options.world;
+                        return I18n::trf("instances.server_builds.copy_world_failed", job.options.world);
                     }
                     std::filesystem::copy_file(it->path(), to, std::filesystem::copy_options::overwrite_existing,
                                                itemEc);
                     if (itemEc) {
-                        return "无法复制世界 " + job.options.world;
+                        return I18n::trf("instances.server_builds.copy_world_failed", job.options.world);
                     }
                     copied(to);
                 }
                 if (walkEc) {
-                    return "无法复制世界 " + job.options.world;
+                    return I18n::trf("instances.server_builds.copy_world_failed", job.options.world);
                 }
             }
             std::string properties = "server-port=" + std::to_string(job.options.port) + "\n" +
@@ -331,10 +331,10 @@ namespace ServerBuilds {
                 properties += "level-name=world\n";
             }
             if (!blb::fs::write_file(job.target / "server.properties", properties)) {
-                return "无法写入 server.properties";
+                return I18n::trf("instances.server_builds.write_file_failed", "server.properties");
             }
             if (!blb::fs::write_file(job.target / "eula.txt", "eula=true\n")) {
-                return "无法写入 eula.txt";
+                return I18n::trf("instances.server_builds.write_file_failed", "eula.txt");
             }
             if (result->user_jvm_args) {
                 std::string args = "-Xmx" + std::to_string(job.memoryMb) + "M\n";
@@ -342,7 +342,7 @@ namespace ServerBuilds {
                     args += job.options.jvmArgs + "\n";
                 }
                 if (!blb::fs::write_file(job.target / "user_jvm_args.txt", args)) {
-                    return "无法写入 user_jvm_args.txt";
+                    return I18n::trf("instances.server_builds.write_file_failed", "user_jvm_args.txt");
                 }
             }
             std::string local = "java";
@@ -361,7 +361,7 @@ namespace ServerBuilds {
             std::string sh = script(job, *result, local, false);
 #endif
             if (!blb::fs::write_file(job.target / "run.bat", bat) || !blb::fs::write_file(job.target / "run.sh", sh)) {
-                return "无法写入启动脚本";
+                return std::string(I18n::tr("instances.server_builds.write_scripts_failed"));
             }
             (void) blb::fs::set_executable(job.target / "run.sh");
             return {};
@@ -385,10 +385,13 @@ namespace ServerBuilds {
                 return;
             }
             if (!finished.error.empty()) {
-                Notices::add(Notices::Kind::Failed, "生成服务端失败：" + finished.error, 6000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("instances.server_builds.build_failed", finished.error),
+                             6000);
                 return;
             }
-            Notices::add(Notices::Kind::Done, "已生成服务端 " + blb::path_to_utf8(finished.target.filename()), 4000);
+            Notices::add(Notices::Kind::Done,
+                         I18n::trf("instances.server_builds.build_done", blb::path_to_utf8(finished.target.filename())),
+                         4000);
             Platform::reveal(finished.target);
         }
     }
@@ -512,7 +515,7 @@ namespace ServerBuilds {
                 default: break;
             }
         }
-        return "原版";
+        return std::string(I18n::tr("instances.server_builds.loader_vanilla"));
     }
 
     bool supported(const Instances::Entry& entry) {
@@ -547,7 +550,8 @@ namespace ServerBuilds {
         job->candidates = Catalog::javaCandidates();
         job->scan = Catalog::javaScanOptions();
         std::filesystem::path start = lastFolder.empty() ? Platform::desktopDirectory() : lastFolder;
-        std::optional<std::filesystem::path> parent = Platform::pickFolder(start, L"选择服务端的存放位置");
+        std::wstring pickTitle = I18n::trw("instances.server_builds.pick_folder_title");
+        std::optional<std::filesystem::path> parent = Platform::pickFolder(start, pickTitle.c_str());
         if (!parent || busy) {
             return;
         }
@@ -558,12 +562,12 @@ namespace ServerBuilds {
         busyKey = instanceKey;
         Transfers::Spec spec;
         spec.kind = Transfers::Kind::Server;
-        spec.title = job->id + " 服务端";
+        spec.title = I18n::trf("instances.server_builds.transfer_title", job->id);
         spec.minecraft = minecraft;
         spec.folder = job->target;
         spec.cancel = [] { ServerBuilds::cancel(); };
         transfer = Transfers::begin(std::move(spec));
-        say("正在准备");
+        say(std::string(I18n::tr("instances.server_builds.stage_preparing")));
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
         std::filesystem::path target = job->target;

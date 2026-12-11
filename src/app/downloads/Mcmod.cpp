@@ -3,11 +3,13 @@
 #include "app/system/AsyncTasks.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
 
 #include <map>
+#include <string>
 
 namespace Mcmod {
 
@@ -218,11 +220,11 @@ namespace Mcmod {
             return response.err();
         }
         if (!response->ok()) {
-            return blb::make_error(blb::errc::http_status, "MC百科返回 " + std::to_string(response->status));
+            return blb::make_error(blb::errc::http_status, I18n::trf("downloads.mcmod.http_error", response->status));
         }
         json doc = json::parse(response->body, nullptr, false);
         if (doc.is_discarded() || !doc.is_object()) {
-            return blb::make_error(blb::errc::parse, "MC百科返回的内容无效");
+            return blb::make_error(blb::errc::parse, std::string(I18n::tr("downloads.mcmod.invalid_response")));
         }
         return doc;
     }

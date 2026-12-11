@@ -3,11 +3,14 @@
 #include "app/system/Interface.h"
 #include "app/system/Sockets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cstring>
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace blb = b_launcher_base;
@@ -177,7 +180,7 @@ Redirect::~Redirect() {
 blb::result<void> Redirect::open(int port) {
     close();
     if (!startWinsock()) {
-        return blb::make_error(blb::errc::network, "无法初始化网络");
+        return blb::make_error(blb::errc::network, std::string(I18n::tr("system.redirect.init_network_failed")));
     }
     SOCKET v4 = listenOn(AF_INET, port);
     int v6Failure = 0;
@@ -190,7 +193,7 @@ blb::result<void> Redirect::open(int port) {
         if (v6 != INVALID_SOCKET) {
             closesocket(v6);
         }
-        return blb::make_error(blb::errc::network, "端口 " + std::to_string(port) + " 被其他程序占用");
+        return blb::make_error(blb::errc::network, I18n::trf("system.redirect.port_in_use", port));
     }
     sockets[0] = (unsigned long long) v4;
     sockets[1] = (unsigned long long) v6;
@@ -212,16 +215,16 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
     auto deadline = Clock::now() + timeout;
     for (auto socket : sockets) {
         if ((SOCKET) socket != INVALID_SOCKET && !nonBlocking((SOCKET) socket)) {
-            return blb::make_error(blb::errc::network, "无法配置登录端口");
+            return blb::make_error(blb::errc::network, std::string(I18n::tr("system.redirect.configure_port_failed")));
         }
     }
     std::vector<std::unique_ptr<Client>> clients;
     while (true) {
         if (token.is_cancelled()) {
-            return blb::make_error(blb::errc::cancelled, "已取消");
+            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("system.redirect.cancelled")));
         }
         if (Clock::now() >= deadline) {
-            return blb::make_error(blb::errc::auth_expired, "等待浏览器登录超时");
+            return blb::make_error(blb::errc::auth_expired, std::string(I18n::tr("system.redirect.timeout")));
         }
         int listening = 0;
 #if defined(_WIN32)
@@ -238,7 +241,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
             }
         }
         if (listening == 0 && clients.empty()) {
-            return blb::make_error(blb::errc::network, "没有在等待登录");
+            return blb::make_error(blb::errc::network, std::string(I18n::tr("system.redirect.not_listening")));
         }
         for (const auto& client : clients) {
             if (client->reply.empty()) FD_SET(client->socket, &readable);
@@ -261,7 +264,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
             }
         }
         if (listening == 0 && clients.empty()) {
-            return blb::make_error(blb::errc::network, "没有在等待登录");
+            return blb::make_error(blb::errc::network, std::string(I18n::tr("system.redirect.not_listening")));
         }
         for (const auto& client : clients) {
             short events = static_cast<short>(client->reply.empty() ? POLLIN : POLLOUT);
@@ -284,13 +287,13 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
         };
 #endif
         if (ready < 0 && WSAGetLastError() != WSAEINTR) {
-            return blb::make_error(blb::errc::network, "无法等待浏览器登录");
+            return blb::make_error(blb::errc::network, std::string(I18n::tr("system.redirect.wait_failed")));
         }
         if (ready < 0) {
             continue;
         }
         if (token.is_cancelled()) {
-            return blb::make_error(blb::errc::cancelled, "已取消");
+            return blb::make_error(blb::errc::cancelled, std::string(I18n::tr("system.redirect.cancelled")));
         }
         for (unsigned long long s : sockets) {
             if ((SOCKET) s == INVALID_SOCKET || !isReadable((SOCKET) s)) {

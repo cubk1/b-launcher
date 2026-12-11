@@ -2,6 +2,7 @@
 
 #include "app/instances/Instances.h"
 
+#include <core/base/i18n.hpp>
 #include <core/java/java_detect.hpp>
 
 #include <array>
@@ -21,26 +22,26 @@ namespace InstanceSettings {
     };
 
     inline constexpr std::array<Choice, 4> VISIBILITY_OPTIONS = {{
-            {"保持不变", ""},
-            {"最小化", "minimize"},
-            {"隐藏，游戏退出后恢复", "hide"},
-            {"关闭启动器", "close"},
+            {I18n::trKey("instances.settings.visibility.keep").data(), ""},
+            {I18n::trKey("instances.settings.visibility.minimize").data(), "minimize"},
+            {I18n::trKey("instances.settings.visibility.hide").data(), "hide"},
+            {I18n::trKey("instances.settings.visibility.close").data(), "close"},
     }};
 
     inline constexpr std::array<Choice, 5> PRIORITY_OPTIONS = {{
-            {"低", "low"},
-            {"低于正常", "below-normal"},
-            {"正常", ""},
-            {"高于正常", "above-normal"},
-            {"高", "high"},
+            {I18n::trKey("instances.settings.priority.low").data(), "low"},
+            {I18n::trKey("instances.settings.priority.below_normal").data(), "below-normal"},
+            {I18n::trKey("instances.settings.priority.normal").data(), ""},
+            {I18n::trKey("instances.settings.priority.above_normal").data(), "above-normal"},
+            {I18n::trKey("instances.settings.priority.high").data(), "high"},
     }};
 
     inline constexpr std::array<Choice, 5> LOGIN_OPTIONS = {{
-            {"任意账户", ""},
-            {"仅微软账户", "microsoft"},
-            {"仅离线账户", "offline"},
-            {"第三方登录：Authlib Injector", "yggdrasil"},
-            {"第三方登录：统一通行证", "nide8"},
+            {I18n::trKey("instances.settings.login.any").data(), ""},
+            {I18n::trKey("instances.settings.login.microsoft").data(), "microsoft"},
+            {I18n::trKey("instances.settings.login.offline").data(), "offline"},
+            {I18n::trKey("instances.settings.login.yggdrasil").data(), "yggdrasil"},
+            {I18n::trKey("instances.settings.login.nide8").data(), "nide8"},
     }};
 
     // Editable arguments: quote empty/whitespace values and double literal quotes inside quoted values.

@@ -4,19 +4,22 @@
 #include "app/downloads/Recent.h"
 
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
 
 #include <core/base/json.hpp>
 
 #include <algorithm>
-#include <utility>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
+#include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace Modrinth {
 
@@ -300,7 +303,7 @@ namespace Modrinth {
         }
         json doc = json::parse(*body, nullptr, false);
         if (doc.is_discarded()) {
-            return blb::make_error(blb::errc::parse, "Modrinth 返回的内容无效");
+            return blb::make_error(blb::errc::parse, std::string(I18n::tr("downloads.modrinth.invalid_response")));
         }
         return doc;
     }
@@ -310,7 +313,8 @@ namespace Modrinth {
     }
 
     blb::result<json> post(const std::string& path, const json& body, blb::cancellation_token token) {
-        blb::error last = blb::make_error(blb::errc::network, "无法连接 Modrinth");
+        blb::error last = blb::make_error(blb::errc::network,
+                                          std::string(I18n::tr("downloads.modrinth.connect_failed")));
         for (const std::string& url : DownloadSources::provider()->resolve(std::string(API) + path)) {
             auto response = blb::net::http_post_json(url, body.dump(), {}, token);
             if (!response) {
@@ -326,7 +330,7 @@ namespace Modrinth {
             }
             json doc = json::parse(response->body, nullptr, false);
             if (doc.is_discarded()) {
-                last = blb::make_error(blb::errc::parse, "Modrinth 返回的内容无效");
+                last = blb::make_error(blb::errc::parse, std::string(I18n::tr("downloads.modrinth.invalid_response")));
                 continue;
             }
             return doc;
@@ -411,64 +415,71 @@ namespace Modrinth {
     }
 
     std::string label(const std::string& tag) {
-        static const std::unordered_map<std::string, std::string> names = {
-                {"adventure", "冒险"},
-                {"cursed", "诅咒"},
-                {"decoration", "装饰"},
-                {"economy", "经济"},
-                {"equipment", "装备"},
-                {"food", "食物"},
-                {"game-mechanics", "游戏机制"},
-                {"library", "库"},
-                {"magic", "魔法"},
-                {"management", "管理"},
-                {"minigame", "小游戏"},
-                {"mobs", "生物"},
-                {"optimization", "优化"},
-                {"social", "社交"},
-                {"storage", "存储"},
-                {"technology", "科技"},
-                {"transportation", "交通"},
-                {"utility", "实用"},
-                {"worldgen", "世界生成"},
-                {"challenging", "挑战"},
-                {"combat", "战斗"},
-                {"kitchen-sink", "大杂烩"},
-                {"lightweight", "轻量"},
-                {"multiplayer", "多人"},
-                {"quests", "任务"},
-                {"audio", "音频"},
-                {"blocks", "方块"},
-                {"core-shaders", "核心着色器"},
-                {"entities", "实体"},
-                {"environment", "环境"},
-                {"fonts", "字体"},
-                {"gui", "界面"},
-                {"items", "物品"},
-                {"locale", "语言"},
-                {"modded", "模组"},
-                {"models", "模型"},
-                {"realistic", "写实"},
-                {"simplistic", "简约"},
-                {"themed", "主题"},
-                {"tweaks", "调整"},
-                {"vanilla-like", "原版风格"},
-                {"atmosphere", "大气"},
-                {"bloom", "泛光"},
-                {"cartoon", "卡通"},
-                {"colored-lighting", "彩色光照"},
-                {"fantasy", "奇幻"},
-                {"foliage", "植被"},
-                {"high", "高配"},
-                {"low", "低配"},
-                {"medium", "中配"},
-                {"path-tracing", "路径追踪"},
+        static const std::unordered_map<std::string_view, std::string_view> translated = {
+                {"adventure", I18n::trKey("downloads.modrinth.tag.adventure")},
+                {"cursed", I18n::trKey("downloads.modrinth.tag.cursed")},
+                {"decoration", I18n::trKey("downloads.modrinth.tag.decoration")},
+                {"economy", I18n::trKey("downloads.modrinth.tag.economy")},
+                {"equipment", I18n::trKey("downloads.modrinth.tag.equipment")},
+                {"food", I18n::trKey("downloads.modrinth.tag.food")},
+                {"game-mechanics", I18n::trKey("downloads.modrinth.tag.game_mechanics")},
+                {"library", I18n::trKey("downloads.modrinth.tag.library")},
+                {"magic", I18n::trKey("downloads.modrinth.tag.magic")},
+                {"management", I18n::trKey("downloads.modrinth.tag.management")},
+                {"minigame", I18n::trKey("downloads.modrinth.tag.minigame")},
+                {"mobs", I18n::trKey("downloads.modrinth.tag.mobs")},
+                {"optimization", I18n::trKey("downloads.modrinth.tag.optimization")},
+                {"social", I18n::trKey("downloads.modrinth.tag.social")},
+                {"storage", I18n::trKey("downloads.modrinth.tag.storage")},
+                {"technology", I18n::trKey("downloads.modrinth.tag.technology")},
+                {"transportation", I18n::trKey("downloads.modrinth.tag.transportation")},
+                {"utility", I18n::trKey("downloads.modrinth.tag.utility")},
+                {"worldgen", I18n::trKey("downloads.modrinth.tag.worldgen")},
+                {"challenging", I18n::trKey("downloads.modrinth.tag.challenging")},
+                {"combat", I18n::trKey("downloads.modrinth.tag.combat")},
+                {"kitchen-sink", I18n::trKey("downloads.modrinth.tag.kitchen_sink")},
+                {"lightweight", I18n::trKey("downloads.modrinth.tag.lightweight")},
+                {"multiplayer", I18n::trKey("downloads.modrinth.tag.multiplayer")},
+                {"quests", I18n::trKey("downloads.modrinth.tag.quests")},
+                {"audio", I18n::trKey("downloads.modrinth.tag.audio")},
+                {"blocks", I18n::trKey("downloads.modrinth.tag.blocks")},
+                {"core-shaders", I18n::trKey("downloads.modrinth.tag.core_shaders")},
+                {"entities", I18n::trKey("downloads.modrinth.tag.entities")},
+                {"environment", I18n::trKey("downloads.modrinth.tag.environment")},
+                {"fonts", I18n::trKey("downloads.modrinth.tag.fonts")},
+                {"gui", I18n::trKey("downloads.modrinth.tag.gui")},
+                {"items", I18n::trKey("downloads.modrinth.tag.items")},
+                {"locale", I18n::trKey("downloads.modrinth.tag.locale")},
+                {"modded", I18n::trKey("downloads.modrinth.tag.modded")},
+                {"models", I18n::trKey("downloads.modrinth.tag.models")},
+                {"realistic", I18n::trKey("downloads.modrinth.tag.realistic")},
+                {"simplistic", I18n::trKey("downloads.modrinth.tag.simplistic")},
+                {"themed", I18n::trKey("downloads.modrinth.tag.themed")},
+                {"tweaks", I18n::trKey("downloads.modrinth.tag.tweaks")},
+                {"vanilla-like", I18n::trKey("downloads.modrinth.tag.vanilla_like")},
+                {"atmosphere", I18n::trKey("downloads.modrinth.tag.atmosphere")},
+                {"bloom", I18n::trKey("downloads.modrinth.tag.bloom")},
+                {"cartoon", I18n::trKey("downloads.modrinth.tag.cartoon")},
+                {"colored-lighting", I18n::trKey("downloads.modrinth.tag.colored_lighting")},
+                {"fantasy", I18n::trKey("downloads.modrinth.tag.fantasy")},
+                {"foliage", I18n::trKey("downloads.modrinth.tag.foliage")},
+                {"high", I18n::trKey("downloads.modrinth.tag.high")},
+                {"low", I18n::trKey("downloads.modrinth.tag.low")},
+                {"medium", I18n::trKey("downloads.modrinth.tag.medium")},
+                {"path-tracing", I18n::trKey("downloads.modrinth.tag.path_tracing")},
+                {"potato", I18n::trKey("downloads.modrinth.tag.potato")},
+                {"reflections", I18n::trKey("downloads.modrinth.tag.reflections")},
+                {"screenshot", I18n::trKey("downloads.modrinth.tag.screenshot")},
+                {"semi-realistic", I18n::trKey("downloads.modrinth.tag.semi_realistic")},
+                {"shadows", I18n::trKey("downloads.modrinth.tag.shadows")},
+                {"vanilla", I18n::trKey("downloads.modrinth.tag.vanilla")},
+                {"datapack", I18n::trKey("downloads.modrinth.tag.datapack")},
+        };
+        if (auto found = translated.find(tag); found != translated.end()) {
+            return std::string(I18n::tr(found->second));
+        }
+        static const std::unordered_map<std::string_view, std::string_view> proper = {
                 {"pbr", "PBR"},
-                {"potato", "土豆"},
-                {"reflections", "反射"},
-                {"screenshot", "截图"},
-                {"semi-realistic", "半写实"},
-                {"shadows", "阴影"},
                 {"fabric", "Fabric"},
                 {"forge", "Forge"},
                 {"neoforge", "NeoForge"},
@@ -482,8 +493,6 @@ namespace Modrinth {
                 {"iris", "Iris"},
                 {"optifine", "OptiFine"},
                 {"canvas", "Canvas"},
-                {"vanilla", "原版"},
-                {"datapack", "数据包"},
                 {"minecraft", "Minecraft"},
                 {"bukkit", "Bukkit"},
                 {"spigot", "Spigot"},
@@ -495,9 +504,8 @@ namespace Modrinth {
                 {"bungeecord", "BungeeCord"},
                 {"waterfall", "Waterfall"},
         };
-        auto found = names.find(tag);
-        if (found != names.end()) {
-            return found->second;
+        if (auto found = proper.find(tag); found != proper.end()) {
+            return std::string(found->second);
         }
         std::string out = tag;
         if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') {

@@ -2,7 +2,10 @@
 #include "app/downloads/Recent.h"
 #include "app/system/AsyncTasks.h"
 
+#include <core/base/i18n.hpp>
+
 #include <map>
+#include <string>
 
 namespace Dependencies {
 
@@ -42,7 +45,9 @@ namespace Dependencies {
                     Node node;
                     if (!fetched.ok || fetched.versions.empty()) {
                         node.status = Status::Failed;
-                        node.error = fetched.error.empty() ? std::string("没有兼容版本") : fetched.error;
+                        node.error = fetched.error.empty()
+                                ? std::string(I18n::tr("downloads.dependencies.no_compatible_version"))
+                                : fetched.error;
                     } else {
                         node.status = Status::Ready;
                         node.version = std::move(fetched.versions.front());

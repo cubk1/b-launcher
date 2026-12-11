@@ -10,6 +10,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/game_installer.hpp>
@@ -92,25 +93,27 @@ namespace Installer {
         }
 
         std::string describe(const std::string& step) {
-            if (step == "pack") return "正在下载整合包文件";
-            if (step == "modpack:version") return "正在安装游戏和加载器";
-            if (step == "modpack:resolve") return "正在整理模组列表";
-            if (step == "modpack:files") return "正在下载模组文件";
-            if (step == "modpack:overrides") return "正在解压整合包配置";
-            if (step == "modpack:instance-files") return "正在导入实例文件";
-            if (step == "vanilla:json") return "正在获取版本信息";
-            if (step == "vanilla:core") return "正在下载游戏本体";
-            if (step == "vanilla:assets") return "正在下载游戏资源";
-            if (step.rfind("processor", 0) == 0) return "正在运行加载器的安装处理";
+            if (step == "pack") return std::string(I18n::tr("instances.installer.step_pack"));
+            if (step == "modpack:version") return std::string(I18n::tr("instances.installer.step_modpack_version"));
+            if (step == "modpack:resolve") return std::string(I18n::tr("instances.installer.step_modpack_resolve"));
+            if (step == "modpack:files") return std::string(I18n::tr("instances.installer.step_modpack_files"));
+            if (step == "modpack:overrides") return std::string(I18n::tr("instances.installer.step_modpack_overrides"));
+            if (step == "modpack:instance-files") {
+                return std::string(I18n::tr("instances.installer.step_modpack_instance_files"));
+            }
+            if (step == "vanilla:json") return std::string(I18n::tr("instances.installer.step_vanilla_json"));
+            if (step == "vanilla:core") return std::string(I18n::tr("instances.installer.step_vanilla_core"));
+            if (step == "vanilla:assets") return std::string(I18n::tr("instances.installer.step_vanilla_assets"));
+            if (step.rfind("processor", 0) == 0) return std::string(I18n::tr("instances.installer.step_processor"));
             size_t colon = step.find(':');
             if (colon != std::string::npos) {
                 std::string kind = step.substr(0, colon);
                 std::string loader = loaderShown(step.substr(colon + 1));
-                if (kind == "resolve") return "正在获取 " + loader + " 安装信息";
-                if (kind == "prepare") return "正在准备 " + loader;
-                if (kind == "finalize") return "正在安装 " + loader;
+                if (kind == "resolve") return I18n::trf("instances.installer.step_loader_resolve", loader);
+                if (kind == "prepare") return I18n::trf("instances.installer.step_loader_prepare", loader);
+                if (kind == "finalize") return I18n::trf("instances.installer.step_loader_finalize", loader);
             }
-            return "正在安装";
+            return std::string(I18n::tr("instances.installer.step_installing"));
         }
 
         // A modpack without files skips their download without a word; the other parts do something even when
@@ -121,11 +124,12 @@ namespace Installer {
 
         void describe(Tracked& part) {
             if (part.part.status == Part::Status::Done) {
-                part.part.detail = idle(part) ? "无需下载" : "完成";
+                part.part.detail = std::string(I18n::tr(
+                        idle(part) ? "instances.installer.detail_no_download" : "instances.installer.detail_done"));
                 return;
             }
             if (part.part.status == Part::Status::Failed) {
-                part.part.detail = "失败";
+                part.part.detail = std::string(I18n::tr("instances.installer.detail_failed"));
                 return;
             }
             uint64_t got = 0;
@@ -144,12 +148,16 @@ namespace Installer {
                     part.part.detail += "  " + megabytes(speed) + " MB/s";
                 }
             } else if (part.checked.second > 0 && part.checked.first < part.checked.second) {
-                part.part.detail =
-                        "校验 " + std::to_string(part.checked.first) + "/" + std::to_string(part.checked.second);
+                part.part.detail = I18n::trf("instances.installer.detail_verifying", part.checked.first,
+                                             part.checked.second);
             } else if (part.copied > 0) {
-                part.part.detail = "已导入 " + std::to_string(part.copied) + " 个文件";
+                part.part.detail = I18n::trf(
+                        part.copied == 1 ? "instances.installer.detail_imported_one" : "instances.installer.detail_imported",
+                        part.copied);
             } else {
-                part.part.detail = part.part.status == Part::Status::Waiting ? "等待中" : "进行中";
+                part.part.detail = std::string(I18n::tr(part.part.status == Part::Status::Waiting
+                                                                ? "instances.installer.detail_waiting"
+                                                                : "instances.installer.detail_running"));
             }
         }
 
@@ -327,14 +335,11 @@ namespace Installer {
 
         std::string duration(Clock::duration elapsed) {
             double seconds = std::chrono::duration<double>(elapsed).count();
-            char text[48];
             if (seconds < 60.0) {
-                std::snprintf(text, sizeof(text), "%.1f 秒", seconds);
-            } else {
-                int whole = (int) (seconds + 0.5);
-                std::snprintf(text, sizeof(text), "%d 分 %d 秒", whole / 60, whole % 60);
+                return I18n::trf("instances.installer.duration_seconds", seconds);
             }
-            return text;
+            int whole = (int) (seconds + 0.5);
+            return I18n::trf("instances.installer.duration_minutes_seconds", whole / 60, whole % 60);
         }
 
         void finishAll(Part::Status status) {
@@ -366,9 +371,9 @@ namespace Installer {
     std::string activity() {
         std::lock_guard<std::mutex> guard(partLock);
         if (lingering) {
-            return "安装完成";
+            return std::string(I18n::tr("instances.installer.activity_done"));
         }
-        return steps.empty() ? std::string("正在准备") : describe(steps.back());
+        return steps.empty() ? std::string(I18n::tr("instances.installer.activity_preparing")) : describe(steps.back());
     }
 
     double elapsed() {
@@ -467,18 +472,20 @@ namespace Installer {
             std::lock_guard<std::mutex> guard(partLock);
             tracked.clear();
             if (!local) {
-                tracked.push_back(Tracked{Part{"整合包"}, "pack"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_modpack"))}, "pack"});
             }
-            tracked.push_back(Tracked{Part{"游戏本体"}, "core"});
-            tracked.push_back(Tracked{Part{"游戏资源"}, "assets"});
+            tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_core"))}, "core"});
+            tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_assets"))}, "assets"});
             if (pack.multimc) {
-                tracked.push_back(Tracked{Part{"实例文件"}, "instance-files"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_instance_files"))},
+                                          "instance-files"});
             } else {
                 for (blb::install::loader_type loader : pack.loaders) {
                     tracked.push_back(
                             Tracked{Part{loaderName(loader)}, std::string(blb::install::loader_name(loader))});
                 }
-                tracked.push_back(Tracked{Part{"模组文件"}, "modpack-files"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_modpack_files"))},
+                                          "modpack-files"});
             }
         }
         cancelling = std::make_shared<blb::cancellation_source>();
@@ -562,10 +569,10 @@ namespace Installer {
             std::lock_guard<std::mutex> guard(partLock);
             tracked.clear();
             if (loaders.empty() && id.empty()) {
-                tracked.push_back(Tracked{Part{"游戏文件"}, "game"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_game"))}, "game"});
             } else {
-                tracked.push_back(Tracked{Part{"游戏本体"}, "core"});
-                tracked.push_back(Tracked{Part{"游戏资源"}, "assets"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_core"))}, "core"});
+                tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_assets"))}, "assets"});
                 for (const blb::install::loader_request& loader : loaders) {
                     tracked.push_back(Tracked{Part{loaderName(loader.type)},
                                               std::string(blb::install::loader_name(loader.type))});
@@ -643,8 +650,8 @@ namespace Installer {
         {
             std::lock_guard<std::mutex> guard(partLock);
             tracked.clear();
-            tracked.push_back(Tracked{Part{"游戏本体"}, "core"});
-            tracked.push_back(Tracked{Part{"游戏资源"}, "assets"});
+            tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_core"))}, "core"});
+            tracked.push_back(Tracked{Part{std::string(I18n::tr("instances.installer.part_assets"))}, "assets"});
             for (const blb::install::loader_request& loader : loaders) {
                 tracked.push_back(
                         Tracked{Part{loaderName(loader.type)}, std::string(blb::install::loader_name(loader.type))});
@@ -725,8 +732,8 @@ namespace Installer {
         join();
         if (!id.empty()) {
             Notices::add(Notices::Kind::Done,
-                         (modifying ? "已修改 " + id + " 的加载器" : "已安装 " + id) + "，耗时 " +
-                                 duration(Clock::now() - startedAt),
+                         I18n::trf(modifying ? "instances.installer.modify_done" : "instances.installer.install_done",
+                                   id, duration(Clock::now() - startedAt)),
                          4000);
             finishAll(Part::Status::Done);
             Transfers::finish(transfer, Transfers::State::Done);
@@ -741,7 +748,11 @@ namespace Installer {
         packIcon.clear();
         Transfers::finish(transfer, wasCancelled ? Transfers::State::Cancelled : Transfers::State::Failed, error);
         if (!wasCancelled) {
-            Notices::add(Notices::Kind::Failed, (modifying ? "修改加载器失败：" : "安装失败：") + error, 5000);
+            Notices::add(
+                    Notices::Kind::Failed,
+                    I18n::trf(modifying ? "instances.installer.modify_failed" : "instances.installer.install_failed",
+                              error),
+                    5000);
         }
         Instances::refresh();
     }

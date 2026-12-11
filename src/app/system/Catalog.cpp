@@ -7,6 +7,7 @@
 #include "app/launch/JavaDownloads.h"
 
 #include <core/base/strings.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/hash.hpp>
 #include <core/base/zip.hpp>
@@ -21,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <string>
 #include <utility>
 
 namespace Catalog {
@@ -105,7 +107,8 @@ namespace Catalog {
                 std::vector<std::string> alternatives;
                 for (const auto& item : value) {
                     if (!item.is_string()) {
-                        return blb::make_error(blb::errc::parse, "Fabric Loader 版本要求无效");
+                        return blb::make_error(blb::errc::parse,
+                                               std::string(I18n::tr("system.catalog.fabric_range_invalid")));
                     }
                     auto range = fabricRange(item);
                     if (!range) {
@@ -114,12 +117,14 @@ namespace Catalog {
                     alternatives.push_back(std::move(*range));
                 }
                 if (alternatives.empty()) {
-                    return blb::make_error(blb::errc::parse, "Fabric Loader 版本要求为空");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_range_empty")));
                 }
                 return blb::join(alternatives, " || ");
             }
             if (!value.is_string()) {
-                return blb::make_error(blb::errc::parse, "Fabric Loader 版本要求无效");
+                return blb::make_error(blb::errc::parse,
+                                       std::string(I18n::tr("system.catalog.fabric_range_invalid")));
             }
             std::istringstream input(value.get<std::string>());
             std::vector<std::string> predicates;
@@ -138,12 +143,14 @@ namespace Catalog {
                     }
                 }
                 if (token.empty() && !(input >> token)) {
-                    return blb::make_error(blb::errc::parse, "Fabric Loader 版本要求不完整");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_range_incomplete")));
                 }
                 if (token.empty() || token.front() < '0' || token.front() > '9' ||
                     token.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-+*") !=
                             std::string::npos) {
-                    return blb::make_error(blb::errc::parse, "无法识别 Fabric Loader 版本要求");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_range_unrecognized")));
                 }
                 auto core = std::string_view(token).substr(0, token.find_first_of("-+"));
                 bool wildcard = false;
@@ -151,18 +158,20 @@ namespace Catalog {
                     bool any = part == "*" || part == "x" || part == "X";
                     if (part.empty() || (wildcard && !any) ||
                         (!any && part.find_first_not_of("0123456789") != std::string_view::npos)) {
-                        return blb::make_error(blb::errc::parse, "无法识别 Fabric Loader 版本要求");
+                        return blb::make_error(blb::errc::parse,
+                                               std::string(I18n::tr("system.catalog.fabric_range_unrecognized")));
                     }
                     wildcard = wildcard || any;
                 }
                 if (wildcard && !op.empty() && op != "=") {
-                    return blb::make_error(blb::errc::parse, "无法识别 Fabric Loader 通配版本要求");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_range_wildcard_unrecognized")));
                 }
                 // Fabric treats a bare version as exact; the shared range parser also accepts Maven ranges.
                 predicates.push_back((op.empty() ? "=" : op) + token);
             }
             if (predicates.empty()) {
-                return blb::make_error(blb::errc::parse, "Fabric Loader 版本要求为空");
+                return blb::make_error(blb::errc::parse, std::string(I18n::tr("system.catalog.fabric_range_empty")));
             }
             return blb::join(predicates, " ");
         }
@@ -173,7 +182,8 @@ namespace Catalog {
                 return checked.err();
             }
             if (depth > 8) {
-                return blb::make_error(blb::errc::parse, "Fabric API 内嵌模组层级过深");
+                return blb::make_error(blb::errc::parse,
+                                       std::string(I18n::tr("system.catalog.fabric_api_nested_too_deep")));
             }
             auto text = jar.read("fabric.mod.json");
             if (!text) {
@@ -181,7 +191,8 @@ namespace Catalog {
             }
             auto doc = nlohmann::json::parse(*text, nullptr, false);
             if (!doc.is_object() || blb::json_text(doc, "id").empty() || blb::json_text(doc, "version").empty()) {
-                return blb::make_error(blb::errc::parse, "Fabric API 模组信息无效");
+                return blb::make_error(blb::errc::parse,
+                                       std::string(I18n::tr("system.catalog.fabric_api_meta_invalid")));
             }
             for (const char* field : {"depends", "breaks"}) {
                 auto section = doc.find(field);
@@ -189,7 +200,8 @@ namespace Catalog {
                     continue;
                 }
                 if (!section->is_object()) {
-                    return blb::make_error(blb::errc::parse, "Fabric API 依赖信息无效");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_api_depends_invalid")));
                 }
                 auto loader = section->find("fabricloader");
                 if (loader != section->end()) {
@@ -206,12 +218,14 @@ namespace Catalog {
             auto nested = doc.find("jars");
             if (nested != doc.end()) {
                 if (!nested->is_array()) {
-                    return blb::make_error(blb::errc::parse, "Fabric API 内嵌模组信息无效");
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("system.catalog.fabric_api_jars_invalid")));
                 }
                 for (const auto& item : *nested) {
                     std::string path = blb::json_text(item, "file");
                     if (path.empty()) {
-                        return blb::make_error(blb::errc::parse, "Fabric API 内嵌模组路径为空");
+                        return blb::make_error(blb::errc::parse,
+                                               std::string(I18n::tr("system.catalog.fabric_api_jar_path_empty")));
                     }
                     auto bytes = jar.read(path);
                     if (!bytes) {
@@ -240,7 +254,8 @@ namespace Catalog {
             if (hashes != file.end()) {
                 std::string expected = blb::json_text(*hashes, "sha1");
                 if (!expected.empty() && !blb::iequals(blb::to_hex(blb::sha1::digest(*bytes)), expected)) {
-                    return blb::make_error(blb::errc::checksum_mismatch, "Fabric API 校验失败");
+                    return blb::make_error(blb::errc::checksum_mismatch,
+                                           std::string(I18n::tr("system.catalog.fabric_api_checksum_failed")));
                 }
             }
             auto jar = blb::zip_reader::open_memory(std::move(*bytes));
@@ -419,16 +434,21 @@ namespace Catalog {
                     auto probed = blb::java::probe_java(path, true, token, {}, true);
                     if (!probed) {
                         std::string error = probed.err().message;
-                        return [error] { Notices::add(Notices::Kind::Failed, "添加Java失败：" + error, 5000); };
+                        return [error] {
+                            Notices::add(Notices::Kind::Failed, I18n::trf("system.catalog.add_java_failed", error),
+                                         5000);
+                        };
                     }
                     blb::java::java_installation java = *probed;
                     return [java] {
                         addJava(java);
-                        Notices::add(Notices::Kind::Done, "已添加Java " + java.version, 3000);
+                        Notices::add(Notices::Kind::Done, I18n::trf("system.catalog.java_added", java.version), 3000);
                     };
                 },
                 [](const std::string& error) -> Continuation {
-                    return [error] { Notices::add(Notices::Kind::Failed, "添加Java失败：" + error, 5000); };
+                    return [error] {
+                        Notices::add(Notices::Kind::Failed, I18n::trf("system.catalog.add_java_failed", error), 5000);
+                    };
                 });
     }
 
@@ -537,12 +557,12 @@ namespace Catalog {
     std::string fabricApiProblem(const FabricApiRequirements& requirements, const std::string& fabricVersion) {
         for (const std::string& range : requirements.required) {
             if (!blb::modpack::version_in_range(fabricVersion, range)) {
-                return "需要 Fabric Loader " + range;
+                return I18n::trf("system.catalog.fabric_loader_required", range);
             }
         }
         for (const std::string& range : requirements.incompatible) {
             if (blb::modpack::version_in_range(fabricVersion, range)) {
-                return "不兼容 Fabric Loader " + range;
+                return I18n::trf("system.catalog.fabric_loader_incompatible", range);
             }
         }
         return std::string();

@@ -3,6 +3,7 @@
 #include "app/system/AsyncTasks.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/network/http_client.hpp>
 
@@ -11,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -85,7 +87,7 @@ namespace Aggregate {
         public:
             explicit Stream(std::shared_ptr<Live> progress) : progress(std::move(progress)) {
                 out.status = Status::Failed;
-                out.error = "搜索服务没有返回结果";
+                out.error = std::string(I18n::tr("downloads.aggregate.no_result"));
             }
 
             void feed(std::string_view chunk) {
@@ -159,7 +161,7 @@ namespace Aggregate {
                 } else if (name == "error" && out.status != Status::Ready) {
                     std::string message = blb::json_text(doc, "message");
                     out.status = Status::Failed;
-                    out.error = message.empty() ? std::string("搜索失败") : message;
+                    out.error = message.empty() ? std::string(I18n::tr("downloads.aggregate.search_failed")) : message;
                 }
             }
 
@@ -245,13 +247,14 @@ namespace Aggregate {
                         Results results = stream.finish(response && response->ok());
                         if (!response) {
                             if (results.status != Status::Ready) {
-                                results = failed("无法连接聚合搜索服务");
+                                results = failed(std::string(I18n::tr("downloads.aggregate.connect_failed")));
                             }
                         } else if (!response->ok()) {
                             json doc = json::parse(response->body, nullptr, false);
                             std::string message = doc.is_object() ? blb::json_text(doc, "message") : std::string();
-                            results = failed(message.empty() ? "聚合搜索服务返回 " + std::to_string(response->status)
-                                                             : message);
+                            results = failed(message.empty()
+                                                     ? I18n::trf("downloads.aggregate.http_error", response->status)
+                                                     : message);
                         }
                         return [key, progress, results = std::move(results)]() mutable {
                             auto current = live.find(key);

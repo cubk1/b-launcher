@@ -1,7 +1,8 @@
 #include "app/accounts/Migrators.h"
 
-#include <core/base/strings.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
+#include <core/base/strings.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -291,9 +292,10 @@ namespace Migrators {
 #if defined(_WIN32)
         std::filesystem::path minecraft = appData() / ".minecraft";
         if (!appData().empty()) {
-            officialLauncher(minecraft / "launcher_msa_credentials.bin", "Minecraft 启动器", out);
+            officialLauncher(minecraft / "launcher_msa_credentials.bin",
+                             std::string(I18n::tr("accounts.migrator.official_launcher")), out);
             officialLauncher(minecraft / "launcher_msa_credentials_microsoft_store.bin",
-                             "Minecraft 启动器（Microsoft Store）", out);
+                             std::string(I18n::tr("accounts.migrator.official_launcher_store")), out);
             hmcl(out);
             prism(appData() / "PrismLauncher", out);
         }

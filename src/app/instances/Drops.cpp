@@ -6,6 +6,7 @@
 #include "app/system/Notices.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/zip.hpp>
 #include <core/modpack/modpack.hpp>
@@ -258,7 +259,7 @@ namespace Drops {
             }
             Item item{file};
             if (multimc) {
-                item.problem = "无法导入 MMC 实例：" + manifest.err().message;
+                item.problem = I18n::trf("instances.drops.mmc_import_failed", manifest.err().message);
             }
             return item;
         }
@@ -451,7 +452,8 @@ namespace Drops {
 
         void openModpack(const Item& item) {
             if (Installer::running()) {
-                Notices::add(Notices::Kind::Failed, "正在安装，等它完成后再拖入整合包", 4000);
+                Notices::add(Notices::Kind::Failed,
+                             std::string(I18n::tr("instances.drops.busy_installing_modpack")), 4000);
                 return;
             }
             if (handlers.openModpack) {
@@ -460,7 +462,7 @@ namespace Drops {
         }
 
         void addAll(const std::string& key, const std::vector<Item>& found, Kind kind, const char* folder,
-                    const char* what) {
+                    std::string_view what) {
             std::vector<std::filesystem::path> files;
             for (const Item& item : found) {
                 if (item.kind == kind) {
@@ -468,7 +470,7 @@ namespace Drops {
                 }
             }
             if (!files.empty()) {
-                Mods::add(key, files, folder, what);
+                Mods::add(key, files, folder, std::string(what));
             }
         }
 
@@ -499,12 +501,12 @@ namespace Drops {
             const Instances::Entry* entry = Instances::find(key);
             bool anyFile = count(Kind::Mod) + count(Kind::ResourcePack) + count(Kind::ShaderPack) > 0;
             if (anyFile && entry == nullptr) {
-                Notices::add(Notices::Kind::Failed, "还没有实例，先新建一个实例再添加", 4000);
+                Notices::add(Notices::Kind::Failed, std::string(I18n::tr("instances.drops.no_instance_add")), 4000);
                 return;
             }
             if (count(Kind::Mod) > 0) {
                 if (Instances::hasModLoader(*entry)) {
-                    addAll(key, found, Kind::Mod, "mods", "模组");
+                    addAll(key, found, Kind::Mod, "mods", I18n::tr("instances.drops.kind_mod"));
                     if (handlers.placed && point.x >= 0) {
                         std::vector<std::filesystem::path> mods;
                         for (const Item& item : found) {
@@ -515,21 +517,26 @@ namespace Drops {
                         handlers.placed(key, mods, (int) point.x, (int) point.y);
                     }
                 } else {
-                    Notices::add(Notices::Kind::Failed, entry->info.id + " 没有安装模组加载器，不能添加模组", 5000);
+                    Notices::add(Notices::Kind::Failed,
+                                 I18n::trf("instances.drops.no_mod_loader", entry->info.id), 5000);
                 }
             }
             if (entry != nullptr) {
-                addAll(key, found, Kind::ResourcePack, "resourcepacks", "资源包");
-                addAll(key, found, Kind::ShaderPack, "shaderpacks", "光影包");
+                addAll(key, found, Kind::ResourcePack, "resourcepacks",
+                       I18n::tr("instances.drops.kind_resource_pack"));
+                addAll(key, found, Kind::ShaderPack, "shaderpacks", I18n::tr("instances.drops.kind_shader_pack"));
             }
             if (count(Kind::DataPack) > 0) {
-                Notices::add(Notices::Kind::Failed, "数据包要放进存档的 datapacks 文件夹，不能直接添加到实例", 5000);
+                Notices::add(Notices::Kind::Failed,
+                             std::string(I18n::tr("instances.drops.datapack_not_supported")), 5000);
             }
             for (const Item& item : found) {
                 if (item.kind == Kind::Unknown) {
                     Notices::add(Notices::Kind::Failed,
-                                 item.problem.empty() ? "无法识别 " + blb::path_to_utf8(item.file.filename())
-                                                      : item.problem,
+                                 item.problem.empty()
+                                         ? I18n::trf("instances.drops.unrecognized_file",
+                                                     blb::path_to_utf8(item.file.filename()))
+                                         : item.problem,
                                  4000);
                     break;
                 }
@@ -618,7 +625,7 @@ namespace Drops {
 
     Promise promiseInfo() {
         if (!draggedServer.empty()) {
-            return {PromiseKind::Login, "松开以登录 " + hostOf(draggedServer)};
+            return {PromiseKind::Login, I18n::trf("instances.drops.promise_login", hostOf(draggedServer))};
         }
         int mods = 0;
         int packs = 0;
@@ -626,7 +633,7 @@ namespace Drops {
         int themes = 0;
         for (const std::filesystem::path& file : dragged) {
             if (multimcFolder(file)) {
-                return {PromiseKind::Ready, "松开以导入 MMC 实例"};
+                return {PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_import_mmc"))};
             }
             std::string name = nameOf(file);
             mods += Mods::acceptsDrop(name) ? 1 : 0;
@@ -636,34 +643,37 @@ namespace Drops {
             if (zip) {
                 Kind hint = archiveHint(file);
                 if (hint == Kind::Modpack) {
-                    return {PromiseKind::Ready, "松开以导入 MMC 实例"};
+                    return {PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_import_mmc"))};
                 }
                 themes += hint == Kind::Theme ? 1 : 0;
             }
         }
         if (themes > 0 && themes == (int) dragged.size()) {
-            return {PromiseKind::Ready, "松开以导入主题"};
+            return {PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_import_theme"))};
         }
 #if !defined(_WIN32)
         if (dragged.empty()) {
-            return {PromiseKind::Ready, "松开以添加"};
+            return {PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_add"))};
         }
 #endif
         if (mods + packs + zips == 0) {
-            return {PromiseKind::Rejected, "不能添加这些文件"};
+            return {PromiseKind::Rejected, std::string(I18n::tr("instances.drops.promise_rejected_files"))};
         }
         if (packs > 0) {
-            return {PromiseKind::Ready, "松开以安装整合包"};
+            return {PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_install_modpack"))};
         }
         std::string instance = instanceName(targetInstance());
         if (instance.empty()) {
-            return zips > 0 ? Promise{PromiseKind::Ready, "松开以安装整合包"}
-                            : Promise{PromiseKind::Rejected, "还没有实例，先新建一个实例"};
+            return zips > 0
+                    ? Promise{PromiseKind::Ready, std::string(I18n::tr("instances.drops.promise_install_modpack"))}
+                    : Promise{PromiseKind::Rejected, std::string(I18n::tr("instances.drops.promise_no_instance"))};
         }
         if (zips == 0) {
-            return {PromiseKind::Ready, "松开以添加 " + std::to_string(mods) + " 个模组到 " + instance};
+            return {PromiseKind::Ready,
+                    I18n::trf(mods == 1 ? "instances.drops.promise_add_mods_one" : "instances.drops.promise_add_mods",
+                              mods, instance)};
         }
-        return {PromiseKind::Ready, "松开以添加到 " + instance};
+        return {PromiseKind::Ready, I18n::trf("instances.drops.promise_add_to", instance)};
     }
 
     std::string promise() {
@@ -687,7 +697,10 @@ namespace Drops {
                     openModpack(*pack);
                 } else if (!batch.items.empty()) {
                     const auto& problem = batch.items.front().problem;
-                    Notices::add(Notices::Kind::Failed, problem.empty() ? "这个文件不是支持的整合包" : problem, 4000);
+                    Notices::add(Notices::Kind::Failed,
+                                 problem.empty() ? std::string(I18n::tr("instances.drops.unsupported_modpack"))
+                                                 : problem,
+                                 4000);
                 }
             } else {
                 act(batch.items, batch.target, batch.point);

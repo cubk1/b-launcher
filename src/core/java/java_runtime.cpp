@@ -1,5 +1,6 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/log.hpp>
 #include <core/base/strings.hpp>
@@ -149,7 +150,7 @@ runtime_blocked (const std::vector<std::string> &wrapper)
     return std::nullopt;
   return make_error (
       errc::java_not_found,
-      "NixOS 需要 nix-ld 才能运行下载的 Java，也可以在系统配置中声明 Java");
+      std::string (i18n::tr ("core.java.nixos_runtime_blocked")));
 }
 
 result<java_installation>

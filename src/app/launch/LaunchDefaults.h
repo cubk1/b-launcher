@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/base/i18n.hpp>
 #include <core/launcher/arguments.hpp>
 
 #include <array>
@@ -16,9 +17,9 @@ namespace LaunchDefaults {
     };
 
     inline constexpr std::array<LanguageOption, 3> LANGUAGE_OPTIONS = {{
-            {Language::None, "不设置"},
-            {Language::Chinese, "中文"},
-            {Language::English, "英文"},
+            {Language::None, I18n::trKey("launch.defaults.lang.none").data()},
+            {Language::Chinese, I18n::trKey("launch.defaults.lang.chinese").data()},
+            {Language::English, I18n::trKey("launch.defaults.lang.english").data()},
     }};
 
     struct GcOption {
@@ -27,11 +28,12 @@ namespace LaunchDefaults {
     };
 
     inline constexpr std::array<GcOption, 5> GC_OPTIONS = {{
-            {b_launcher_base::launch::gc_mode::zgc, "尽量使用 ZGC"},
-            {b_launcher_base::launch::gc_mode::generational_zgc, "尽量使用分代 ZGC"},
-            {b_launcher_base::launch::gc_mode::g1, "标准 G1GC"},
-            {b_launcher_base::launch::gc_mode::tuned_g1, "调优 G1GC"},
-            {b_launcher_base::launch::gc_mode::none, "不指定（可自定义）"},
+            {b_launcher_base::launch::gc_mode::zgc, I18n::trKey("launch.defaults.gc.zgc").data()},
+            {b_launcher_base::launch::gc_mode::generational_zgc,
+             I18n::trKey("launch.defaults.gc.generational_zgc").data()},
+            {b_launcher_base::launch::gc_mode::g1, I18n::trKey("launch.defaults.gc.g1").data()},
+            {b_launcher_base::launch::gc_mode::tuned_g1, I18n::trKey("launch.defaults.gc.tuned_g1").data()},
+            {b_launcher_base::launch::gc_mode::none, I18n::trKey("launch.defaults.gc.none").data()},
     }};
 
     Language language();

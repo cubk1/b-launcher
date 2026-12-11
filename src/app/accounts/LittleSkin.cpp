@@ -9,6 +9,7 @@
 
 #include <core/auth/yggdrasil.hpp>
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
@@ -36,7 +37,6 @@ namespace LittleSkin {
         constexpr const char* LOGIN_SCOPES =
                 "User.Read Player.ReadWrite Closet.Read Yggdrasil.PlayerProfiles.Read Yggdrasil.MinecraftToken.Create";
         constexpr const char* STORE = "LittleSkinTokens";
-        constexpr const char* EXPIRED = "LittleSkin 授权已失效，请重新授权";
         constexpr int PREVIEW_SIZE = 128;
 
         struct Token {
@@ -125,7 +125,7 @@ namespace LittleSkin {
                     text = blb::json_text(doc, "error_description");
                 }
             }
-            return text.empty() ? "LittleSkin 返回错误（HTTP " + std::to_string(status) + "）" : text;
+            return text.empty() ? I18n::trf("accounts.littleskin.http_error", status) : text;
         }
 
         bool exchange(std::vector<std::pair<std::string, std::string>> fields, Token& token, std::string& error,
@@ -177,7 +177,7 @@ namespace LittleSkin {
                         continue;
                     }
                     session.expired = true;
-                    error = EXPIRED;
+                    error = std::string(I18n::tr("accounts.littleskin.expired"));
                     return false;
                 }
                 out = nlohmann::json::parse(response->body, nullptr, false);
@@ -187,13 +187,14 @@ namespace LittleSkin {
                 }
                 if (out.is_object() && out.contains("code") && out["code"].is_number_integer() &&
                     out["code"].get<int>() != 0) {
-                    error = out["code"].get<int>() == 403 ? std::string("没有授予这项权限，请重新授权")
-                                                          : problemOf(out, response->status);
+                    error = out["code"].get<int>() == 403
+                            ? std::string(I18n::tr("accounts.littleskin.permission_denied"))
+                            : problemOf(out, response->status);
                     return false;
                 }
                 return true;
             }
-            error = EXPIRED;
+            error = std::string(I18n::tr("accounts.littleskin.expired"));
             return false;
         }
 
@@ -248,7 +249,7 @@ namespace LittleSkin {
                 return false;
             }
             if (!players.is_array()) {
-                error = "LittleSkin 返回的角色列表无效";
+                error = std::string(I18n::tr("accounts.littleskin.invalid_players"));
                 return false;
             }
             const nlohmann::json* match = nullptr;
@@ -258,7 +259,7 @@ namespace LittleSkin {
                 }
             }
             if (match == nullptr) {
-                error = "这个 LittleSkin 账号下没有角色 " + name;
+                error = I18n::trf("accounts.littleskin.player_not_found", name);
                 return false;
             }
             state.pid = number(*match, "pid");
@@ -332,20 +333,20 @@ namespace LittleSkin {
 
     std::shared_ptr<Consent> askConsent(std::string& error) {
         if (!authorizingKey.empty()) {
-            error = "正在授权 LittleSkin，请先完成或取消";
+            error = std::string(I18n::tr("accounts.littleskin.already_authorizing"));
             return nullptr;
         }
         auto consent = std::make_shared<Consent>();
         consent->redirect = std::make_shared<Redirect>();
         auto opened = consent->redirect->open(PORT);
         if (!opened) {
-            error = "无法开始授权：" + opened.err().message;
+            error = I18n::trf("accounts.littleskin.auth_start_failed", opened.err().message);
             return nullptr;
         }
         consent->nonce = blb::random_bytes_hex(16);
         if (!Platform::openUrl(consentUrl(LOGIN_SCOPES, consent->nonce))) {
             consent->redirect->close();
-            error = "无法打开浏览器";
+            error = std::string(I18n::tr("accounts.open_browser_failed"));
             return nullptr;
         }
         return consent;
@@ -366,7 +367,7 @@ namespace LittleSkin {
         }
         if (query->count("code") == 0) {
             auto reason = query->find("error_description");
-            error = reason != query->end() ? reason->second : std::string("授权被拒绝");
+            error = reason != query->end() ? reason->second : std::string(I18n::tr("accounts.littleskin.auth_denied"));
             return std::nullopt;
         }
         Token token;
@@ -409,19 +410,19 @@ namespace LittleSkin {
         State& state = states[key];
         state.error.clear();
         if (Accounts::login() != Accounts::Login::Idle) {
-            state.error = "正在进行微软登录，请稍后再授权";
+            state.error = std::string(I18n::tr("accounts.littleskin.microsoft_in_progress"));
             return;
         }
         auto redirect = std::make_shared<Redirect>();
         auto opened = redirect->open(PORT);
         if (!opened) {
-            state.error = "无法开始授权：" + opened.err().message;
+            state.error = I18n::trf("accounts.littleskin.auth_start_failed", opened.err().message);
             return;
         }
         std::string nonce = blb::random_bytes_hex(16);
         if (!Platform::openUrl(consentUrl(SCOPES, nonce))) {
             redirect->close();
-            state.error = "无法打开浏览器";
+            state.error = std::string(I18n::tr("accounts.open_browser_failed"));
             return;
         }
         const blb::auth::account* account = Accounts::find(key);
@@ -446,7 +447,9 @@ namespace LittleSkin {
                         error = query.err().code == blb::errc::cancelled ? std::string() : query.err().message;
                     } else if (query->count("code") == 0) {
                         auto reason = query->find("error_description");
-                        error = reason != query->end() ? reason->second : std::string("授权被拒绝");
+                        error = reason != query->end()
+                                ? reason->second
+                                : std::string(I18n::tr("accounts.littleskin.auth_denied"));
                     } else if (exchange({{"grant_type", "authorization_code"},
                                          {"redirect_uri", REDIRECT},
                                          {"code", query->at("code")}},
@@ -541,7 +544,8 @@ namespace LittleSkin {
     void rename(const std::string& key, const std::string& name) {
         State& state = states[key];
         std::string body = nlohmann::json({{"name", name}}).dump();
-        mutate(key, "name", "PUT", "/api/players/" + std::to_string(state.pid) + "/name", body, "角色名已改为 " + name,
+        mutate(key, "name", "PUT", "/api/players/" + std::to_string(state.pid) + "/name", body,
+               I18n::trf("accounts.littleskin.renamed", name),
                [key, name](State& state) {
                    state.player = name;
                    if (const blb::auth::account* account = Accounts::find(key)) {
@@ -559,10 +563,11 @@ namespace LittleSkin {
         std::string path = "/api/players/" + std::to_string(state.pid) + "/textures";
         std::string body = tid > 0 ? nlohmann::json({{type, tid}}).dump()
                                    : nlohmann::json({{"type", nlohmann::json::array({type})}}).dump();
-        std::string message = cape ? "已隐藏披风" : "已移除皮肤";
+        std::string message =
+                std::string(I18n::tr(cape ? "accounts.littleskin.cape_hidden" : "accounts.littleskin.skin_removed"));
         for (const Texture& texture : cape ? state.capes : state.skins) {
             if (tid > 0 && texture.tid == tid) {
-                message = "已换上 " + texture.name;
+                message = I18n::trf("accounts.littleskin.texture_applied", texture.name);
             }
         }
         mutate(key, std::string(type) + ":" + std::to_string(tid), tid > 0 ? "PUT" : "DELETE", path, body, message,

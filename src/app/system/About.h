@@ -1,5 +1,7 @@
 #pragma once
 
+#include <core/base/i18n.hpp>
+
 #include <string>
 
 // CMake gives the version; a build without it says 0.0.0.
@@ -30,13 +32,14 @@ namespace About {
 
     // What 关于 lists: the project, who it thanks and what it is built on.
     inline constexpr Link PROJECT[] = {
-            {"作者", AUTHOR, AUTHOR_URL},
+            {I18n::trKey("system.about.author").data(), AUTHOR, AUTHOR_URL},
             {"GitHub", REPOSITORY, REPOSITORY_URL},
     };
     inline constexpr Link THANKS[] = {
-            {"BMCLAPI", "提供下载源", "https://www.bangbang93.com/"},
-            {"PCL", "提供主页系统", "https://github.com/Meloong-Git/PCL"},
-            {"MC百科", "提供模组中文数据", "https://www.mcmod.cn/"},
+            {"BMCLAPI", I18n::trKey("system.about.thanks.bmclapi").data(), "https://www.bangbang93.com/"},
+            {"PCL", I18n::trKey("system.about.thanks.pcl").data(), "https://github.com/Meloong-Git/PCL"},
+            {I18n::trKey("system.about.thanks.mcmod_name").data(), I18n::trKey("system.about.thanks.mcmod").data(),
+             "https://www.mcmod.cn/"},
     };
     inline constexpr Link CREDITS[] = {
             {"Dear ImGui", "MIT", "https://github.com/ocornut/imgui"},

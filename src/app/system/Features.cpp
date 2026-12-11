@@ -3,6 +3,8 @@
 #include "app/system/Config.h"
 #include "app/system/Customization.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 
 namespace Features {
@@ -12,30 +14,38 @@ namespace Features {
 
         const std::vector<Info>& table() {
             static const std::vector<Info> list = {
-                    {NEW_INSTANCE, "newInstance", "新建实例", GROUP_PAGES},
-                    {DOWNLOADS, "downloads", "下载中心", GROUP_PAGES},
-                    {TRANSFERS, "transfers", "下载列表", GROUP_PAGES},
-                    {ACCOUNTS, "accounts", "账户", GROUP_PAGES},
-                    {MULTIPLAYER, "multiplayer", "联机", GROUP_PAGES},
-                    {VERSIONS, "versions", "版本管理", GROUP_PAGES},
-                    {INSTANCE_EDIT, "instanceEdit", "编辑实例", GROUP_ACTIONS},
-                    {INSTANCE_DELETE, "instanceDelete", "删除实例", GROUP_ACTIONS},
-                    {MOD_UPDATES, "modUpdates", "模组更新", GROUP_ACTIONS},
-                    {TOOLBOX, "toolbox", "工具箱", GROUP_ACTIONS},
-                    {JAVA, "java", "Java 管理", GROUP_ACTIONS},
-                    {UPDATE_CHECK, "updateCheck", "启动器更新检查", GROUP_ACTIONS},
-                    {THEMES, "themes", "主题管理", GROUP_ACTIONS},
-                    {SERVER_BUILD, "serverBuild", "生成服务端", GROUP_ACTIONS},
-                    {SECTION_LAUNCH, "section.launch", "全局启动项", GROUP_SETTINGS},
-                    {SECTION_OPTIONS, "section.options", "全局游戏选项", GROUP_SETTINGS},
-                    {SECTION_KEYS, "section.keys", "按键绑定", GROUP_SETTINGS},
-                    {SECTION_PATCH, "section.patch", "补丁", GROUP_SETTINGS},
-                    {SECTION_FOLDERS, "section.folders", "游戏目录", GROUP_SETTINGS},
-                    {SECTION_LOOK, "section.look", "外观", GROUP_SETTINGS},
-                    {SECTION_WINDOW, "section.window", "窗口", GROUP_SETTINGS},
-                    {SECTION_HOME, "section.home", "主页", GROUP_SETTINGS},
-                    {SECTION_NETWORK, "section.network", "下载与网络", GROUP_SETTINGS},
-                    {SECTION_RESET, "section.reset", "高级设置", GROUP_SETTINGS},
+                    {NEW_INSTANCE, "newInstance", I18n::trKey("system.features.new_instance").data(), GROUP_PAGES},
+                    {DOWNLOADS, "downloads", I18n::trKey("system.features.downloads").data(), GROUP_PAGES},
+                    {TRANSFERS, "transfers", I18n::trKey("system.features.transfers").data(), GROUP_PAGES},
+                    {ACCOUNTS, "accounts", I18n::trKey("system.features.accounts").data(), GROUP_PAGES},
+                    {MULTIPLAYER, "multiplayer", I18n::trKey("system.features.multiplayer").data(), GROUP_PAGES},
+                    {VERSIONS, "versions", I18n::trKey("system.features.versions").data(), GROUP_PAGES},
+                    {INSTANCE_EDIT, "instanceEdit", I18n::trKey("system.features.instance_edit").data(), GROUP_ACTIONS},
+                    {INSTANCE_DELETE, "instanceDelete", I18n::trKey("system.features.instance_delete").data(),
+                     GROUP_ACTIONS},
+                    {MOD_UPDATES, "modUpdates", I18n::trKey("system.features.mod_updates").data(), GROUP_ACTIONS},
+                    {TOOLBOX, "toolbox", I18n::trKey("system.features.toolbox").data(), GROUP_ACTIONS},
+                    {JAVA, "java", I18n::trKey("system.features.java").data(), GROUP_ACTIONS},
+                    {UPDATE_CHECK, "updateCheck", I18n::trKey("system.features.update_check").data(), GROUP_ACTIONS},
+                    {THEMES, "themes", I18n::trKey("system.features.themes").data(), GROUP_ACTIONS},
+                    {SERVER_BUILD, "serverBuild", I18n::trKey("system.features.server_build").data(), GROUP_ACTIONS},
+                    {SECTION_LAUNCH, "section.launch", I18n::trKey("system.features.section_launch").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_OPTIONS, "section.options", I18n::trKey("system.features.section_options").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_KEYS, "section.keys", I18n::trKey("system.features.section_keys").data(), GROUP_SETTINGS},
+                    {SECTION_PATCH, "section.patch", I18n::trKey("system.features.section_patch").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_FOLDERS, "section.folders", I18n::trKey("system.features.section_folders").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_LOOK, "section.look", I18n::trKey("system.features.section_look").data(), GROUP_SETTINGS},
+                    {SECTION_WINDOW, "section.window", I18n::trKey("system.features.section_window").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_HOME, "section.home", I18n::trKey("system.features.section_home").data(), GROUP_SETTINGS},
+                    {SECTION_NETWORK, "section.network", I18n::trKey("system.features.section_network").data(),
+                     GROUP_SETTINGS},
+                    {SECTION_RESET, "section.reset", I18n::trKey("system.features.section_reset").data(),
+                     GROUP_SETTINGS},
             };
             return list;
         }

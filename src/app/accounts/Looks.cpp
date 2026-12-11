@@ -5,6 +5,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -105,10 +106,10 @@ namespace Looks {
         std::string readImage(const std::filesystem::path& file, std::string& data) {
             auto read = blb::fs::read_file(file);
             if (!read) {
-                return "无法读取图片：" + read.err().message;
+                return I18n::trf("accounts.looks.read_image_failed", read.err().message);
             }
             if (!png(*read)) {
-                return "需要 PNG 图片";
+                return std::string(I18n::tr("accounts.looks.png_required"));
             }
             data = std::move(*read);
             return std::string();
@@ -167,7 +168,7 @@ namespace Looks {
         std::shared_ptr<const Pixels> pixels = Pixels::decode(data.data(), data.size());
         if (pixels == nullptr || pixels->width < 64 || pixels->width % 64 != 0 ||
             (pixels->height != pixels->width && pixels->height * 2 != pixels->width)) {
-            return "皮肤图片需要是 64×64 或 64×32（或它们的整数倍）的 PNG";
+            return std::string(I18n::tr("accounts.looks.invalid_skin_size"));
         }
         Look& look = looks[key];
         look.skinFile = linked(file, data);
@@ -186,7 +187,7 @@ namespace Looks {
         }
         std::shared_ptr<const Pixels> pixels = Pixels::decode(data.data(), data.size());
         if (pixels == nullptr || pixels->width < 22 || pixels->height < 17) {
-            return "披风图片尺寸不正确";
+            return std::string(I18n::tr("accounts.looks.invalid_cape_size"));
         }
         Look& look = looks[key];
         look.capeFile = linked(file, data);

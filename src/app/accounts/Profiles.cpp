@@ -6,6 +6,7 @@
 
 #include <core/auth/offline.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
@@ -66,7 +67,8 @@ namespace Profiles {
         std::optional<blb::error> renew(Session& session, blb::cancellation_token token) {
             if (session.auth == nullptr) {
                 session.expired = true;
-                return blb::make_error(blb::errc::auth_expired, "登录已失效");
+                return blb::make_error(blb::errc::auth_expired,
+                                       std::string(I18n::tr("accounts.profile.auth_expired_short")));
             }
             auto fresh = session.auth->refresh(session.account, token);
             if (!fresh) {
@@ -126,10 +128,10 @@ namespace Profiles {
                 }
             }
             if (detail == "DUPLICATE") {
-                return "这个用户名已经有人用了";
+                return std::string(I18n::tr("accounts.profile.name_taken"));
             }
             if (detail == "NOT_ALLOWED") {
-                return "这个用户名不能使用";
+                return std::string(I18n::tr("accounts.profile.name_not_allowed"));
             }
             switch (response.status) {
                 case 400:
@@ -137,17 +139,18 @@ namespace Profiles {
                         return invalid;
                     }
                     break;
-                case 401: return "登录已失效，请重新登录";
+                case 401: return std::string(I18n::tr("accounts.error.auth_expired"));
                 case 403:
                     if (!forbidden.empty()) {
                         return forbidden;
                     }
                     break;
-                case 404: return "这个账户没有 Minecraft";
-                case 429: return "操作太频繁，请稍后再试";
+                case 404: return std::string(I18n::tr("accounts.profile.no_minecraft"));
+                case 429: return std::string(I18n::tr("accounts.profile.rate_limited"));
                 default: break;
             }
-            return "服务器返回 HTTP " + std::to_string(response.status) + (detail.empty() ? "" : "（" + detail + "）");
+            return detail.empty() ? I18n::trf("accounts.profile.http_status", response.status)
+                                  : I18n::trf("accounts.profile.http_status_detail", response.status, detail);
         }
 
         std::string dayAfter(const std::string& stamp, int days) {
@@ -239,7 +242,7 @@ namespace Profiles {
             std::optional<Session> found = sessionOf(key);
             if (!found) {
                 entry.status = Status::Failed;
-                entry.error = "只有微软账户可以管理档案";
+                entry.error = std::string(I18n::tr("accounts.profile.microsoft_only"));
                 return;
             }
             entry.status = Status::Loading;
@@ -254,7 +257,7 @@ namespace Profiles {
                         } else if (!response->ok()) {
                             problem = problemOf(*response, std::string(), std::string());
                         } else if (!parse(response->body, out)) {
-                            problem = "档案内容无效";
+                            problem = std::string(I18n::tr("accounts.profile.invalid_content"));
                         }
                         if (problem.empty()) {
                             auto change = call(session, "GET", "/namechange", std::string(), std::string(), token);
@@ -493,12 +496,13 @@ namespace Profiles {
     void uploadSkin(const std::string& key, const std::filesystem::path& file) {
         auto data = blb::fs::read_file(file);
         if (!data) {
-            Notices::add(Notices::Kind::Failed, "无法读取皮肤图片：" + data.err().message, 5000);
+            Notices::add(Notices::Kind::Failed, I18n::trf("accounts.profile.read_skin_failed", data.err().message),
+                         5000);
             return;
         }
         std::shared_ptr<const Pixels> decoded = Pixels::decode(data->data(), data->size());
         if (decoded == nullptr || decoded->width != 64 || (decoded->height != 64 && decoded->height != 32)) {
-            Notices::add(Notices::Kind::Failed, "皮肤图片需要是 64×64 或 64×32 的 PNG", 5000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("accounts.profile.invalid_skin_size")), 5000);
             return;
         }
         bool slim = decoded->height == 64;
@@ -515,21 +519,23 @@ namespace Profiles {
                 *data + "\r\n--" + boundary + "--\r\n";
         change(key,
                Change{"skin", "POST", "/skins", std::move(body), "multipart/form-data; boundary=" + boundary,
-                      "皮肤图片不符合要求", std::string(), slim ? "已更换皮肤（纤细模型）" : "已更换皮肤（经典模型）",
+                      std::string(I18n::tr("accounts.profile.skin_rejected")), std::string(),
+                      std::string(I18n::tr(slim ? "accounts.profile.skin_updated_slim"
+                                                : "accounts.profile.skin_updated_classic")),
                       nullptr});
     }
 
     void resetSkin(const std::string& key) {
         change(key,
                Change{"skin", "DELETE", "/skins/active", std::string(), std::string(), std::string(), std::string(),
-                      "已恢复默认皮肤", nullptr});
+                      std::string(I18n::tr("accounts.profile.skin_reset")), nullptr});
     }
 
     void setCape(const std::string& key, const std::string& capeId) {
         if (capeId.empty()) {
             change(key,
                    Change{"cape:", "DELETE", "/capes/active", std::string(), std::string(), std::string(),
-                          std::string(), "已隐藏披风", nullptr});
+                          std::string(), std::string(I18n::tr("accounts.profile.cape_hidden")), nullptr});
             return;
         }
         std::string alias;
@@ -541,7 +547,10 @@ namespace Profiles {
         json body = {{"capeId", capeId}};
         change(key,
                Change{"cape:" + capeId, "PUT", "/capes/active", body.dump(), "application/json", std::string(),
-                      "这个账户不能使用这件披风", alias.empty() ? "已更换披风" : "已换上 " + alias + " 披风", nullptr});
+                      std::string(I18n::tr("accounts.profile.cape_forbidden")),
+                      alias.empty() ? std::string(I18n::tr("accounts.profile.cape_updated"))
+                                    : I18n::trf("accounts.profile.cape_equipped", alias),
+                      nullptr});
     }
 
     const NameCheck& nameCheck(const std::string& key) {
@@ -560,7 +569,7 @@ namespace Profiles {
         std::optional<Session> found = sessionOf(key);
         if (!found) {
             check.state = Check::Failed;
-            check.error = "只有微软账户可以改名";
+            check.error = std::string(I18n::tr("accounts.profile.rename_microsoft_only"));
             return;
         }
         check.state = Check::Checking;
@@ -573,7 +582,8 @@ namespace Profiles {
                     if (!response) {
                         error = Accounts::describe(response.err());
                     } else if (!response->ok()) {
-                        error = problemOf(*response, "用户名不符合要求", std::string());
+                        error = problemOf(*response, std::string(I18n::tr("accounts.profile.invalid_username")),
+                                          std::string());
                     } else {
                         json doc = json::parse(response->body, nullptr, false);
                         std::string status = doc.is_object() ? blb::json_text(doc, "status") : std::string();
@@ -582,7 +592,7 @@ namespace Profiles {
                                 : status == "NOT_ALLOWED" ? Check::Invalid
                                                           : Check::Failed;
                         if (state == Check::Failed) {
-                            error = "无法确认这个用户名能否使用";
+                            error = std::string(I18n::tr("accounts.profile.name_check_failed"));
                         }
                     }
                     return [key, name, session, state, error] {
@@ -615,8 +625,10 @@ namespace Profiles {
             return;
         }
         change(key,
-               Change{"name", "PUT", "/name/" + name, std::string(), std::string(), "用户名不符合要求",
-                      "现在还不能改名，每 30 天只能改一次", "用户名已改为 " + name, [key](Profile& profile) {
+               Change{"name", "PUT", "/name/" + name, std::string(), std::string(),
+                      std::string(I18n::tr("accounts.profile.invalid_username")),
+                      std::string(I18n::tr("accounts.profile.rename_cooldown")),
+                      I18n::trf("accounts.profile.renamed", name), [key](Profile& profile) {
                           profile.renameAllowed = false;
                           profile.renameAfter = dayAfter(today(), RENAME_DAYS);
                           checks.erase(key);
@@ -638,7 +650,7 @@ namespace Profiles {
             return;
         }
         entry.working = "optifine";
-        std::string notice = Notices::live(Notices::Kind::Info, "正在向 Mojang 验证账户…");
+        std::string notice = Notices::live(Notices::Kind::Info, std::string(I18n::tr("accounts.profile.optifine_verifying")));
         tasks.run(
                 [key, notice, session = *found](blb::cancellation_token token) mutable -> Continuation {
                     std::string serverId = blb::random_bytes_hex(16);
@@ -671,7 +683,7 @@ namespace Profiles {
                             if (response->status == 401 || response->status == 403) {
                                 session.expired = true;
                             }
-                            problem = "Mojang 没有通过账户验证（HTTP " + std::to_string(response->status) + "）";
+                            problem = I18n::trf("accounts.profile.optifine_mojang_rejected", response->status);
                         }
                     }
                     std::string url = std::string(OPTIFINE_EDITOR) + "?u=" + session.account.uuid +
@@ -680,19 +692,22 @@ namespace Profiles {
                         profiles[key].working.clear();
                         settle(key, session, nullptr);
                         if (!problem.empty()) {
-                            Notices::finish(notice, Notices::Kind::Failed, "无法打开 OptiFine 披风管理：" + problem,
-                                            5000);
+                            Notices::finish(notice, Notices::Kind::Failed,
+                                            I18n::trf("accounts.profile.optifine_open_failed", problem), 5000);
                         } else if (!Platform::openUrl(url)) {
-                            Notices::finish(notice, Notices::Kind::Failed, "无法打开浏览器", 4000);
+                            Notices::finish(notice, Notices::Kind::Failed,
+                                            std::string(I18n::tr("accounts.open_browser_failed")), 4000);
                         } else {
-                            Notices::finish(notice, Notices::Kind::Done, "已在浏览器中打开 OptiFine 披风管理", 3000);
+                            Notices::finish(notice, Notices::Kind::Done,
+                                            std::string(I18n::tr("accounts.profile.optifine_opened")), 3000);
                         }
                     };
                 },
                 [key, notice](const std::string& error) -> Continuation {
                     return [key, notice, error] {
                         profiles[key].working.clear();
-                        Notices::finish(notice, Notices::Kind::Failed, "无法打开 OptiFine 披风管理：" + error, 5000);
+                        Notices::finish(notice, Notices::Kind::Failed,
+                                        I18n::trf("accounts.profile.optifine_open_failed", error), 5000);
                     };
                 });
     }

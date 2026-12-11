@@ -5,6 +5,7 @@
 #include "app/system/Notices.h"
 
 #include <core/base/cancellation.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -15,6 +16,8 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -280,16 +283,20 @@ namespace Multiplayer {
         }
 
         Failure closedByHost() {
-            return Failure{"房主已关闭房间，已退出", std::string(), true};
+            return Failure{std::string(I18n::tr("multiplayer.closed_by_host")), std::string(), true};
         }
 
         Failure removedFromRoom(const Session& session) {
-            return Failure{session.removed == 2 ? "你已被房主封禁" : "你已被房主移出房间", std::string(), true};
+            return Failure{std::string(session.removed == 2 ? I18n::tr("multiplayer.banned_by_host")
+                                                            : I18n::tr("multiplayer.kicked_by_host")),
+                           std::string(), true};
         }
 
         std::string nameOf(const Session& session, const std::string& device) {
             auto found = session.names.find(device);
-            return found != session.names.end() && !found->second.empty() ? found->second : "设备 " + device;
+            return found != session.names.end() && !found->second.empty()
+                    ? found->second
+                    : I18n::trf("multiplayer.device_label", device);
         }
 
         bool runActions(Session& session, const blb::cancellation_token& token) {
@@ -306,10 +313,12 @@ namespace Multiplayer {
                 std::string who = nameOf(session, action.device);
                 std::string text;
                 if (reply.ok) {
-                    text = action.ban ? "已封禁 " + who : "已将 " + who + " 移出房间";
+                    text = action.ban ? I18n::trf("multiplayer.toast.banned", who)
+                                      : I18n::trf("multiplayer.toast.kicked", who);
                     changed = true;
                 } else {
-                    text = (action.ban ? "封禁 " : "移出 ") + who + " 失败：" + RoomApi::describe(reply);
+                    text = action.ban ? I18n::trf("multiplayer.toast.ban_failed", who, RoomApi::describe(reply))
+                                      : I18n::trf("multiplayer.toast.kick_failed", who, RoomApi::describe(reply));
                 }
                 std::lock_guard<std::mutex> guard(lock);
                 toasts.emplace_back(!reply.ok, text);
@@ -328,26 +337,31 @@ namespace Multiplayer {
 
         std::string technical(const RoomApi::Reply& reply) {
             if (reply.status == 0) {
-                return reply.message.empty() ? std::string("网络请求没有完成") : "网络请求失败：" + reply.message;
+                return reply.message.empty() ? std::string(I18n::tr("multiplayer.tech.request_incomplete"))
+                                             : I18n::trf("multiplayer.tech.request_failed", reply.message);
             }
             std::string text = "HTTP " + std::to_string(reply.status);
             if (!reply.error.empty()) {
-                text += "，错误 " + reply.error;
+                text = I18n::trf("multiplayer.tech.http_error", text, reply.error);
             }
             if (!reply.message.empty()) {
-                text += "：" + reply.message;
+                text = I18n::trf("multiplayer.tech.http_message", text, reply.message);
             }
             return text;
         }
 
-        Failure apiFailure(const std::string& action, const RoomApi::Reply& reply) {
-            std::string advice;
+        Failure apiFailure(std::string_view action, const RoomApi::Reply& reply) {
+            std::string summary;
             if (reply.status == 0) {
-                advice = "请检查网络连接、代理或 VPN 设置后重试。";
+                summary = I18n::trf("multiplayer.err.with_advice", action,
+                                    I18n::tr("multiplayer.err.advice_network"));
             } else if (reply.status >= 500) {
-                advice = "联机服务器暂时出了问题，稍后重试。";
+                summary = I18n::trf("multiplayer.err.with_advice", action,
+                                    I18n::tr("multiplayer.err.advice_server"));
+            } else {
+                summary = std::string(action);
             }
-            return failure(RoomApi::describe(reply), action + "时出错。" + advice + "\n" + technical(reply));
+            return failure(RoomApi::describe(reply), summary + "\n" + technical(reply));
         }
 
         std::string waitAddress(const Session& session, const blb::cancellation_token& token, Failure& error) {
@@ -364,18 +378,16 @@ namespace Multiplayer {
                 } else if (!refusedSince) {
                     refusedSince = now;
                 } else if (now - *refusedSince >= REFUSED_LIMIT) {
-                    error = failure("虚拟网络没有接受这台设备",
-                                    "已经给设备 " + session.device + " 授权，但虚拟网络一直拒绝它，状态：" +
-                                            ZeroTier::networkStatus(session.network) +
-                                            "。退出后重新进入房间通常能解决。\n" + ZeroTier::details());
+                    error = failure(std::string(I18n::tr("multiplayer.err.device_refused.title")),
+                                    I18n::trf("multiplayer.err.device_refused.detail", session.device,
+                                              ZeroTier::networkStatus(session.network), ZeroTier::details()));
                     return std::string();
                 }
                 if (now >= deadline) {
-                    error = failure("一直没有分到虚拟地址",
-                                    "加入虚拟网络 " + session.network + " 已经 " +
-                                            std::to_string(ADDRESS_LIMIT.count()) + " 秒，还没有分到 IP 地址，状态：" +
-                                            ZeroTier::networkStatus(session.network) + "。网络较差时稍后重试。\n" +
-                                            ZeroTier::details());
+                    error = failure(std::string(I18n::tr("multiplayer.err.address_timeout.title")),
+                                    I18n::trf("multiplayer.err.address_timeout.detail", session.network,
+                                              ADDRESS_LIMIT.count(), ZeroTier::networkStatus(session.network),
+                                              ZeroTier::details()));
                     return std::string();
                 }
             }
@@ -385,12 +397,12 @@ namespace Multiplayer {
         Failure enter(Session& session, const blb::cancellation_token& token) {
             RoomApi::Reply reply = authorize(session, token);
             if (!reply.ok) {
-                return apiFailure("给这台设备授权", reply);
+                return apiFailure(I18n::tr("multiplayer.err.action_authorize"), reply);
             }
             syncName(session, token);
             if (!ZeroTier::join(session.network)) {
-                return failure("无法加入虚拟网络",
-                               "ZeroTier 没有接受加入网络 " + session.network + " 的请求。\n" + ZeroTier::details());
+                return failure(std::string(I18n::tr("multiplayer.err.join_network.title")),
+                               I18n::trf("multiplayer.err.join_network.detail", session.network, ZeroTier::details()));
             }
             session.joined = true;
             setStage(Stage::Linking);
@@ -407,25 +419,24 @@ namespace Multiplayer {
                 return Failure();
             }
             if (started == ZeroTier::Start::Cancelled) {
-                return failure("已取消", std::string());
+                return failure(std::string(I18n::tr("multiplayer.err.cancelled")), std::string());
             }
             if (started == ZeroTier::Start::Failed) {
-                return failure("无法启动 ZeroTier",
-                               "ZeroTier 组件没能启动，重启启动器后再试一次。\n" + ZeroTier::details());
+                return failure(std::string(I18n::tr("multiplayer.err.zt_start.title")),
+                               I18n::trf("multiplayer.err.zt_start.detail", ZeroTier::details()));
             }
             RoomApi::Service ignored;
             RoomApi::Reply probe = RoomApi::service(ignored, token);
-            std::string why = probe.ok ? "联机服务器可以访问，说明网络本身是通的，多半是 UDP 连接被防火墙或所在网络"
+            std::string_view why = probe.ok
 #if defined(_WIN32)
-                                         "（校园网、公司网络常见）拦截了。可以在 Windows 防火墙里允许 b-launcher "
+                    ? I18n::tr("multiplayer.err.zt_offline.why_udp_windows")
 #else
-                                         "（校园网、公司网络常见）拦截了。可以在防火墙里允许 b-launcher "
+                    ? I18n::tr("multiplayer.err.zt_offline.why_udp")
 #endif
-                                         "通信，或者换一个网络后重试。"
-                                       : "联机服务器也连不上，请先检查网络连接、代理或 VPN 设置。";
-            return failure("ZeroTier 连不上网络",
-                           "等了 " + std::to_string(ZeroTier::ONLINE_SECONDS) + " 秒仍没有连上 ZeroTier 的根服务器。" +
-                                   why + "\n" + ZeroTier::details());
+                    : I18n::tr("multiplayer.err.zt_offline.why_unreachable");
+            return failure(std::string(I18n::tr("multiplayer.err.zt_offline.title")),
+                           I18n::trf("multiplayer.err.zt_offline.detail", ZeroTier::ONLINE_SECONDS, why,
+                                     ZeroTier::details()));
         }
 
         Failure hostRoom(Session& session, const blb::cancellation_token& token) {
@@ -436,7 +447,7 @@ namespace Multiplayer {
             RoomApi::Created created;
             RoomApi::Reply reply = RoomApi::create(created, token);
             if (!reply.ok) {
-                return apiFailure("创建房间", reply);
+                return apiFailure(I18n::tr("multiplayer.err.action_create"), reply);
             }
             session.code = created.code;
             session.network = created.network;
@@ -449,8 +460,8 @@ namespace Multiplayer {
                 return Failure();
             }
             if (!ZeroTier::serve(GAME_PORT, [] { return forward.load(); })) {
-                return failure("无法在虚拟网络上开放端口",
-                               "在虚拟网络上监听 " + std::to_string(GAME_PORT) + " 端口失败。\n" + ZeroTier::details());
+                return failure(std::string(I18n::tr("multiplayer.err.virtual_port.title")),
+                               I18n::trf("multiplayer.err.virtual_port.detail", GAME_PORT, ZeroTier::details()));
             }
             setStage(Stage::Ready);
             publishPort(session, token);
@@ -475,9 +486,8 @@ namespace Multiplayer {
                     nextRefresh = now + REFRESH_EVERY;
                 }
                 if (session.gone) {
-                    return failure("房间已被关闭",
-                                   "联机服务器上已经没有这个房间：可能超过 5 分钟没有续期，"
-                                   "或者同一个公网 IP 下有人新建了房间（同一网络只能有一个房间）。");
+                    return failure(std::string(I18n::tr("multiplayer.err.room_closed.title")),
+                                   std::string(I18n::tr("multiplayer.err.room_closed.detail")));
                 }
             }
             return Failure();
@@ -490,7 +500,7 @@ namespace Multiplayer {
             setStage(Stage::Opening);
             RoomApi::Reply reply = RoomApi::join(session.code, session.network, token);
             if (!reply.ok) {
-                return apiFailure("查找房间 " + session.code, reply);
+                return apiFailure(I18n::trf("multiplayer.err.action_join", session.code), reply);
             }
             update([&session](Shared& s) { s.code = session.code; });
             if (Failure problem = enter(session, token); !problem.title.empty()) {
@@ -518,13 +528,12 @@ namespace Multiplayer {
             }
             int local = ZeroTier::expose(session.host, session.port, GAME_PORT);
             if (local == 0) {
-                return failure("无法在本机开放端口",
-                               "本机 127.0.0.1 上的 " + std::to_string(GAME_PORT) +
-                                       " 端口和随机端口都无法监听，可能被安全软件拦截了。");
+                return failure(std::string(I18n::tr("multiplayer.err.local_port.title")),
+                               I18n::trf("multiplayer.err.local_port.detail", GAME_PORT));
             }
             std::string address = local == GAME_PORT ? "127.0.0.1" : "127.0.0.1:" + std::to_string(local);
             update([&address](Shared& s) { s.address = address; });
-            LanWorlds::announce("联机房间 " + session.code, local);
+            LanWorlds::announce(I18n::trf("multiplayer.lan_room_name", session.code), local);
             setStage(Stage::Ready);
             Clock::time_point nextRefresh = Clock::now() + REFRESH_EVERY;
             Clock::time_point nextExists = Clock::now() + EXISTS_EVERY;
@@ -554,9 +563,10 @@ namespace Multiplayer {
             try {
                 error = session.role == Role::Host ? hostRoom(session, token) : joinRoom(session, token);
             } catch (const std::exception& ex) {
-                error = failure("联机异常", ex.what());
+                error = failure(std::string(I18n::tr("multiplayer.err.exception.title")), ex.what());
             } catch (...) {
-                error = failure("联机异常", "联机线程出现未预期错误。");
+                error = failure(std::string(I18n::tr("multiplayer.err.exception.title")),
+                                std::string(I18n::tr("multiplayer.err.exception.unknown")));
             }
             try {
                 ZeroTier::halt();
@@ -577,8 +587,10 @@ namespace Multiplayer {
                 s.notice = ended ? error.title : std::string();
                 if (!cancelled && !ended) {
                     s.stage = Stage::Failed;
-                    s.error = error.title.empty() ? std::string("联机已断开") : error.title;
-                    s.detail = error.title.empty() ? std::string("联机意外结束了，可以重试一次。") : error.detail;
+                    s.error = error.title.empty() ? std::string(I18n::tr("multiplayer.err.disconnected.title"))
+                                                  : error.title;
+                    s.detail = error.title.empty() ? std::string(I18n::tr("multiplayer.err.disconnected.detail"))
+                                                   : error.detail;
                 }
             });
         }
@@ -675,7 +687,7 @@ namespace Multiplayer {
                         out.error = RoomApi::describe(reply);
                     }
                 } catch (...) {
-                    out.error = "查询房间失败";
+                    out.error = std::string(I18n::tr("multiplayer.err.lookup_failed"));
                 }
                 {
                     std::lock_guard<std::mutex> guard(lookupLock);
@@ -747,17 +759,23 @@ namespace Multiplayer {
     std::string stageText() {
         bool hosting = current.role == Role::Host;
         switch (current.stage) {
-            case Stage::Starting: return "正在启动 ZeroTier";
-            case Stage::Opening: return hosting ? "正在创建房间" : "正在查找房间";
-            case Stage::Linking: return "正在加入虚拟网络";
-            case Stage::Searching: return "等待房主开放世界";
+            case Stage::Starting: return std::string(I18n::tr("multiplayer.stage.starting"));
+            case Stage::Opening:
+                return std::string(hosting ? I18n::tr("multiplayer.stage.creating")
+                                           : I18n::tr("multiplayer.stage.finding"));
+            case Stage::Linking: return std::string(I18n::tr("multiplayer.stage.linking"));
+            case Stage::Searching: return std::string(I18n::tr("multiplayer.stage.searching"));
             case Stage::Ready:
                 if (hosting) {
-                    return current.published ? "房间已开放" : "等待你在游戏里对局域网开放";
+                    return std::string(current.published ? I18n::tr("multiplayer.stage.ready_host")
+                                                         : I18n::tr("multiplayer.stage.waiting_lan"));
                 }
-                return current.hostName.empty() ? std::string("已连接到房主")
-                                                : "已连接到 " + current.hostName + " 的房间";
-            case Stage::Closing: return hosting ? "正在关闭房间" : "正在退出房间";
+                return current.hostName.empty()
+                        ? std::string(I18n::tr("multiplayer.stage.connected_host"))
+                        : I18n::trf("multiplayer.stage.connected_host_named", current.hostName);
+            case Stage::Closing:
+                return std::string(hosting ? I18n::tr("multiplayer.stage.closing")
+                                           : I18n::tr("multiplayer.stage.leaving"));
             case Stage::Failed: return current.error;
         }
         return std::string();
@@ -961,7 +979,7 @@ namespace Multiplayer {
                     Notices::add(Notices::Kind::Info, notice, 5000);
                 }
             } else {
-                Notices::add(Notices::Kind::Failed, "联机已断开：" + current.error, 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("multiplayer.notice.disconnected", current.error), 5000);
             }
         }
         current.links = ZeroTier::links();

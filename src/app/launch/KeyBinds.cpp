@@ -62,7 +62,7 @@ namespace KeyBinds {
                 {"key.keyboard.left.bracket", 26, "["},
                 {"key.keyboard.right.bracket", 27, "]"},
                 {"key.keyboard.enter", 28, "Enter"},
-                {"key.keyboard.left.control", 29, "左 Ctrl"},
+                {"key.keyboard.left.control", 29, I18n::trKey("launch.keys.key.left_ctrl").data()},
                 {"key.keyboard.a", 30, "A"},
                 {"key.keyboard.s", 31, "S"},
                 {"key.keyboard.d", 32, "D"},
@@ -75,7 +75,7 @@ namespace KeyBinds {
                 {"key.keyboard.semicolon", 39, ";"},
                 {"key.keyboard.apostrophe", 40, "'"},
                 {"key.keyboard.grave.accent", 41, "`"},
-                {"key.keyboard.left.shift", 42, "左 Shift"},
+                {"key.keyboard.left.shift", 42, I18n::trKey("launch.keys.key.left_shift").data()},
                 {"key.keyboard.backslash", 43, "\\"},
                 {"key.keyboard.z", 44, "Z"},
                 {"key.keyboard.x", 45, "X"},
@@ -87,10 +87,10 @@ namespace KeyBinds {
                 {"key.keyboard.comma", 51, ","},
                 {"key.keyboard.period", 52, "."},
                 {"key.keyboard.slash", 53, "/"},
-                {"key.keyboard.right.shift", 54, "右 Shift"},
-                {"key.keyboard.keypad.multiply", 55, "小键盘 *"},
-                {"key.keyboard.left.alt", 56, "左 Alt"},
-                {"key.keyboard.space", 57, "空格"},
+                {"key.keyboard.right.shift", 54, I18n::trKey("launch.keys.key.right_shift").data()},
+                {"key.keyboard.keypad.multiply", 55, I18n::trKey("launch.keys.key.keypad_multiply").data()},
+                {"key.keyboard.left.alt", 56, I18n::trKey("launch.keys.key.left_alt").data()},
+                {"key.keyboard.space", 57, I18n::trKey("launch.keys.key.space").data()},
                 {"key.keyboard.caps.lock", 58, "Caps Lock"},
                 {"key.keyboard.f1", 59, "F1"},
                 {"key.keyboard.f2", 60, "F2"},
@@ -104,30 +104,30 @@ namespace KeyBinds {
                 {"key.keyboard.f10", 68, "F10"},
                 {"key.keyboard.num.lock", 69, "Num Lock"},
                 {"key.keyboard.scroll.lock", 70, "Scroll Lock"},
-                {"key.keyboard.keypad.7", 71, "小键盘 7"},
-                {"key.keyboard.keypad.8", 72, "小键盘 8"},
-                {"key.keyboard.keypad.9", 73, "小键盘 9"},
-                {"key.keyboard.keypad.subtract", 74, "小键盘 -"},
-                {"key.keyboard.keypad.4", 75, "小键盘 4"},
-                {"key.keyboard.keypad.5", 76, "小键盘 5"},
-                {"key.keyboard.keypad.6", 77, "小键盘 6"},
-                {"key.keyboard.keypad.add", 78, "小键盘 +"},
-                {"key.keyboard.keypad.1", 79, "小键盘 1"},
-                {"key.keyboard.keypad.2", 80, "小键盘 2"},
-                {"key.keyboard.keypad.3", 81, "小键盘 3"},
-                {"key.keyboard.keypad.0", 82, "小键盘 0"},
-                {"key.keyboard.keypad.decimal", 83, "小键盘 ."},
+                {"key.keyboard.keypad.7", 71, I18n::trKey("launch.keys.key.keypad_7").data()},
+                {"key.keyboard.keypad.8", 72, I18n::trKey("launch.keys.key.keypad_8").data()},
+                {"key.keyboard.keypad.9", 73, I18n::trKey("launch.keys.key.keypad_9").data()},
+                {"key.keyboard.keypad.subtract", 74, I18n::trKey("launch.keys.key.keypad_subtract").data()},
+                {"key.keyboard.keypad.4", 75, I18n::trKey("launch.keys.key.keypad_4").data()},
+                {"key.keyboard.keypad.5", 76, I18n::trKey("launch.keys.key.keypad_5").data()},
+                {"key.keyboard.keypad.6", 77, I18n::trKey("launch.keys.key.keypad_6").data()},
+                {"key.keyboard.keypad.add", 78, I18n::trKey("launch.keys.key.keypad_add").data()},
+                {"key.keyboard.keypad.1", 79, I18n::trKey("launch.keys.key.keypad_1").data()},
+                {"key.keyboard.keypad.2", 80, I18n::trKey("launch.keys.key.keypad_2").data()},
+                {"key.keyboard.keypad.3", 81, I18n::trKey("launch.keys.key.keypad_3").data()},
+                {"key.keyboard.keypad.0", 82, I18n::trKey("launch.keys.key.keypad_0").data()},
+                {"key.keyboard.keypad.decimal", 83, I18n::trKey("launch.keys.key.keypad_decimal").data()},
                 {"key.keyboard.f11", 87, "F11"},
                 {"key.keyboard.f12", 88, "F12"},
                 {"key.keyboard.f13", 100, "F13"},
                 {"key.keyboard.f14", 101, "F14"},
                 {"key.keyboard.f15", 102, "F15"},
-                {"key.keyboard.keypad.equal", 141, "小键盘 ="},
-                {"key.keyboard.keypad.enter", 156, "小键盘 Enter"},
-                {"key.keyboard.right.control", 157, "右 Ctrl"},
-                {"key.keyboard.keypad.divide", 181, "小键盘 /"},
+                {"key.keyboard.keypad.equal", 141, I18n::trKey("launch.keys.key.keypad_equal").data()},
+                {"key.keyboard.keypad.enter", 156, I18n::trKey("launch.keys.key.keypad_enter").data()},
+                {"key.keyboard.right.control", 157, I18n::trKey("launch.keys.key.right_ctrl").data()},
+                {"key.keyboard.keypad.divide", 181, I18n::trKey("launch.keys.key.keypad_divide").data()},
                 {"key.keyboard.print.screen", 183, "Print Screen"},
-                {"key.keyboard.right.alt", 184, "右 Alt"},
+                {"key.keyboard.right.alt", 184, I18n::trKey("launch.keys.key.right_alt").data()},
                 {"key.keyboard.pause", 197, "Pause"},
                 {"key.keyboard.home", 199, "Home"},
                 {"key.keyboard.up", 200, "↑"},
@@ -139,32 +139,32 @@ namespace KeyBinds {
                 {"key.keyboard.page.down", 209, "Page Down"},
                 {"key.keyboard.insert", 210, "Insert"},
                 {"key.keyboard.delete", 211, "Delete"},
-                {"key.keyboard.left.win", 219, "左 Win"},
-                {"key.keyboard.right.win", 220, "右 Win"},
+                {"key.keyboard.left.win", 219, I18n::trKey("launch.keys.key.left_win").data()},
+                {"key.keyboard.right.win", 220, I18n::trKey("launch.keys.key.right_win").data()},
                 {"key.keyboard.menu", 221, "Menu"},
-                {"key.mouse.left", -100, "鼠标左键"},
-                {"key.mouse.right", -99, "鼠标右键"},
-                {"key.mouse.middle", -98, "鼠标中键"},
-                {"key.mouse.4", -97, "鼠标侧键 4"},
-                {"key.mouse.5", -96, "鼠标侧键 5"},
-                {"key.mouse.6", -95, "鼠标侧键 6"},
-                {"key.mouse.7", -94, "鼠标侧键 7"},
-                {"key.mouse.8", -93, "鼠标侧键 8"},
+                {"key.mouse.left", -100, I18n::trKey("launch.keys.key.mouse_left").data()},
+                {"key.mouse.right", -99, I18n::trKey("launch.keys.key.mouse_right").data()},
+                {"key.mouse.middle", -98, I18n::trKey("launch.keys.key.mouse_middle").data()},
+                {"key.mouse.4", -97, I18n::trKey("launch.keys.key.mouse_4").data()},
+                {"key.mouse.5", -96, I18n::trKey("launch.keys.key.mouse_5").data()},
+                {"key.mouse.6", -95, I18n::trKey("launch.keys.key.mouse_6").data()},
+                {"key.mouse.7", -94, I18n::trKey("launch.keys.key.mouse_7").data()},
+                {"key.mouse.8", -93, I18n::trKey("launch.keys.key.mouse_8").data()},
         };
 
         enum class VanillaCategory { Movement = 0, Gameplay, Inventory, Creative, Multiplayer, Misc, Count };
 
         const char* categoryLabel(VanillaCategory category) {
             switch (category) {
-                case VanillaCategory::Movement: return "移动";
-                case VanillaCategory::Gameplay: return "游戏内容";
-                case VanillaCategory::Inventory: return "物品栏";
-                case VanillaCategory::Creative: return "创造模式";
-                case VanillaCategory::Multiplayer: return "多人游戏";
-                case VanillaCategory::Misc: return "杂项";
+                case VanillaCategory::Movement: return I18n::trKey("launch.keys.category.movement").data();
+                case VanillaCategory::Gameplay: return I18n::trKey("launch.keys.category.gameplay").data();
+                case VanillaCategory::Inventory: return I18n::trKey("launch.keys.category.inventory").data();
+                case VanillaCategory::Creative: return I18n::trKey("launch.keys.category.creative").data();
+                case VanillaCategory::Multiplayer: return I18n::trKey("launch.keys.category.multiplayer").data();
+                case VanillaCategory::Misc: return I18n::trKey("launch.keys.category.misc").data();
                 case VanillaCategory::Count: break;
             }
-            return "杂项";
+            return I18n::trKey("launch.keys.category.misc").data();
         }
 
         struct Vanilla {
@@ -174,45 +174,55 @@ namespace KeyBinds {
         };
 
         const Vanilla VANILLA[] = {
-                {"key.forward", "向前移动", VanillaCategory::Movement},
-                {"key.left", "向左移动", VanillaCategory::Movement},
-                {"key.back", "向后移动", VanillaCategory::Movement},
-                {"key.right", "向右移动", VanillaCategory::Movement},
-                {"key.jump", "跳跃", VanillaCategory::Movement},
-                {"key.sneak", "潜行", VanillaCategory::Movement},
-                {"key.sprint", "疾跑", VanillaCategory::Movement},
-                {"key.attack", "攻击/摧毁", VanillaCategory::Gameplay},
-                {"key.use", "使用物品/放置方块", VanillaCategory::Gameplay},
-                {"key.pickItem", "选取方块", VanillaCategory::Gameplay},
-                {"key.drop", "丢弃所选物品", VanillaCategory::Inventory},
-                {"key.inventory", "开启/关闭物品栏", VanillaCategory::Inventory},
-                {"key.swapOffhand", "与副手交换物品", VanillaCategory::Inventory},
-                {"key.hotbar.1", "快捷栏 1", VanillaCategory::Inventory},
-                {"key.hotbar.2", "快捷栏 2", VanillaCategory::Inventory},
-                {"key.hotbar.3", "快捷栏 3", VanillaCategory::Inventory},
-                {"key.hotbar.4", "快捷栏 4", VanillaCategory::Inventory},
-                {"key.hotbar.5", "快捷栏 5", VanillaCategory::Inventory},
-                {"key.hotbar.6", "快捷栏 6", VanillaCategory::Inventory},
-                {"key.hotbar.7", "快捷栏 7", VanillaCategory::Inventory},
-                {"key.hotbar.8", "快捷栏 8", VanillaCategory::Inventory},
-                {"key.hotbar.9", "快捷栏 9", VanillaCategory::Inventory},
-                {"key.saveToolbarActivator", "保存快捷栏", VanillaCategory::Creative},
-                {"key.loadToolbarActivator", "加载快捷栏", VanillaCategory::Creative},
-                {"key.chat", "打开聊天栏", VanillaCategory::Multiplayer},
-                {"key.playerlist", "显示玩家列表", VanillaCategory::Multiplayer},
-                {"key.command", "输入命令", VanillaCategory::Multiplayer},
-                {"key.socialInteractions", "社交屏幕", VanillaCategory::Multiplayer},
-                {"key.screenshot", "截图", VanillaCategory::Misc},
-                {"key.togglePerspective", "切换视角", VanillaCategory::Misc},
-                {"key.smoothCamera", "切换电影视角", VanillaCategory::Misc},
-                {"key.fullscreen", "切换全屏", VanillaCategory::Misc},
-                {"key.spectatorOutlines", "高亮玩家（旁观者）", VanillaCategory::Misc},
-                {"key.advancements", "进度", VanillaCategory::Misc},
-                {"key.streamStartStop", "开始/停止直播", VanillaCategory::Misc},
-                {"key.streamPauseUnpause", "暂停/继续直播", VanillaCategory::Misc},
-                {"key.streamCommercials", "显示直播广告", VanillaCategory::Misc},
-                {"key.streamToggleMic", "开关麦克风", VanillaCategory::Misc},
-                {"key.quickActions", "快捷操作", VanillaCategory::Misc},
+                {"key.forward", I18n::trKey("launch.keys.vanilla.forward").data(), VanillaCategory::Movement},
+                {"key.left", I18n::trKey("launch.keys.vanilla.left").data(), VanillaCategory::Movement},
+                {"key.back", I18n::trKey("launch.keys.vanilla.back").data(), VanillaCategory::Movement},
+                {"key.right", I18n::trKey("launch.keys.vanilla.right").data(), VanillaCategory::Movement},
+                {"key.jump", I18n::trKey("launch.keys.vanilla.jump").data(), VanillaCategory::Movement},
+                {"key.sneak", I18n::trKey("launch.keys.vanilla.sneak").data(), VanillaCategory::Movement},
+                {"key.sprint", I18n::trKey("launch.keys.vanilla.sprint").data(), VanillaCategory::Movement},
+                {"key.attack", I18n::trKey("launch.keys.vanilla.attack").data(), VanillaCategory::Gameplay},
+                {"key.use", I18n::trKey("launch.keys.vanilla.use").data(), VanillaCategory::Gameplay},
+                {"key.pickItem", I18n::trKey("launch.keys.vanilla.pick_item").data(), VanillaCategory::Gameplay},
+                {"key.drop", I18n::trKey("launch.keys.vanilla.drop").data(), VanillaCategory::Inventory},
+                {"key.inventory", I18n::trKey("launch.keys.vanilla.inventory").data(), VanillaCategory::Inventory},
+                {"key.swapOffhand", I18n::trKey("launch.keys.vanilla.swap_offhand").data(),
+                 VanillaCategory::Inventory},
+                {"key.hotbar.1", I18n::trKey("launch.keys.vanilla.hotbar_1").data(), VanillaCategory::Inventory},
+                {"key.hotbar.2", I18n::trKey("launch.keys.vanilla.hotbar_2").data(), VanillaCategory::Inventory},
+                {"key.hotbar.3", I18n::trKey("launch.keys.vanilla.hotbar_3").data(), VanillaCategory::Inventory},
+                {"key.hotbar.4", I18n::trKey("launch.keys.vanilla.hotbar_4").data(), VanillaCategory::Inventory},
+                {"key.hotbar.5", I18n::trKey("launch.keys.vanilla.hotbar_5").data(), VanillaCategory::Inventory},
+                {"key.hotbar.6", I18n::trKey("launch.keys.vanilla.hotbar_6").data(), VanillaCategory::Inventory},
+                {"key.hotbar.7", I18n::trKey("launch.keys.vanilla.hotbar_7").data(), VanillaCategory::Inventory},
+                {"key.hotbar.8", I18n::trKey("launch.keys.vanilla.hotbar_8").data(), VanillaCategory::Inventory},
+                {"key.hotbar.9", I18n::trKey("launch.keys.vanilla.hotbar_9").data(), VanillaCategory::Inventory},
+                {"key.saveToolbarActivator", I18n::trKey("launch.keys.vanilla.save_toolbar").data(),
+                 VanillaCategory::Creative},
+                {"key.loadToolbarActivator", I18n::trKey("launch.keys.vanilla.load_toolbar").data(),
+                 VanillaCategory::Creative},
+                {"key.chat", I18n::trKey("launch.keys.vanilla.chat").data(), VanillaCategory::Multiplayer},
+                {"key.playerlist", I18n::trKey("launch.keys.vanilla.playerlist").data(), VanillaCategory::Multiplayer},
+                {"key.command", I18n::trKey("launch.keys.vanilla.command").data(), VanillaCategory::Multiplayer},
+                {"key.socialInteractions", I18n::trKey("launch.keys.vanilla.social_interactions").data(),
+                 VanillaCategory::Multiplayer},
+                {"key.screenshot", I18n::trKey("launch.keys.vanilla.screenshot").data(), VanillaCategory::Misc},
+                {"key.togglePerspective", I18n::trKey("launch.keys.vanilla.toggle_perspective").data(),
+                 VanillaCategory::Misc},
+                {"key.smoothCamera", I18n::trKey("launch.keys.vanilla.smooth_camera").data(), VanillaCategory::Misc},
+                {"key.fullscreen", I18n::trKey("launch.keys.vanilla.fullscreen").data(), VanillaCategory::Misc},
+                {"key.spectatorOutlines", I18n::trKey("launch.keys.vanilla.spectator_outlines").data(),
+                 VanillaCategory::Misc},
+                {"key.advancements", I18n::trKey("launch.keys.vanilla.advancements").data(), VanillaCategory::Misc},
+                {"key.streamStartStop", I18n::trKey("launch.keys.vanilla.stream_start_stop").data(),
+                 VanillaCategory::Misc},
+                {"key.streamPauseUnpause", I18n::trKey("launch.keys.vanilla.stream_pause_unpause").data(),
+                 VanillaCategory::Misc},
+                {"key.streamCommercials", I18n::trKey("launch.keys.vanilla.stream_commercials").data(),
+                 VanillaCategory::Misc},
+                {"key.streamToggleMic", I18n::trKey("launch.keys.vanilla.stream_toggle_mic").data(),
+                 VanillaCategory::Misc},
+                {"key.quickActions", I18n::trKey("launch.keys.vanilla.quick_actions").data(), VanillaCategory::Misc},
         };
 
         struct Names {
@@ -528,8 +538,8 @@ namespace KeyBinds {
 
         void describe(Binding& binding, const Names& names) {
             if (const Vanilla* vanilla = vanillaOf(binding.id)) {
-                binding.name = vanilla->name;
-                binding.category = categoryLabel(vanilla->category);
+                binding.name = std::string(I18n::tr(vanilla->name));
+                binding.category = std::string(I18n::tr(categoryLabel(vanilla->category)));
                 binding.categoryRank = (int) vanilla->category;
                 binding.group = VANILLA_GROUP;
                 return;
@@ -550,7 +560,7 @@ namespace KeyBinds {
             if (mod != names.mods.end()) {
                 binding.category = mod->second;
             } else {
-                binding.category = space.empty() ? std::string("其他") : space;
+                binding.category = space.empty() ? std::string(I18n::tr("launch.keys.group.other")) : space;
             }
         }
     }
@@ -666,13 +676,13 @@ namespace KeyBinds {
                 if (binding.group == VANILLA_GROUP) {
                     group.label = "Minecraft";
                 } else if (binding.group == DEBUG_GROUP) {
-                    group.label = "调试";
+                    group.label = std::string(I18n::tr("launch.keys.group.debug"));
                 } else if (binding.group == OPTIFINE_GROUP) {
                     group.label = "OptiFine";
                 } else {
                     auto mod = names.mods.find(binding.group);
                     group.label = mod != names.mods.end()  ? mod->second
-                            : binding.group == OTHER_GROUP ? std::string("其他")
+                            : binding.group == OTHER_GROUP ? std::string(I18n::tr("launch.keys.group.other"))
                                                            : binding.category;
                     auto icon = names.icons.find(binding.group);
                     if (icon != names.icons.end()) {
@@ -704,16 +714,16 @@ namespace KeyBinds {
 
     std::string keyLabel(const std::string& key) {
         if (key.empty() || key == UNBOUND) {
-            return "未绑定";
+            return std::string(I18n::tr("launch.keys.unbound"));
         }
         if (const KeyDef* def = byName(key)) {
-            return def->label;
+            return std::string(I18n::tr(def->label));
         }
         if (key.rfind("legacy.", 0) == 0) {
-            return "键码 " + key.substr(7);
+            return I18n::trf("launch.keys.legacy_keycode", key.substr(7));
         }
         if (key.rfind("key.mouse.", 0) == 0) {
-            return "鼠标侧键 " + key.substr(10);
+            return I18n::trf("launch.keys.mouse_button", key.substr(10));
         }
         std::string tail = key.rfind("key.keyboard.", 0) == 0 ? key.substr(13) : key;
         for (char& c : tail) {
@@ -805,7 +815,9 @@ namespace KeyBinds {
                 row.label = entry.info.id;
             } else {
                 const Instances::Source* dir = Instances::source(entry.source);
-                row.label = (dir != nullptr ? dir->label : std::string("游戏目录")) + " 共用设置";
+                std::string dirLabel =
+                        dir != nullptr ? dir->label : std::string(I18n::tr("launch.keys.copy.default_dir"));
+                row.label = I18n::trf("launch.keys.copy.shared_options", dirLabel);
             }
             out.push_back(std::move(row));
         }
@@ -825,7 +837,7 @@ namespace KeyBinds {
         }
         std::string value;
         if (!encode(key, "NONE", suffixed, legacy, value)) {
-            return "这个版本不支持 " + keyLabel(key);
+            return I18n::trf("launch.keys.err.unsupported_key", keyLabel(key));
         }
         return GameOptions::set(file, "key_" + id, value);
     }
@@ -837,7 +849,7 @@ namespace KeyBinds {
     std::string copy(const std::filesystem::path& from, const std::vector<Target>& targets) {
         std::vector<Binding> source = table(from).bindings;
         if (source.empty()) {
-            return "没有可以复制的按键";
+            return std::string(I18n::tr("launch.keys.err.nothing_to_copy"));
         }
         struct Pending {
             std::filesystem::path file;
@@ -846,7 +858,7 @@ namespace KeyBinds {
         std::vector<Pending> pending;
         for (const Target& target : targets) {
             if (GameOptions::inUse(target.file)) {
-                return blb::path_to_utf8(target.file) + "：游戏正在使用这些设置，退出游戏后才能修改";
+                return I18n::trf("launch.keys.err.in_use", blb::path_to_utf8(target.file));
             }
             const Table& destination = table(target.file);
             bool legacy = destination.bindings.empty() ? target.legacy : destination.legacy;
@@ -870,7 +882,8 @@ namespace KeyBinds {
                         modifierLabel(binding.modifier).empty()) {
                         combination = binding.modifier + " + " + keyLabel(binding.key);
                     }
-                    return blb::path_to_utf8(target.file) + "：无法完整复制 " + binding.name + "（" + combination + "）";
+                    return I18n::trf("launch.keys.err.cannot_copy_binding", blb::path_to_utf8(target.file),
+                                     binding.name, combination);
                 }
                 write.values.push_back({"key_" + binding.id, value});
             }
@@ -880,8 +893,11 @@ namespace KeyBinds {
         for (const Pending& write : pending) {
             std::string error = GameOptions::setAll(write.file, write.values);
             if (!error.empty()) {
-                std::string prefix = copied > 0 ? "已复制到 " + std::to_string(copied) + " 处；" : std::string();
-                return prefix + blb::path_to_utf8(write.file) + "：" + error;
+                std::string file = blb::path_to_utf8(write.file);
+                if (copied > 0) {
+                    return I18n::trf("launch.keys.err.copy_partial", copied, file, error);
+                }
+                return I18n::trf("launch.keys.err.copy_failed", file, error);
             }
             ++copied;
         }

@@ -3,6 +3,7 @@
 #include "app/launch/Patches.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <system_error>
@@ -21,11 +23,14 @@ namespace GameOptions {
     namespace blb = b_launcher_base;
 
     const std::array<OptionSpec, 5> OPTIONS{{
-            {Option::Brightness, "gamma", "亮度", 0, 100, 50, "%"},
-            {Option::Fov, "fov", "视野", 30, 110, 70, ""},
-            {Option::Sensitivity, "mouseSensitivity", "鼠标灵敏度", 0, 200, 100, "%"},
-            {Option::RenderDistance, "renderDistance", "渲染距离", 2, 32, 12, " 区块"},
-            {Option::GuiScale, "guiScale", "界面尺寸", 0, std::numeric_limits<int>::max(), 0, "x"},
+            {Option::Brightness, "gamma", I18n::trKey("launch.options.brightness").data(), 0, 100, 50, "%"},
+            {Option::Fov, "fov", I18n::trKey("launch.options.fov").data(), 30, 110, 70, ""},
+            {Option::Sensitivity, "mouseSensitivity", I18n::trKey("launch.options.sensitivity").data(), 0, 200, 100,
+             "%"},
+            {Option::RenderDistance, "renderDistance", I18n::trKey("launch.options.render_distance").data(), 2, 32, 12,
+             I18n::trKey("launch.options.unit_chunks").data()},
+            {Option::GuiScale, "guiScale", I18n::trKey("launch.options.gui_scale").data(), 0,
+             std::numeric_limits<int>::max(), 0, "x"},
     }};
 
     namespace {
@@ -137,8 +142,8 @@ namespace GameOptions {
     }
 
     std::string setValue(const std::filesystem::path& file, Option option, double value) {
-        if (file.empty()) return "没有可修改的游戏设置文件";
-        if (!std::isfinite(value)) return "游戏选项数值无效";
+        if (file.empty()) return std::string(I18n::tr("launch.options.err.no_file"));
+        if (!std::isfinite(value)) return std::string(I18n::tr("launch.options.err.invalid_value"));
         const auto& spec = OPTIONS.at((size_t) option);
         int picked = (int) std::lround(std::clamp(value, (double) spec.low, (double) spec.high));
         std::string encoded;
@@ -148,7 +153,7 @@ namespace GameOptions {
             case Option::Sensitivity: encoded = decimalThousandths(picked * 5); break;
             default: encoded = std::to_string(picked); break;
         }
-        if (encoded.empty()) return "游戏选项数值无效";
+        if (encoded.empty()) return std::string(I18n::tr("launch.options.err.invalid_value"));
         return set(file, spec.key, encoded);
     }
 
@@ -201,7 +206,7 @@ namespace GameOptions {
     std::string setAll(const std::filesystem::path& file,
                        const std::vector<std::pair<std::string, std::string>>& values) {
         if (values.empty()) return {};
-        if (inUse(file)) return "游戏正在使用这些设置，退出游戏后才能修改";
+        if (inUse(file)) return std::string(I18n::tr("launch.options.err.in_use"));
         auto existing = blb::fs::read_file(file);
         if (!existing && existing.err().code != blb::errc::not_found) {
             return existing.err().message;

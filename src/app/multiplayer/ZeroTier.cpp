@@ -1,6 +1,8 @@
 #include "app/multiplayer/ZeroTier.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
+
 #if defined(BLB_ZEROTIER)
 #include "app/system/Sockets.h"
 
@@ -18,6 +20,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -532,26 +536,29 @@ namespace ZeroTier {
     std::string details() {
         std::lock_guard<std::mutex> guard(startLock);
         if (!started) {
-            return startError != 0 ? "libzt 启动失败，返回 " + std::to_string(startError)
-                                   : std::string("ZeroTier 没有启动");
+            return startError != 0 ? I18n::trf("multiplayer.zt.start_failed", startError)
+                                   : std::string(I18n::tr("multiplayer.zt.not_started"));
         }
         char id[24] = {};
         std::snprintf(id, sizeof(id), "%010llx", (unsigned long long) zts_node_get_id());
-        return std::string("节点 ") + id + "，UDP 端口 " + std::to_string(zts_node_get_port()) + "，" +
-                (zts_node_is_online() == 1 ? "在线" : "离线");
+        return I18n::trf("multiplayer.zt.node_details", std::string_view(id), zts_node_get_port(),
+                         zts_node_is_online() == 1 ? I18n::tr("multiplayer.zt.online")
+                                                   : I18n::tr("multiplayer.zt.offline"));
     }
 
     std::string networkStatus(const std::string& network) {
         uint64_t id = networkId(network);
         int status = id != 0 ? zts_net_get_status(id) : -1;
         switch (status) {
-            case ZTS_NETWORK_STATUS_REQUESTING_CONFIGURATION: return "正在获取网络配置";
-            case ZTS_NETWORK_STATUS_OK: return "已连接";
-            case ZTS_NETWORK_STATUS_ACCESS_DENIED: return "没有访问权限";
-            case ZTS_NETWORK_STATUS_NOT_FOUND: return "网络不存在";
-            case ZTS_NETWORK_STATUS_PORT_ERROR: return "端口出错";
-            case ZTS_NETWORK_STATUS_CLIENT_TOO_OLD: return "客户端版本过旧";
-            default: return "未知（" + std::to_string(status) + "）";
+            case ZTS_NETWORK_STATUS_REQUESTING_CONFIGURATION:
+                return std::string(I18n::tr("multiplayer.zt.status.requesting_config"));
+            case ZTS_NETWORK_STATUS_OK: return std::string(I18n::tr("multiplayer.zt.status.ok"));
+            case ZTS_NETWORK_STATUS_ACCESS_DENIED: return std::string(I18n::tr("multiplayer.zt.status.access_denied"));
+            case ZTS_NETWORK_STATUS_NOT_FOUND: return std::string(I18n::tr("multiplayer.zt.status.not_found"));
+            case ZTS_NETWORK_STATUS_PORT_ERROR: return std::string(I18n::tr("multiplayer.zt.status.port_error"));
+            case ZTS_NETWORK_STATUS_CLIENT_TOO_OLD:
+                return std::string(I18n::tr("multiplayer.zt.status.client_too_old"));
+            default: return I18n::trf("multiplayer.zt.status.unknown", status);
         }
     }
 
@@ -720,7 +727,7 @@ namespace ZeroTier {
     void orbit(const std::vector<Moon>&) {}
 
     std::string details() {
-        return "这个版本没有包含联机组件";
+        return std::string(I18n::tr("multiplayer.zt.unavailable"));
     }
 
     std::string networkStatus(const std::string&) {

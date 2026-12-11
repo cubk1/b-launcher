@@ -5,6 +5,7 @@
 #include "app/system/Platform.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/java/java_detect.hpp>
@@ -36,6 +37,7 @@
 #include <iterator>
 #include <memory>
 #include <set>
+#include <string>
 #include <unordered_map>
 
 namespace DiskScan {
@@ -320,8 +322,10 @@ namespace DiskScan {
             Found found;
             std::vector<Volume> volumes;
             auto fail = [&](wchar_t letter, DWORD error) {
-                found.error = error == ERROR_CANCELLED ? std::string("已取消")
-                        : "无法读取 " + std::string(1, (char) letter) + ": 盘：" + blb::detail::last_error_message(error);
+                found.error = error == ERROR_CANCELLED
+                        ? std::string(I18n::tr("system.disk_scan.cancelled"))
+                        : I18n::trf("system.disk_scan.read_drive_failed", static_cast<char>(letter),
+                                    blb::detail::last_error_message(error));
             };
             for (wchar_t letter : letters) {
                 if (cancelled()) {
@@ -330,7 +334,7 @@ namespace DiskScan {
                 }
                 std::wstring drive = std::wstring(1, letter) + L":\\";
                 if (!ntfs(drive.c_str(), GetDriveTypeW(drive.c_str()), nullptr)) {
-                    found.error = std::string(1, (char) letter) + ": 盘不可用或不是 NTFS 格式";
+                    found.error = I18n::trf("system.disk_scan.drive_not_ntfs", static_cast<char>(letter));
                     return found;
                 }
                 Volume volume;
@@ -362,7 +366,7 @@ namespace DiskScan {
             }
             report(1.0f, 0);
             if (found.volumes == 0) {
-                found.error = "没有可以读取的 NTFS 磁盘";
+                found.error = I18n::tr("system.disk_scan.no_ntfs_drives");
             }
             return found;
         }
@@ -399,12 +403,12 @@ namespace DiskScan {
         std::string runElevated(const std::filesystem::path& output, const std::wstring& letters,
                                 blb::cancellation_token token) {
             if (token.is_cancelled()) {
-                return "已取消";
+                return std::string(I18n::tr("system.disk_scan.cancelled"));
             }
             wchar_t exe[MAX_PATH * 4] = {};
             DWORD length = GetModuleFileNameW(nullptr, exe, (DWORD) std::size(exe));
             if (length == 0 || length >= std::size(exe)) {
-                return "找不到启动器程序";
+                return std::string(I18n::tr("system.disk_scan.launcher_not_found"));
             }
             std::wstring eventName = L"Local\\b-launcher-disks-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
                     std::to_wstring(GetTickCount64());
@@ -412,17 +416,17 @@ namespace DiskScan {
             // The elevated helper may run as a different administrator account.
             if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
                         L"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)", SDDL_REVISION_1, &descriptor, nullptr)) {
-                return "无法创建搜索取消信号";
+                return std::string(I18n::tr("system.disk_scan.cancel_event_failed"));
             }
             SECURITY_ATTRIBUTES security = {sizeof(security), descriptor, FALSE};
             Handle cancel(CreateEventW(&security, TRUE, FALSE, eventName.c_str()));
             LocalFree(descriptor);
             if (!cancel) {
-                return "无法创建搜索取消信号";
+                return std::string(I18n::tr("system.disk_scan.cancel_event_failed"));
             }
             auto registration = token.on_cancel([handle = cancel.get()] { SetEvent(handle); });
             if (token.is_cancelled()) {
-                return "已取消";
+                return std::string(I18n::tr("system.disk_scan.cancelled"));
             }
             std::wstring parameters = std::wstring(HELPER_FLAG) + L" \"" + output.wstring() + L"\" \"" + letters +
                     L"\" \"" + eventName + L"\"";
@@ -445,12 +449,13 @@ namespace DiskScan {
                 CoUninitialize();
             }
             if (!launched || !process) {
-                return failure == ERROR_CANCELLED ? "已取消管理员授权" : "无法以管理员身份运行搜索";
+                return failure == ERROR_CANCELLED ? std::string(I18n::tr("system.disk_scan.elevation_cancelled"))
+                                                  : std::string(I18n::tr("system.disk_scan.elevation_failed"));
             }
             if (token.is_cancelled()) {
                 SetEvent(cancel.get());
                 WaitForSingleObject(process.get(), 5000);
-                return "已取消";
+                return std::string(I18n::tr("system.disk_scan.cancelled"));
             }
             stage = 1;
             DWORD waited;
@@ -459,14 +464,14 @@ namespace DiskScan {
             }
             if (waited != WAIT_OBJECT_0) {
                 SetEvent(cancel.get());
-                return "无法等待搜索结束";
+                return std::string(I18n::tr("system.disk_scan.wait_failed"));
             }
             if (token.is_cancelled()) {
-                return "已取消";
+                return std::string(I18n::tr("system.disk_scan.cancelled"));
             }
             DWORD code = 1;
             GetExitCodeProcess(process.get(), &code);
-            return code == 0 ? std::string() : "搜索没有完成";
+            return code == 0 ? std::string() : std::string(I18n::tr("system.disk_scan.incomplete"));
         }
 
         Found readOutput(const std::filesystem::path& file) {
@@ -475,7 +480,7 @@ namespace DiskScan {
             std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
             if (doc.is_discarded() || !doc.is_object()) {
-                found.error = "读取搜索结果失败";
+                found.error = I18n::tr("system.disk_scan.read_result_failed");
                 return found;
             }
             auto volumesIt = doc.find("volumes");
@@ -500,7 +505,7 @@ namespace DiskScan {
             if (!found.error.empty()) {
                 current.state = State::Failed;
                 current.error = found.error;
-                Notices::add(Notices::Kind::Failed, "全盘搜索：" + found.error, 4000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("system.disk_scan.notice_error", found.error), 4000);
                 return;
             }
             current.state = State::Done;
@@ -508,8 +513,9 @@ namespace DiskScan {
             if (current.kind == Kind::Java) {
                 current.javas = Catalog::addFound(javas);
                 Notices::add(Notices::Kind::Done,
-                             current.javas > 0 ? "全盘搜索完成，新增 " + std::to_string(current.javas) + " 个 Java"
-                                               : std::string("全盘搜索完成，没有发现新的 Java"),
+                             current.javas > 0
+                                     ? I18n::trf("system.disk_scan.done_java_found", current.javas)
+                                     : std::string(I18n::tr("system.disk_scan.done_java_none")),
                              4000);
                 return;
             }
@@ -520,7 +526,7 @@ namespace DiskScan {
                 }
             }
             Notices::add(Notices::Kind::Done,
-                         "全盘搜索完成，找到 " + std::to_string(current.folders.size()) + " 个游戏目录", 4000);
+                         I18n::trf("system.disk_scan.done_folders_found", current.folders.size()), 4000);
         }
     }
 
@@ -542,8 +548,8 @@ namespace DiskScan {
         if (tempEc || tempDir.empty()) {
             current.state = State::Failed;
             current.waiting = false;
-            current.error = "无法访问系统临时目录";
-            Notices::add(Notices::Kind::Failed, "全盘搜索：" + current.error, 4000);
+            current.error = I18n::tr("system.disk_scan.temp_dir_failed");
+            Notices::add(Notices::Kind::Failed, I18n::trf("system.disk_scan.notice_error", current.error), 4000);
             return;
         }
         std::filesystem::path output =
@@ -723,16 +729,17 @@ namespace DiskScan {
         int now = stage.load();
         current.waiting = now == 0;
         if (now == 0) {
-            current.step = "等待管理员授权";
+            current.step = I18n::tr("system.disk_scan.step_waiting_elevation");
             current.progress = 0.0f;
         } else if (now == 1) {
             int letter = reading.load();
-            current.step =
-                    letter > 0 ? "正在读取 " + std::string(1, (char) letter) + ": 盘" : std::string("正在读取文件表");
+            current.step = letter > 0
+                    ? I18n::trf("system.disk_scan.step_reading_drive", static_cast<char>(letter))
+                    : std::string(I18n::tr("system.disk_scan.step_reading_mft"));
             current.progress = (current.kind == Kind::Java ? 0.9f : 1.0f) * fraction.load();
         } else {
             size_t total = javaTotal.load();
-            current.step = "正在识别 Java";
+            current.step = I18n::tr("system.disk_scan.step_probing_java");
             current.progress = 0.9f + 0.1f * (total > 0 ? (float) javaDone.load() / (float) total : 0.0f);
         }
     }

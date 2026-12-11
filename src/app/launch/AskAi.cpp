@@ -3,10 +3,12 @@
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
+#include <string>
 
 namespace AskAi {
 
@@ -57,7 +59,7 @@ namespace AskAi {
             if (Platform::openUrl(url)) {
                 return true;
             }
-            Notices::add(Notices::Kind::Failed, "无法打开浏览器", 4000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.ai.open_browser_failed")), 4000);
             return false;
         }
     }
@@ -100,13 +102,13 @@ namespace AskAi {
             return open(url);
         }
         if (!Platform::setClipboardText(prompt)) {
-            Notices::add(Notices::Kind::Failed, "无法复制到剪贴板", 4000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.ai.copy_failed")), 4000);
             return false;
         }
         if (!open(service->home)) {
             return false;
         }
-        Notices::add(Notices::Kind::Info, "崩溃报告太长，已复制到剪贴板，请在打开的网页里粘贴后发送", 8000);
+        Notices::add(Notices::Kind::Info, std::string(I18n::tr("launch.ai.copied_too_long")), 8000);
         return true;
     }
 }

@@ -1,8 +1,9 @@
 #include <core/auth/yggdrasil.hpp>
 #include <core/base/format.hpp>
-#include <core/base/json.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
+#include <core/base/json.hpp>
 #include <core/base/log.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
@@ -79,8 +80,10 @@ resolve_location (std::string_view base, std::string_view location)
 result<net::http_response>
 post_json (const std::string &url, const json &body, cancellation_token token)
 {
-  return net::http_post_json (url, body.dump (),
-                              { { "Accept-Language", "zh-CN" } }, token);
+  return net::http_post_json (
+      url, body.dump (),
+      { { "Accept-Language", std::string (i18n::accept_language ()) } },
+      token);
 }
 
 error
@@ -91,7 +94,8 @@ server_error (const net::http_response &response, std::string_view fallback)
   if (!doc.is_discarded () && doc.is_object ())
     message = json_text (doc, "errorMessage");
   if (message.empty ())
-    message = sformat ("{}（HTTP {}）", fallback, response.status);
+    message
+        = i18n::trf ("core.yggdrasil.http_fallback", fallback, response.status);
   return make_error (errc::auth, message);
 }
 
@@ -102,7 +106,7 @@ object_of (const net::http_response &response)
   if (doc.is_discarded () || !doc.is_object ())
     return make_error (
         errc::auth,
-        sformat ("认证服务器返回的内容无效（HTTP {}）", response.status));
+        i18n::trf ("core.yggdrasil.invalid_response", response.status));
   return doc;
 }
 
@@ -177,7 +181,8 @@ refresh_with (const account &current, const yggdrasil_profile *profile,
                              body, token));
   if (!response.ok ())
     {
-      auto e = server_error (response, "刷新登录失败");
+      auto e
+          = server_error (response, i18n::tr ("core.yggdrasil.refresh_failed"));
       if (response.status == 401 || response.status == 403)
         e.code = errc::auth_expired;
       return e;
@@ -189,7 +194,8 @@ refresh_with (const account &current, const yggdrasil_profile *profile,
   if (!client.empty ())
     out.client_token = client;
   if (out.access_token.empty ())
-    return make_error (errc::auth, "认证服务器没有返回登录令牌");
+    return make_error (errc::auth,
+                       std::string (i18n::tr ("core.yggdrasil.no_access_token")));
   auto selected = doc.find ("selectedProfile");
   if (selected != doc.end () && selected->is_object ()
       && !json_text (*selected, "id").empty ())
@@ -205,7 +211,9 @@ authlib_jar (const std::filesystem::path &directory, cancellation_token token)
   auto jar = directory / "authlib-injector.jar";
   if (fs::exists (jar))
     return jar;
-  error last = make_error (errc::network, "无法下载 authlib-injector");
+  error last = make_error (
+      errc::network,
+      std::string (i18n::tr ("core.yggdrasil.authlib_download_failed")));
   for (auto source : authlib_sources)
     {
       BLB_TRY (token.check ());
@@ -236,8 +244,10 @@ authlib_jar (const std::filesystem::path &directory, cancellation_token token)
           && !iequals (to_hex (std::span<const std::uint8_t> (digest)),
                        expected))
         {
-          last = make_error (errc::checksum_mismatch,
-                             "authlib-injector 校验失败");
+          last = make_error (
+              errc::checksum_mismatch,
+              std::string (
+                  i18n::tr ("core.yggdrasil.authlib_checksum_failed")));
           continue;
         }
       BLB_TRY (fs::create_directories (directory));
@@ -267,7 +277,9 @@ nide8_jar (const std::filesystem::path &directory, const std::string &metadata,
     }
   BLB_TRY_ASSIGN (auto data, net::http_get (nide8_jar_url, token));
   if (!expected.empty () && !iequals (to_hex (sha1::digest (data)), expected))
-    return make_error (errc::checksum_mismatch, "nide8auth.jar 校验失败");
+    return make_error (
+        errc::checksum_mismatch,
+        std::string (i18n::tr ("core.yggdrasil.nide8_checksum_failed")));
   BLB_TRY (fs::create_directories (directory));
   BLB_TRY (fs::write_file_atomic (jar, data));
   s_log.info ("downloaded nide8auth.jar");
@@ -350,7 +362,9 @@ resolve_yggdrasil (std::string_view input, cancellation_token token)
 {
   std::string url = normalize_url (input);
   if (url.empty ())
-    return make_error (errc::invalid_argument, "请填写认证服务器地址");
+    return make_error (
+        errc::invalid_argument,
+        std::string (i18n::tr ("core.yggdrasil.enter_server_url")));
   net::http_request request;
   request.url = url;
   BLB_TRY_ASSIGN (auto response, net::http_send (request, token));
@@ -369,13 +383,16 @@ resolve_yggdrasil (std::string_view input, cancellation_token token)
         }
     }
   if (!response.ok ())
-    return make_error (errc::auth, sformat ("无法连接认证服务器（HTTP {}）",
-                                            response.status));
+    return make_error (
+        errc::auth,
+        i18n::trf ("core.yggdrasil.connect_failed_http", response.status));
   auto doc = json::parse (response.body, nullptr, false);
   if (doc.is_discarded () || !doc.is_object ()
       || (!doc.contains ("meta") && !doc.contains ("signaturePublickey")
           && !doc.contains ("skinDomains")))
-    return make_error (errc::auth, "这个地址不是 Yggdrasil 认证服务器");
+    return make_error (
+        errc::auth,
+        std::string (i18n::tr ("core.yggdrasil.not_yggdrasil_server")));
   yggdrasil_server out;
   out.api = trim_slash (base);
   out.metadata = response.body;
@@ -403,8 +420,9 @@ yggdrasil_login (account_type type, std::string_view server,
     {
       std::string id (trim (server));
       if (!valid_nide8_id (id))
-        return make_error (errc::invalid_argument,
-                           "服务器 ID 应该是 32 位的字母和数字");
+        return make_error (
+            errc::invalid_argument,
+            std::string (i18n::tr ("core.yggdrasil.invalid_nide8_id")));
       base.server = id;
       if (auto metadata = net::http_get (nide8_api (id), token))
         {
@@ -432,16 +450,19 @@ yggdrasil_login (account_type type, std::string_view server,
                   post_json (yggdrasil_api (base) + "/authserver/authenticate",
                              body, token));
   if (!response.ok ())
-    return server_error (response, response.status == 403
-                                       ? "账号或密码错误，或者登录太频繁"
-                                       : "登录失败");
+    return server_error (
+        response, response.status == 403
+                      ? i18n::tr ("core.yggdrasil.invalid_credentials")
+                      : i18n::tr ("core.yggdrasil.login_failed"));
   BLB_TRY_ASSIGN (auto doc, object_of (response));
   base.access_token = json_text (doc, "accessToken");
   auto client = json_text (doc, "clientToken");
   if (!client.empty ())
     base.client_token = client;
   if (base.access_token.empty ())
-    return make_error (errc::auth, "认证服务器没有返回登录令牌");
+    return make_error (
+        errc::auth,
+        std::string (i18n::tr ("core.yggdrasil.no_access_token")));
   yggdrasil_session session;
   if (auto list = doc.find ("availableProfiles");
       list != doc.end () && list->is_array ())
@@ -461,10 +482,11 @@ yggdrasil_login (account_type type, std::string_view server,
       return session;
     }
   if (session.profiles.empty ())
-    return make_error (errc::auth,
-                       type == account_type::nide8
-                           ? "这个账号还没有加入这个服务器"
-                           : "这个账号还没有角色，先到皮肤站创建一个角色");
+    return make_error (
+        errc::auth,
+        std::string (i18n::tr (type == account_type::nide8
+                                   ? "core.yggdrasil.nide8_not_joined"
+                                   : "core.yggdrasil.no_profiles")));
   if (session.profiles.size () == 1)
     {
       BLB_TRY_ASSIGN (
@@ -512,10 +534,13 @@ yggdrasil_oauth_profiles (const account &base, std::string_view bearer,
                                                  "minecraft/profile"),
                                   token));
   if (!response.ok ())
-    return server_error (response, "无法读取角色列表");
+    return server_error (
+        response, i18n::tr ("core.yggdrasil.oauth_profiles_read_failed"));
   auto doc = json::parse (response.body, nullptr, false);
   if (doc.is_discarded () || !doc.is_array ())
-    return make_error (errc::auth, "认证服务器没有返回角色列表，请重新授权");
+    return make_error (
+        errc::auth,
+        std::string (i18n::tr ("core.yggdrasil.oauth_no_profiles_reauth")));
   std::vector<yggdrasil_profile> out;
   for (const auto &entry : doc)
     if (entry.is_object ())
@@ -538,7 +563,8 @@ yggdrasil_oauth_select (const account &base, std::string_view bearer,
   BLB_TRY_ASSIGN (auto response, net::http_send (request, token));
   if (!response.ok ())
     {
-      auto e = server_error (response, "无法获取登录令牌");
+      auto e = server_error (response,
+                             i18n::tr ("core.yggdrasil.oauth_token_failed"));
       if (response.status == 401)
         e.code = errc::auth_expired;
       return e;
@@ -550,9 +576,11 @@ yggdrasil_oauth_select (const account &base, std::string_view bearer,
   if (out.access_token.empty ())
     {
       auto message = json_text (doc, "message");
-      return make_error (errc::auth, message.empty ()
-                                         ? "认证服务器没有返回登录令牌"
-                                         : message);
+      return make_error (
+          errc::auth,
+          message.empty ()
+              ? std::string (i18n::tr ("core.yggdrasil.no_access_token"))
+              : message);
     }
   auto selected = doc.find ("selectedProfile");
   if (selected != doc.end () && selected->is_object ()
@@ -604,8 +632,10 @@ yggdrasil_agent (const account &a, const std::filesystem::path &directory,
   BLB_TRY_ASSIGN (auto jar, authlib_jar (directory, token));
   auto metadata = net::http_get (a.server, token);
   if (!metadata)
-    return make_error (metadata.err ().code,
-                       "无法连接第三方认证服务器：" + metadata.err ().message);
+    return make_error (
+        metadata.err ().code,
+        i18n::trf ("core.yggdrasil.third_party_connect_failed",
+                   metadata.err ().message));
   if (current_platform ().os == os_type::windows)
     out.emplace_back ("-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT");
   out.push_back ("-javaagent:" + path_to_native (jar) + "=" + a.server);

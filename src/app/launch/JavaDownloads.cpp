@@ -9,6 +9,7 @@
 #include <core/base/cancellation.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
@@ -36,6 +37,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 
 namespace JavaDownloads {
 
@@ -109,7 +111,7 @@ namespace JavaDownloads {
             tasks.run(std::move(work), [fail = std::move(fail)](const std::string& text) -> Continuation {
                 return [text, fail] {
                     fail();
-                    Notices::add(Notices::Kind::Failed, "Java 下载出错：" + text, 5000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("launch.java.err.download_error", text), 5000);
                 };
             });
         }
@@ -131,7 +133,7 @@ namespace JavaDownloads {
             nlohmann::json doc = nlohmann::json::parse(body, nullptr, false);
             auto jdks = doc.is_object() ? doc.find("jdks") : doc.end();
             if (!doc.is_object() || jdks == doc.end() || !jdks->is_array()) {
-                error = "Java 列表无法识别";
+                error = std::string(I18n::tr("launch.java.err.invalid_list"));
                 return {};
             }
             std::vector<Package> out;
@@ -302,7 +304,7 @@ namespace JavaDownloads {
                                const std::filesystem::path& target, Job& job, blb::cancellation_token token) {
             gzFile file = gzopen(archive.c_str(), "rb");
             if (file == nullptr) {
-                return "无法打开 Java 压缩包";
+                return std::string(I18n::tr("launch.java.err.archive_open"));
             }
             gzbuffer(file, 1 << 17);
             std::string filter = normalize(package.prefix);
@@ -323,11 +325,11 @@ namespace JavaDownloads {
             unsigned char header[512];
             while (failure.empty()) {
                 if (token.is_cancelled()) {
-                    failure = "已取消";
+                    failure = std::string(I18n::tr("launch.java.err.cancelled"));
                     break;
                 }
                 if (!readFully(file, header, sizeof(header))) {
-                    failure = "Java 压缩包不完整";
+                    failure = std::string(I18n::tr("launch.java.err.archive_incomplete"));
                     break;
                 }
                 if (std::all_of(header, header + sizeof(header), [](unsigned char c) { return c == 0; })) {
@@ -337,18 +339,18 @@ namespace JavaDownloads {
                 uint64_t size = octal(header + 124, 12);
                 char type = (char) header[156];
                 if (size > MAX_TAR_ENTRY) {
-                    failure = "Java 压缩包格式无效";
+                    failure = std::string(I18n::tr("launch.java.err.archive_invalid"));
                     break;
                 }
                 uint64_t padded = (size + 511) / 512 * 512;
                 if (type == 'L' || type == 'K' || type == 'x' || type == 'g') {
                     if (size > (1 << 20)) {
-                        failure = "Java 压缩包格式无效";
+                        failure = std::string(I18n::tr("launch.java.err.archive_invalid"));
                         break;
                     }
                     std::string data((size_t) padded, '\0');
                     if (!readFully(file, data.data(), data.size())) {
-                        failure = "Java 压缩包不完整";
+                        failure = std::string(I18n::tr("launch.java.err.archive_incomplete"));
                         break;
                     }
                     data.resize((size_t) size);
@@ -382,12 +384,12 @@ namespace JavaDownloads {
                 std::filesystem::path out = target / blb::path_from_utf8(name);
                 if (wanted && !name.empty()) {
                     if (!safePath(name) || !blb::fs::is_inside(target, out)) {
-                        failure = "Java 压缩包包含不安全的路径";
+                        failure = std::string(I18n::tr("launch.java.err.unsafe_path"));
                         break;
                     }
                     for (auto part = blb::fs::absolute(out).parent_path(); !part.empty(); part = part.parent_path()) {
                         if (blb::fs::stat(part).is_link) {
-                            failure = "Java 解压路径包含链接";
+                            failure = std::string(I18n::tr("launch.java.err.symlink_path"));
                             break;
                         }
                         if (part == destinationRoot || part == part.root_path()) break;
@@ -432,7 +434,7 @@ namespace JavaDownloads {
                     for (uint64_t left = padded; left > 0;) {
                         size_t chunk = (size_t) std::min<uint64_t>(left, buffer.size());
                         if (!readFully(file, buffer.data(), chunk)) {
-                            failure = "Java 压缩包不完整";
+                            failure = std::string(I18n::tr("launch.java.err.archive_incomplete"));
                             break;
                         }
                         left -= chunk;
@@ -445,24 +447,24 @@ namespace JavaDownloads {
                 }
                 std::FILE* written = std::fopen(out.c_str(), "wb");
                 if (written == nullptr) {
-                    failure = "无法写入 Java 文件";
+                    failure = std::string(I18n::tr("launch.java.err.write_failed"));
                     break;
                 }
                 for (uint64_t left = padded; left > 0 && failure.empty();) {
                     size_t chunk = (size_t) std::min<uint64_t>(left, buffer.size());
                     if (!readFully(file, buffer.data(), chunk)) {
-                        failure = "Java 压缩包不完整";
+                        failure = std::string(I18n::tr("launch.java.err.archive_incomplete"));
                         break;
                     }
                     uint64_t used = padded - left;
                     size_t keep = used >= size ? 0 : (size_t) std::min<uint64_t>(chunk, size - used);
                     if (keep > 0 && std::fwrite(buffer.data(), 1, keep, written) != keep) {
-                        failure = "无法写入 Java 文件";
+                        failure = std::string(I18n::tr("launch.java.err.write_failed"));
                     }
                     left -= chunk;
                 }
                 if (std::fclose(written) != 0 && failure.empty()) {
-                    failure = "无法写入 Java 文件";
+                    failure = std::string(I18n::tr("launch.java.err.write_failed"));
                 }
                 std::filesystem::permissions(out, (std::filesystem::perms)(octal(header + 100, 8) & 0755),
                                              std::filesystem::perm_options::replace, error);
@@ -495,7 +497,7 @@ namespace JavaDownloads {
             auto destinationRoot = blb::fs::absolute(target);
             auto visited = zip->for_each([&](const blb::zip_entry& entry, blb::zip_reader& reader) -> bool {
                 if (token.is_cancelled()) {
-                    failure = "已取消";
+                    failure = std::string(I18n::tr("launch.java.err.cancelled"));
                     return false;
                 }
                 std::string name = normalize(entry.name);
@@ -510,18 +512,18 @@ namespace JavaDownloads {
                     return true;
                 }
                 if (!safePath(name)) {
-                    failure = "Java 压缩包包含不安全的路径";
+                    failure = std::string(I18n::tr("launch.java.err.unsafe_path"));
                     return false;
                 }
                 std::filesystem::path out = target / blb::path_from_utf8(name);
                 if (!blb::fs::is_inside(target, out)) {
-                    failure = "Java 压缩包中的路径超出安装目录";
+                    failure = std::string(I18n::tr("launch.java.err.path_outside"));
                     return false;
                 }
                 // Refuse existing reparse points, including a linked staging root.
                 for (auto part = blb::fs::absolute(out); !part.empty(); part = part.parent_path()) {
                     if (blb::fs::stat(part).is_link) {
-                        failure = "Java 解压路径包含链接";
+                        failure = std::string(I18n::tr("launch.java.err.symlink_path"));
                         return false;
                     }
                     if (part == destinationRoot || part == part.root_path()) break;
@@ -608,7 +610,7 @@ namespace JavaDownloads {
                 current.error = error;
                 current.status = error.empty() ? Status::Ready : Status::Failed;
             };
-        }, [] { current.status = Status::Failed; current.error = "Java 列表读取失败，请重试"; });
+        }, [] { current.status = Status::Failed; current.error = std::string(I18n::tr("launch.java.err.list_read_failed")); });
     }
 
     std::string icon(const Package& package) {
@@ -679,12 +681,12 @@ namespace JavaDownloads {
             return;
         }
         if (package.archiveSize > (uint64_t) std::numeric_limits<int64_t>::max()) {
-            Notices::add(Notices::Kind::Failed, "Java 下载大小无效", 5000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.java.err.invalid_size")), 5000);
             return;
         }
         if (!blb::fs::safe_filename(package.folder) ||
             (!package.homePrefix.empty() && !safePath(normalize(package.homePrefix)))) {
-            Notices::add(Notices::Kind::Failed, "Java 安装路径无效", 5000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("launch.java.err.invalid_path")), 5000);
             return;
         }
         if (state(package.folder) == State::Running) {
@@ -731,22 +733,22 @@ namespace JavaDownloads {
                         blb::net::download_client client;
                         blb::net::download_report report = client.run(std::span(&task, 1), &tracker, token);
                         if (!report.ok()) {
-                            error = report.failures.empty() ? std::string("下载失败")
+                            error = report.failures.empty() ? std::string(I18n::tr("launch.java.err.download_failed"))
                                                             : report.failures.front().reason.message;
                         }
                     }
                     if (error.empty()) {
-                        Transfers::stage(job->transfer, "正在校验");
+                        Transfers::stage(job->transfer, std::string(I18n::tr("launch.java.stage.verifying")));
                     }
                     if (error.empty() && !verify(archive, package.sha256)) {
-                        error = "下载的文件校验不通过";
+                        error = std::string(I18n::tr("launch.java.err.checksum_failed"));
                     }
                     if (error.empty()) {
                         Transfers::io(job->transfer, package.archiveSize, 0);
                     }
                     if (error.empty()) {
                         job->fraction = DOWNLOAD_SHARE;
-                        Transfers::stage(job->transfer, "正在解压");
+                        Transfers::stage(job->transfer, std::string(I18n::tr("launch.java.stage.extracting")));
                         Transfers::fraction(job->transfer, 0.0f);
 #if defined(_WIN32)
                         error = extract(archive, package, temp, *job, token);
@@ -764,11 +766,11 @@ namespace JavaDownloads {
                         }
 #if defined(_WIN32)
                         if (!std::filesystem::exists(home / "bin" / "java.exe", ec)) {
-                            error = "解压后没有找到 java.exe";
+                            error = I18n::trf("launch.java.err.missing_binary", "java.exe");
                         }
 #else
                         if (!std::filesystem::exists(home / "bin" / "java", ec)) {
-                            error = "解压后没有找到 java";
+                            error = I18n::trf("launch.java.err.missing_binary", "java");
                         }
 #endif
                         if (error.empty()) {
@@ -784,7 +786,7 @@ namespace JavaDownloads {
                         std::filesystem::remove_all(target, ec);
                         std::filesystem::rename(temp, target, ec);
                         if (ec) {
-                            error = "无法移动到安装目录";
+                            error = std::string(I18n::tr("launch.java.err.move_failed"));
                         }
                     }
                     if (!error.empty()) {
@@ -807,12 +809,13 @@ namespace JavaDownloads {
                             job->fraction = 1.0f;
                             Transfers::finish(job->transfer, Transfers::State::Done);
                             Catalog::addJava(*installed);
-                            Notices::add(Notices::Kind::Done, label + " 已安装", 3000);
+                            Notices::add(Notices::Kind::Done, I18n::trf("launch.java.notice.installed", label), 3000);
                         } else if (cancelled) {
                             Transfers::finish(job->transfer, Transfers::State::Cancelled);
                         } else {
                             Transfers::finish(job->transfer, Transfers::State::Failed, error);
-                            Notices::add(Notices::Kind::Failed, "安装 " + label + " 失败：" + error, 5000);
+                            Notices::add(Notices::Kind::Failed,
+                                         I18n::trf("launch.java.notice.install_failed", label, error), 5000);
                         }
                     };
                 },

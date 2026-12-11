@@ -4,6 +4,7 @@
 #include "app/launch/EmbeddedAgent.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/hash.hpp>
 #include <core/base/strings.hpp>
@@ -88,13 +89,15 @@ namespace Patches {
             auto profile = blb::net::http_get(
                     "https://api.mojang.com/users/profiles/minecraft/" + blb::url_encode(name), token);
             if (!profile) {
-                problem = profile.err().code == blb::errc::http_status ? "找不到这个正版玩家" : profile.err().message;
+                problem = profile.err().code == blb::errc::http_status
+                        ? std::string(I18n::tr("launch.patch.mojang_player_not_found"))
+                        : profile.err().message;
                 return std::nullopt;
             }
             nlohmann::json who = nlohmann::json::parse(*profile, nullptr, false);
             std::string id = who.is_object() ? blb::json_text(who, "id") : std::string();
             if (id.empty()) {
-                problem = "找不到这个正版玩家";
+                problem = std::string(I18n::tr("launch.patch.mojang_player_not_found"));
                 return std::nullopt;
             }
             auto session =
@@ -106,7 +109,7 @@ namespace Patches {
             nlohmann::json doc = nlohmann::json::parse(*session, nullptr, false);
             auto properties = doc.is_object() ? doc.find("properties") : doc.end();
             if (!doc.is_object() || properties == doc.end() || !properties->is_array()) {
-                problem = "正版服务器返回的内容无效";
+                problem = std::string(I18n::tr("launch.patch.mojang_invalid_response"));
                 return std::nullopt;
             }
             for (const nlohmann::json& property : *properties) {
@@ -129,12 +132,12 @@ namespace Patches {
                     out.cape = blb::json_text(*cape, "url");
                 }
                 if (out.skin.empty() && out.cape.empty()) {
-                    problem = "这个正版玩家没有设置皮肤";
+                    problem = std::string(I18n::tr("launch.patch.mojang_no_skin"));
                     return std::nullopt;
                 }
                 return out;
             }
-            problem = "正版服务器返回的内容无效";
+            problem = std::string(I18n::tr("launch.patch.mojang_invalid_response"));
             return std::nullopt;
         }
     }
@@ -233,7 +236,7 @@ namespace Patches {
             }
         }
         if (!found) {
-            return "无法获取正版玩家 " + plan.player + " 的皮肤：" + problem + "，改为按玩家自己的名字查询";
+            return I18n::trf("launch.patch.mojang_skin_fallback", plan.player, problem);
         }
         put(plan, "skin.sources", "template");
         put(plan, "skin.template.skin", found->skin);
@@ -272,7 +275,9 @@ namespace Patches {
                 current.find("://") == std::string::npos;
         std::filesystem::path start = local ? blb::path_from_utf8(current).parent_path() : fallbackDirectory;
         if (png) {
-            std::vector<std::filesystem::path> files = Platform::pickFiles(start, L"选择图片", L"PNG 图片", L"*.png");
+            std::wstring title = I18n::trw("launch.patch.pick_image_title");
+            std::wstring typeName = I18n::trw("launch.patch.png_filter");
+            std::vector<std::filesystem::path> files = Platform::pickFiles(start, title.c_str(), typeName.c_str(), L"*.png");
             if (!files.empty()) {
                 return files.front();
             }

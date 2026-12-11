@@ -12,14 +12,15 @@
 #include "app/system/Platform.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/zip.hpp>
 #include <core/installer/game_installer.hpp>
 #include <core/meta/game_layout.hpp>
 
-#include <cstdio>
 #include <mutex>
+#include <string>
 
 namespace LauncherBuilder {
 
@@ -292,10 +293,13 @@ namespace LauncherBuilder {
                 return;
             }
             if (!finished.error.empty()) {
-                Notices::add(Notices::Kind::Failed, "生成定制启动器失败：" + finished.error, 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("system.launcher_builder.build_failed", finished.error),
+                             5000);
                 return;
             }
-            Notices::add(Notices::Kind::Done, "已生成 " + blb::path_to_utf8(finished.file.filename()), 4000);
+            Notices::add(Notices::Kind::Done,
+                         I18n::trf("system.launcher_builder.build_done", blb::path_to_utf8(finished.file.filename())),
+                         4000);
             Platform::reveal(finished.file);
         }
     }
@@ -326,13 +330,13 @@ namespace LauncherBuilder {
     std::string problem() {
         const Project& p = project();
         if (!p.microsoft && !p.yggdrasil && !p.offline) {
-            return "没有开启任何登录方式";
+            return std::string(I18n::tr("system.launcher_builder.problem_no_login"));
         }
         if (p.homepage == "url" && p.homepageUrl.empty()) {
-            return "主页网址为空";
+            return std::string(I18n::tr("system.launcher_builder.problem_empty_home_url"));
         }
         if (p.homepage == "file" && p.homepageFile.empty()) {
-            return "没有选择主页文件";
+            return std::string(I18n::tr("system.launcher_builder.problem_empty_home_file"));
         }
         return {};
     }
@@ -378,7 +382,7 @@ namespace LauncherBuilder {
                 std::filesystem::temp_directory_path(ec) / ("blbbuild-" + blb::random_bytes_hex(6));
         std::filesystem::create_directories(temp, ec);
         if (ec) {
-            return "无法创建临时文件夹";
+            return std::string(I18n::tr("system.launcher_builder.temp_dir_failed"));
         }
         struct Cleanup {
             std::filesystem::path folder;
@@ -390,16 +394,14 @@ namespace LauncherBuilder {
         const Project& p = job.project;
         std::filesystem::path modpack = temp / "modpack.mrpack";
         if (job.modpack) {
-            say("正在导出整合包");
+            say(std::string(I18n::tr("system.launcher_builder.step_exporting_modpack")));
             blb::function_progress_sink sink([&say](const blb::progress_event& event) {
-                char line[64];
                 if (event.task == "export:hash") {
-                    std::snprintf(line, sizeof(line), "正在查找文件来源 %llu/%llu",
-                                  (unsigned long long) event.done_items, (unsigned long long) event.total_items);
+                    say(I18n::trf("system.launcher_builder.step_hashing_files", (unsigned long long) event.done_items,
+                                  (unsigned long long) event.total_items));
                 } else {
-                    std::snprintf(line, sizeof(line), "正在导出整合包");
+                    say(std::string(I18n::tr("system.launcher_builder.step_exporting_modpack")));
                 }
-                say(line);
             });
             blb::install::install_options options;
             options.mirror = DownloadSources::provider();
@@ -413,19 +415,19 @@ namespace LauncherBuilder {
         if (token.is_cancelled()) {
             return {};
         }
-        say("正在打包");
+        say(std::string(I18n::tr("system.launcher_builder.step_packing")));
         std::filesystem::path pack = temp / "customize.blbpack";
         std::string ico;
         {
             auto writer = blb::zip_writer::create(pack);
             if (!writer) {
-                return "无法创建定制包";
+                return std::string(I18n::tr("system.launcher_builder.create_pack_failed"));
             }
             std::string logo;
             if (!p.logoFile.empty()) {
                 logo = "assets/logo" + extensionOf(p.logoFile);
                 if (!writer->add_file(logo, blb::path_from_utf8(p.logoFile))) {
-                    return "无法读取 Logo 图片";
+                    return std::string(I18n::tr("system.launcher_builder.read_logo_failed"));
                 }
             }
             std::string icon;
@@ -433,7 +435,7 @@ namespace LauncherBuilder {
             if (!p.iconFile.empty()) {
                 auto bytes = blb::fs::read_file(blb::path_from_utf8(p.iconFile));
                 if (!bytes || bytes->empty()) {
-                    return "无法读取程序图标";
+                    return std::string(I18n::tr("system.launcher_builder.read_icon_failed"));
                 }
                 std::string ext = extensionOf(p.iconFile);
                 if (ext == ".ico") {
@@ -442,35 +444,35 @@ namespace LauncherBuilder {
                     ico = IconFile::ico(image->rgba, image->width, image->height);
                 }
                 if (ico.empty()) {
-                    return "程序图标不是有效的图片";
+                    return std::string(I18n::tr("system.launcher_builder.invalid_icon"));
                 }
                 icon = "assets/icon.ico";
                 iconImage = ext == ".ico" ? icon : "assets/icon-image" + ext;
                 if (!writer->add_buffer(icon, ico) || (iconImage != icon && !writer->add_buffer(iconImage, *bytes))) {
-                    return "无法写入程序图标";
+                    return std::string(I18n::tr("system.launcher_builder.write_icon_failed"));
                 }
             }
             if (p.homepage == "file" && !p.homepageFile.empty() &&
                 !writer->add_file("home.xaml", blb::path_from_utf8(p.homepageFile))) {
-                return "无法读取主页文件";
+                return std::string(I18n::tr("system.launcher_builder.read_home_file_failed"));
             }
             for (const auto& [path, data] : job.themes) {
                 if (!blb::fs::safe_relative(path) || !writer->add_buffer(path, data)) {
-                    return "无法写入主题文件";
+                    return std::string(I18n::tr("system.launcher_builder.write_theme_failed"));
                 }
             }
             if (job.modpack && !writer->add_file("modpack.mrpack", modpack)) {
-                return "无法写入整合包";
+                return std::string(I18n::tr("system.launcher_builder.write_modpack_failed"));
             }
             if (!writer->add_buffer("customize.json", describe(job, logo, icon, iconImage).dump(2)) ||
                 !writer->close()) {
-                return "无法写入定制包";
+                return std::string(I18n::tr("system.launcher_builder.write_pack_failed"));
             }
         }
         if (token.is_cancelled()) {
             return {};
         }
-        say("正在写入启动器");
+        say(std::string(I18n::tr("system.launcher_builder.step_writing_launcher")));
         std::string error;
         if (!job.zip) {
             if (!Customization::writeProgram(pack, job.output, ico, error)) {
@@ -483,7 +485,7 @@ namespace LauncherBuilder {
         {
             auto writer = blb::zip_writer::create(partial);
             if (!writer) {
-                return "无法写入 " + blb::path_to_utf8(job.output);
+                return I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output));
             }
             std::string prefix = job.folder.empty() ? std::string() : job.folder + "/";
             std::string name = job.folder.empty() ? std::string("b-launcher") : job.folder;
@@ -491,11 +493,12 @@ namespace LauncherBuilder {
         }
         if (!wrote) {
             std::filesystem::remove(partial, ec);
-            return error.empty() ? "无法写入 " + blb::path_to_utf8(job.output) : error;
+            return error.empty() ? I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output))
+                                 : error;
         }
         if (!blb::fs::rename_file(partial, job.output)) {
             std::filesystem::remove(partial, ec);
-            return "无法写入 " + blb::path_to_utf8(job.output);
+            return I18n::trf("system.launcher_builder.write_path_failed", blb::path_to_utf8(job.output));
         }
         return {};
     }
@@ -505,7 +508,7 @@ namespace LauncherBuilder {
             return;
         }
         if (std::string issue = problem(); !issue.empty()) {
-            Notices::add(Notices::Kind::Failed, "无法生成自定义启动器：" + issue, 5000);
+            Notices::add(Notices::Kind::Failed, I18n::trf("system.launcher_builder.cannot_build", issue), 5000);
             return;
         }
         std::shared_ptr<Job> job = prepare(std::move(themes));
@@ -519,7 +522,7 @@ namespace LauncherBuilder {
         busy = true;
         {
             std::lock_guard<std::mutex> guard(progressLock);
-            progress = "正在准备";
+            progress = I18n::tr("system.launcher_builder.step_preparing");
         }
         cancelling = std::make_shared<blb::cancellation_source>();
         blb::cancellation_token token = cancelling->token();
