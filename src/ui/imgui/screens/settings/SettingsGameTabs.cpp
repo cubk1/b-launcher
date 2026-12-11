@@ -792,7 +792,7 @@ namespace SettingsScreen::detail {
             if (shown != where && !blocked && NewUi::hit(whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f)) {
                 Page::tooltip(where, whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f);
             }
-            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.mods.more_actions")),
+            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.page.more_actions")),
                                  menuX, rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
                 javaMenu(java, menuX + 28.0f - javaMenuWidth(), rowY + Page::ROW_H - 4.0f);
             } else if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {

@@ -522,7 +522,7 @@ namespace LauncherBuilderPage {
             int join = joinRows(p);
             y += listRows("server", p.servers, &LauncherBuilder::Server::name, &LauncherBuilder::Server::address,
                           I18n::tr("common.name").data(),
-                          I18n::tr("ui.instances.page.server_address_hint").data(),
+                          I18n::tr("ui.multiplayer.server_address").data(),
                           I18n::tr("ui.settings.builder.add_server").data(), join, y, blocked);
             if (join > 0) {
                 selectRow("autoJoin", I18n::tr("ui.settings.builder.auto_join").data(), joinChoice(), y, blocked);

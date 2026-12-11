@@ -1078,7 +1078,7 @@ namespace NewInstanceScreen {
                     view.status = I18n::trf("ui.instances.new.loader_incompatible", loaderLabelOf(choice.related));
                     view.checkable = true;
                 } else {
-                    view.status = view.busy ? std::string(I18n::tr("ui.instances.new.loader_fetching"))
+                    view.status = view.busy ? std::string(I18n::tr("instances.mod_manager.view_loading_versions"))
                             : versions->status == Catalog::Status::Failed
                             ? std::string(I18n::tr("ui.instances.new.loader_failed"))
                             : latest != nullptr ? I18n::trf("ui.instances.new.loader_latest", latest->version)

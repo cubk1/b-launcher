@@ -807,7 +807,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
         }
         Decoration item;
         item.id = text(node, "id");
-        std::string label = item.id.empty() ? std::string(I18n::tr("ui.theme.resolver.decoration_label"))
+        std::string label = item.id.empty() ? std::string(I18n::tr("downloads.modrinth.tag.decoration"))
                                             : I18n::trf("ui.theme.resolver.decoration_label_id", item.id);
         bool visible = true;
         flag(node, "visible", visible);

@@ -325,7 +325,7 @@ namespace ModGraph {
                                                                  [key, change] { ModManager::unstage(key, change); }));
                         }
                         items.push_back(ActionMenuItem::make(
-                                std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), 0xf07c,
+                                std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), 0xf07c,
                                 [file] { Platform::reveal(file); }));
                         if (homepage.rfind("http", 0) == 0) {
                             items.push_back(ActionMenuItem::make(
@@ -939,12 +939,12 @@ namespace ModGraph {
             float toolY = toolsY + 4.0f;
             float middleX = fitArea.x - originX + fitArea.w * 0.5f;
             float middleY = fitArea.y - originY + fitArea.h * 0.5f;
-            if (Page::iconButton("mods#graph#out", 0xf068, std::string(I18n::tr("ui.instances.mods.graph_zoom_out")),
+            if (Page::iconButton("mods#graph#out", 0xf068, std::string(I18n::tr("ui.instances.screenshots.zoom_out")),
                                  toolX, toolY, blocked)) {
                 detail::zoomAt(view, view.zoomTarget / 1.25f, middleX, middleY);
                 view.touched = true;
             }
-            if (Page::iconButton("mods#graph#in", 0xf067, std::string(I18n::tr("ui.instances.mods.graph_zoom_in")),
+            if (Page::iconButton("mods#graph#in", 0xf067, std::string(I18n::tr("ui.instances.screenshots.zoom_in")),
                                  toolX + TOOL_STEP, toolY, blocked)) {
                 detail::zoomAt(view, view.zoomTarget * 1.25f, middleX, middleY);
                 view.touched = true;

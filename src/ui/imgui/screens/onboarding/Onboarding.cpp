@@ -412,7 +412,7 @@ namespace Onboarding {
             if (!path.empty()) {
                 float resetX = pickX - 4.0f - ICON_BUTTON;
                 if (Page::iconButton("onboarding#bgReset", 0xf2ea,
-                                     std::string(I18n::tr("ui.onboarding.background.reset")), resetX, buttonY)) {
+                                     std::string(I18n::tr("ui.settings.launcher.reset_background")), resetX, buttonY)) {
                     Background::setPath(std::string());
                     path.clear();
                     kick(0.4f);
@@ -422,7 +422,7 @@ namespace Onboarding {
             UiRender::roundRect(x, rowY, fieldRight - x, CONTROL_H, 9.0f, UiTheme::surfaceSunken());
             UiRender::outline(x, rowY, fieldRight - x, CONTROL_H, 9.0f, UiTheme::border(UiTheme::outlineSoft()));
             float textRight = fieldRight - 12.0f;
-            if (Page::iconButton("onboarding#bgPick", 0xf07c, std::string(I18n::tr("ui.onboarding.background.pick")),
+            if (Page::iconButton("onboarding#bgPick", 0xf07c, std::string(I18n::tr("launch.patch.pick_image_title")),
                                  pickX, buttonY)) {
                 std::filesystem::path start =
                         path.empty() ? Platform::userDirectory() : b_launcher_base::path_from_utf8(path);

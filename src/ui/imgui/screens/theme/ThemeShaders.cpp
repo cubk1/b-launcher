@@ -234,7 +234,7 @@ namespace ThemeShaders {
                 state.status = std::string(I18n::tr("ui.theme.shaders.status_half_res"));
             } else {
                 state.kind = StatusKind::Normal;
-                state.status = std::string(I18n::tr("ui.theme.shaders.status_normal"));
+                state.status = std::string(I18n::tr("instances.settings.priority.normal"));
             }
             out.push_back(std::move(state));
         }

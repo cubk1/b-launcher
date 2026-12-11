@@ -297,7 +297,7 @@ namespace ModGraph::detail {
             float linkX = right - 26.0f;
             if (linkX >= limit &&
                 Page::iconButton("mods#graph#card#reveal", 0xf07c,
-                                 std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), linkX, linkY, blocked)) {
+                                 std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), linkX, linkY, blocked)) {
                 Platform::reveal(mod->info.file);
             }
             if (long long wiki = ModManager::wikiId(*mod); wiki > 0) {

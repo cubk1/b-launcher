@@ -1014,7 +1014,7 @@ namespace InstancePage {
 
             Page::label(std::string(I18n::tr("ui.instances.page.auto_join_server")), rowY);
             textField(textSettingKey(
-                              id, "server", "ui.instances.page.server_address_hint",
+                              id, "server", "ui.multiplayer.server_address",
                               [](const Settings& s) { return s.server; },
                               [](Settings& s, const std::string& value) { s.server = Ui::trim(value); }),
                       Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD, blocked);
@@ -1237,7 +1237,7 @@ namespace InstancePage {
             rowY += Page::ROW_H;
 
             wideTextRow(
-                    id, "preLaunch", I18n::key("ui.instances.page.pre_launch"), "common.none",
+                    id, "preLaunch", I18n::key("ui.settings.game.launch.pre_launch"), "common.none",
                     [](const Settings& s) { return s.pre_launch; },
                     [](Settings& s, const std::string& value) { s.pre_launch = Ui::trim(value); }, rowY, blocked);
             rowY += Page::ROW_H;

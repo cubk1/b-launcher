@@ -200,9 +200,9 @@ namespace ForgottenMelody {
                 UpdateText(MOD_SETTINGS, I18n::trw("ui.exui.instances.export.mod_configs"));
                 UpdateText(GAME_SETTINGS, I18n::trw("ui.instances.page.section_game_options"));
                 UpdateText(RESOURCE_PACKS, I18n::trw("ui.downloads.kind.resourcepack"));
-                UpdateText(SHADER_PACKS, I18n::trw("ui.exui.instances.export.shader_packs"));
+                UpdateText(SHADER_PACKS, I18n::trw("ui.instances.tree.purpose_shader_packs"));
                 UpdateText(SAVES, I18n::trw("ui.instances.tree.purpose_saves"));
-                UpdateText(SERVERS, I18n::trw("ui.exui.instances.export.server_list"));
+                UpdateText(SERVERS, I18n::trw("ui.instances.tree.purpose_server_list"));
                 UpdateText(FILES, I18n::trw("common.files"));
                 UpdateText(BUNDLE, I18n::trw("ui.instances.export.bundle_files"));
                 UpdateText(CLOSE, I18n::trw("common.close_action"));

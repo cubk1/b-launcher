@@ -140,11 +140,11 @@ namespace ForgottenMelody {
                 SetText(JOIN_NOTE, I18n::trw("ui.multiplayer.join_hint"));
                 SetText(JOIN_LABEL, I18n::trw("ui.multiplayer.room_code"));
                 SetText(CODE_LABEL, I18n::trw("ui.multiplayer.room_code"));
-                SetText(COPY_CODE, I18n::trw("ui.exui.multiplayer.copy_code"));
+                SetText(COPY_CODE, I18n::trw("ui.multiplayer.copy_code"));
                 SetText(STATE_LABEL, I18n::trw("common.status"));
                 SetText(TARGET_LABEL, I18n::trw("ui.exui.multiplayer.local_port"));
                 SetText(ADDRESS_LABEL, I18n::trw("ui.multiplayer.server_address"));
-                SetText(COPY_ADDRESS, I18n::trw("ui.home.server.copy_address"));
+                SetText(COPY_ADDRESS, I18n::trw("ui.multiplayer.copy_address"));
                 SetText(GAME_LABEL, I18n::trw("ui.exui.multiplayer.current_instance"));
                 SetText(PLAY, I18n::trw("ui.multiplayer.launch_and_join"));
                 SetText(ERROR_GROUP, I18n::trw("ui.exui.multiplayer.connection_failed"));

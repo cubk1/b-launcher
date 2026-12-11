@@ -216,7 +216,7 @@ namespace ForgottenMelody {
                 {COMMANDS_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_commands")},
                 {GAME_ARGS_LABEL, ControlKind::Label, I18n::key("ui.instances.page.game_args")},
                 {GAME_ARGS, ControlKind::Edit},
-                {PRE_LAUNCH_LABEL, ControlKind::Label, I18n::key("ui.instances.page.pre_launch")},
+                {PRE_LAUNCH_LABEL, ControlKind::Label, I18n::key("ui.settings.game.launch.pre_launch")},
                 {PRE_LAUNCH, ControlKind::Edit},
                 {WRAPPER_LABEL, ControlKind::Label, I18n::key("ui.instances.page.wrapper")},
                 {WRAPPER, ControlKind::Edit},

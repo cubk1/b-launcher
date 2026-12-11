@@ -135,7 +135,7 @@ namespace ForgottenMelody {
                 }
                 if (!isPicked && list.list.empty()) {
                     note = list.status == Catalog::Status::Loading
-                            ? I18n::trw("ui.instances.new.loader_fetching")
+                            ? I18n::trw("instances.mod_manager.view_loading_versions")
                             : list.status == Catalog::Status::Failed
                             ? I18n::trwf("ui.downloads.versions.load_failed", list.error)
                             : I18n::trwf("ui.instances.new.loader_no_versions", loaderLabel, minecraft);

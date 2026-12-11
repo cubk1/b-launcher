@@ -386,7 +386,7 @@ namespace ProfilePage {
                             renameProblem.clear();
                         },
                         std::string());
-                binding->hintKey(std::string(I18n::trKey("ui.accounts.profile.new_username_hint")));
+                binding->hintKey(std::string(I18n::trKey("ui.accounts.profile.new_username")));
                 binding->limit = 16;
                 return binding;
             }();

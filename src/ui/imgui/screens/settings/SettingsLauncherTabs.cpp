@@ -364,7 +364,7 @@ namespace SettingsScreen::detail {
                     return server->name.empty() ? server->address : server->name;
                 }
                 return std::string(I18n::tr(
-                        ServerList::loading() ? I18n::key("ui.settings.launcher.servers_loading")
+                        ServerList::loading() ? I18n::key("common.loading")
                         : keys.empty()        ? I18n::key("ui.settings.launcher.no_saved_servers")
                                               : I18n::key("ui.settings.launcher.select_server")));
             }

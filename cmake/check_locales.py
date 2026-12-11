@@ -81,17 +81,27 @@ def main() -> int:
                 if p_base != p_other:
                     errors.append(f"{name}.json[{k}]: placeholder mismatch {sorted(p_other)} != {sorted(p_base)}")
 
-        # Scan C++ sources for tr*/trKey literal references.
+        # Scan C++ sources for tr*/trKey/key literal references and orphan keys.
+        referenced: set[str] = set()
         for src in (ROOT / "src").rglob("*"):
             if src.suffix not in (".cpp", ".h", ".hpp", ".mm"):
                 continue
             text = src.read_text(encoding="utf-8", errors="ignore")
             for m in TR_CALL_RE.finditer(text):
                 key = m.group(1)
+                referenced.add(key)
                 if key not in base_keys:
                     line = text.count("\n", 0, m.start()) + 1
                     rel = src.relative_to(ROOT).as_posix()
                     errors.append(f"{rel}:{line}: unknown translation key {key!r}")
+            # Also count plain quoted occurrences for indirect tables (e.g. SUPPORTED / Option tables).
+            for k in base_keys - referenced:
+                if f'"{k}"' in text:
+                    referenced.add(k)
+
+        orphans = sorted(base_keys - referenced)
+        if orphans:
+            errors.append(f"{len(orphans)} unused (orphan) translation key(s): {orphans[:10]}")
 
     if errors:
         for err in errors:

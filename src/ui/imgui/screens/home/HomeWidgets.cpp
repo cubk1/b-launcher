@@ -283,7 +283,7 @@ namespace HomeWidgets {
                         MenuItems items;
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.refresh")), 0xf2f1,
                                                              [] { ServerStatus::refresh(); }));
-                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.home.server.copy_address")),
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.multiplayer.copy_address")),
                                                              0xf0c5, [address] {
                                                                  UiInput::setClipboard(address);
                                                                  Notifications::add(

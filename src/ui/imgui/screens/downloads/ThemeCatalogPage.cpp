@@ -234,7 +234,7 @@ namespace ThemeCatalogPage {
                     .block(covered);
             input.paint();
             bool loading = ThemeCatalog::status() == ThemeCatalog::Status::Loading;
-            std::string text = std::string(I18n::tr("ui.downloads.themes.check_updates"));
+            std::string text = std::string(I18n::tr("ui.settings.about.update.check"));
             float w = Page::buttonWidth(text, 0xf2f1);
             if (Page::button("downloads#themes#refresh", text, Page::right() - w, top, w, false, covered || loading,
                              0xf2f1)) {

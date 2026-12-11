@@ -59,7 +59,7 @@ namespace ForgottenMelody {
         std::wstring launchCaption(Game::State state) {
             switch (state) {
                 case Game::State::Preparing: return I18n::trw("ui.exui.main.launching");
-                case Game::State::Running: return I18n::trw("ui.exui.main.game_running");
+                case Game::State::Running: return I18n::trw("ui.instances.pack_update.game_running");
                 default: return I18n::trw("ui.home.launch.start");
             }
         }

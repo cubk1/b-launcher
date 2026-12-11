@@ -299,7 +299,7 @@ namespace ServerBuilderPage {
         void filesTab(const std::string& key, float y, bool blocked) {
             auto tagger = [&key](const FileTree::Node& node) {
                 if (ServerBuilds::clientOnly(key, node.path)) {
-                    return FileTreeView::Tag{std::string(I18n::tr("ui.settings.server.client_only")), true};
+                    return FileTreeView::Tag{std::string(I18n::tr("ui.downloads.side.client_only")), true};
                 }
                 return FileTreeView::purpose(node);
             };

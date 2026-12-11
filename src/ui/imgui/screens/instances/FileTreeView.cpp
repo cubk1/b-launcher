@@ -74,7 +74,7 @@ namespace FileTreeView {
                 return {std::string(I18n::tr("ui.instances.tree.purpose_default_configs"))};
             }
             if (name == "resourcepacks") {
-                return {std::string(I18n::tr("ui.instances.tree.purpose_resource_packs"))};
+                return {std::string(I18n::tr("ui.downloads.kind.resourcepack"))};
             }
             if (name == "shaderpacks") {
                 return {std::string(I18n::tr("ui.instances.tree.purpose_shader_packs"))};
@@ -88,7 +88,7 @@ namespace FileTreeView {
             return {};
         }
         if (name == "options.txt") {
-            return {std::string(I18n::tr("ui.instances.tree.purpose_game_options"))};
+            return {std::string(I18n::tr("ui.instances.page.section_game_options"))};
         }
         if (name == "servers.dat") {
             return {std::string(I18n::tr("ui.instances.tree.purpose_server_list"))};

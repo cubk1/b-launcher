@@ -1424,7 +1424,7 @@ namespace ForgottenMelody {
                     keys.push_back(Platform::narrow(java.executable.wstring()));
                 }
                 if (rows.empty()) {
-                    rows.push_back({I18n::trw(finding ? I18n::key("ui.exui.settings.java.searching")
+                    rows.push_back({I18n::trw(finding ? I18n::key("ui.accounts.import.scanning")
                                                       : I18n::key("ui.exui.settings.java.none_found")),
                                     L"", L"", L"", L""});
                     keys.emplace_back();
@@ -1432,7 +1432,7 @@ namespace ForgottenMelody {
                 fill(Control<exui::ListView>(JAVA_LIST), shownJava, javaKeys, std::move(rows), std::move(keys));
                 UpdateText(JAVA_COUNT,
                            finding && javas.list.empty()
-                                   ? I18n::trw("ui.exui.settings.java.searching")
+                                   ? I18n::trw("ui.accounts.import.scanning")
                                    : I18n::trwf("ui.settings.game.java.count", javas.list.size()));
                 bool chosen = !selectedKey(Control<exui::ListView>(JAVA_LIST), javaKeys).empty();
                 FindControl(REMOVE_JAVA)->SetEnabled(chosen);

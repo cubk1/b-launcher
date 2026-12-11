@@ -205,7 +205,7 @@ namespace InstanceMods {
                                     }));
                         }
                         items.push_back(ActionMenuItem::make(
-                                std::string(I18n::tr("ui.instances.mods.reveal_in_folder")), 0xf07c,
+                                std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), 0xf07c,
                                 [file] { Platform::reveal(file); }));
                         if (homepage.rfind("http", 0) == 0) {
                             items.push_back(ActionMenuItem::make(
@@ -327,7 +327,7 @@ namespace InstanceMods {
                     .hitArea(toggleX - 4.0f, rowY + 6.0f, 38.0f, Page::ROW_H - 12.0f)
                     .block(blocked);
             toggle.paint();
-            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.mods.more_actions")), menuX,
+            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.page.more_actions")), menuX,
                                  rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
                 rowMenu(key, mod, menuX - 132.0f, rowY + Page::ROW_H - 4.0f);
             } else if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {
