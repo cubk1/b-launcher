@@ -322,7 +322,7 @@ namespace ForgottenMelody {
                 if (Game::state(key) != Game::State::Idle) {
                     return I18n::trw("ui.versions.status_running");
                 }
-                return key == Instances::selected() ? I18n::trw("ui.instances.pack_update.current") : L"";
+                return key == Instances::selected() ? I18n::trw("common.current") : L"";
             }
 
             void rename(const Instances::Entry& entry) {

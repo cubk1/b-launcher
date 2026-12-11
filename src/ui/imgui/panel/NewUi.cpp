@@ -904,7 +904,7 @@ namespace NewUi {
         }
         std::string id = fieldMenuTarget;
         const I18n::key_id optionKeys[] = {
-                I18n::key("ui.panel.edit.undo"),
+                I18n::key("common.undo"),
                 I18n::key("ui.panel.edit.redo"),
                 I18n::key("ui.panel.edit.cut"),
                 I18n::key("common.copy"),

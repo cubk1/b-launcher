@@ -241,7 +241,7 @@ namespace ForgottenMelody {
     void MainWindow::applyLanguage() {
         UpdateText(DOWNLOADS, I18n::trw("system.features.downloads"));
         UpdateText(SETTINGS, I18n::trw("ui.shell.nav.settings"));
-        UpdateText(FOLDER, I18n::trw("ui.exui.main.open_folder"));
+        UpdateText(FOLDER, I18n::trw("common.open_folder"));
         if (auto* folder = FindControl(FOLDER)) {
             fitFontToWidth(*folder, L"", 15.0f, 11.0f, Gdiplus::FontStyleRegular, folder->GetWidth() - 4);
         }
@@ -458,7 +458,7 @@ namespace ForgottenMelody {
             const auto* entry = noticeHistory.find(failure.id);
             if (entry != nullptr && entry->read) continue;
             // Over the dialog that is open, if any: one under it would hide behind it and still take its input.
-            if (message(modalWindow(GetHwnd()), failure.text, I18n::trw("ui.home.modal.notice_title")) == 0) {
+            if (message(modalWindow(GetHwnd()), failure.text, I18n::trw("common.notice")) == 0) {
                 noticeHistory.markRead(failure.id);
                 if (!showingNotices) clearReadNotices();
                 else refreshNotice();

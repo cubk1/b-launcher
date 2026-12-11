@@ -215,7 +215,7 @@ namespace ModVersionPicker {
             float textX = x + 10.0f;
             bool prerelease = option.channel[0] != '\0';
             std::string currentLabel =
-                    option.installed ? std::string(I18n::tr("ui.instances.pack_update.current")) : std::string();
+                    option.installed ? std::string(I18n::tr("common.current")) : std::string();
             float tagsW = 0.0f;
             if (prerelease) {
                 tagsW += pillWidth(option.channel) + 4.0f;

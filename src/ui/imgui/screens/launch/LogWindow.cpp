@@ -794,7 +794,7 @@ namespace LogWindow {
 #if defined(_WIN32)
             bool zoomed = IsZoomed(window.hwnd) != FALSE;
             if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0,
-                           std::string(I18n::tr(zoomed ? I18n::key("ui.launch.log.restore")
+                           std::string(I18n::tr(zoomed ? I18n::key("common.restore")
                                                        : I18n::key("ui.launch.log.maximize"))),
                            bx, y, size)) {
                 ShowWindow(window.hwnd, zoomed ? SW_RESTORE : SW_MAXIMIZE);
@@ -806,7 +806,7 @@ namespace LogWindow {
 #else
             bool zoomed = window.maximized();
             if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0,
-                           std::string(I18n::tr(zoomed ? I18n::key("ui.launch.log.restore")
+                           std::string(I18n::tr(zoomed ? I18n::key("common.restore")
                                                        : I18n::key("ui.launch.log.maximize"))),
                            bx, y, size)) {
                 window.toggleMaximize();
@@ -982,7 +982,7 @@ namespace LogWindow {
                 copySelection();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#export", 0xf56e, std::string(I18n::tr("ui.launch.log.export")), x, y, false)) {
+            if (barButton("log#export", 0xf56e, std::string(I18n::tr("common.export")), x, y, false)) {
                 exportAll();
             }
             x += BAR_BUTTON + 2.0f;

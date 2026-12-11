@@ -628,7 +628,7 @@ namespace SettingsScreen::detail {
             Page::label(std::string(I18n::tr("ui.settings.launcher.delete_mode")), y);
             static auto mode = ModeBinding::mappedTranslated<Deletion::Mode>(
                     "settings#deleteMode", Deletion::mode, Deletion::setMode,
-                    {{Deletion::Mode::Recycle, std::string(I18n::trKey("ui.settings.launcher.delete_recycle"))},
+                    {{Deletion::Mode::Recycle, std::string(I18n::trKey("common.move_to_recycle_bin"))},
                      {Deletion::Mode::Permanent, std::string(I18n::trKey("ui.settings.launcher.delete_permanent"))}});
             select("settings#deleteMode", mode, y, blocked);
         }

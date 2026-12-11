@@ -123,7 +123,7 @@ namespace RelationGraph {
                 node.iconUrl = item.iconUrl;
                 node.tone = item.manual ? Tone::Muted : Tone::Normal;
                 node.rows.push_back(
-                        {std::string(I18n::tr("ui.downloads.graph.row_file")),
+                        {std::string(I18n::tr("common.file")),
                          item.name + (item.size >= 0 ? "  " + sizeText(item.size) : std::string())});
                 std::string side = sideText(item);
                 if (!side.empty()) {

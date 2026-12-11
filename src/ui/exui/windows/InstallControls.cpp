@@ -210,7 +210,7 @@ namespace ForgottenMelody {
         auto& list = form.Control<exui::ListView>(first + 3);
         list.SetColumnTitle(0, I18n::trw("ui.exui.downloads.progress.col_item"));
         list.SetColumnTitle(1, I18n::trw("ui.exui.downloads.progress.col_progress"));
-        list.SetColumnTitle(2, I18n::trw("ui.shell.markdown.details"));
+        list.SetColumnTitle(2, I18n::trw("common.details"));
         shown.clear();
     }
 

@@ -200,7 +200,7 @@ namespace ForgottenMelody {
                 FindControl(LOGIN)->SetVisible(expired);
                 FindControl(LOGIN)->SetEnabled(expired && Accounts::login() == Accounts::Login::Idle);
                 UpdateText(LOGIN, I18n::trw(Accounts::login() == Accounts::Login::Idle
-                        ? I18n::key("ui.accounts.relogin") : I18n::key("ui.exui.accounts.signing_in")));
+                        ? I18n::key("ui.accounts.relogin") : I18n::key("ui.accounts.login.signing_in")));
                 std::vector<exui::Layout> actions{cell(STATUS), cell(RELOAD, 80)};
                 if (expired) actions.push_back(cell(LOGIN, 116));
                 setFooterActions(std::move(actions));
@@ -244,7 +244,7 @@ namespace ForgottenMelody {
                     } else if (id == RESET_SKIN) {
                         if (message(GetHwnd(), I18n::trw("ui.exui.accounts.profile.reset_skin_confirm"),
                                     I18n::trw("ui.accounts.profile.reset_skin"), exui::MsgBoxButtons::OkCancel,
-                                    {I18n::trw("common.cancel"), I18n::trw("ui.exui.accounts.profile.reset_action")}) == 0 && ready())
+                                    {I18n::trw("common.cancel"), I18n::trw("common.reset")}) == 0 && ready())
                             Profiles::resetSkin(key);
                     } else if (id == APPLY_CAPE) {
                         if (auto cape = selectedCape(); cape && !cape->active) Profiles::setCape(key, cape->id);

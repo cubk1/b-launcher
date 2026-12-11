@@ -95,7 +95,7 @@ namespace InstanceExport {
             bool running = Exports::running();
             bool mine = running && Exports::runningKey() == entry.key;
             std::string label(I18n::tr(mine ? I18n::key("common.cancel")
-                                            : I18n::key("ui.launch.log.export")));
+                                            : I18n::key("common.export")));
             float w = std::max(88.0f, Page::buttonWidth(label, mine ? 0 : 0xf56e));
             float x = Page::right() - w;
             if (mine) {

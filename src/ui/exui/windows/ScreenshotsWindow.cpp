@@ -180,7 +180,7 @@ namespace ForgottenMelody {
                         {I18n::trw("common.cancel"), I18n::trw("common.delete")}) == 0) {
                     Deletion::Outcome outcome = Screenshots::remove(key, shot->path);
                     if (!outcome.ok) {
-                        message(GetHwnd(), I18n::trwf("ui.exui.instances.delete_failed", outcome.reason),
+                        message(GetHwnd(), I18n::trwf("common.delete_failed", outcome.reason),
                                 I18n::trw("ui.exui.instances.screenshots.delete_title"));
                     }
                     refresh();
@@ -219,7 +219,7 @@ namespace ForgottenMelody {
                 UpdateText(NEXT, I18n::trw("ui.exui.instances.screenshots.next"));
                 UpdateText(REFRESH, I18n::trw("common.refresh"));
                 UpdateText(FOLDER, I18n::trw("common.open_folder"));
-                UpdateText(REVEAL, I18n::trw("ui.instances.screenshots.reveal_in_folder"));
+                UpdateText(REVEAL, I18n::trw("common.reveal_in_folder"));
                 UpdateText(COPY, I18n::trw("ui.exui.instances.screenshots.copy_image"));
                 UpdateText(REMOVE, I18n::trw("common.delete"));
                 UpdateText(DONE, I18n::trw("common.close_action"));

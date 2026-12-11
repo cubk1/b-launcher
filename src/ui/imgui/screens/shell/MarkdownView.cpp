@@ -809,7 +809,7 @@ struct MarkdownView::State {
                 addSpans(box.flow,
                          box.defaultSummary
                                  ? std::vector<Span>{Span{Span::Kind::Text,
-                                                          std::string(I18n::tr("ui.shell.markdown.details"))}}
+                                                          std::string(I18n::tr("common.details"))}}
                                  : block.spans,
                          baseSize, HEADING, 0);
                 break;
@@ -862,7 +862,7 @@ struct MarkdownView::State {
             if (b.kind == Block::Kind::Details && b.defaultSummary) {
                 b.flow = Flow{};
                 b.flow.align = b.align;
-                addSpans(b.flow, {Span{Span::Kind::Text, std::string(I18n::tr("ui.shell.markdown.details"))}},
+                addSpans(b.flow, {Span{Span::Kind::Text, std::string(I18n::tr("common.details"))}},
                          baseSize, HEADING, 0);
                 dirty = true;
             }

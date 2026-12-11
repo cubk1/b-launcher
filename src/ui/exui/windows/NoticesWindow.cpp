@@ -25,7 +25,7 @@ namespace ForgottenMelody {
             if (entry.running) return I18n::trw("instances.installer.detail_running");
             if (entry.kind == Notices::Kind::Failed) return I18n::trw("instances.installer.detail_failed");
             return I18n::trw(entry.kind == Notices::Kind::Done ? I18n::key("ui.downloads.transfers.completed")
-                                                               : I18n::key("ui.home.modal.notice_title"));
+                                                               : I18n::key("common.notice"));
         }
 
         std::wstring timeOf(std::time_t time) {

@@ -82,7 +82,7 @@ namespace ForgottenMelody {
                 for (const ModManager::VersionOption& option : view.options) {
                     const Addons::Version& version = *option.version;
                     std::wstring state = Platform::widen(option.channel);
-                    if (option.installed) appendState(state, I18n::trw("ui.instances.pack_update.current"));
+                    if (option.installed) appendState(state, I18n::trw("common.current"));
                     if (option.staged) appendState(state, I18n::trw("ui.exui.instances.mod_versions.staged"));
                     rows.push_back({Platform::widen(version.number), Platform::widen(version.name),
                                     Platform::widen(option.date), state});
@@ -129,7 +129,7 @@ namespace ForgottenMelody {
                                  mod ? Platform::widen(ModManager::displayName(*mod)) : L"",
                                  {{I18n::trw("ui.instances.mods.switch_version"), L""}}, I18n::trw("common.cancel"));
                 UpdateText(SOURCE_LABEL, I18n::trw("common.source"));
-                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(SEARCH_LABEL, I18n::trw("common.search"));
                 UpdateText(RELOAD, I18n::trw("common.retry"));
                 UpdateText(SELECT, I18n::trw("ui.versions.title"));
                 auto& list = Control<exui::ListView>(LIST);

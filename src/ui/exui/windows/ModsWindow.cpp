@@ -292,7 +292,7 @@ namespace ForgottenMelody {
                 const std::wstring title = I18n::trw("ui.instances.page.mods");
                 retranslateFrame(title, entry ? Platform::widen(entry->info.id) : L"", {{title, L""}},
                                  I18n::trw("common.close_action"));
-                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(SEARCH_LABEL, I18n::trw("common.search"));
                 UpdateText(ADD, I18n::trw("common.add"));
                 UpdateText(FOLDER, I18n::trw("common.open_folder"));
                 UpdateText(RESCAN, I18n::trw("common.refresh"));
@@ -307,13 +307,13 @@ namespace ForgottenMelody {
                 FindControl(SEARCH)->SetTooltipText(I18n::trw("ui.exui.instances.mods.search_tooltip"));
                 FindControl(FOLDER)->SetTooltipText(I18n::trw("ui.exui.instances.mods.folder_tooltip"));
                 FindControl(HOMEPAGE)->SetTooltipText(I18n::trw("ui.instances.mods.open_homepage"));
-                FindControl(REMOVE)->SetTooltipText(I18n::trw("ui.exui.instances.mods.remove_tooltip"));
+                FindControl(REMOVE)->SetTooltipText(I18n::trw("common.move_to_recycle_bin"));
                 auto& list = Control<exui::ListView>(LIST);
                 list.SetColumnTitle(0, I18n::trw("common.name"));
                 list.SetColumnTitle(1, I18n::trw("common.version"));
                 list.SetColumnTitle(2, I18n::trw("common.source"));
                 list.SetColumnTitle(3, I18n::trw("common.status"));
-                list.SetColumnTitle(4, I18n::trw("ui.downloads.graph.row_file"));
+                list.SetColumnTitle(4, I18n::trw("common.file"));
                 auto& changes = Control<exui::ListView>(CHANGES);
                 changes.SetColumnTitle(0, I18n::trw("ui.exui.instances.mods.col_item_or_issue"));
                 changes.SetColumnTitle(1, I18n::trw("common.version"));
@@ -397,13 +397,13 @@ namespace ForgottenMelody {
                 bool adding = chosen && !chosen->missing.empty() && ModManager::adding(key, chosen->missing);
                 FindControl(UNDO)->SetEnabled(!sum.busy && chosen && chosen->change.has_value());
                 FindControl(ADD_DEPENDENCY)->SetEnabled(!sum.busy && chosen && !chosen->missing.empty() && !adding);
-                UpdateText(ADD_DEPENDENCY, I18n::trw(adding ? I18n::key("ui.exui.instances.mods.adding_dependency")
+                UpdateText(ADD_DEPENDENCY, I18n::trw(adding ? I18n::key("common.adding")
                                                             : I18n::key("ui.instances.mods.add_dependency")));
                 FindControl(DISCARD)->SetEnabled(!sum.busy);
                 bool game = Game::state(key) != Game::State::Idle;
                 FindControl(APPLY)->SetEnabled(sum.ready && !game);
                 FindControl(CANCEL)->SetEnabled(sum.cancellable && !cancelling);
-                UpdateText(CANCEL, I18n::trw(cancelling ? I18n::key("ui.exui.instances.mods.cancelling")
+                UpdateText(CANCEL, I18n::trw(cancelling ? I18n::key("common.cancelling")
                                                         : I18n::key("common.cancel")));
                 std::wstring status;
                 if (sum.busy) {
@@ -495,7 +495,7 @@ namespace ForgottenMelody {
                 for (const std::filesystem::path& file : files) {
                     Deletion::Outcome outcome = Mods::remove(key, file);
                     if (!outcome.ok) {
-                        message(GetHwnd(), I18n::trwf("ui.exui.instances.delete_failed", outcome.reason),
+                        message(GetHwnd(), I18n::trwf("common.delete_failed", outcome.reason),
                                 I18n::trw("ui.exui.instances.mods.delete_title"));
                     }
                 }

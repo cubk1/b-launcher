@@ -214,7 +214,7 @@ namespace ThemeManager {
                                                      }));
                         if (!builtIn) {
                             items.push_back(ActionMenuItem::make(
-                                    std::string(I18n::tr("ui.settings.themes.menu_open_folder")), 0xf07c,
+                                    std::string(I18n::tr("common.open_containing_folder")), 0xf07c,
                                     [id] { Platform::open(ThemeStore::location(id)); }));
                         }
                         const ThemePreview::Data& data = ThemePreview::of(id);
@@ -480,7 +480,7 @@ namespace ThemeManager {
                 std::string text(I18n::tr("ui.settings.themes.shader_reenable"));
                 float w = Page::buttonWidth(text, 0xf2f1);
                 float x = Page::controlRight() - w;
-                std::string note(I18n::tr("ui.theme.shaders.status_paused"));
+                std::string note(I18n::tr("common.paused"));
                 UiRender::textY(note, x - 12.0f - UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL), y,
                                 Page::ROW_H, UiTheme::warningInk(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 if (Page::button("settings#shaderUnblock", text, x, y + Page::FIELD_Y, w, false, blocked, 0xf2f1)) {
@@ -494,7 +494,7 @@ namespace ThemeManager {
         }
 
         void topButtons(float x, float y, bool blocked) {
-            std::string importText(I18n::tr(ThemeImport::busy() ? I18n::key("ui.accounts.import.importing")
+            std::string importText(I18n::tr(ThemeImport::busy() ? I18n::key("common.importing")
                                                                 : I18n::key("ui.settings.themes.import_theme")));
             float w = Page::buttonWidth(importText, 0xf56f);
             if (Page::button("settings#themes#import", importText, x, y, w, true, blocked || ThemeImport::busy(),

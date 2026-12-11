@@ -164,7 +164,7 @@ namespace Xaml {
             }
 
             void failLine(int line, const std::string& message) {
-                document.error = I18n::trf("ui.theme.script.line_error", line, message);
+                document.error = I18n::trf("common.line_error", line, message);
                 document.errorLine = line;
                 failed = true;
             }

@@ -116,7 +116,7 @@ namespace DownloadsParts {
                         .count();
         long long diff = std::max(0LL, now - then);
         if (diff < 60) {
-            return std::string(I18n::tr("ui.downloads.time.just_now"));
+            return std::string(I18n::tr("common.just_now"));
         }
         if (diff < 3600) {
             return I18n::trf("ui.downloads.time.minutes_ago", diff / 60);
@@ -509,8 +509,8 @@ namespace DownloadsParts {
         std::string text = std::string(I18n::tr(
                 saveAs                   ? I18n::key("system.platform.dialog.save_as")
                 : kind == Kind::Datapack ? I18n::key("common.download")
-                : replace                ? I18n::key("ui.theme.import.replace_ok")
-                                         : I18n::key("ui.instances.new.install")));
+                : replace                ? I18n::key("common.replace")
+                                         : I18n::key("common.install")));
         int glyph = saveAs ? 0xf0c7 : replace ? 0xf2f1 : 0xf019;
         float w = Page::buttonWidth(text, glyph);
         float x = right - w;

@@ -159,7 +159,7 @@ namespace ForgottenMelody {
                 worlds.SetColumnTitle(1, I18n::trw("common.version"));
                 worlds.SetColumnTitle(2, I18n::trw("ui.settings.server.port"));
                 auto& members = Control<exui::ListView>(MEMBERS);
-                members.SetColumnTitle(0, I18n::trw("ui.downloads.project.role_member"));
+                members.SetColumnTitle(0, I18n::trw("common.member"));
                 members.SetColumnTitle(1, I18n::trw("ui.exui.multiplayer.col_role"));
                 members.SetColumnTitle(2, I18n::trw("common.status"));
                 members.SetColumnTitle(3, I18n::trw("ui.exui.multiplayer.col_address"));
@@ -390,7 +390,7 @@ namespace ForgottenMelody {
                 FindControl(JOIN_STATUS)->SetTooltipText(Text(JOIN_STATUS));
                 FindControl(JOIN)->SetEnabled(available && !waiting && pendingCode.empty() && RoomApi::validCode(trimmed(Text(JOIN_CODE))));
                 UpdateText(JOIN, I18n::trw(pendingCode.empty() ? I18n::key("ui.multiplayer.join_room")
-                                                               : I18n::key("ui.exui.multiplayer.finding")));
+                                                               : I18n::key("common.searching")));
                 layoutHome(multiple);
             }
 
@@ -477,7 +477,7 @@ namespace ForgottenMelody {
                 std::vector<std::string> keys;
                 for (const auto& member : state.members) {
                     std::string_view baseRole = I18n::tr(member.host ? I18n::key("ui.multiplayer.tag_host")
-                                                                     : I18n::key("ui.downloads.project.role_member"));
+                                                                     : I18n::key("common.member"));
                     std::wstring role = member.self ? I18n::trwf("ui.exui.multiplayer.role_self", baseRole)
                                                     : I18n::utf8_to_wide(baseRole);
                     rows.push_back({member.name.empty() ? I18n::trwf("multiplayer.device_label", member.device)

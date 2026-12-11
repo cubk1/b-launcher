@@ -651,11 +651,11 @@ namespace ForgottenMelody {
 
             void applyLanguage() {
                 UpdateText(BOTTOM, I18n::trw("ui.launch.log.scroll_bottom"));
-                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(SEARCH_LABEL, I18n::trw("common.search"));
                 UpdateText(PREVIOUS, I18n::trw("ui.exui.log.previous"));
                 UpdateText(NEXT, I18n::trw("ui.exui.log.next"));
                 UpdateText(COPY, I18n::trw("common.copy"));
-                UpdateText(EXPORT, I18n::trw("ui.launch.log.export"));
+                UpdateText(EXPORT, I18n::trw("common.export"));
                 UpdateText(CLEAR, I18n::trw("ui.launch.log.clear"));
                 FindControl(SEARCH)->SetTooltipText(I18n::trw("ui.launch.log.search"));
                 FindControl(PREVIOUS)->SetTooltipText(I18n::trw("ui.launch.log.previous_match"));

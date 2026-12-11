@@ -81,9 +81,9 @@ namespace ProjectPage {
 
         float versionActionWidth() {
             float w = 96.0f;
-            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("ui.instances.new.install")), 0xf019));
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("common.install")), 0xf019));
             w = std::max(w, Page::buttonWidth(std::string(I18n::tr("common.download")), 0xf019));
-            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("ui.theme.import.replace_ok")), 0xf2f1));
+            w = std::max(w, Page::buttonWidth(std::string(I18n::tr("common.replace")), 0xf2f1));
             w = std::max(w, Page::buttonWidth(std::string(I18n::tr("system.platform.dialog.save_as")), 0xf0c7));
             w = std::max(w, UiFont::width(std::string(I18n::tr("ui.downloads.status.installed")), UiFont::MEDIUM,
                                           UiWidgets::TEXT_CONTROL) +
@@ -550,7 +550,7 @@ namespace ProjectPage {
                     if (role == "Owner") {
                         role = std::string(I18n::tr("ui.downloads.project.role_owner"));
                     } else if (role == "Member") {
-                        role = std::string(I18n::tr("ui.downloads.project.role_member"));
+                        role = std::string(I18n::tr("common.member"));
                     }
                     float h = person(base + "member#" + std::to_string(i), member.avatar, member.name, role, x, y + cy,
                                      w, paint, blocked);
@@ -622,7 +622,7 @@ namespace ProjectPage {
                     }
                 }
             }
-            title(std::string(I18n::tr("ui.shell.markdown.details")));
+            title(std::string(I18n::tr("common.details")));
             if (!d.license.empty()) {
                 std::string licenseLabel(I18n::tr("ui.downloads.project.license"));
                 if (paint && !d.licenseUrl.empty()) {

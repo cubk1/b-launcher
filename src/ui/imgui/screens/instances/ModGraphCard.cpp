@@ -278,7 +278,7 @@ namespace ModGraph::detail {
                 return;
             }
             if (node.kind == Kind::Added) {
-                std::string label(I18n::tr("ui.panel.edit.undo"));
+                std::string label(I18n::tr("common.undo"));
                 float buttonW = Page::buttonWidth(label, 0xf0e2);
                 if (Page::button("mods#graph#card#undo", label, left, buttonY, buttonW, false, blocked, 0xf0e2)) {
                     ModManager::Change change;
@@ -297,7 +297,7 @@ namespace ModGraph::detail {
             float linkX = right - 26.0f;
             if (linkX >= limit &&
                 Page::iconButton("mods#graph#card#reveal", 0xf07c,
-                                 std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), linkX, linkY, blocked)) {
+                                 std::string(I18n::tr("common.reveal_in_folder")), linkX, linkY, blocked)) {
                 Platform::reveal(mod->info.file);
             }
             if (long long wiki = ModManager::wikiId(*mod); wiki > 0) {
@@ -411,7 +411,7 @@ namespace ModGraph::detail {
             info.rows.push_back({std::string(I18n::tr("ui.downloads.dep.incompatible")), linked});
         }
         if (mod != nullptr) {
-            info.rows.push_back({std::string(I18n::tr("ui.downloads.graph.row_file")),
+            info.rows.push_back({std::string(I18n::tr("common.file")),
                                  mod->info.file_name + "  " + sizeText(mod->info.size)});
         }
         info.toggle = mod != nullptr;

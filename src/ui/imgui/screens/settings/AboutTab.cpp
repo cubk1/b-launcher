@@ -64,7 +64,7 @@ namespace AboutTab {
             bool available = state == Updates::State::Available;
             std::string label = available
                     ? I18n::trf("ui.settings.about.update.download_version", Updates::latest())
-                    : std::string(I18n::tr("ui.settings.about.update.check"));
+                    : std::string(I18n::tr("common.check_updates"));
             int glyph = available ? 0xf019 : 0xf2f1;
             float w = Page::buttonWidth(label, glyph);
             float x = right - w;

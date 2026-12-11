@@ -135,7 +135,7 @@ namespace JavaPage {
                     UiWidgets::check(right - w - 12.0f, cy, UiTheme::accent(), 9.0f);
                     actionX = right - w - 22.0f;
                 } else {
-                    std::string text = std::string(I18n::tr("ui.instances.new.install"));
+                    std::string text = std::string(I18n::tr("common.install"));
                     float w = Page::buttonWidth(text, 0xf019);
                     if (Page::button(id + "#install", text, right - w, rowY + Page::FIELD_Y, w, false, blocked,
                                      0xf019)) {

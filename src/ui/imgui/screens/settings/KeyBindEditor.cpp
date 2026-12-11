@@ -659,7 +659,7 @@ namespace KeyBindEditor {
             State& state = found->second;
             const std::string& editor = popover.editor;
             const KeyBinds::Table& table = KeyBinds::table(popover.file);
-            Search& adding = searchOf(editor + "#add", I18n::trKey("ui.panel.popup.search"));
+            Search& adding = searchOf(editor + "#add", I18n::trKey("common.search"));
             std::string wanted = liveText(adding);
             bool choosing = state.adding && state.addGroup.empty();
             const KeyBinds::Group* chosenGroup = state.adding ? groupOf(table, state.addGroup) : nullptr;

@@ -306,7 +306,7 @@ namespace AccountsScreen {
                         MenuItems items;
                         const std::vector<Accounts::Found>& found = Accounts::found();
                         if (found.empty()) {
-                            std::string text(I18n::tr(Accounts::scanning() ? I18n::key("ui.accounts.import.scanning")
+                            std::string text(I18n::tr(Accounts::scanning() ? I18n::key("common.searching")
                                                                            : I18n::key("ui.accounts.import.none_found")));
                             items.push_back(ActionMenuItem::make(text, 0xf05a)->enabledIf([] { return false; }));
                             return items;
@@ -333,7 +333,7 @@ namespace AccountsScreen {
                                 switch (entry.state) {
                                     case Accounts::Found::State::Importing:
                                         label = I18n::trf("common.paren_note", label,
-                                                          I18n::tr("ui.accounts.import.importing"));
+                                                          I18n::tr("common.importing"));
                                         glyph = 0xf110;
                                         break;
                                     case Accounts::Found::State::Imported:
@@ -1382,7 +1382,7 @@ namespace AccountsScreen {
                 chosen += pickedProfiles.count(profile.id) != 0 ? 1 : 0;
             }
             std::string back(I18n::tr("common.back"));
-            std::string add = working ? std::string(I18n::tr("ui.accounts.login.adding"))
+            std::string add = working ? std::string(I18n::tr("common.adding"))
                     : chosen > 0      ? I18n::trf(chosen == 1 ? I18n::key("ui.accounts.login.add_count_one")
                                                               : I18n::key("ui.accounts.login.add_count_other"),
                                                   chosen)

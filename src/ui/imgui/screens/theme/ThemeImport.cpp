@@ -293,7 +293,7 @@ namespace ThemeImport {
                 lineY += 20.0f;
             }
             std::string skipText(I18n::tr("common.skip"));
-            std::string okText(I18n::tr("ui.theme.import.replace_ok"));
+            std::string okText(I18n::tr("common.replace"));
             float okW = std::max(88.0f, Page::buttonWidth(okText));
             float skipW = std::max(84.0f, Page::buttonWidth(skipText));
             float okX = x + w - 20.0f - okW;

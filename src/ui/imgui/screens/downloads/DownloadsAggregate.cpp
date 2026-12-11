@@ -457,7 +457,7 @@ namespace DownloadsScreen::detail {
                     running = true;
                 } else if (step.count > 0) {
                     row.mark = Mark::Found;
-                    row.detail = I18n::trf("ui.downloads.aggregate.step_found", step.count);
+                    row.detail = I18n::trf("common.found_count", step.count);
                     if (!step.titles.empty()) {
                         std::string titles;
                         for (size_t i = 0; i < step.titles.size(); i++) {

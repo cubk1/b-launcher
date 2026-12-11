@@ -228,7 +228,7 @@ namespace ThemeShaders {
                 state.status = std::string(I18n::tr("ui.theme.shaders.status_too_slow"));
             } else if (blocked()) {
                 state.kind = StatusKind::Paused;
-                state.status = std::string(I18n::tr("ui.theme.shaders.status_paused"));
+                state.status = std::string(I18n::tr("common.paused"));
             } else if (entry.halfRes) {
                 state.kind = StatusKind::HalfRes;
                 state.status = std::string(I18n::tr("ui.theme.shaders.status_half_res"));

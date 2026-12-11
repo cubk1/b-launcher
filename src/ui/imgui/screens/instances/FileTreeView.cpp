@@ -68,7 +68,7 @@ namespace FileTreeView {
                 return {std::string(I18n::tr("ui.downloads.kind.mod"))};
             }
             if (name == "config") {
-                return {std::string(I18n::tr("ui.instances.tree.purpose_config"))};
+                return {std::string(I18n::tr("ui.instances.mod_configs"))};
             }
             if (name == "defaultconfigs") {
                 return {std::string(I18n::tr("ui.instances.tree.purpose_default_configs"))};

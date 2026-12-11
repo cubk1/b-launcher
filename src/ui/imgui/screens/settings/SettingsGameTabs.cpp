@@ -348,7 +348,7 @@ namespace SettingsScreen::detail {
                 bool failed = scan.state == DiskScan::State::Failed && scan.kind == DiskScan::Kind::Folders;
                 bool done = scan.state == DiskScan::State::Done && scan.kind == DiskScan::Kind::Folders;
                 std::string note = failed ? scan.error
-                        : done            ? I18n::trf("ui.downloads.aggregate.step_found", scan.folders.size())
+                        : done            ? I18n::trf("common.found_count", scan.folders.size())
                                           : std::string(I18n::tr("ui.settings.game.scan.admin_required"));
                 note = UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, std::max(0.0f, right - labelEnd));
                 float noteW = UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
@@ -403,8 +403,8 @@ namespace SettingsScreen::detail {
             auto consider = [&](const std::string& text) {
                 width = std::max(width, std::ceil(UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 56.0f));
             };
-            consider(std::string(I18n::tr("ui.settings.game.java.open_folder")));
-            std::string removeLabel(I18n::tr("ui.downloads.transfers.remove"));
+            consider(std::string(I18n::tr("common.open_containing_folder")));
+            std::string removeLabel(I18n::tr("common.remove_from_list"));
             consider(removeLabel);
             consider(I18n::trf("menu.confirm_action", removeLabel));
             return width;
@@ -417,10 +417,10 @@ namespace SettingsScreen::detail {
                     "settings#java#menu",
                     [executable, home] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.settings.game.java.open_folder")),
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.open_containing_folder")),
                                                              0xf07c, [home] { Platform::open(home); }));
                         items.push_back(
-                                ActionMenuItem::make(std::string(I18n::tr("ui.downloads.transfers.remove")),
+                                ActionMenuItem::make(std::string(I18n::tr("common.remove_from_list")),
                                                      0xf2ed, [executable] { Catalog::removeJava(executable); })
                                         ->dangerous()
                                         ->confirmFirst());
@@ -664,7 +664,7 @@ namespace SettingsScreen::detail {
         const Catalog::JavaList& javas = Catalog::java();
         bool loading = javas.status == Catalog::Status::Loading;
         std::string count = loading && javas.list.empty()
-                ? std::string(I18n::tr("ui.accounts.import.scanning"))
+                ? std::string(I18n::tr("common.searching"))
                 : I18n::trf("ui.settings.game.java.count", javas.list.size());
         UiRender::textY(count, mainX() + 2.0f, Page::top(), NAV_ITEM_H, UiTheme::textMuted(), UiFont::MEDIUM,
                         UiWidgets::TEXT_CONTROL);
@@ -792,7 +792,7 @@ namespace SettingsScreen::detail {
             if (shown != where && !blocked && NewUi::hit(whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f)) {
                 Page::tooltip(where, whereX, rowY + 8.0f, shownW, Page::ROW_H - 16.0f);
             }
-            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("ui.instances.page.more_actions")),
+            if (Page::iconButton(id + "#menu", 0xf141, std::string(I18n::tr("common.more_actions")),
                                  menuX, rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
                 javaMenu(java, menuX + 28.0f - javaMenuWidth(), rowY + Page::ROW_H - 4.0f);
             } else if (hovered && !NewUi::overlayCoversMouse() && NewUi::rightClick) {

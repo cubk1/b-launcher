@@ -1271,7 +1271,7 @@ namespace Instances {
         std::string name = entry != nullptr ? entry->info.id : key;
         operate(
                 key, "instances.remove.status", "instances.remove.activity", I18n::trf("instances.remove.done", name),
-                "instances.remove.failed",
+                "common.delete_failed",
                 [](const blb::instance::instance_manager& with, const std::string& id) { return with.remove(id); },
                 [key, done](const std::string& error) {
                     if (error.empty()) {
@@ -1345,7 +1345,7 @@ namespace Instances {
                                                 3000);
                             } else {
                                 Notices::finish(notice, Notices::Kind::Failed,
-                                                I18n::trf("instances.remove.failed", removal.reason), 4000);
+                                                I18n::trf("common.delete_failed", removal.reason), 4000);
                             }
                             if (done) {
                                 done(removal);
@@ -1357,7 +1357,7 @@ namespace Instances {
                             activityText.clear();
                         }
                         operating.erase(key);
-                        Notices::finish(notice, Notices::Kind::Failed, I18n::trf("instances.remove.failed", error),
+                        Notices::finish(notice, Notices::Kind::Failed, I18n::trf("common.delete_failed", error),
                                         4000);
                         if (done) {
                             Removal removal;

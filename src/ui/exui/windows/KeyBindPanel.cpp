@@ -92,7 +92,7 @@ namespace ForgottenMelody {
 
     void KeyBindPanel::applyLanguage() {
         localeGeneration = I18n::generation();
-        searchLabel->SetCaption(I18n::trw("ui.panel.popup.search"));
+        searchLabel->SetCaption(I18n::trw("common.search"));
         allKeys->SetCaption(I18n::trw("ui.exui.keys.all_keys"));
         change->SetCaption(I18n::trw("ui.exui.keys.change"));
         unbind->SetCaption(I18n::trw("ui.settings.keys.popover.unbind"));

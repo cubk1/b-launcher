@@ -330,7 +330,7 @@ namespace NewUi {
             InputWidget input(INPUT_POPUP);
             input.area(fieldX + 26.0f, fieldW - 34.0f, UiWidgets::TEXT_CONTROL, 14.0f)
                     .limit(40)
-                    .hint(std::string(I18n::tr("ui.panel.popup.search")))
+                    .hint(std::string(I18n::tr("common.search")))
                     .bounds(fieldX, fieldY, fieldW, fieldH)
                     .block(!popupOpen);
             input.paint();

@@ -713,7 +713,7 @@ namespace InstancePage {
                                  Page::right() - 62.0f, buttonY)) {
                 Platform::open(entry.gameDirectory);
             }
-            if (Page::iconButton("instance#menu", 0xf141, std::string(I18n::tr("ui.instances.page.more_actions")),
+            if (Page::iconButton("instance#menu", 0xf141, std::string(I18n::tr("common.more_actions")),
                                  Page::right() - 28.0f, buttonY)) {
                 openMenu(id, Page::right() - 170.0f, buttonY + 34.0f);
             }

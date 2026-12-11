@@ -175,7 +175,7 @@ namespace ForgottenMelody {
                     PostMessageW(GetHwnd(), CHOOSE_PROFILE, 0, 0);
                 }
                 std::wstring status =
-                        state == Accounts::ServerLogin::Working ? I18n::trw("ui.exui.accounts.signing_in") : std::wstring();
+                        state == Accounts::ServerLogin::Working ? I18n::trw("ui.accounts.login.signing_in") : std::wstring();
                 UpdateText(STATUS, status);
                 FindControl(LOGIN)->SetEnabled(state == Accounts::ServerLogin::Idle);
             }
@@ -309,7 +309,7 @@ namespace ForgottenMelody {
                 }
                 if (found.empty()) {
                     rows.push_back({L"",
-                                    I18n::trw(Accounts::scanning() ? I18n::key("ui.accounts.import.scanning")
+                                    I18n::trw(Accounts::scanning() ? I18n::key("common.searching")
                                                                    : I18n::key("ui.accounts.import.none_found")),
                                     L""});
                 }
@@ -343,7 +343,7 @@ namespace ForgottenMelody {
 
             static std::wstring stateOf(Accounts::Found::State state) {
                 switch (state) {
-                    case Accounts::Found::State::Importing: return I18n::trw("ui.accounts.import.importing");
+                    case Accounts::Found::State::Importing: return I18n::trw("common.importing");
                     case Accounts::Found::State::Imported: return I18n::trw("ui.accounts.import.imported");
                     case Accounts::Found::State::Failed: return I18n::trw("ui.accounts.import.failed");
                     default: return L"";
@@ -522,7 +522,7 @@ namespace ForgottenMelody {
                     second = I18n::tr("ui.accounts.card.relogin_required");
                 }
                 if (!first.empty() && !second.empty()) {
-                    return I18n::trwf("ui.instances.pack_update.name_with_extra", first, second);
+                    return I18n::trwf("common.pair_comma", first, second);
                 }
                 return !first.empty() ? I18n::utf8_to_wide(first)
                                       : !second.empty() ? I18n::utf8_to_wide(second) : std::wstring();

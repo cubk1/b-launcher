@@ -821,7 +821,7 @@ namespace ForgottenMelody {
                 UpdateText(LOADERS_REFRESH, I18n::trw("ui.exui.downloads.refresh_loaders"));
                 UpdateText(NAME_LABEL, I18n::trw("common.name"));
                 UpdateText(PLACE_LABEL, I18n::trw("ui.instances.new.install_location"));
-                UpdateText(INSTALL, I18n::trw("ui.instances.new.install"));
+                UpdateText(INSTALL, I18n::trw("common.install"));
 
                 UpdateText(PREVIOUS, I18n::trw("ui.exui.downloads.previous_page"));
                 UpdateText(NEXT, I18n::trw("ui.exui.downloads.next_page"));
@@ -1216,7 +1216,7 @@ namespace ForgottenMelody {
                 UpdateText(ACTION,
                            I18n::trw(saveAs ? I18n::key("system.platform.dialog.save_as")
                                      : query.kind == Kind::Datapack ? I18n::key("common.download")
-                                                                    : I18n::key("ui.instances.new.install")));
+                                                                    : I18n::key("common.install")));
                 FindControl(ACTION)->SetEnabled(version != nullptr && !installed &&
                                                 state != ProjectInstaller::State::Running);
             }

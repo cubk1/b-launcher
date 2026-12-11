@@ -610,7 +610,7 @@ namespace InstancePackUpdate {
             bool cut = shown != text;
             bool hidden = !extra.empty() && c.nameX + 26.0f + shownW + 50.0f >= c.nameRight;
             if (hot && (cut || hidden) && NewUi::hit(c.nameX, rowY, c.nameRight - c.nameX, LIST_ROW)) {
-                Page::tooltip(hidden ? I18n::trf("ui.instances.pack_update.name_with_extra", text, extra) : text,
+                Page::tooltip(hidden ? I18n::trf("common.pair_comma", text, extra) : text,
                               c.nameX + 26.0f, rowY, shownW, LIST_ROW);
             }
             return c.nameX + 26.0f + shownW;
@@ -696,7 +696,7 @@ namespace InstancePackUpdate {
             UiRender::hLine(x, x + w, headY, UiTheme::rowDivider(UiTheme::outlineSoft()));
             UiRender::textY(std::string(I18n::tr("common.name")), c.nameX, headY, HEAD_H,
                             UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
-            std::string sizeLabel(I18n::tr("ui.instances.pack_update.col_size"));
+            std::string sizeLabel(I18n::tr("common.size"));
             float sizeW = UiFont::width(sizeLabel, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             UiRender::textY(sizeLabel, c.sizeRight - sizeW, headY, HEAD_H, UiTheme::textFaint(), UiFont::MEDIUM,
                             UiWidgets::TEXT_SMALL);
@@ -817,7 +817,7 @@ namespace InstancePackUpdate {
                                                         : I18n::key("instances.mod_manager.channel_beta")));
                 }
                 if (version.id == origin.version) {
-                    label += I18n::trf("common.paren_suffix", I18n::tr("ui.instances.pack_update.current"));
+                    label += I18n::trf("common.paren_suffix", I18n::tr("common.current"));
                 }
                 std::string unique = label;
                 for (int n = 2; used.contains(unique); n++) {
@@ -905,7 +905,7 @@ namespace InstancePackUpdate {
             bool planned = state.phase == Phase::Planned && mine(key);
             int glyph = here ? 0 : restoring ? 0xf0e2 : 0xf2f1;
             std::string label(I18n::tr(here          ? I18n::key("common.cancel")
-                                       : restoring   ? I18n::key("ui.launch.log.restore")
+                                       : restoring   ? I18n::key("common.restore")
                                                      : I18n::key("ui.instances.pack_update.action_change")));
             float buttonW = std::max(88.0f, Page::buttonWidth(label, glyph));
             float buttonX = Page::right() - buttonW;

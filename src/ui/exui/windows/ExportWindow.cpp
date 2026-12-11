@@ -149,7 +149,7 @@ namespace ForgottenMelody {
                                            : std::wstring();
                 UpdateText(STATUS, status);
                 FindControl(STATUS)->SetTooltipText(status);
-                UpdateText(EXPORT, I18n::trw(mine ? I18n::key("common.cancel") : I18n::key("ui.launch.log.export")));
+                UpdateText(EXPORT, I18n::trw(mine ? I18n::key("common.cancel") : I18n::key("common.export")));
                 FindControl(EXPORT)->SetEnabled(!running || mine);
                 // The options stay as they are while the pack is written from them.
                 for (const Field& field : FIELDS) {
@@ -197,7 +197,7 @@ namespace ForgottenMelody {
                 UpdateText(CONTENT, I18n::trw("ui.exui.instances.export.content_group"));
                 UpdateText(MODS, I18n::trw("ui.downloads.kind.mod"));
                 UpdateText(DISABLED_MODS, I18n::trw("ui.exui.instances.export.disabled_mods"));
-                UpdateText(MOD_SETTINGS, I18n::trw("ui.exui.instances.export.mod_configs"));
+                UpdateText(MOD_SETTINGS, I18n::trw("ui.instances.mod_configs"));
                 UpdateText(GAME_SETTINGS, I18n::trw("ui.instances.page.section_game_options"));
                 UpdateText(RESOURCE_PACKS, I18n::trw("ui.downloads.kind.resourcepack"));
                 UpdateText(SHADER_PACKS, I18n::trw("ui.instances.tree.purpose_shader_packs"));

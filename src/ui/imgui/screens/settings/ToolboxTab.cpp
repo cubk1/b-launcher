@@ -151,7 +151,7 @@ namespace ToolboxTab {
                                                  UiWidgets::TEXT_CONTROL);
                                  float buttonY = y + h - 20.0f - Page::FIELD_H;
                                  std::string cancelText(I18n::tr("common.cancel"));
-                                 std::string confirmText(I18n::tr("ui.settings.toolbox.overwrite_confirm"));
+                                 std::string confirmText(I18n::tr("common.overwrite"));
                                  float confirmW = std::max(100.0f, Page::buttonWidth(confirmText));
                                  float cancelW = std::max(72.0f, Page::buttonWidth(cancelText));
                                  float confirmX = x + w - 20.0f - confirmW;
@@ -196,7 +196,7 @@ namespace ToolboxTab {
 
         void folderRow(float fieldX, float rowY, bool blocked) {
             Page::label(std::string(I18n::tr("ui.settings.toolbox.save_to")), rowY);
-            std::string pickLabel(I18n::tr("ui.settings.toolbox.browse"));
+            std::string pickLabel(I18n::tr("common.browse"));
             float pickW = std::max(60.0f, Page::buttonWidth(pickLabel));
             float pickX = Page::controlRight() - pickW;
             bool pickPressed = Page::button("settings#tools#pick", pickLabel, pickX, rowY + Page::FIELD_Y, pickW, false,

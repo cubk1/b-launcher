@@ -256,7 +256,7 @@ namespace DownloadsScreen {
             float sw = sideW();
             float y = Page::top();
             NavItemWidget aggregate("downloads#aggregate", Ui::glyph(0xf002),
-                                    std::string(I18n::tr("ui.panel.popup.search")));
+                                    std::string(I18n::tr("common.search")));
             aggregate.selected(state.side == Side::Aggregate).bounds(Page::left(), y, sw, NAV_ITEM_H).block(covered);
             aggregate.paint();
             if (aggregate.pressed && (state.side != Side::Aggregate || state.views.page != VIEW_RESULTS)) {
@@ -406,7 +406,7 @@ namespace DownloadsScreen {
             auto fitNav = [&](std::string_view text) {
                 w = std::max(w, 31.0f + UiFont::width(std::string(text), UiFont::MEDIUM, UiWidgets::TEXT_BODY) + 14.0f);
             };
-            fitNav(I18n::tr("ui.panel.popup.search"));
+            fitNav(I18n::tr("common.search"));
             for (const KindInfo& info : KINDS) {
                 fitNav(I18n::tr(info.labelKey));
             }

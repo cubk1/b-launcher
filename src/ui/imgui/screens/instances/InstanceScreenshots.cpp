@@ -50,7 +50,7 @@ namespace InstanceScreenshots {
         }
         double diff = (double) (blb::fs::mtime_now() - mtime) / ticks;
         if (diff < 60) {
-            return std::string(I18n::tr("ui.downloads.time.just_now"));
+            return std::string(I18n::tr("common.just_now"));
         }
         if (diff < 3600) {
             int mins = (int) (diff / 60);
@@ -121,7 +121,7 @@ namespace InstanceScreenshots {
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.copy")),
                                                              0xf0c5, [path] { Screenshots::copy(path); }));
                         items.push_back(ActionMenuItem::make(
-                                std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), 0xf07c,
+                                std::string(I18n::tr("common.reveal_in_folder")), 0xf07c,
                                 [path] { Platform::reveal(path); }));
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf2ed,
                                                              [key, path, name] {

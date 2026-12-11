@@ -108,7 +108,7 @@ namespace ModChanges {
                 bool added = change.file.empty();
                 UiWidgets::icon(Ui::glyph(added ? 0xf067 : 0xf021), x + 22.0f, cy, UiTheme::accentText(), 11.0f);
                 float undoX = right - 26.0f;
-                if (Page::iconButton(id + "#undo", 0xf00d, std::string(I18n::tr("ui.panel.edit.undo")), undoX,
+                if (Page::iconButton(id + "#undo", 0xf00d, std::string(I18n::tr("common.undo")), undoX,
                                      y + 1.0f, blocked)) {
                     ModManager::unstage(key, change);
                     return true;

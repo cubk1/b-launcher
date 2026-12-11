@@ -567,7 +567,7 @@ namespace NewInstanceScreen {
 
         void installButton(float right, float bottom, const std::string& problem, bool waiting) {
             std::string action(
-                    I18n::tr(editing.empty() ? I18n::key("ui.instances.new.install") : I18n::key("common.apply")));
+                    I18n::tr(editing.empty() ? I18n::key("common.install") : I18n::key("common.apply")));
             bool usable = problem.empty() && !waiting;
             float labelW = UiFont::width(action, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             float buttonW = std::max(BUTTON_W, labelW + 32.0f);

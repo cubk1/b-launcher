@@ -221,7 +221,7 @@ namespace DownloadsScreen::detail {
                         MenuItems items;
                         std::string install = state.picked.size() > 1
                                 ? I18n::trf("ui.downloads.catalog.install_all", state.picked.size())
-                                : std::string(I18n::tr("ui.instances.new.install"));
+                                : std::string(I18n::tr("common.install"));
                         items.push_back(ActionMenuItem::make(install, 0xf019, [] { installPicked(); }));
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.downloads.catalog.clear_selection")),
                                                              0xf00d, [] { state.picked.clear(); }));

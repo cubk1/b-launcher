@@ -298,7 +298,7 @@ namespace ForgottenMelody {
                  "launcher"},
                 {I18n::key("system.features.section_network"), NETWORK_PAGE,
                  I18n::key("ui.settings.screen.group.launcher"), "launcher"},
-                {I18n::key("ui.panel.picker.reset"), RESET_PAGE, I18n::key("ui.settings.screen.group.launcher"),
+                {I18n::key("common.reset"), RESET_PAGE, I18n::key("ui.settings.screen.group.launcher"),
                  "launcher"},
                 {I18n::key("system.features.java"), JAVA, {}, ""},
                 {I18n::key("system.features.toolbox"), TOOLS, {}, ""},
@@ -337,9 +337,9 @@ namespace ForgottenMelody {
                 {SKIN_MODE_LABEL, I18n::key("ui.settings.game.patch.skin_priority")},
                 {SKIN_SOURCE_LABEL, I18n::key("ui.settings.game.patch.skin_source")},
                 {SKIN_IMAGE_LABEL, I18n::key("ui.settings.game.patch.skin_image")},
-                {SKIN_IMAGE_PICK, I18n::key("ui.exui.settings.browse")},
+                {SKIN_IMAGE_PICK, I18n::key("common.browse")},
                 {CAPE_IMAGE_LABEL, I18n::key("ui.settings.game.patch.cape_image")},
-                {CAPE_IMAGE_PICK, I18n::key("ui.exui.settings.browse")},
+                {CAPE_IMAGE_PICK, I18n::key("common.browse")},
                 {PLAYER_LABEL, I18n::key("ui.settings.game.patch.mojang_player")},
                 {SKIN_TRUSTED, I18n::key("ui.settings.game.patch.signed_textures")},
                 {FIXES, I18n::key("ui.settings.game.patch.section.fixes")},
@@ -349,7 +349,7 @@ namespace ForgottenMelody {
                 {GAME_WINDOW, I18n::key("system.features.section_window")},
                 {WINDOW_TITLE_LABEL, I18n::key("ui.settings.builder.window_title")},
                 {WINDOW_ICON_LABEL, I18n::key("ui.settings.game.patch.window_icon")},
-                {WINDOW_ICON_PICK, I18n::key("ui.exui.settings.browse")},
+                {WINDOW_ICON_PICK, I18n::key("common.browse")},
                 {LAN_GROUP, I18n::key("system.features.multiplayer")},
                 {LAN_OFFLINE_JOIN, I18n::key("ui.settings.game.patch.lan_offline")},
                 {DEBUGGING, I18n::key("launch.keys.group.debug")},
@@ -365,7 +365,7 @@ namespace ForgottenMelody {
                 {SYSTEM_PROXY, I18n::key("ui.settings.launcher.system_proxy")},
                 {OFFLINE_LAUNCH, I18n::key("ui.settings.launcher.offline_launch")},
                 {SOURCE_ASSETS_LABEL, I18n::key("downloads.sources.assets")},
-                {RESET_GROUP, I18n::key("ui.panel.picker.reset")},
+                {RESET_GROUP, I18n::key("common.reset")},
                 {RESET_LABEL, I18n::key("ui.exui.settings.reset_prompt")},
                 {RESET_SETTINGS, I18n::key("ui.settings.launcher.reset_and_restart")},
                 // Java Manager
@@ -377,7 +377,7 @@ namespace ForgottenMelody {
                 {DOWNLOADS, I18n::key("ui.downloads.java.title")},
                 {MAJOR_LABEL, I18n::key("common.version")},
                 {RELOAD, I18n::key("ui.downloads.java.refresh")},
-                {INSTALL, I18n::key("ui.instances.new.install")},
+                {INSTALL, I18n::key("common.install")},
                 // Toolbox
                 {FILE_DOWNLOAD, I18n::key("ui.settings.toolbox.section_custom_download")},
                 {URL_LABEL, I18n::key("ui.settings.toolbox.download_url")},
@@ -1036,7 +1036,7 @@ namespace ForgottenMelody {
                 int startW = std::max(
                         {100, captionWidth(START_DOWNLOAD, I18n::trw("ui.settings.toolbox.start_download")) + 24,
                          captionWidth(START_DOWNLOAD, I18n::trw("ui.settings.toolbox.cancel_download")) + 24,
-                         captionWidth(START_DOWNLOAD, I18n::trw("ui.exui.settings.tools.cancelling")) + 24});
+                         captionWidth(START_DOWNLOAD, I18n::trw("common.cancelling")) + 24});
                 int openW = buttonWidthFor(OPEN_FOLDER, 100);
                 int unlockW = buttonWidthFor(UNLOCK_PCL, 120);
                 std::vector<Layout> download{
@@ -1061,7 +1061,7 @@ namespace ForgottenMelody {
                 for (uint32_t id : {URL, FOLDER, NAME, PICK_FOLDER}) FindControl(id)->SetEnabled(!running);
                 UpdateText(START_DOWNLOAD,
                            I18n::trw(!running     ? I18n::key("ui.settings.toolbox.start_download")
-                                     : cancelling ? I18n::key("ui.exui.settings.tools.cancelling")
+                                     : cancelling ? I18n::key("common.cancelling")
                                                   : I18n::key("ui.settings.toolbox.cancel_download")));
                 FindControl(START_DOWNLOAD)->SetEnabled(running ? !cancelling : !trimmed(Text(URL)).empty());
                 FindControl(OPEN_FOLDER)->SetEnabled(!trimmed(Text(FOLDER)).empty());
@@ -1122,7 +1122,7 @@ namespace ForgottenMelody {
                                            blb::path_to_utf8(prepared.target)),
                                 I18n::trw("ui.exui.settings.tools.overwrite_title"), exui::MsgBoxButtons::OkCancel,
                                 {I18n::trw("common.cancel"),
-                                 I18n::trw("ui.exui.settings.tools.overwrite_action")}) != 0)
+                                 I18n::trw("common.overwrite")}) != 0)
                         return;
                 }
                 if (!CustomDownload::busy()) CustomDownload::start(url, prepared.target);
@@ -1285,7 +1285,7 @@ namespace ForgottenMelody {
                 auto& downloads = Control<exui::ListView>(DOWNLOAD_LIST);
                 downloads.SetColumnTitle(0, I18n::trw("common.name"));
                 downloads.SetColumnTitle(1, I18n::trw("common.version"));
-                downloads.SetColumnTitle(2, I18n::trw("ui.instances.pack_update.col_size"));
+                downloads.SetColumnTitle(2, I18n::trw("common.size"));
                 downloads.SetColumnTitle(3, I18n::trw("common.status"));
 
                 std::vector<std::wstring> languageLabels;
@@ -1424,7 +1424,7 @@ namespace ForgottenMelody {
                     keys.push_back(Platform::narrow(java.executable.wstring()));
                 }
                 if (rows.empty()) {
-                    rows.push_back({I18n::trw(finding ? I18n::key("ui.accounts.import.scanning")
+                    rows.push_back({I18n::trw(finding ? I18n::key("common.searching")
                                                       : I18n::key("ui.exui.settings.java.none_found")),
                                     L"", L"", L"", L""});
                     keys.emplace_back();
@@ -1432,7 +1432,7 @@ namespace ForgottenMelody {
                 fill(Control<exui::ListView>(JAVA_LIST), shownJava, javaKeys, std::move(rows), std::move(keys));
                 UpdateText(JAVA_COUNT,
                            finding && javas.list.empty()
-                                   ? I18n::trw("ui.accounts.import.scanning")
+                                   ? I18n::trw("common.searching")
                                    : I18n::trwf("ui.settings.game.java.count", javas.list.size()));
                 bool chosen = !selectedKey(Control<exui::ListView>(JAVA_LIST), javaKeys).empty();
                 FindControl(REMOVE_JAVA)->SetEnabled(chosen);
@@ -1484,7 +1484,7 @@ namespace ForgottenMelody {
                 }
                 int count = (int) rows.size();
                 if (rows.empty()) {
-                    const I18n::key_id noneKey = loading                               ? I18n::key("ui.exui.settings.java.fetching")
+                    const I18n::key_id noneKey = loading                               ? I18n::key("common.loading")
                             : list.status == JavaDownloads::Status::Failed             ? I18n::key("ui.exui.settings.java.fetch_failed")
                             : list.packages.empty()                                    ? I18n::key("ui.downloads.java.empty")
                                                                                        : I18n::key("ui.downloads.java.none_for_version");
@@ -1631,7 +1631,7 @@ namespace ForgottenMelody {
 
                 const std::string sampleVersion = Updates::latest().empty() ? std::string("0.0.0") : Updates::latest();
                 updateButtonWidth = std::max(
-                        {90, captionWidth(UPDATE, I18n::trw("ui.settings.about.update.check")) + 24,
+                        {90, captionWidth(UPDATE, I18n::trw("common.check_updates")) + 24,
                          captionWidth(UPDATE, I18n::trw("ui.settings.about.update.checking")) + 24,
                          captionWidth(UPDATE, I18n::trw("ui.settings.about.update.up_to_date")) + 24,
                          captionWidth(UPDATE, I18n::trwf("ui.settings.about.update.download_version", sampleVersion)) +
@@ -1677,7 +1677,7 @@ namespace ForgottenMelody {
                                                     ? I18n::key("ui.settings.about.update.checking")
                                             : state == Updates::State::Latest
                                                     ? I18n::key("ui.settings.about.update.up_to_date")
-                                                    : I18n::key("ui.settings.about.update.check"));
+                                                    : I18n::key("common.check_updates"));
                 UpdateText(UPDATE, updateText);
                 if (textWidth(UPDATE) + 24 > updateButtonWidth) {
                     layoutAbout();

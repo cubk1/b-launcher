@@ -14,7 +14,7 @@ namespace exui {
             // From right to left, with their result codes.
             switch (type) {
                 case MsgBoxButtons::OkCancel:
-                    return {{I18n::trw("common.cancel"), 1}, {I18n::trw("ui.exui.msgbox.ok"), 0}};
+                    return {{I18n::trw("common.cancel"), 1}, {I18n::trw("common.ok"), 0}};
                 case MsgBoxButtons::AbortRetryIgnore:
                     return {{I18n::trw("ui.exui.msgbox.ignore"), 4},
                             {I18n::trw("common.retry"), 3},
@@ -27,7 +27,7 @@ namespace exui {
                     return {{I18n::trw("ui.exui.msgbox.no"), 6}, {I18n::trw("ui.exui.msgbox.yes"), 5}};
                 case MsgBoxButtons::RetryCancel:
                     return {{I18n::trw("common.cancel"), 1}, {I18n::trw("common.retry"), 3}};
-                default: return {{I18n::trw("ui.exui.msgbox.ok"), 0}};
+                default: return {{I18n::trw("common.ok"), 0}};
             }
         }
         class MessageWindow final : public Window {
@@ -164,7 +164,7 @@ namespace exui {
         int result = -1;
         const auto background = ResolveBackground(parent, explicitBackground);
         const std::wstring resolvedTitle =
-                title.empty() ? I18n::trw("ui.home.modal.notice_title") : std::wstring(title);
+                title.empty() ? I18n::trw("common.notice") : std::wstring(title);
         if (!window.CreateHostWindow(parent, resolvedTitle, window.layout.size.Width, window.layout.size.Height,
                                      background.skinBytes, background.baseColor, background.cornerRadius,
                                      CaptionButtonMask::Title | CaptionButtonMask::Close, false))

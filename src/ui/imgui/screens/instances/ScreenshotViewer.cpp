@@ -399,7 +399,7 @@ namespace ScreenshotViewer {
                             });
                 }
                 x -= TOOL_GAP + TOOL;
-                if (tool("reveal", 0xf07c, std::string(I18n::tr("ui.instances.screenshots.reveal_in_folder")), x, toolY,
+                if (tool("reveal", 0xf07c, std::string(I18n::tr("common.reveal_in_folder")), x, toolY,
                          true)) {
                     Platform::reveal(entry.path);
                 }
@@ -409,7 +409,7 @@ namespace ScreenshotViewer {
                 }
             }
             x -= GROUP_GAP + TOOL;
-            if (tool("zoomIn", 0xf00e, std::string(I18n::tr("ui.instances.screenshots.zoom_in")), x, toolY,
+            if (tool("zoomIn", 0xf00e, std::string(I18n::tr("common.zoom_in")), x, toolY,
                      zoomTarget < ZOOM_MAX - 0.001f)) {
                 zoomStep(1);
             }
@@ -432,7 +432,7 @@ namespace ScreenshotViewer {
                 }
             }
             x -= TOOL;
-            if (tool("zoomOut", 0xf010, std::string(I18n::tr("ui.instances.screenshots.zoom_out")), x, toolY,
+            if (tool("zoomOut", 0xf010, std::string(I18n::tr("common.zoom_out")), x, toolY,
                      zoomTarget > ZOOM_MIN + 0.001f)) {
                 zoomStep(-1);
             }

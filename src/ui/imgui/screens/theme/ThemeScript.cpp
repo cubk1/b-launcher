@@ -345,7 +345,7 @@ namespace {
             return translatedError(I18n::key("ui.theme.script.execution_error"), "Script execution failed");
         }
         if (info.line > 0) {
-            std::string formatted = I18n::trf("ui.theme.script.line_error", info.line, info.text);
+            std::string formatted = I18n::trf("common.line_error", info.line, info.text);
             return formatted.empty() ? info.text : formatted;
         }
         return info.text;

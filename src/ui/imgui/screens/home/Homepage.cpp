@@ -602,7 +602,7 @@ namespace Homepage {
                 } else if (type == "弹出窗口") {
                     size_t bar = data.find('|');
                     std::string title =
-                            bar == std::string::npos ? std::string(I18n::tr("ui.home.modal.notice_title"))
+                            bar == std::string::npos ? std::string(I18n::tr("common.notice"))
                                                      : data.substr(0, bar);
                     std::string text = bar == std::string::npos ? data : data.substr(bar + 1);
                     showModal(unescape(title), unescape(text), std::string(), nullptr);
@@ -704,7 +704,7 @@ namespace Homepage {
                     close = true;
                 }
             } else {
-                std::string ok(I18n::tr("ui.home.modal.ok"));
+                std::string ok(I18n::tr("common.ok"));
                 float okW = std::max(72.0f, Page::buttonWidth(ok));
                 if (Page::button("homepage#modal#ok", ok, right - okW, by, okW, true, blocked)) {
                     close = true;

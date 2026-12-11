@@ -180,7 +180,7 @@ namespace NewUi {
         items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 1,
                                                          std::string(I18n::tr("ui.panel.edit.paste")), 0xf0ea));
         items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 2,
-                                                         std::string(I18n::tr("ui.panel.picker.reset")), 0xf0e2));
+                                                         std::string(I18n::tr("common.reset")), 0xf0e2));
         swatchContextMenu.minWidth = 132.0f;
         swatchContextMenu.fill(items);
         float sizeX = swatchContextMenu.menuWidth();

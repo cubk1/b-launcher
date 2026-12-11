@@ -372,11 +372,11 @@ namespace TransfersScreen {
                         }
                         if (folder) {
                             items.push_back(ActionMenuItem::make(
-                                    std::string(I18n::tr("ui.settings.game.java.open_folder")), 0xf07c,
+                                    std::string(I18n::tr("common.open_containing_folder")), 0xf07c,
                                     [where] { Platform::reveal(where); }));
                         }
                         if (finished) {
-                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.downloads.transfers.remove")),
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.remove_from_list")),
                                                                  0xf00d, [id] { Transfers::remove(id); }));
                         }
                         return items;
