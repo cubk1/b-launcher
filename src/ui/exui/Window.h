@@ -105,6 +105,19 @@ namespace exui {
         // White or black text, whichever contrasts with the background under rect.
         Gdiplus::ARGB ContrastTextColor(const Gdiplus::RectF& rect, Gdiplus::ARGB color) const;
 
+        // Resizing and keyboard defaults
+        void SetResizable(bool resizable, int minWidth = 0, int minHeight = 0);
+        bool IsResizable() const noexcept {
+            return m_resizable;
+        }
+        void SetMinSize(int minWidth, int minHeight);
+        void SetEscapeCloses(bool enabled) noexcept {
+            m_escapeCloses = enabled;
+        }
+        bool EscapeCloses() const noexcept {
+            return m_escapeCloses;
+        }
+
         // Showing, closing and modal loops
         void ShowWindowWithAnimation(int showCommand = SW_SHOW);
         // Plays the closing effect first when animate; the window is destroyed at its end.
@@ -211,6 +224,7 @@ namespace exui {
         bool CanReceiveInput(const Widget* widget) const;
         // Activates the widget, then notifies the window if it remains available here.
         void ActivateWidget(Widget* widget);
+        bool HandleKey(UINT msg, WPARAM wp, LPARAM lp);
         std::weak_ptr<char> Lifetime() const noexcept {
             return m_lifetime;
         }
@@ -241,7 +255,7 @@ namespace exui {
         void RequestFrame();
         void RenderFrame(bool includeWidgets = true, bool present = true);
         void PaintScene(Gdiplus::Graphics& g, bool includeForeground);
-        void PaintSkin(Gdiplus::Graphics& g);
+        void PaintSkin(Gdiplus::Graphics& g, float skinAlpha = 1.f, bool fastQuality = false);
         void PaintTitle(Gdiplus::Graphics& g);
         void Present();
         void PresentSurface(const Surface& surface);
@@ -251,7 +265,6 @@ namespace exui {
         LRESULT HandleButtonDown(UINT msg, LPARAM lp);
         LRESULT HandleButtonUp(UINT msg, LPARAM lp);
         bool HandleWheel(WPARAM wp, LPARAM lp);
-        bool HandleKey(UINT msg, WPARAM wp, LPARAM lp);
         void UpdateHover(Widget* widget);
         void CancelCapture();
         void MoveTabFocus(bool backward);
@@ -301,7 +314,11 @@ namespace exui {
         Surface m_canvas, m_scene;
         bool m_sceneDirty = true, m_frameDirty = true, m_rendering = false;
         bool m_sceneHasForeground = false;
-        std::vector<uint32_t> m_backgroundPixels; // the skin and frame, sampled for contrast
+        bool m_resizable = false;
+        bool m_escapeCloses = false;
+        bool m_inSizeMove = false;
+        bool m_resizedDuringMove = false;
+        int m_minWidth = 0, m_minHeight = 0;
 
         // Animation
         WindowAnimator m_animator;

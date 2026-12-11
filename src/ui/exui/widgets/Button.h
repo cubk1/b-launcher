@@ -67,6 +67,7 @@ namespace exui {
     // it looks like a plain button.
     class ImageButton : public Button {
     public:
+        EXUI_WIDGET_TYPE(ImageButton, Button)
         ImageButton() = default;
         ImageButton(int x, int y, int width, int height, std::wstring caption = L"");
         void SetNormalImageBytes(std::span<const uint8_t> bytes);

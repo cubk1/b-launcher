@@ -5,6 +5,7 @@
 #define NOMINMAX
 #endif
 #include "ui/exui/windows/Dialogs.h"
+#include "app/system/Pixels.h"
 #include "app/system/Platform.h"
 #include "ui/exui/Resources.h"
 #include "ui/exui/widgets/Button.h"
@@ -38,19 +39,26 @@ namespace ForgottenMelody {
 
             bool create(HWND parent, const std::wstring& title, const std::wstring& prompt, const std::wstring& name) {
                 const int promptWidth = measurePromptWidth(prompt);
-                const int extra = promptWidth - 80;
+                const int editWidth = 240;
+                const int btnWidth = 72;
+                const int editX = 18 + promptWidth + 8;
+                const int width = std::max(editX + editWidth + 18, 320);
+                const int height = 108;
                 const exui::ControlSpec controls[] = {
-                        {PROMPT, exui::ControlKind::Label, {15, 15, promptWidth, 25}},
-                        {NAME, exui::ControlKind::Edit, {105 + extra, 15, 100, 25}},
-                        {SAVE, exui::ControlKind::Button, {215 + extra, 15, 70, 25}},
-                        {CANCEL, exui::ControlKind::Button, {290 + extra, 15, 70, 25}},
+                        {PROMPT, exui::ControlKind::Label, {18, 34, promptWidth, 25}},
+                        {NAME, exui::ControlKind::Edit, {editX, 34, editWidth, 25}},
+                        {SAVE, exui::ControlKind::Button, {width - 18 - btnWidth * 2 - 8, 69, btnWidth, 26}},
+                        {CANCEL, exui::ControlKind::Button, {width - 18 - btnWidth, 69, btnWidth, 26}},
                 };
-                if (!createDialog(*this, parent, title, 375 + extra, 58, 0)) {
+                if (!createDialog(*this, parent, title, width, height,
+                                  exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
                 AddControls(controls);
                 SetText(PROMPT, prompt);
                 SetText(NAME, name);
+                SetDefaultAction(SAVE);
+                SetEscapeCloses(true);
                 applyLanguage();
                 return true;
             }
@@ -59,18 +67,6 @@ namespace ForgottenMelody {
             void OnLanguageChanged() override {
                 applyLanguage();
                 InvalidateBackground();
-            }
-
-            LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
-                if (msg == WM_KEYDOWN && wp == VK_RETURN) {
-                    commit();
-                    return 0;
-                }
-                if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
-                    CloseWindow();
-                    return 0;
-                }
-                return Form::HandleMessage(msg, wp, lp);
             }
 
             void OnAction(uint32_t id) override {
@@ -172,6 +168,7 @@ namespace ForgottenMelody {
         window.SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade);
         window.SetControlAnimationsEnabled(false);
         window.SetWindowAlpha(BACKGROUND_ALPHA);
+        window.SetEscapeCloses(true);
         return true;
     }
 
@@ -208,6 +205,36 @@ namespace ForgottenMelody {
         }
     }
 
+    std::shared_ptr<Gdiplus::Bitmap> bitmapFromPixels(const Pixels& pixels) {
+        if (pixels.width <= 0 || pixels.height <= 0 ||
+            pixels.rgba.size() < static_cast<size_t>(pixels.width) * pixels.height * 4) {
+            return nullptr;
+        }
+        auto bmp = std::make_shared<Gdiplus::Bitmap>(pixels.width, pixels.height, PixelFormat32bppPARGB);
+        if (bmp->GetLastStatus() != Gdiplus::Ok) return nullptr;
+        Gdiplus::Rect rect(0, 0, pixels.width, pixels.height);
+        Gdiplus::BitmapData data{};
+        if (bmp->LockBits(&rect, Gdiplus::ImageLockModeWrite, PixelFormat32bppPARGB, &data) != Gdiplus::Ok) {
+            return nullptr;
+        }
+        for (int y = 0; y < pixels.height; ++y) {
+            const uint8_t* src = pixels.rgba.data() + static_cast<size_t>(y) * pixels.width * 4;
+            auto* dst = reinterpret_cast<uint8_t*>(data.Scan0) + static_cast<ptrdiff_t>(y) * data.Stride;
+            for (int x = 0; x < pixels.width; ++x) {
+                const uint32_t r = src[x * 4 + 0];
+                const uint32_t g = src[x * 4 + 1];
+                const uint32_t b = src[x * 4 + 2];
+                const uint32_t a = src[x * 4 + 3];
+                dst[x * 4 + 0] = static_cast<uint8_t>((b * a + 127) / 255);
+                dst[x * 4 + 1] = static_cast<uint8_t>((g * a + 127) / 255);
+                dst[x * 4 + 2] = static_cast<uint8_t>((r * a + 127) / 255);
+                dst[x * 4 + 3] = static_cast<uint8_t>(a);
+            }
+        }
+        bmp->UnlockBits(&data);
+        return bmp;
+    }
+
     std::string trimmed(const std::wstring& text) {
         std::string value = Platform::narrow(text);
         value.erase(0, value.find_first_not_of(" \t"));
@@ -241,6 +268,7 @@ namespace ForgottenMelody {
             return false;
         }
         SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade, false);
+        SetEscapeCloses(true);
         sections = std::move(list);
         subject = title;
         customDone = frame.done;
@@ -466,9 +494,13 @@ namespace ForgottenMelody {
                 }
             }
         } else {
+            const int prevScrollY = list.GetScrollPosition();
             list.ClearRows();
             for (const auto& row : rows) {
                 list.InsertRow(row);
+            }
+            if (prevScrollY > 0) {
+                list.ScrollTo(prevScrollY);
             }
         }
         shown = std::move(rows);

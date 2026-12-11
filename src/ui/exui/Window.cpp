@@ -121,9 +121,9 @@ namespace exui {
         DWORD style = WS_POPUP | WS_CLIPSIBLINGS | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
         if (!(m_captionMask & CaptionButtonMask::Minimize)) style &= ~WS_MINIMIZEBOX;
         if (!(m_captionMask & CaptionButtonMask::Maximize)) style &= ~WS_MAXIMIZEBOX;
+        if (m_resizable) style |= WS_THICKFRAME;
         m_skinBytes.assign(skin.begin(), skin.end());
         m_skin = DecodeImage(m_skinBytes);
-        LayoutCaption();
 
         // Centered on the work area of the owner's monitor, or the primary one.
         MONITORINFO monitor{sizeof(monitor)};
@@ -136,8 +136,21 @@ namespace exui {
             SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
         m_scale = m_requestedScale > 0 ? m_requestedScale
                                        : MonitorScale({(work.left + work.right) / 2, (work.top + work.bottom) / 2});
-        const int x = work.left + (work.right - work.left - PhysicalWidth()) / 2;
-        const int y = work.top + (work.bottom - work.top - PhysicalHeight()) / 2;
+        if (m_resizable && m_cornerRadius != 1 && work.right > work.left && work.bottom > work.top) {
+            const int maxW = std::max(320, int(std::floor((work.right - work.left) / m_scale)) - 12);
+            const int maxH = std::max(240, int(std::floor((work.bottom - work.top) / m_scale)) - 12);
+            m_width = std::min(m_width, maxW);
+            m_height = std::min(m_height, maxH);
+            if (m_minWidth > 0) m_width = std::max(m_width, std::min(m_minWidth, maxW));
+            if (m_minHeight > 0) m_height = std::max(m_height, std::min(m_minHeight, maxH));
+        }
+        LayoutCaption();
+        int x = work.left + (work.right - work.left - PhysicalWidth()) / 2;
+        int y = work.top + (work.bottom - work.top - PhysicalHeight()) / 2;
+        if (work.right > work.left && work.bottom > work.top) {
+            x = std::max<int>(work.left, x);
+            y = std::max<int>(work.top, y);
+        }
         const HWND hwnd = CreateWindowExW(WS_EX_LAYERED, ClassName, title.c_str(), style, x, y, PhysicalWidth(),
                                           PhysicalHeight(), parent, nullptr, GetModuleHandleW(nullptr), this);
         if (!hwnd) return false;
@@ -293,6 +306,26 @@ namespace exui {
         RequestFrame();
     }
 
+    void Window::SetResizable(bool resizable, int minWidth, int minHeight) {
+        m_resizable = resizable;
+        if (minWidth > 0) m_minWidth = minWidth;
+        if (minHeight > 0) m_minHeight = minHeight;
+        if (m_hwnd) {
+            LONG_PTR style = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+            const LONG_PTR next = resizable ? (style | WS_THICKFRAME) : (style & ~WS_THICKFRAME);
+            if (next != style) {
+                SetWindowLongPtrW(m_hwnd, GWL_STYLE, next);
+                SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+    }
+
+    void Window::SetMinSize(int minWidth, int minHeight) {
+        m_minWidth = std::max(0, minWidth);
+        m_minHeight = std::max(0, minHeight);
+    }
+
     // ---------------------------------------------------------------------------
     // Modal loops
 
@@ -319,8 +352,15 @@ namespace exui {
                     (message.message >= WM_MOUSEFIRST && message.message <= WM_MOUSELAST) ||
                     (message.message >= WM_NCMOUSEMOVE && message.message <= WM_NCXBUTTONDBLCLK) ||
                     message.message == WM_CLOSE || message.message == WM_SYSCOMMAND;
-            if (filterExternalInput && input && !OwnedBy(message.hwnd, target) && !InIndependent(message.hwnd))
+            if (filterExternalInput && input && !OwnedBy(message.hwnd, target) && !InIndependent(message.hwnd)) {
+                if ((message.message == WM_LBUTTONDOWN || message.message == WM_RBUTTONDOWN ||
+                     message.message == WM_NCLBUTTONDOWN) &&
+                    Window::FromHandle(GetAncestor(message.hwnd, GA_ROOT)) != nullptr) {
+                    MessageBeep(MB_OK);
+                    SetForegroundWindow(target);
+                }
                 continue;
+            }
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -396,13 +436,60 @@ namespace exui {
                 info.ptMaxPosition = {work.left - ToPhysical(7), work.top - ToPhysical(7)};
                 const int buttons = int(m_captionButtons.size());
                 const bool caption = m_captionMask != 0;
-                info.ptMinTrackSize = {
-                        ToPhysical(float(caption ? buttons * 28 +
-                                                         ((m_captionMask & CaptionButtonMask::Close) ? 11 : 0) + 36
-                                                 : 21)),
-                        ToPhysical(caption ? 40.f : 20.f)};
+                const int minW = std::max(m_minWidth,
+                                          caption ? buttons * 28 +
+                                                          ((m_captionMask & CaptionButtonMask::Close) ? 11 : 0) + 36
+                                                  : 21);
+                const int minH = std::max(m_minHeight, caption ? 40 : 20);
+                info.ptMinTrackSize = {ToPhysical(float(minW)), ToPhysical(float(minH))};
                 return 0;
             }
+            case WM_NCHITTEST: {
+                if (m_resizable && !IsZoomed(m_hwnd)) {
+                    POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                    ScreenToClient(m_hwnd, &pt);
+                    const int lx = int(std::floor(pt.x / m_scale));
+                    const int ly = int(std::floor(pt.y / m_scale));
+                    // Never hijack caption buttons (Close/Maximize/Minimize) at top-right.
+                    bool overCaptionButton = false;
+                    for (auto* btn : m_captionButtons) {
+                        const RECT r = btn->GetBounds();
+                        if (lx >= r.left && lx < r.right && ly >= r.top && ly < r.bottom) {
+                            overCaptionButton = true;
+                            break;
+                        }
+                    }
+                    if (!overCaptionButton) {
+                        const int w = PhysicalWidth(), h = PhysicalHeight();
+                        const int edge = std::max(8, ToPhysical(11.f));
+                        const int topEdge = std::max(6, ToPhysical(7.f));
+                        const bool left = pt.x < edge, right = pt.x >= w - edge;
+                        const bool top = pt.y < topEdge, bottom = pt.y >= h - edge;
+                        if (top && left) return HTTOPLEFT;
+                        if (top && right) return HTTOPRIGHT;
+                        if (bottom && left) return HTBOTTOMLEFT;
+                        if (bottom && right) return HTBOTTOMRIGHT;
+                        if (left) return HTLEFT;
+                        if (right) return HTRIGHT;
+                        if (top) return HTTOP;
+                        if (bottom) return HTBOTTOM;
+                    }
+                }
+                return HTCLIENT;
+            }
+            case WM_ENTERSIZEMOVE:
+                m_inSizeMove = true;
+                m_resizedDuringMove = false;
+                return 0;
+            case WM_EXITSIZEMOVE:
+                m_inSizeMove = false;
+                if (m_resizedDuringMove) {
+                    m_resizedDuringMove = false;
+                    m_sceneDirty = true;
+                    if (m_aeroEnabled) ApplyAero(true);
+                    RequestFrame();
+                }
+                return 0;
             case WM_NCCALCSIZE: return 0;
             case WM_ERASEBKGND: return 1;
             case WM_PAINT: {
@@ -428,12 +515,17 @@ namespace exui {
                 {
                     const int width = int(std::lround(LOWORD(lp) / m_scale)),
                               height = int(std::lround(HIWORD(lp) / m_scale));
-                    if (m_width != width || m_height != height) StopAnimations();
+                    if (m_width != width || m_height != height) {
+                        StopAnimations();
+                        if (m_inSizeMove) m_resizedDuringMove = true;
+                    }
                     m_width = width;
                     m_height = height;
                 }
                 LayoutCaption();
-                InvalidateBackground();
+                m_sceneDirty = true;
+                if (m_aeroEnabled && !m_inSizeMove) ApplyAero(true);
+                RequestFrame();
                 return 0;
             case WM_SETTEXT: {
                 const LRESULT result = DefWindowProcW(m_hwnd, msg, wp, lp);

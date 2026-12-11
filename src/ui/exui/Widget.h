@@ -135,7 +135,7 @@ namespace exui {
             return m_tabStop;
         }
         // A container that draws nothing lets the pointer through to what lies below.
-        bool IsTransparentToPointer() const noexcept {
+        virtual bool IsTransparentToPointer() const noexcept {
             return !m_paints;
         }
         // Whether the pointer at (x, y), in the widget's coordinates and within its bounds, is on it; elsewhere it
@@ -240,6 +240,8 @@ namespace exui {
         bool WindowIsRounded() const noexcept;
         // The widget joined a window, or left it (window is null).
         virtual void OnWindowChanged() {}
+        // The widget's bounds changed in SetBounds.
+        virtual void OnBoundsChanged() {}
         // A repeating timer, delivered to OnTimer while the widget is in a shown window.
         void StartTimer(UINT intervalMs);
         void StopTimer();

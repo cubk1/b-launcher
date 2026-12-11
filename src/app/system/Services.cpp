@@ -35,6 +35,7 @@
 #include "app/system/ServerStatus.h"
 #include "app/system/Transfers.h"
 #include "app/system/Updates.h"
+#include "app/system/WebImageCache.h"
 
 namespace Services {
 
@@ -83,9 +84,11 @@ namespace Services {
         CustomDownload::poll();
         DiskScan::poll();
         Transfers::poll();
+        WebImageCache::poll();
     }
 
     void stop() {
+        WebImageCache::shutdown();
         Multiplayer::shutdown();
         CustomDownload::shutdown();
         Crashes::shutdown();

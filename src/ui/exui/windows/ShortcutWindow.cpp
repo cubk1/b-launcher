@@ -69,6 +69,7 @@ namespace ForgottenMelody {
                     Shortcuts::draft(key).custom = Platform::widen(trimmed(typed));
                 };
                 SetChecked(HEADLESS, draft.headless);
+                SetDefaultAction(CREATE);
                 applyLanguage();
                 update();
                 return true;
@@ -79,18 +80,6 @@ namespace ForgottenMelody {
                 applyLanguage();
                 update();
                 InvalidateBackground();
-            }
-
-            LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
-                if (msg == WM_KEYDOWN && wp == VK_RETURN) {
-                    make();
-                    return 0;
-                }
-                if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
-                    CloseWindow();
-                    return 0;
-                }
-                return Form::HandleMessage(msg, wp, lp);
             }
 
             void OnAction(uint32_t id) override {

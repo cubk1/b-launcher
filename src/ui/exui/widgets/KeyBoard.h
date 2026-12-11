@@ -8,6 +8,7 @@ namespace exui {
     // A keyboard or mouse diagram. Key names are Minecraft translation keys.
     class KeyBoard : public Widget {
     public:
+        EXUI_WIDGET_TYPE(KeyBoard, Widget)
         KeyBoard();
         void SetMouse(bool mouse);
         void SetKeys(std::map<std::string, int> counts, std::string selected);

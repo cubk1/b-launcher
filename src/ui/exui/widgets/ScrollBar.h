@@ -8,6 +8,7 @@ namespace exui {
     // The track and arrows only show while the pointer is over the bar.
     class ScrollBar : public Widget {
     public:
+        EXUI_WIDGET_TYPE(ScrollBar, Widget)
         ScrollBar() = default;
         ScrollBar(int x, int y, int width, int height, bool vertical = true);
         bool IsVertical() const noexcept {
@@ -45,6 +46,7 @@ namespace exui {
         bool OnMouseMove(int x, int y, UINT flags) override;
         bool OnMouseDown(int x, int y, UINT button) override;
         bool OnMouseUp(int x, int y, UINT button) override;
+        bool OnMouseWheel(int delta, int x, int y) override;
 
     protected:
         void OnTimer() override;
@@ -54,10 +56,13 @@ namespace exui {
         Part HitPart(int x, int y) const;
         void SetParts(Part hover, Part pressed, bool inside);
         void StepArrow();
+        void StepPage();
         bool m_vertical = true, m_alwaysShow = false;
         int m_minPos = 0, m_maxPos = 100, m_pageSize = 10, m_lineStep = 1, m_pos = 0;
         Part m_hoverPart = None, m_pressedPart = None;
         int m_thumbGrabOffset = 0;
+        int m_trackClickCoord = 0;
+        int m_trackDirection = 0;
     };
 
 } // namespace exui

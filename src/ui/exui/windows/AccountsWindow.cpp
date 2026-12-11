@@ -129,6 +129,7 @@ namespace ForgottenMelody {
                 SetText(SERVER, remembered.server);
                 SetText(USER, remembered.user);
                 Control<exui::EditBox>(PASSWORD).SetPasswordMode(true);
+                SetDefaultAction(LOGIN);
                 applyLanguage();
                 startRefreshing();
                 return true;
@@ -190,14 +191,6 @@ namespace ForgottenMelody {
                         Accounts::cancelServerLogin();
                     }
                     choosing = false;
-                    return 0;
-                }
-                if (msg == WM_KEYDOWN && wp == VK_RETURN) {
-                    login();
-                    return 0;
-                }
-                if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
-                    CloseWindow();
                     return 0;
                 }
                 return LiveForm::HandleMessage(msg, wp, lp);

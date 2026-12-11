@@ -97,6 +97,15 @@ namespace exui {
         m_menu.Close();
     }
 
+    void EditBox::OnBoundsChanged() {
+        InvalidateLayout();
+    }
+
+    void EditBox::InvalidateLayout() noexcept {
+        m_scrollLayoutDirty = true;
+        m_visualLinesDirty = true;
+    }
+
     // ---------------------------------------------------------------------------
     // Content
 
@@ -105,6 +114,7 @@ namespace exui {
         m_buffer.SetText(std::move(text), caretToEnd);
         m_caption = m_buffer.Text();
         m_scrollX = m_scrollY = 0;
+        InvalidateLayout();
         EnsureCaretVisible();
         Invalidate();
         if (m_caption != previous && OnTextChanged) OnTextChanged(m_caption);
@@ -116,9 +126,25 @@ namespace exui {
         m_buffer.SetMultiline(value);
         m_caption = m_buffer.Text();
         m_scrollX = m_scrollY = 0;
+        InvalidateLayout();
         EnsureCaretVisible();
         Invalidate();
         if (m_caption != previous && OnTextChanged) OnTextChanged(m_caption);
+    }
+
+    void EditBox::SetWordWrap(bool value) {
+        if (m_wordWrap == value) return;
+        m_wordWrap = value;
+        m_scrollX = 0;
+        InvalidateLayout();
+        EnsureCaretVisible();
+        Invalidate();
+    }
+
+    void EditBox::SetPlaceholder(std::wstring text) {
+        if (m_placeholder == text) return;
+        m_placeholder = std::move(text);
+        if (m_caption.empty()) Invalidate();
     }
 
     void EditBox::SetInputMode(EditInputMode mode) {
@@ -132,6 +158,7 @@ namespace exui {
         UpdateIme(false);
         m_passwordMode = value;
         UpdateIme(IsFocused());
+        InvalidateLayout();
         EnsureCaretVisible();
         Invalidate();
     }
@@ -162,7 +189,10 @@ namespace exui {
     }
 
     bool EditBox::Commit(bool changed) {
-        if (changed) m_caption = m_buffer.Text();
+        if (changed) {
+            m_caption = m_buffer.Text();
+            InvalidateLayout();
+        }
         EnsureCaretVisible();
         ResetBlink();
         if (changed && OnTextChanged) OnTextChanged(m_caption);
@@ -187,13 +217,66 @@ namespace exui {
     }
 
     RectF EditBox::GetTextViewport(Graphics& g) const {
-        // Multiline boxes always reserve 10px (+2) for both scrollbars.
         if (IsMultiline())
-            return {2, 2, static_cast<float>(std::max(0, GetWidth() - 14)),
-                    static_cast<float>(std::max(0, GetHeight() - 14))};
+            return {2, 2, static_cast<float>(std::max(0, GetWidth() - 4 - (m_vBarVisible ? 10 : 0))),
+                    static_cast<float>(std::max(0, GetHeight() - 4 - (m_hBarVisible ? 10 : 0)))};
         const float h = LineHeight(g);
         return {2, static_cast<float>(std::floor((GetHeight() - h) / 2) + 1),
                 static_cast<float>(std::max(0, GetWidth() - 4)), h};
+    }
+
+    std::vector<TextBuffer::Line> EditBox::VisualLines(Graphics& g, float wrapWidth) const {
+        if (!IsMultiline() || !m_wordWrap || wrapWidth <= 12.f) return m_buffer.Lines();
+        if (!m_visualLinesDirty && std::fabs(m_visualWrapWidth - wrapWidth) < 0.5f) return m_visualLines;
+        m_visualLines.clear();
+        const auto display = GetDisplayText();
+        const std::wstring_view text(display);
+        for (const auto& line : m_buffer.Lines()) {
+            if (line.start == line.end) {
+                m_visualLines.push_back(line);
+                continue;
+            }
+            const auto sv = text.substr(line.start, line.end - line.start);
+            if (TextExtent(g, sv) <= wrapWidth) {
+                m_visualLines.push_back(line);
+                continue;
+            }
+            const auto stops = CaretStops(g, sv);
+            size_t seg = 0;
+            while (seg < sv.size()) {
+                const float origin = stops[seg];
+                size_t end = seg;
+                size_t lastSpace = std::wstring_view::npos;
+                while (end < sv.size()) {
+                    const size_t next = std::min(m_buffer.Next(line.start + end) - line.start, sv.size());
+                    if (end > seg && stops[next] - origin > wrapWidth) break;
+                    if (sv[end] == L' ' || sv[end] == L'\t') lastSpace = next;
+                    end = next;
+                }
+                if (end == seg) end = std::min(m_buffer.Next(line.start + seg) - line.start, sv.size());
+                if (end < sv.size() && lastSpace != std::wstring_view::npos && lastSpace > seg &&
+                    (lastSpace - seg) * 2 >= (end - seg)) {
+                    end = lastSpace;
+                }
+                m_visualLines.push_back({line.start + seg, line.start + end});
+                seg = end;
+            }
+        }
+        if (m_visualLines.empty()) m_visualLines.push_back({0, 0});
+        m_visualWrapWidth = wrapWidth;
+        m_visualLinesDirty = false;
+        return m_visualLines;
+    }
+
+    size_t EditBox::VisualLineIndexOf(const std::vector<TextBuffer::Line>& lines, size_t offset) const {
+        for (size_t i = 0; i < lines.size(); ++i) {
+            if (offset < lines[i].end) return i;
+            if (offset == lines[i].end) {
+                // Stay on the current wrapped segment when offset sits at a hard break or end of buffer.
+                if (i + 1 == lines.size() || lines[i + 1].start != lines[i].end) return i;
+            }
+        }
+        return lines.empty() ? 0 : lines.size() - 1;
     }
 
     float EditBox::TextExtent(Graphics& g, std::wstring_view text) const {
@@ -264,8 +347,9 @@ namespace exui {
         const auto text = GetDisplayText();
         const auto viewport = GetTextViewport(g);
         const size_t caret = m_buffer.Caret();
-        const size_t row = m_buffer.LineIndexOf(caret);
-        const auto line = m_buffer.LineOf(caret);
+        const auto lines = VisualLines(g, viewport.Width);
+        const size_t row = VisualLineIndexOf(lines, caret);
+        const auto line = lines[row];
         const auto value = std::wstring_view(text).substr(line.start, line.end - line.start);
         const size_t pos = std::min(caret - line.start, value.size());
         const float advance = CaretStops(g, value)[pos];
@@ -281,32 +365,38 @@ namespace exui {
     void EditBox::EnsureCaretVisible() {
         if (!DefaultFont()) return; // GDI+ not started yet
         Measure m;
+        LayoutScrollBars(m.g);
         const auto r = GetTextViewport(m.g);
         const auto caret = GetCaretRect(m.g);
         const auto display = GetDisplayText();
         const std::wstring_view text(display);
-        const auto lines = m_buffer.Lines();
-        float contentWidth = 0;
-        for (const auto& line : lines)
-            contentWidth =
-                    std::max(contentWidth, std::trunc(TextExtent(m.g, text.substr(line.start, line.end - line.start))));
-        // Horizontal: jump back a fifth of the view when the caret leaves on the left.
-        const float caretX = caret.X - r.X + m_scrollX;
-        if (caretX < m_scrollX)
-            m_scrollX = std::max(0.f, caretX - r.Width / 5);
-        else if (caretX > m_scrollX + r.Width - 1)
-            m_scrollX = caretX - r.Width + 1;
-        m_scrollX = std::trunc(std::clamp(m_scrollX, 0.f, std::max(0.f, contentWidth - r.Width + 1)));
+        const auto lines = VisualLines(m.g, r.Width);
+        if (IsMultiline() && m_wordWrap) {
+            m_scrollX = 0;
+        } else {
+            float contentWidth = 0;
+            for (const auto& line : lines)
+                contentWidth = std::max(
+                        contentWidth, std::trunc(TextExtent(m.g, text.substr(line.start, line.end - line.start))));
+            // Horizontal: jump back a fifth of the view when the caret leaves on the left.
+            const float caretX = caret.X - r.X + m_scrollX;
+            if (caretX < m_scrollX)
+                m_scrollX = std::max(0.f, caretX - r.Width / 5);
+            else if (caretX > m_scrollX + r.Width - 1)
+                m_scrollX = caretX - r.Width + 1;
+            m_scrollX = std::trunc(std::clamp(m_scrollX, 0.f, std::max(0.f, contentWidth - r.Width + 1)));
+        }
         if (IsMultiline()) {
             const float pitch = LineHeight(m.g);
-            const float top = static_cast<float>(m_buffer.LineIndexOf(m_buffer.Caret())) * pitch;
+            const float top = static_cast<float>(VisualLineIndexOf(lines, m_buffer.Caret())) * pitch;
             if (top < m_scrollY)
                 m_scrollY = top;
             else if (top + pitch > m_scrollY + r.Height)
                 m_scrollY = top + pitch - r.Height;
             m_scrollY = std::trunc(std::clamp(m_scrollY, 0.f, std::max(0.f, lines.size() * pitch - r.Height)));
         }
-        LayoutScrollBars(m.g);
+        m_hScrollBar->SetPosition(int(m_scrollX));
+        m_vScrollBar->SetPosition(int(m_scrollY));
         PositionIme();
     }
 
@@ -317,24 +407,54 @@ namespace exui {
     }
 
     void EditBox::LayoutScrollBars(Graphics& g) {
-        m_hScrollBar->SetVisible(IsMultiline());
-        m_vScrollBar->SetVisible(IsMultiline());
-        if (!IsMultiline()) return;
+        m_scrollLayoutDirty = false;
+        if (!IsMultiline()) {
+            m_hBarVisible = false;
+            m_vBarVisible = false;
+            m_hScrollBar->SetVisible(false);
+            m_vScrollBar->SetVisible(false);
+            return;
+        }
+        const float fullW = static_cast<float>(std::max(0, GetWidth() - 4));
+        const float fullH = static_cast<float>(std::max(0, GetHeight() - 4));
+        const float pitch = LineHeight(g);
+        double maxWidth = 0;
+        double totalHeight = 0;
+        if (m_wordWrap) {
+            m_hBarVisible = false;
+            m_scrollX = 0;
+            auto lines = VisualLines(g, fullW);
+            totalHeight = double(lines.size()) * pitch;
+            m_vBarVisible = totalHeight > fullH;
+            if (m_vBarVisible) {
+                lines = VisualLines(g, std::max(0.f, fullW - 10.f));
+                totalHeight = double(lines.size()) * pitch;
+            }
+        } else {
+            const auto lines = m_buffer.Lines();
+            const auto display = GetDisplayText();
+            const std::wstring_view text(display);
+            for (const auto& line : lines)
+                maxWidth = std::max(maxWidth,
+                                    std::trunc(double(TextExtent(g, text.substr(line.start, line.end - line.start)))));
+            totalHeight = double(lines.size()) * pitch;
+            m_hBarVisible = maxWidth > fullW;
+            m_vBarVisible = totalHeight > fullH;
+            if (m_hBarVisible && totalHeight > std::max(0.f, fullH - 10.f)) m_vBarVisible = true;
+            if (m_vBarVisible && maxWidth > std::max(0.f, fullW - 10.f)) m_hBarVisible = true;
+        }
         const auto viewport = GetTextViewport(g);
+        m_hScrollBar->SetVisible(m_hBarVisible);
+        m_vScrollBar->SetVisible(m_vBarVisible);
         m_hScrollBar->SetBounds(2, int(viewport.GetBottom()), int(viewport.Width), 10);
         m_vScrollBar->SetBounds(int(viewport.GetRight()), 2, 10, int(viewport.Height));
-        const auto lines = m_buffer.Lines();
-        const auto display = GetDisplayText();
-        const std::wstring_view text(display);
-        double width = 0;
-        for (const auto& line : lines)
-            width = std::max(width, std::trunc(double(TextExtent(g, text.substr(line.start, line.end - line.start)))));
-        const double height = double(lines.size()) * LineHeight(g);
         const auto maximum = [](double extent) { return int(std::clamp(extent, 0.0, double(INT_MAX))); };
-        m_hScrollBar->SetRange(0, maximum(width - viewport.Width), int(viewport.Width));
-        m_vScrollBar->SetRange(0, maximum(height - viewport.Height), int(viewport.Height));
-        m_hScrollBar->SetLineStep(1);
-        m_vScrollBar->SetLineStep(int(LineHeight(g)));
+        m_hScrollBar->SetRange(0, m_hBarVisible ? maximum(maxWidth - viewport.Width) : 0,
+                               std::max(1, int(viewport.Width)));
+        m_vScrollBar->SetRange(0, m_vBarVisible ? maximum(totalHeight - viewport.Height) : 0,
+                               std::max(1, int(viewport.Height)));
+        m_hScrollBar->SetLineStep(10);
+        m_vScrollBar->SetLineStep(std::max(1, int(pitch)));
         m_scrollX = std::clamp(m_scrollX, 0.f, float(m_hScrollBar->GetMaxPosition()));
         m_scrollY = std::clamp(m_scrollY, 0.f, float(m_vScrollBar->GetMaxPosition()));
         m_hScrollBar->SetPosition(int(m_scrollX));
@@ -353,8 +473,9 @@ namespace exui {
 
     size_t EditBox::HitCharacter(int x, int y) {
         Measure m;
+        if (m_scrollLayoutDirty) LayoutScrollBars(m.g);
         const auto r = GetTextViewport(m.g);
-        const auto lines = m_buffer.Lines();
+        const auto lines = VisualLines(m.g, r.Width);
         const auto text = GetDisplayText();
         const double contentY = std::max(0.0, double(y) - r.Y + m_scrollY);
         const double pitch = LineHeight(m.g);
@@ -380,27 +501,38 @@ namespace exui {
         const auto saved = g.Save();
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        LayoutScrollBars(g);
+        if (m_scrollLayoutDirty) LayoutScrollBars(g);
         RectF all(0, 0, static_cast<float>(GetWidth()), static_cast<float>(GetHeight()));
         if (m_borderStyle == 1) {
             GraphicsPath clip;
             RoundedRectPath(clip, all, 4);
             g.SetClip(&clip, CombineModeIntersect);
         }
-        SolidBrush background{Color(m_background)};
-        g.FillRectangle(&background, all.X, all.Y, std::max(0.f, all.Width - 1), std::max(0.f, all.Height - 1));
+        if (m_background) {
+            SolidBrush background{Color(m_background)};
+            g.FillRectangle(&background, all.X, all.Y, std::max(0.f, all.Width - 1), std::max(0.f, all.Height - 1));
+        }
         if (m_borderStyle == 1)
             DrawRoundedRect(g, all, 4, m_border);
         else if (m_borderStyle != 0)
             DrawBorder(g, all, m_borderStyle == 2 ? 1 : m_border);
         const auto viewport = GetTextViewport(g);
         g.SetClip(viewport, CombineModeIntersect);
-        const auto text = GetDisplayText();
-        const auto lines = m_buffer.Lines();
-        // Like the Windows edit control, the selection is shown only while focused.
-        const auto [first, last] = IsFocused() ? GetSelection() : std::pair<size_t, size_t>{0, 0};
         auto font = widget_detail::MakeFont(*this, m_fontStyle);
         const float pitch = LineHeight(g);
+        if (m_caption.empty() && !m_placeholder.empty()) {
+            StringFormat phFormat(IsMultiline() ? 0 : StringFormatFlagsNoWrap);
+            phFormat.SetTrimming(StringTrimmingEllipsisCharacter);
+            SolidBrush phBrush{Color(0x88202830)};
+            RectF phRect(viewport.X + 1.f, viewport.Y, std::max(0.f, viewport.Width - 2.f),
+                         IsMultiline() ? viewport.Height : pitch);
+            g.DrawString(m_placeholder.c_str(), static_cast<INT>(m_placeholder.size()), font.get(), phRect, &phFormat,
+                         &phBrush);
+        }
+        const auto text = GetDisplayText();
+        const auto lines = VisualLines(g, viewport.Width);
+        // Like the Windows edit control, the selection is shown only while focused.
+        const auto [first, last] = IsFocused() ? GetSelection() : std::pair<size_t, size_t>{0, 0};
         for (size_t i = 0; i < lines.size(); ++i) {
             const auto line = lines[i];
             const float y = viewport.Y + static_cast<float>(i) * pitch - m_scrollY;
@@ -449,8 +581,8 @@ namespace exui {
         if (IsFocused() && m_caretVisible && viewport.Contains(float(int(caret.X)), float(int(caret.Y + 2))) &&
             double(caret.Y) + caret.Height - viewport.GetBottom() <= 1e-7) {
             const auto state = g.Save();
-            g.SetClip(Rect(1, 1, std::max(0, GetWidth() - (IsMultiline() ? 13 : 2)),
-                           std::max(0, GetHeight() - (IsMultiline() ? 13 : 2))),
+            g.SetClip(Rect(1, 1, std::max(0, GetWidth() - (m_vBarVisible ? 13 : 2)),
+                           std::max(0, GetHeight() - (m_hBarVisible ? 13 : 2))),
                       CombineModeIntersect);
             g.SetSmoothingMode(SmoothingModeNone);
             const int x = static_cast<int>(caret.X);
@@ -645,11 +777,12 @@ namespace exui {
             case VK_PRIOR:
             case VK_NEXT: {
                 if (!IsMultiline()) return false;
-                const auto lines = m_buffer.Lines();
-                const size_t row = m_buffer.LineIndexOf(caret);
+                Measure m;
+                if (m_scrollLayoutDirty) LayoutScrollBars(m.g);
+                const auto lines = VisualLines(m.g, GetTextViewport(m.g).Width);
+                const size_t row = VisualLineIndexOf(lines, caret);
                 size_t step = 1;
                 if (vk == VK_PRIOR || vk == VK_NEXT) {
-                    Measure m;
                     step = std::max<size_t>(1, size_t(GetTextViewport(m.g).Height / LineHeight(m.g)));
                 }
                 const bool up = vk == VK_UP || vk == VK_PRIOR;
@@ -702,7 +835,15 @@ namespace exui {
         m_pendingHighSurrogate = 0;
         if (m_characterMode == EditInputMode::Digits || m_characterMode == EditInputMode::Decimal) {
             const bool digit = ch >= L'0' && ch <= L'9';
-            if (!digit && !(m_characterMode == EditInputMode::Decimal && ch == L'.')) {
+            bool ok = digit;
+            if (!ok && m_characterMode == EditInputMode::Decimal && ch == L'.') {
+                const auto [selStart, selEnd] = m_buffer.Selection();
+                const bool hasDotOutsideSelection =
+                        m_caption.substr(0, selStart).find(L'.') != std::wstring::npos ||
+                        m_caption.substr(selEnd).find(L'.') != std::wstring::npos;
+                ok = !hasDotOutsideSelection;
+            }
+            if (!ok) {
                 MessageBeep(MB_OK);
                 return true;
             }

@@ -1,4 +1,5 @@
 #include "ui/exui/Window.h"
+#include "ui/exui/widgets/ScrollPanel.h"
 #include <windowsx.h>
 #include <cwctype>
 
@@ -66,6 +67,11 @@ namespace exui {
         if (!lifetime.expired() && keep && m_focused == widget) {
             m_tabFocused = fromTab ? widget : nullptr;
             keep->OnFocusChanged(true);
+            if (fromTab && !lifetime.expired() && m_focused == widget) {
+                for (Widget* p = widget->GetParent(); p; p = p->GetParent()) {
+                    if (auto* scroll = p->As<ScrollPanel>()) scroll->EnsureVisible(widget);
+                }
+            }
         }
     }
 
@@ -319,6 +325,10 @@ namespace exui {
                 const auto current = Hold(m_focused); // the handler may have moved the focus
                 if ((wp == VK_RETURN || wp == VK_SPACE) && Available(current.get()) && Clickable(current.get())) {
                     ActivateWidget(current.get());
+                    return true;
+                }
+                if (wp == VK_ESCAPE && m_escapeCloses) {
+                    PostMessageW(m_hwnd, WM_CLOSE, 0, 0);
                     return true;
                 }
                 return false;

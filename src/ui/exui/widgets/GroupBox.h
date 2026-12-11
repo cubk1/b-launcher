@@ -6,6 +6,7 @@ namespace exui {
     // A frame with its title at (8,2), cut into the top edge at half the text height.
     class GroupBox : public Widget {
     public:
+        EXUI_WIDGET_TYPE(GroupBox, Widget)
         GroupBox() = default;
         GroupBox(int x, int y, int width, int height, std::wstring caption);
         void SetTitleAlignment(Gdiplus::StringAlignment align) {

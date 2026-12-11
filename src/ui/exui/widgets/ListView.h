@@ -26,6 +26,11 @@ namespace exui {
         int InsertRow(const std::vector<std::wstring>& cellTexts = {});
         void SetCellText(int rowIndex, int colIndex, std::wstring text);
         std::wstring GetCellText(int rowIndex, int colIndex) const;
+        void SetRowTextColor(int rowIndex, Gdiplus::ARGB color);
+        void SetCellTextColor(int rowIndex, int colIndex, Gdiplus::ARGB color);
+        void SetRowIcon(int rowIndex, std::shared_ptr<Gdiplus::Bitmap> icon);
+        void SetEmptyText(std::wstring text);
+        void SetSortIndicator(int column, bool ascending);
         void ClearRows();
         int GetRowCount() const noexcept {
             return static_cast<int>(m_rows.size());
@@ -67,6 +72,7 @@ namespace exui {
         // Hover and selection colors from a theme color (usually the window's base color).
         void SetThemeColor(COLORREF value);
         void ScrollTo(int pixels);
+        void ScrollToHorizontal(int pixels);
         int GetScrollPosition() const noexcept {
             return m_scrollY;
         }
@@ -84,29 +90,47 @@ namespace exui {
         // Pointer presses on a row notify even when already selected. Keyboard
         // navigation notifies only when the selection changes.
         std::function<void(int)> OnSelectionChanged;
+        std::function<void(int)> OnDoubleClick;
+        std::function<void(int, POINT)> OnRightClick;
+        std::function<void(int)> OnHeaderClick;
         void OnPaint(Gdiplus::Graphics& g) override;
         void OnMouseLeave() override;
         void OnMouseCancel() override;
         bool OnMouseMove(int x, int y, UINT flags) override;
         bool OnMouseDown(int x, int y, UINT button) override;
+        bool OnMouseDoubleClick(int x, int y, UINT button) override;
         bool OnMouseUp(int x, int y, UINT button) override;
         bool OnMouseWheel(int delta, int x, int y) override;
         bool OnKeyDown(UINT vk, UINT flags) override;
 
+    protected:
+        void OnBoundsChanged() override;
+
     private:
         void Layout();
         int RowAt(int x, int y) const;
+        int HeaderColumnAt(int x, int y) const;
         // Applies a click or key: plain selects one row, Ctrl toggles, Shift selects a range
         // from the anchor. keepSelected leaves an existing multi-selection (right click).
         bool SelectRows(int row, bool control, bool shift, bool keepSelected = false);
         std::vector<ListColumn> m_columns;
         std::vector<std::vector<std::wstring>> m_rows;
         std::vector<uint8_t> m_rowStates; // 1 = selected
+        std::vector<Gdiplus::ARGB> m_rowTextColors;
+        std::vector<std::vector<Gdiplus::ARGB>> m_cellTextColors;
+        std::vector<std::shared_ptr<Gdiplus::Bitmap>> m_rowIcons;
+        std::wstring m_emptyText;
+        int m_sortColumn = -1;
+        bool m_sortAscending = true;
         bool m_singleSelection = true;
         int m_anchorRow = -1; // start of a Shift range
         int m_headerHeight = 0, m_rowHeight = 0;
+        mutable int m_cachedHeaderHeight = 0, m_cachedRowHeight = 0;
+        mutable std::wstring m_cachedFontFamily;
+        mutable float m_cachedFontSize = 0.f;
+        mutable int m_cachedFontStyle = -1;
         bool m_headerVisible = true, m_vVisible = false, m_hVisible = false;
-        int m_selectedRow = -1, m_hoveredRow = -1;
+        int m_selectedRow = -1, m_hoveredRow = -1, m_hoveredCol = -1;
         int m_scrollX = 0, m_scrollY = 0, m_totalWidth = 0, m_contentWidth = 0;
         Gdiplus::Rect m_viewport{};
         Gdiplus::ARGB m_background = 0xD2FFFFFF, m_border = 0x50000000;

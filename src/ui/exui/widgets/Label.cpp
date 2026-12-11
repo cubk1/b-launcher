@@ -166,7 +166,7 @@ namespace exui {
         Widget::OnMouseEnter();
         m_fontStyle |= FontStyleUnderline;
         SetTextColor(m_hoverColor);
-        SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        SetCursor(LoadCursorW(nullptr, IDC_HAND));
     }
     void Hyperlink::OnMouseLeave() {
         BeginTransition(51);
@@ -181,7 +181,7 @@ namespace exui {
     }
     bool Hyperlink::OnMouseMove(int, int, UINT) {
         if (!IsEffectivelyEnabled()) return false;
-        SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        SetCursor(LoadCursorW(nullptr, IDC_HAND));
         return true;
     }
     bool Hyperlink::OnMouseDown(int, int, UINT button) {

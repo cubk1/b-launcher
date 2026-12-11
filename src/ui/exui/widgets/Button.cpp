@@ -200,7 +200,7 @@ namespace exui {
             m_imageAttempted = true;
             m_image = DecodeImage(m_imageBytes);
         }
-        if (!m_image) return true; // foreground hook still suppresses generic focus rectangle
+        if (!m_image) return false;
         const float iw = float(m_image->GetWidth()), ih = float(m_image->GetHeight());
         const bool down = m_state == WidgetState::Pressed;
         RectF box;
@@ -225,7 +225,7 @@ namespace exui {
                 break;
         }
         if (down) box = Adjust(box, 1, 1, 0, 0);
-        if (box.Width <= 0 || box.Height <= 0) return true;
+        if (box.Width <= 0 || box.Height <= 0) return false;
         const auto saved = g.Save();
         g.SetClip(box, CombineModeReplace);
         if (m_scale == ImageScaleMode::Stretch) {
@@ -239,6 +239,6 @@ namespace exui {
             g.DrawImage(m_image.get(), RectF(x, y, iw, ih), 0, 0, iw, ih, UnitPixel);
         }
         g.Restore(saved);
-        return true;
+        return false;
     }
 } // namespace exui

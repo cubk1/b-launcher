@@ -166,6 +166,11 @@ namespace exui {
 
     LRESULT Form::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_CREATE || msg == WM_DESTROY) m_destroyed = msg == WM_DESTROY;
+        if (!m_destroyed && msg == WM_KEYDOWN && wp == VK_RETURN && m_defaultAction != 0) {
+            if (HandleKey(msg, wp, lp)) return 0;
+            Click(m_defaultAction);
+            return 0;
+        }
         LRESULT result = Window::HandleMessage(msg, wp, lp);
         if (!m_destroyed && (msg == WM_SIZE || msg == WM_DPICHANGED)) ArrangeControls();
         return result;

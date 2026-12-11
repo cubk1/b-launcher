@@ -22,6 +22,7 @@ namespace exui {
         Gdiplus::RectF message;
         Gdiplus::Rect icon;
         std::vector<MsgBoxButtonLayout> buttons; // from right to left
+        bool scrollable = false;
     };
 
     // The skinned message box: icon, text and a row of buttons at the bottom

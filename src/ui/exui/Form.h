@@ -64,6 +64,10 @@ namespace exui {
         void SetChecked(uint32_t id, bool checked);
         // Clicks an enabled, visible control through the same path as the mouse.
         void Click(uint32_t id);
+        // Control activated when Enter is not consumed by the focused widget (0 disables).
+        void SetDefaultAction(uint32_t id) noexcept {
+            m_defaultAction = id;
+        }
 
     protected:
         // Arranges controls automatically after window size/DPI changes. The
@@ -91,6 +95,7 @@ namespace exui {
         std::map<uint32_t, std::shared_ptr<Widget>> m_controls;
         std::optional<Layout> m_layout;
         RECT m_layoutMargins{};
+        uint32_t m_defaultAction = 0;
         bool m_destroyed = false;
     };
 

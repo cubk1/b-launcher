@@ -1,6 +1,7 @@
 #include "ui/exui/MsgBox.h"
 #include "ui/exui/Skins.h"
 #include "ui/exui/widgets/Button.h"
+#include "ui/exui/widgets/EditBox.h"
 
 #include <core/base/i18n.hpp>
 
@@ -30,12 +31,41 @@ namespace exui {
                 default: return {{I18n::trw("common.ok"), 0}};
             }
         }
+        void CopyTextToClipboard(HWND hwnd, std::wstring_view text) {
+            if (!IsWindow(hwnd) || text.empty()) return;
+            HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
+            if (!h) return;
+            auto* data = static_cast<wchar_t*>(GlobalLock(h));
+            if (!data) {
+                GlobalFree(h);
+                return;
+            }
+            std::copy(text.begin(), text.end(), data);
+            data[text.size()] = 0;
+            GlobalUnlock(h);
+            bool ok = false;
+            if (OpenClipboard(hwnd)) {
+                if (EmptyClipboard()) ok = SetClipboardData(CF_UNICODETEXT, h) != nullptr;
+                CloseClipboard();
+            }
+            if (!ok) GlobalFree(h);
+        }
+
         class MessageWindow final : public Window {
         public:
             MessageWindow() {
-                // Esc closes the box once the current message is handled.
+                // Esc closes the box; Ctrl+C copies the message when no edit selection handles it.
                 OnWindowMessageFilter = [this](UINT msg, WPARAM wp, LPARAM, LRESULT&) {
-                    if (msg == WM_KEYDOWN && wp == VK_ESCAPE) PostMessageW(GetHwnd(), WM_CLOSE, 0, 0);
+                    if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
+                        PostMessageW(GetHwnd(), WM_CLOSE, 0, 0);
+                    } else if (msg == WM_KEYDOWN && wp == 'C' && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+                        auto* focused = GetFocusedWidget();
+                        auto* edit = focused ? focused->As<EditBox>() : nullptr;
+                        if (!edit || edit->GetSelection().first == edit->GetSelection().second) {
+                            CopyTextToClipboard(GetHwnd(), message);
+                            return true;
+                        }
+                    }
                     return false;
                 };
             }
@@ -46,9 +76,14 @@ namespace exui {
                 MsgBox::PaintBody(g, GetWidth(), GetHeight(), icon);
             }
             void PaintClientForeground(Graphics& g) override {
-                DrawGlowText(g, message, DefaultFontFamily(), 12, FontStyleRegular,
-                             Adjust(layout.message, 2, 2, -4, -4), 0xD2000000, 0, StringAlignmentNear,
-                             StringAlignmentNear, 0);
+                if (layout.scrollable) return;
+                StringFormat wrapFormat;
+                wrapFormat.SetAlignment(StringAlignmentNear);
+                wrapFormat.SetLineAlignment(StringAlignmentNear);
+                if (DefaultFont()) {
+                    DrawGlowText(g, message, *DefaultFont(), Adjust(layout.message, 2, 2, -4, -4), wrapFormat,
+                                 0xD2000000, 0, 0);
+                }
             }
         };
     }
@@ -60,10 +95,12 @@ namespace exui {
         Bitmap scratch(1, 1, PixelFormat32bppPARGB);
         Graphics g(&scratch);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        constexpr float kMaxMessageWidth = 480.0f;
+        constexpr float kMaxMessageHeight = 360.0f;
         RectF measured;
-        // Measured unbounded, without a string format.
-        g.MeasureString(message.data(), static_cast<INT>(message.size()), DefaultFont(), RectF(0, 0, 0, 0), nullptr,
-                        &measured);
+        StringFormat wrapFormat;
+        g.MeasureString(message.data(), static_cast<INT>(message.size()), DefaultFont(),
+                        RectF(0, 0, kMaxMessageWidth, 0), &wrapFormat, &measured);
         const bool hasIcon = icon != MsgBoxIcon::None;
         const float horizontal = hasIcon ? 120.0f : 60.0f;
         layout.icon = hasIcon ? Rect(30, 40, 40, 40) : Rect();
@@ -99,13 +136,17 @@ namespace exui {
         if (labels.size() > 1) {
             totalButtonsWidth += kButtonGap * static_cast<int>(labels.size() - 1);
         }
+        layout.scrollable = measured.Height > kMaxMessageHeight;
+        const float visibleHeight = layout.scrollable ? kMaxMessageHeight : measured.Height;
+        const float extraScrollWidth = layout.scrollable ? 18.0f : 0.0f;
         const int minBoxWidth = std::max(320, totalButtonsWidth + kButtonMargin * 2);
-        layout.size = Size(std::max(minBoxWidth, static_cast<int>(measured.Width + horizontal)),
-                           std::max(150, static_cast<int>(measured.Height + 100)));
+        const int desiredWidth = static_cast<int>(std::ceil(measured.Width + horizontal + extraScrollWidth)) + 8;
+        layout.size = Size(std::max(minBoxWidth, desiredWidth),
+                           std::max(150, static_cast<int>(std::ceil(visibleHeight + 102.0f))));
         const float minMessageWidth = static_cast<float>(layout.size.Width) - horizontal;
-        layout.message = RectF(hasIcon ? 85.0f : 30.0f, measured.Height < 30 ? 47.0f : 43.0f,
-                               measured.Width > minMessageWidth ? measured.Width + 10 : minMessageWidth,
-                               measured.Height > 50 ? measured.Height + 5 : 50);
+        layout.message = RectF(hasIcon ? 85.0f : 30.0f, visibleHeight < 30 ? 47.0f : 43.0f,
+                               std::max(minMessageWidth, measured.Width + extraScrollWidth + 6.0f),
+                               visibleHeight > 50 ? visibleHeight + 8.0f : 50.0f);
         int right = layout.size.Width - kButtonMargin;
         for (size_t i = 0; i < labels.size(); ++i) {
             const int width = widths[i];
@@ -170,17 +211,31 @@ namespace exui {
                                      CaptionButtonMask::Title | CaptionButtonMask::Close, false))
             return -1;
         window.SetBackground(background);
-        for (const auto& spec : window.layout.buttons)
-            window.Add<Button>(spec.bounds.X, spec.bounds.Y, spec.bounds.Width, spec.bounds.Height, spec.caption);
+        std::vector<Button*> buttonPtrs;
+        buttonPtrs.reserve(window.layout.buttons.size());
+        for (const auto& spec : window.layout.buttons) {
+            buttonPtrs.push_back(
+                    &window.Add<Button>(spec.bounds.X, spec.bounds.Y, spec.bounds.Width, spec.bounds.Height, spec.caption));
+        }
+        if (window.layout.scrollable) {
+            auto& edit = window.Add<EditBox>(int(window.layout.message.X), int(window.layout.message.Y),
+                                             int(window.layout.message.Width), int(window.layout.message.Height));
+            edit.SetMultiline(true);
+            edit.SetWordWrap(true);
+            edit.SetReadOnly(true);
+            edit.SetBorderStyle(0);
+            edit.SetBackgroundColor(0);
+            edit.SetTextColor(0xD2000000);
+            edit.SetText(std::wstring(message));
+        }
         window.OnButtonClicked = [&](Widget* clicked) {
-            const auto& widgets = window.GetWidgets();
-            for (size_t i = 0; i < widgets.size(); ++i)
-                if (widgets[i].get() == clicked) result = static_cast<int>(i);
+            for (size_t i = 0; i < buttonPtrs.size(); ++i)
+                if (buttonPtrs[i] == clicked) result = static_cast<int>(i);
             // Closes after the click is handled, not inside it.
             if (window.GetHwnd()) PostMessageW(window.GetHwnd(), WM_CLOSE, 0, 0);
         };
         // Enter picks the leftmost (affirmative) button, as in standard dialogs; Esc closes.
-        if (!window.GetWidgets().empty()) window.SetFocusedWidget(window.GetWidgets().back().get());
+        if (!buttonPtrs.empty()) window.SetFocusedWidget(buttonPtrs.back());
         // The owner stays enabled but loses its hover; the modal loop drops input
         // aimed at other windows.
         if (show && beep && icon != MsgBoxIcon::None) MessageBeep(static_cast<UINT>(icon));

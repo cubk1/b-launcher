@@ -42,6 +42,8 @@ namespace exui {
         m_columns.push_back({std::move(title), std::max(0, width)});
         for (auto& row : m_rows)
             row.resize(m_columns.size());
+        for (auto& rowColors : m_cellTextColors)
+            rowColors.resize(m_columns.size(), 0);
         Layout();
         Invalidate();
     }
@@ -50,12 +52,16 @@ namespace exui {
         row.resize(m_columns.size());
         m_rows.push_back(std::move(row));
         m_rowStates.push_back(0);
+        m_rowTextColors.push_back(0);
+        m_cellTextColors.emplace_back(m_columns.size(), 0);
+        m_rowIcons.emplace_back();
         Layout();
         Invalidate();
         return static_cast<int>(m_rows.size()) - 1;
     }
     void ListView::SetCellText(int row, int col, std::wstring value) {
         if (row < 0 || row >= GetRowCount() || col < 0 || col >= static_cast<int>(m_columns.size())) return;
+        if (m_rows[row][col] == value) return;
         m_rows[row][col] = std::move(value);
         Invalidate();
     }
@@ -63,12 +69,43 @@ namespace exui {
         if (row < 0 || row >= GetRowCount() || col < 0 || col >= static_cast<int>(m_columns.size())) return {};
         return m_rows[row][col];
     }
+    void ListView::SetRowTextColor(int row, ARGB color) {
+        if (row < 0 || row >= GetRowCount()) return;
+        if (m_rowTextColors[row] == color) return;
+        m_rowTextColors[row] = color;
+        Invalidate();
+    }
+    void ListView::SetCellTextColor(int row, int col, ARGB color) {
+        if (row < 0 || row >= GetRowCount() || col < 0 || col >= static_cast<int>(m_columns.size())) return;
+        if (m_cellTextColors[row][col] == color) return;
+        m_cellTextColors[row][col] = color;
+        Invalidate();
+    }
+    void ListView::SetRowIcon(int row, std::shared_ptr<Bitmap> icon) {
+        if (row < 0 || row >= GetRowCount()) return;
+        m_rowIcons[row] = std::move(icon);
+        Invalidate();
+    }
+    void ListView::SetEmptyText(std::wstring text) {
+        if (m_emptyText == text) return;
+        m_emptyText = std::move(text);
+        if (m_rows.empty()) Invalidate();
+    }
+    void ListView::SetSortIndicator(int column, bool ascending) {
+        if (m_sortColumn == column && m_sortAscending == ascending) return;
+        m_sortColumn = column;
+        m_sortAscending = ascending;
+        Invalidate();
+    }
     void ListView::ClearRows() {
         OnMouseCancel();
         SetTooltipText(L"");
         m_rows.clear();
         m_rowStates.clear();
-        m_selectedRow = m_hoveredRow = m_anchorRow = -1;
+        m_rowTextColors.clear();
+        m_cellTextColors.clear();
+        m_rowIcons.clear();
+        m_selectedRow = m_hoveredRow = m_hoveredCol = m_anchorRow = -1;
         // Back to the top left; the columns stay.
         m_scrollX = m_scrollY = 0;
         Layout();
@@ -114,17 +151,35 @@ namespace exui {
     int ListView::GetHeaderHeight() const {
         if (!m_headerVisible) return 0;
         if (m_headerHeight > 0) return m_headerHeight;
-        Bitmap b(1, 1, PixelFormat32bppPARGB);
-        Graphics g(&b);
-        auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        return static_cast<int>(font->GetHeight(&g) + 7);
+        if (m_cachedHeaderHeight <= 0 || m_cachedFontFamily != m_fontFamily || m_cachedFontSize != m_fontSizePx ||
+            m_cachedFontStyle != m_fontStyle) {
+            Bitmap b(1, 1, PixelFormat32bppPARGB);
+            Graphics g(&b);
+            auto font = widget_detail::MakeFont(*this, m_fontStyle);
+            const float fh = font ? font->GetHeight(&g) : 14.f;
+            m_cachedHeaderHeight = static_cast<int>(fh + 7);
+            m_cachedRowHeight = static_cast<int>(fh + 3) + 2;
+            m_cachedFontFamily = m_fontFamily;
+            m_cachedFontSize = m_fontSizePx;
+            m_cachedFontStyle = m_fontStyle;
+        }
+        return m_cachedHeaderHeight;
     }
     int ListView::GetRowHeight() const {
         if (m_rowHeight > 0) return m_rowHeight;
-        Bitmap b(1, 1, PixelFormat32bppPARGB);
-        Graphics g(&b);
-        auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        return static_cast<int>(font->GetHeight(&g) + 3) + 2;
+        if (m_cachedRowHeight <= 0 || m_cachedFontFamily != m_fontFamily || m_cachedFontSize != m_fontSizePx ||
+            m_cachedFontStyle != m_fontStyle) {
+            Bitmap b(1, 1, PixelFormat32bppPARGB);
+            Graphics g(&b);
+            auto font = widget_detail::MakeFont(*this, m_fontStyle);
+            const float fh = font ? font->GetHeight(&g) : 14.f;
+            m_cachedHeaderHeight = static_cast<int>(fh + 7);
+            m_cachedRowHeight = static_cast<int>(fh + 3) + 2;
+            m_cachedFontFamily = m_fontFamily;
+            m_cachedFontSize = m_fontSizePx;
+            m_cachedFontStyle = m_fontStyle;
+        }
+        return m_cachedRowHeight;
     }
     void ListView::SetRowColors(ARGB hover, ARGB selected, ARGB hoverText, ARGB selectedText) {
         m_hoverColor = hover;
@@ -169,6 +224,14 @@ namespace exui {
         m_scrollY = pixels;
         Layout();
         Invalidate();
+    }
+    void ListView::ScrollToHorizontal(int pixels) {
+        m_scrollX = pixels;
+        Layout();
+        Invalidate();
+    }
+    void ListView::OnBoundsChanged() {
+        Layout();
     }
     void ListView::OnPaint(Graphics& g) {
         Layout();
@@ -216,15 +279,38 @@ namespace exui {
                 float x = 0;
                 Pen line{Color(0x33000000)};
                 SolidBrush ink{Color(0xD2000000)};
-                for (const auto& column : m_columns) {
-                    if (!column.title.empty() && column.width > 0) {
-                        RectF text(x + 2, 2 + (h - 6 - textHeight) / 2, float(std::max(0, column.width - 4)),
-                                   textHeight);
-                        const auto clip = paint.Save();
-                        paint.SetClip(text);
-                        paint.DrawString(column.title.c_str(), -1, font.get(), text, &headerFormat, &ink);
-                        paint.Restore(clip);
-                        paint.DrawLine(&line, x + column.width - 1, 2.f, x + column.width - 1, h - 4);
+                for (int ci = 0; ci < static_cast<int>(m_columns.size()); ++ci) {
+                    const auto& column = m_columns[ci];
+                    if (column.width > 0) {
+                        const bool sorted = (ci == m_sortColumn);
+                        const float titlePad = sorted ? 16.f : 4.f;
+                        if (!column.title.empty()) {
+                            RectF text(x + 2, 2 + (h - 6 - textHeight) / 2,
+                                       float(std::max(0.f, float(column.width) - titlePad)), textHeight);
+                            const auto clip = paint.Save();
+                            paint.SetClip(text);
+                            paint.DrawString(column.title.c_str(), -1, font.get(), text, &headerFormat, &ink);
+                            paint.Restore(clip);
+                        }
+                        if (sorted && column.width >= 20) {
+                            const float cx = x + float(column.width) - 9.f;
+                            const float cy = h * 0.5f;
+                            PointF tri[3];
+                            if (m_sortAscending) {
+                                tri[0] = {cx, cy - 3.f};
+                                tri[1] = {cx - 3.5f, cy + 2.f};
+                                tri[2] = {cx + 3.5f, cy + 2.f};
+                            } else {
+                                tri[0] = {cx, cy + 3.f};
+                                tri[1] = {cx - 3.5f, cy - 2.f};
+                                tri[2] = {cx + 3.5f, cy - 2.f};
+                            }
+                            SolidBrush arrow{Color(0x96000000)};
+                            paint.SetSmoothingMode(SmoothingModeAntiAlias);
+                            paint.FillPolygon(&arrow, tri, 3);
+                        }
+                        if (!column.title.empty())
+                            paint.DrawLine(&line, x + column.width - 1, 2.f, x + column.width - 1, h - 4);
                     }
                     x += column.width;
                 }
@@ -238,6 +324,15 @@ namespace exui {
         }
         const auto rowsClip = g.Save();
         g.SetClip(m_viewport, CombineModeIntersect);
+        if (m_rows.empty() && !m_emptyText.empty()) {
+            StringFormat emptyFmt;
+            emptyFmt.SetAlignment(StringAlignmentCenter);
+            emptyFmt.SetLineAlignment(StringAlignmentCenter);
+            SolidBrush muted{Color(0xA0303840)};
+            RectF emptyRect(float(m_viewport.X + 8), float(m_viewport.Y + 8),
+                            float(std::max(0, m_viewport.Width - 16)), float(std::max(0, m_viewport.Height - 16)));
+            g.DrawString(m_emptyText.c_str(), -1, font.get(), emptyRect, &emptyFmt, &muted);
+        }
         const int rowHeight = GetRowHeight(), start = m_scrollY / rowHeight;
         for (int row = start; row < GetRowCount(); ++row) {
             const int y = m_viewport.Y + row * rowHeight - m_scrollY;
@@ -248,13 +343,24 @@ namespace exui {
                 SolidBrush brush{Color(fill)};
                 g.FillRectangle(&brush, 2, y, std::max(m_viewport.Width, m_contentWidth), rowHeight);
             }
-            ARGB color = selected && m_selectedText ? m_selectedText : hover && m_hoverText ? m_hoverText : m_textColor;
-            SolidBrush brush{Color(color)};
+            const ARGB baseRowColor = m_rowTextColors[row] ? m_rowTextColors[row] : m_textColor;
             int x = 2 - m_scrollX;
             for (int col = 0; col < static_cast<int>(m_columns.size()); ++col) {
                 const auto width = m_columns[col].width;
-                RectF text(static_cast<float>(x + 2), static_cast<float>(y), static_cast<float>(std::max(0, width - 4)),
-                           static_cast<float>(rowHeight));
+                int leftPad = 2;
+                if (col == 0 && m_rowIcons[row]) {
+                    const int iconSize = std::clamp(rowHeight - 4, 12, 18);
+                    const int iy = y + (rowHeight - iconSize) / 2;
+                    g.DrawImage(m_rowIcons[row].get(), Rect(x + 3, iy, iconSize, iconSize));
+                    leftPad = iconSize + 7;
+                }
+                const ARGB cellColor = m_cellTextColors[row][col] ? m_cellTextColors[row][col] : baseRowColor;
+                const ARGB color = selected && m_selectedText ? m_selectedText
+                        : hover && m_hoverText                ? m_hoverText
+                                                              : cellColor;
+                SolidBrush brush{Color(color)};
+                RectF text(static_cast<float>(x + leftPad), static_cast<float>(y),
+                           static_cast<float>(std::max(0, width - leftPad - 2)), static_cast<float>(rowHeight));
                 g.DrawString(m_rows[row][col].c_str(), -1, font.get(), text, &format, &brush);
                 x += width;
             }
@@ -272,32 +378,56 @@ namespace exui {
         const int row = (y - m_viewport.Y + m_scrollY) / GetRowHeight();
         return row < GetRowCount() ? row : -1;
     }
+    int ListView::HeaderColumnAt(int x, int y) const {
+        if (!m_headerVisible) return -1;
+        const int hh = GetHeaderHeight();
+        if (y < 2 || y >= 2 + hh || x < 2 || x >= GetWidth() - 2) return -1;
+        int edge = 2 - m_scrollX;
+        for (int i = 0; i < static_cast<int>(m_columns.size()); ++i) {
+            const int right = edge + m_columns[i].width;
+            if (x >= edge && x < right) return i;
+            edge = right;
+        }
+        return -1;
+    }
     void ListView::OnMouseLeave() {
         SetTooltipText(L"");
-        m_hoveredRow = -1;
-        Invalidate();
+        if (m_hoveredRow != -1 || m_hoveredCol != -1) {
+            m_hoveredRow = -1;
+            m_hoveredCol = -1;
+            Invalidate();
+        }
     }
     void ListView::OnMouseCancel() {
         Widget::OnMouseCancel();
         Invalidate();
     }
     bool ListView::OnMouseMove(int x, int y, UINT) {
-        Layout();
-        {
-            m_hoveredRow = RowAt(x, y);
-            // The whole cell text as a tooltip, even when it fits.
-            int column = -1, edge = 2 - m_scrollX;
+        const int nextRow = RowAt(x, y);
+        int nextCol = -1;
+        if (nextRow >= 0) {
+            int edge = 2 - m_scrollX;
             for (int i = 0; i < static_cast<int>(m_columns.size()); ++i) {
                 const int right = edge + m_columns[i].width;
                 if (x >= edge && x < right) {
-                    column = i;
+                    nextCol = i;
                     break;
                 }
                 edge = right;
             }
-            SetTooltipText(GetCellText(m_hoveredRow, column));
         }
-        Invalidate();
+        if (nextRow != m_hoveredRow || nextCol != m_hoveredCol) {
+            const bool rowChanged = (nextRow != m_hoveredRow);
+            m_hoveredRow = nextRow;
+            m_hoveredCol = nextCol;
+            SetTooltipText(GetCellText(m_hoveredRow, m_hoveredCol));
+            if (rowChanged) Invalidate();
+        }
+        if (OnHeaderClick && HeaderColumnAt(x, y) >= 0) {
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+        } else {
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        }
         return true;
     }
     std::vector<int> ListView::GetSelectedRows() const {
@@ -332,6 +462,12 @@ namespace exui {
     bool ListView::OnMouseDown(int x, int y, UINT button) {
         if ((button != VK_LBUTTON && button != VK_RBUTTON) || !IsEffectivelyEnabled()) return false;
         Layout();
+        if (button == VK_LBUTTON) {
+            if (const int col = HeaderColumnAt(x, y); col >= 0) {
+                if (OnHeaderClick) OnHeaderClick(col);
+                return true;
+            }
+        }
         const int row = RowAt(x, y);
         SelectRows(row, (GetKeyState(VK_CONTROL) & 0x8000) != 0, (GetKeyState(VK_SHIFT) & 0x8000) != 0,
                    button == VK_RBUTTON);
@@ -340,9 +476,29 @@ namespace exui {
         if (row >= 0 && OnSelectionChanged) OnSelectionChanged(row);
         return true;
     }
-    bool ListView::OnMouseUp(int, int, UINT button) {
-        if (button != VK_LBUTTON && button != VK_RBUTTON) return false;
+    bool ListView::OnMouseDoubleClick(int x, int y, UINT button) {
+        if (button != VK_LBUTTON || !IsEffectivelyEnabled()) return false;
+        Layout();
+        const int row = RowAt(x, y);
+        if (row < 0) return false;
+        SelectRows(row, false, false, false);
         Invalidate();
+        if (OnSelectionChanged) OnSelectionChanged(row);
+        if (OnDoubleClick) OnDoubleClick(row);
+        return true;
+    }
+    bool ListView::OnMouseUp(int x, int y, UINT button) {
+        if (button != VK_LBUTTON && button != VK_RBUTTON) return false;
+        if (button == VK_RBUTTON && OnRightClick) {
+            if (auto* window = GetWindow()) {
+                const int row = RowAt(x, y);
+                const POINT origin = GetWindowOrigin();
+                POINT p{window->ToPhysical(float(origin.x + x)), window->ToPhysical(float(origin.y + y))};
+                ClientToScreen(window->GetHwnd(), &p);
+                OnRightClick(row, p);
+            }
+            return true;
+        }
         return true;
     }
     bool ListView::OnMouseWheel(int delta, int, int) {
@@ -355,6 +511,19 @@ namespace exui {
     bool ListView::OnKeyDown(UINT vk, UINT) {
         const int count = GetRowCount();
         if (!count) return false;
+        const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        if (ctrl && vk == 'A' && !m_singleSelection) {
+            std::fill(m_rowStates.begin(), m_rowStates.end(), uint8_t(1));
+            if (m_selectedRow < 0) m_selectedRow = 0;
+            m_anchorRow = 0;
+            Invalidate();
+            if (OnSelectionChanged) OnSelectionChanged(m_selectedRow);
+            return true;
+        }
+        if (vk == VK_RETURN && m_selectedRow >= 0 && OnDoubleClick) {
+            OnDoubleClick(m_selectedRow);
+            return true;
+        }
         Layout();
         const int page = std::max(1, m_viewport.Height / GetRowHeight());
         const int current = m_selectedRow;

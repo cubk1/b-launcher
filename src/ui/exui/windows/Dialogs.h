@@ -6,8 +6,11 @@
 #include "ui/exui/Window.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
+
+struct Pixels;
 
 namespace exui {
     class ListView;
@@ -29,7 +32,7 @@ namespace ForgottenMelody {
     // Creates a window with the 2014 dialog skin, preserving its background mode.
     // Uses the same background opacity as LiveForm.
     bool createDialog(exui::Window& window, HWND parent, const std::wstring& title, int width, int height,
-                      uint32_t captionMask = exui::CaptionButtonMask::Close);
+                      uint32_t captionMask = exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close);
     // Shows window, focused on focus if given, and returns once it is closed. Other windows stay enabled, but their
     // input is dropped meanwhile.
     void runModal(exui::Window& window, exui::Widget* focus = nullptr);
@@ -40,6 +43,9 @@ namespace ForgottenMelody {
     // a problem to show, or nothing to close the strip.
     void askName(HWND parent, const std::wstring& title, const std::wstring& prompt, const std::wstring& name,
                  const std::function<std::wstring(const std::wstring&)>& save);
+
+    // Converts an RGBA Pixels buffer into a premultiplied 32bpp GDI+ Bitmap.
+    std::shared_ptr<Gdiplus::Bitmap> bitmapFromPixels(const Pixels& pixels);
 
     // The UTF-8 text of an edit box without the spaces around it.
     std::string trimmed(const std::wstring& text);

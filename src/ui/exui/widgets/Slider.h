@@ -7,6 +7,7 @@ namespace exui {
     // Keyboard and focused wheel changes commit immediately. SetPosition is silent.
     class Slider : public Widget {
     public:
+        EXUI_WIDGET_TYPE(Slider, Widget)
         Slider();
         void SetRange(int minimum, int maximum);
         void SetPosition(int value);

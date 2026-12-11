@@ -46,6 +46,14 @@ namespace exui {
         bool IsMultiline() const noexcept {
             return m_buffer.IsMultiline();
         }
+        void SetWordWrap(bool value);
+        bool IsWordWrap() const noexcept {
+            return m_wordWrap;
+        }
+        void SetPlaceholder(std::wstring text);
+        const std::wstring& GetPlaceholder() const noexcept {
+            return m_placeholder;
+        }
         void SetInputMode(EditInputMode mode);
         EditInputMode GetInputMode() const noexcept {
             return m_passwordMode   ? EditInputMode::Password
@@ -112,6 +120,7 @@ namespace exui {
 
     protected:
         void OnWindowChanged() override;
+        void OnBoundsChanged() override;
         void OnTimer() override;
 
     private:
@@ -120,6 +129,9 @@ namespace exui {
         }
         // Applies a buffer edit: syncs the caption, scrolls to the caret, notifies.
         bool Commit(bool changed);
+        void InvalidateLayout() noexcept;
+        std::vector<TextBuffer::Line> VisualLines(Gdiplus::Graphics& g, float wrapWidth) const;
+        size_t VisualLineIndexOf(const std::vector<TextBuffer::Line>& lines, size_t offset) const;
         float TextExtent(Gdiplus::Graphics&, std::wstring_view) const;
         // The font's line spacing in whole pixels: the caret height and the multiline pitch.
         float GlyphHeight(Gdiplus::Graphics&) const;
@@ -139,7 +151,13 @@ namespace exui {
         bool WriteClipboardText(std::wstring_view text) const;
 
         TextBuffer m_buffer;
-        bool m_passwordMode = false, m_readOnly = false;
+        std::wstring m_placeholder;
+        bool m_passwordMode = false, m_readOnly = false, m_wordWrap = false;
+        bool m_hBarVisible = false, m_vBarVisible = false;
+        mutable bool m_scrollLayoutDirty = true;
+        mutable bool m_visualLinesDirty = true;
+        mutable float m_visualWrapWidth = -1.f;
+        mutable std::vector<TextBuffer::Line> m_visualLines;
         EditInputMode m_characterMode = EditInputMode::Text;
         int m_borderStyle = 3;
         Gdiplus::ARGB m_background = 0xA0FFFFFF, m_border = 0x50000000;

@@ -46,7 +46,8 @@ namespace exui {
         float thumb = 0;
         if (m_maxPos > m_minPos && track > 0) {
             const double range = double(m_maxPos) - m_minPos;
-            thumb = std::max(30.f, float(int(track * track / (range + track))));
+            const float minThumb = std::min(30.f, track);
+            thumb = std::clamp(float(int(track * track / (range + track))), minThumb, track);
         }
         float position = 10;
         if (m_maxPos > m_minPos)
@@ -141,7 +142,7 @@ namespace exui {
         return true;
     }
 
-    // An arrow steps at once, then repeats every 60 ms while held. The track does nothing.
+    // Arrows step by line; clicking the track pages toward the pointer while held.
     bool ScrollBar::OnMouseDown(int x, int y, UINT button) {
         if (button != VK_LBUTTON) return false;
         const Part part = HitPart(x, y);
@@ -152,6 +153,13 @@ namespace exui {
         } else if (part == Decrement || part == Increment) {
             StepArrow();
             StartTimer(60);
+        } else if (part == Track) {
+            const auto geo = GetGeometry();
+            m_trackClickCoord = m_vertical ? y : x;
+            const float thumbStart = m_vertical ? geo.thumb.Y : geo.thumb.X;
+            m_trackDirection = m_trackClickCoord < thumbStart ? -1 : 1;
+            StepPage();
+            StartTimer(120);
         }
         return part != None;
     }
@@ -159,19 +167,43 @@ namespace exui {
     bool ScrollBar::OnMouseUp(int x, int y, UINT button) {
         if (button != VK_LBUTTON) return false;
         StopTimer();
+        m_trackDirection = 0;
         SetParts(Contains(x, y) ? HitPart(x, y) : None, None, Contains(x, y));
         return true;
     }
 
+    bool ScrollBar::OnMouseWheel(int delta, int, int) {
+        if (m_maxPos <= m_minPos) return false;
+        const int step = std::max(m_lineStep, m_pageSize / 6);
+        ScrollBy(delta > 0 ? -step : step);
+        return true;
+    }
+
     void ScrollBar::OnTimer() {
-        if (m_pressedPart != Decrement && m_pressedPart != Increment)
-            StopTimer();
-        else
+        if (m_pressedPart == Decrement || m_pressedPart == Increment)
             StepArrow();
+        else if (m_pressedPart == Track && m_trackDirection != 0)
+            StepPage();
+        else
+            StopTimer();
     }
 
     void ScrollBar::StepArrow() {
         ScrollBy(m_pressedPart == Decrement ? -m_lineStep : m_lineStep);
+        if (m_pos <= m_minPos || m_pos >= m_maxPos) StopTimer();
+    }
+
+    void ScrollBar::StepPage() {
+        const auto geo = GetGeometry();
+        const float thumbStart = m_vertical ? geo.thumb.Y : geo.thumb.X;
+        const float thumbEnd = thumbStart + (m_vertical ? geo.thumb.Height : geo.thumb.Width);
+        if ((m_trackDirection < 0 && m_trackClickCoord >= thumbStart) ||
+            (m_trackDirection > 0 && m_trackClickCoord <= thumbEnd)) {
+            StopTimer();
+            return;
+        }
+        const int pageStep = std::max(m_lineStep, m_pageSize - m_lineStep);
+        ScrollBy(m_trackDirection * pageStep);
         if (m_pos <= m_minPos || m_pos >= m_maxPos) StopTimer();
     }
 

@@ -29,15 +29,17 @@ namespace exui {
             };
         }
 
-        static int HeightFor(size_t count) {
-            return count == 0 || count >= 7 ? 130 : int(count) * RowHeight + 2 * Padding;
+        static int HeightFor(size_t count, int maxHeight = 260) {
+            if (count == 0) return 130;
+            const int natural = int(count) * RowHeight + 2 * Padding;
+            return std::min(natural, std::max(RowHeight + 2 * Padding, maxHeight));
         }
 
         // Takes a snapshot of the items and starts at the selected one.
-        void Reset(std::vector<std::wstring> items, int selected, int width) {
+        void Reset(std::vector<std::wstring> items, int selected, int width, int maxHeight = 260) {
             m_items = std::move(items);
             m_scroll = 0;
-            SetBounds(0, 0, width, HeightFor(m_items.size()));
+            SetBounds(0, 0, width, HeightFor(m_items.size(), maxHeight));
             Layout();
             MoveHighlight(selected);
         }
@@ -241,8 +243,9 @@ namespace exui {
             g.DrawImage(arrows, GetArrowBounds(), src.X, src.Y, src.Width, src.Height, UnitPixel);
         }
         const auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        const float y = (GetHeight() - font->GetHeight(&g) - 3) / 2 + 2;
-        const RectF rect(4, y, float(std::max(0, GetWidth() - 24)), float(std::max(0, GetHeight() - 8)));
+        const float fontHeight = font ? font->GetHeight(&g) : 14.f;
+        const float y = std::floor((float(GetHeight()) - fontHeight) * 0.5f + 0.5f);
+        const RectF rect(5.f, y, float(std::max(0, GetWidth() - 25)), std::max(fontHeight + 2.f, float(GetHeight() - 4)));
         StringFormat format;
         format.SetFormatFlags(StringFormatFlagsNoWrap);
         format.SetTrimming(StringTrimmingEllipsisCharacter);
@@ -252,7 +255,7 @@ namespace exui {
     }
 
     void ComboBox::PaintDropdown(Graphics& g) {
-        if (!IsDropped()) m_list->Reset(m_items, m_selectedIndex, GetWidth());
+        if (!IsDropped()) m_list->Reset(m_items, m_selectedIndex, GetWidth(), 130);
         m_list->OnPaint(g);
         if (auto& bar = m_list->Bar(); bar.IsVisible()) {
             const auto saved = g.Save();
@@ -266,16 +269,50 @@ namespace exui {
         auto* window = GetWindow();
         if (IsDropped() || !IsEffectivelyEnabled() || !window) return false;
         m_pendingSelection = -1;
-        m_list->Reset(m_items, m_selectedIndex, GetWidth());
         const POINT origin = GetWindowOrigin();
-        const int width = window->ToPhysical(float(GetWidth())),
-                  height = window->ToPhysical(float(m_list->GetHeight()));
         POINT p{window->ToPhysical(float(origin.x)), window->ToPhysical(float(origin.y + GetHeight()))};
         ClientToScreen(window->GetHwnd(), &p);
         MONITORINFO monitor{sizeof(monitor)};
-        if (GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &monitor) &&
-            p.y + height > monitor.rcWork.bottom)
-            p.y -= window->ToPhysical(float(GetHeight())) + height;
+        const bool hasMonitor = GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &monitor) != 0;
+        int maxDropLogicalH = 260;
+        int dropLogicalW = GetWidth();
+        // Expand dropdown width modestly when items exceed a narrow combo box.
+        if (!m_items.empty()) {
+            Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+            Graphics mg(&scratch);
+            mg.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+            if (const auto font = widget_detail::MakeFont(*this, m_fontStyle)) {
+                StringFormat fmt(StringFormatFlagsNoWrap);
+                fmt.SetTrimming(StringTrimmingNone);
+                float widest = 0.f;
+                for (const auto& item : m_items) {
+                    if (item.empty()) continue;
+                    RectF measured;
+                    if (mg.MeasureString(item.c_str(), -1, font.get(), PointF(0, 0), &fmt, &measured) == Ok)
+                        widest = std::max(widest, measured.Width);
+                }
+                const int needed = int(std::ceil(widest)) + 26;
+                dropLogicalW = std::clamp(needed, GetWidth(), std::max(GetWidth(), 440));
+            }
+        }
+        if (hasMonitor) {
+            const float scale = std::max(0.5f, window->GetScale());
+            const int below = int(std::floor((monitor.rcWork.bottom - p.y) / scale));
+            const int above = int(std::floor((p.y - window->ToPhysical(float(GetHeight())) - monitor.rcWork.top) / scale));
+            const int available = std::max(below, above);
+            if (available > 0) maxDropLogicalH = std::min(maxDropLogicalH, std::max(RowHeight + 2 * Padding, available - 8));
+            const int maxW = int(std::floor((monitor.rcWork.right - monitor.rcWork.left) / scale)) - 16;
+            if (maxW > 0) dropLogicalW = std::min(dropLogicalW, std::max(GetWidth(), maxW));
+        }
+        m_list->Reset(m_items, m_selectedIndex, dropLogicalW, maxDropLogicalH);
+        const int width = window->ToPhysical(float(dropLogicalW)),
+                  height = window->ToPhysical(float(m_list->GetHeight()));
+        if (hasMonitor) {
+            if (p.y + height > monitor.rcWork.bottom)
+                p.y = std::max<LONG>(monitor.rcWork.top, p.y - window->ToPhysical(float(GetHeight())) - height);
+            if (p.x + width > monitor.rcWork.right)
+                p.x = std::max<LONG>(monitor.rcWork.left, monitor.rcWork.right - width);
+        }
         const std::weak_ptr<char> lifetime = m_lifetime;
         const bool opened = m_popup.Open(window->GetHwnd(), {p.x, p.y, p.x + width, p.y + height}, m_list);
         if (lifetime.expired()) return false;

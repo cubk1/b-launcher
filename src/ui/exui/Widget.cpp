@@ -66,6 +66,7 @@ namespace exui {
         if (EqualRect(&bounds, &m_bounds)) return;
         FinishTransition();
         m_bounds = bounds;
+        OnBoundsChanged();
         Invalidate();
     }
 
