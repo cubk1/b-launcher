@@ -13,7 +13,10 @@
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/widgets/ScrollPanel.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace ForgottenMelody {
@@ -34,22 +37,30 @@ namespace ForgottenMelody {
             explicit NameDialog(std::function<std::wstring(const std::wstring&)> onSave) : save(std::move(onSave)) {}
 
             bool create(HWND parent, const std::wstring& title, const std::wstring& prompt, const std::wstring& name) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {PROMPT, exui::ControlKind::Label, {15, 15, 80, 25}},
-                        {NAME, exui::ControlKind::Edit, {105, 15, 100, 25}},
-                        {SAVE, exui::ControlKind::Button, {215, 15, 70, 25}, L"保存"},
-                        {CANCEL, exui::ControlKind::Button, {290, 15, 70, 25}, L"取消"},
+                const int promptWidth = measurePromptWidth(prompt);
+                const int extra = promptWidth - 80;
+                const exui::ControlSpec controls[] = {
+                        {PROMPT, exui::ControlKind::Label, {15, 15, promptWidth, 25}},
+                        {NAME, exui::ControlKind::Edit, {105 + extra, 15, 100, 25}},
+                        {SAVE, exui::ControlKind::Button, {215 + extra, 15, 70, 25}},
+                        {CANCEL, exui::ControlKind::Button, {290 + extra, 15, 70, 25}},
                 };
-                if (!createDialog(*this, parent, title, 375, 58, 0)) {
+                if (!createDialog(*this, parent, title, 375 + extra, 58, 0)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 SetText(PROMPT, prompt);
                 SetText(NAME, name);
+                applyLanguage();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                InvalidateBackground();
+            }
+
             LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
                 if (msg == WM_KEYDOWN && wp == VK_RETURN) {
                     commit();
@@ -72,6 +83,29 @@ namespace ForgottenMelody {
 
         private:
             std::function<std::wstring(const std::wstring&)> save;
+
+            static int measurePromptWidth(const std::wstring& prompt) {
+                int width = 80;
+                if (prompt.empty() || !exui::DefaultFont()) {
+                    return width;
+                }
+                Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+                Gdiplus::Graphics g(&scratch);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+                Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
+                format.SetTrimming(Gdiplus::StringTrimmingNone);
+                Gdiplus::RectF measured;
+                if (g.MeasureString(prompt.c_str(), static_cast<INT>(prompt.size()), exui::DefaultFont(),
+                                    Gdiplus::PointF(0, 0), &format, &measured) == Gdiplus::Ok) {
+                    width = std::clamp(static_cast<int>(std::ceil(measured.Width)) + 8, 80, 180);
+                }
+                return width;
+            }
+
+            void applyLanguage() {
+                UpdateText(SAVE, I18n::trw("ui.exui.dialog.save"));
+                UpdateText(CANCEL, I18n::trw("common.cancel"));
+            }
 
             void commit() {
                 std::wstring problem = save(Text(NAME));
@@ -209,6 +243,7 @@ namespace ForgottenMelody {
         SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade, false);
         sections = std::move(list);
         subject = title;
+        customDone = frame.done;
         footerButtonWidth = frame.doneWidth;
 
         const int height = frame.bottom - frame.top;
@@ -226,13 +261,14 @@ namespace ForgottenMelody {
         }
         // Where 打开下载 was, but the size of the other buttons: in line with the backing's right edge, halfway down
         // the strip between the backing and the frame's line.
+        const std::wstring doneCaption = customDone.empty() ? I18n::trw("common.close_action") : customDone;
         auto done = std::make_shared<exui::Button>(
                 right - frame.doneWidth, frame.bottom + (frame.height - 7 - frame.bottom - frame.doneHeight) / 2,
-                frame.doneWidth, frame.doneHeight, frame.done);
-        done->SetFont(L"宋体", 12.0f);
+                frame.doneWidth, frame.doneHeight, doneCaption);
+        done->SetFont(L"", 12.0f);
         AddControl(DONE, done);
         auto banner = std::make_shared<exui::Label>(25, (frame.top - 50) / 2, 600, 50, std::wstring(), 0xFEFFFFFF);
-        banner->SetFont(L"微软雅黑", 22, Gdiplus::FontStyleBold);
+        banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
         banner->SetAutoGlowColor();
         AddControl(TITLE, banner);
         // Where 下载中心 had its web page: a backing in the look of the list, so that the skin's blocks stay behind
@@ -320,12 +356,18 @@ namespace ForgottenMelody {
             sections[i].name = sectionLabels[i].first;
             sections[i].group = sectionLabels[i].second;
         }
-        UpdateText(DONE, doneCaption);
+        customDone = doneCaption;
+        UpdateText(DONE, customDone.empty() ? I18n::trw("common.close_action") : customDone);
+        if (auto* banner = FindControl(TITLE)) {
+            banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
+        }
+        shownRows.clear();
         if (currentSection >= 0 && currentSection < (int) sections.size()) {
             UpdateText(TITLE,
                        subject.empty() ? sections[currentSection].name : subject + L" - " + sections[currentSection].name);
             listSections(currentSection);
         }
+        InvalidateBackground();
     }
 
     void SectionedForm::setFooterActions(std::vector<exui::Layout> actions) {
@@ -392,6 +434,20 @@ namespace ForgottenMelody {
         if (id == DONE) {
             CloseWindow();
         }
+    }
+
+    void SectionedForm::OnLanguageChanged() {
+        if (customDone.empty()) {
+            UpdateText(DONE, I18n::trw("common.close_action"));
+        }
+        if (auto* banner = FindControl(TITLE)) {
+            banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
+        }
+        shownRows.clear();
+        if (currentSection >= 0 && currentSection < (int) sections.size()) {
+            listSections(currentSection);
+        }
+        InvalidateBackground();
     }
 
     bool LiveForm::fill(exui::ListView& list, Rows& shown, Rows rows) {

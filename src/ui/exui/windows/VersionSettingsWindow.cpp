@@ -14,6 +14,7 @@
 #include "app/system/Platform.h"
 #include "ui/exui/widgets/ComboBox.h"
 #include "ui/exui/widgets/EditBox.h"
+#include "ui/exui/widgets/Label.h"
 #include "ui/exui/widgets/ScrollPanel.h"
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/KeyBindPanel.h"
@@ -28,6 +29,8 @@
 #include <core/base/strings.hpp>
 #include <core/auth/yggdrasil.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -148,88 +151,110 @@ namespace ForgottenMelody {
             return index == 0 ? std::nullopt : std::optional<bool>(index == 1);
         }
 
-        // The frame of the settings without the list of sections: one page, as the default interface has it.
-        const SectionedForm::Frame FRAME = {
-                .width = 620, .height = 480, .top = 60, .bottom = 425, .listWidth = 0, .done = L"完成"};
-        // Controls declare their roles here; the grouped layout supplies their bounds.
-        const exui::ControlSpec CONTROLS[] = {
-                // 管理
-                {MANAGE_GROUP, ControlKind::Group, {}, L"管理"},
-                {MODS, ControlKind::Button, {}, L"模组管理"},
-                {LOADERS, ControlKind::Button, {}, L"修改加载器"},
-                {EXPORT, ControlKind::Button, {}, L"导出整合包"},
-                {SHORTCUT, ControlKind::Button, {}, L"生成快捷方式"},
-                {SCREENSHOTS, ControlKind::Button, {}, L"截图管理"},
-                {KEYS, ControlKind::Button, {}, L"按键绑定"},
-                // 游戏
-                {GAME_GROUP, ControlKind::Group, {}, L"游戏"},
-                {DIR_LABEL, ControlKind::Label, {}, L"游戏目录"},
-                {DIR, ControlKind::Combo, {}},
-                {JAVA_LABEL, ControlKind::Label, {}, L"Java"},
-                {JAVA, ControlKind::Combo, {}},
-                {VISIBILITY_LABEL, ControlKind::Label, {}, L"启动器可见性"},
-                {VISIBILITY, ControlKind::Combo, {}},
-                {PRIORITY_LABEL, ControlKind::Label, {}, L"进程优先级"},
-                {PRIORITY, ControlKind::Combo, {}},
-                {LOGS_LABEL, ControlKind::Label, {}, L"显示游戏日志"},
-                {LOGS, ControlKind::Combo, {}},
-                {PATCH_LABEL, ControlKind::Label, {}, L"启动器补丁"},
-                {PATCH, ControlKind::Combo, {}},
-                {OPTIONS_LABEL, ControlKind::Label, {}, L"游戏设置文件"},
-                {OPTIONS, ControlKind::Edit, {}},
-                {GAME_OPTIONS_GROUP, ControlKind::Group, {}, L"游戏选项"},
-                // 内存
-                {MEMORY_GROUP, ControlKind::Group, {}, L"内存"},
-                {AUTO_MEMORY, ControlKind::Check, {}, L"自动分配"},
-                {MAX_LABEL, ControlKind::Label, {}, L"最大内存"},
-                {MAX, ControlKind::Edit, {}},
-                {MAX_UNIT, ControlKind::Label, {}, L"MB"},
-                {MAX_HINT, ControlKind::Label, {}},
-                // 窗口
-                {WINDOW_GROUP, ControlKind::Group, {}, L"窗口"},
-                {SIZE_LABEL, ControlKind::Label, {}, L"窗口大小"},
-                {WIDTH, ControlKind::Edit, {}},
-                {TIMES, ControlKind::Label, {}, L"×"},
-                {HEIGHT, ControlKind::Edit, {}},
-                {SIZE_HINT, ControlKind::Label, {}, L"留空则使用游戏默认的大小"},
-                {FULLSCREEN, ControlKind::Check, {}, L"全屏启动"},
-                // 服务器
-                {SERVER_GROUP, ControlKind::Group, {}, L"服务器"},
-                {LOGIN_LABEL, ControlKind::Label, {}, L"登录方式"},
-                {LOGIN, ControlKind::Combo, {}},
-                {AUTH_LABEL, ControlKind::Label, {}},
-                {AUTH, ControlKind::Edit, {}},
-                {AUTH_PRESET, ControlKind::Button, {}},
-                {JOIN_LABEL, ControlKind::Label, {}, L"自动加入服务器"},
-                {JOIN, ControlKind::Edit, {}},
-                // 其他
-                {OTHER_GROUP, ControlKind::Group, {}, L"其他"},
-                {NOTES_LABEL, ControlKind::Label, {}, L"备注"},
-                {NOTES, ControlKind::Edit, {}},
-                // 高级设置
-                {COMMANDS_GROUP, ControlKind::Group, {}, L"自定义命令"},
-                {GAME_ARGS_LABEL, ControlKind::Label, {}, L"游戏参数"},
-                {GAME_ARGS, ControlKind::Edit, {}},
-                {PRE_LAUNCH_LABEL, ControlKind::Label, {}, L"启动前命令"},
-                {PRE_LAUNCH, ControlKind::Edit, {}},
-                {WRAPPER_LABEL, ControlKind::Label, {}, L"包装命令"},
-                {WRAPPER, ControlKind::Edit, {}},
-                {POST_EXIT_LABEL, ControlKind::Label, {}, L"退出后命令"},
-                {POST_EXIT, ControlKind::Edit, {}},
-                {JVM_GROUP, ControlKind::Group, {}, L"Java 虚拟机"},
-                {JVM_LABEL, ControlKind::Label, {}, L"JVM 参数"},
-                {JVM, ControlKind::Edit, {}},
-                {MAIN_CLASS_LABEL, ControlKind::Label, {}, L"主类"},
-                {MAIN_CLASS, ControlKind::Edit, {}},
-                {MIN_LABEL, ControlKind::Label, {}, L"最小内存"},
-                {MIN, ControlKind::Edit, {}},
-                {MIN_UNIT, ControlKind::Label, {}, L"MB"},
-                {ENVIRONMENT_LABEL, ControlKind::Label, {}, L"环境变量"},
-                {ENVIRONMENT, ControlKind::Edit, {}},
-                {COMPATIBILITY_GROUP, ControlKind::Group, {}, L"兼容性"},
-                {NO_DEFAULT_JVM_ARGS, ControlKind::Check, {}, L"不添加默认 JVM 参数"},
-                {NO_INTEGRITY_CHECK, ControlKind::Check, {}, L"不检查游戏完整性"},
+        struct FieldSpec {
+            uint32_t id;
+            ControlKind kind;
+            I18n::key_id caption = {};
         };
+
+        // Controls declare their roles and translation keys here; the grouped layout supplies their bounds.
+        constexpr FieldSpec FIELDS[] = {
+                // Manage
+                {MANAGE_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_manage")},
+                {MODS, ControlKind::Button, I18n::key("ui.instances.page.mods")},
+                {LOADERS, ControlKind::Button, I18n::key("ui.instances.page.edit_loaders")},
+                {EXPORT, ControlKind::Button, I18n::key("system.platform.dialog.export_modpack")},
+                {SHORTCUT, ControlKind::Button, I18n::key("ui.instances.shortcut.title")},
+                {SCREENSHOTS, ControlKind::Button, I18n::key("ui.instances.page.screenshots")},
+                {KEYS, ControlKind::Button, I18n::key("system.features.section_keys")},
+                // Game
+                {GAME_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_game")},
+                {DIR_LABEL, ControlKind::Label, I18n::key("ui.instances.page.game_dir")},
+                {DIR, ControlKind::Combo},
+                {JAVA_LABEL, ControlKind::Label},
+                {JAVA, ControlKind::Combo},
+                {VISIBILITY_LABEL, ControlKind::Label, I18n::key("ui.instances.page.launcher_visibility")},
+                {VISIBILITY, ControlKind::Combo},
+                {PRIORITY_LABEL, ControlKind::Label, I18n::key("ui.instances.page.process_priority")},
+                {PRIORITY, ControlKind::Combo},
+                {LOGS_LABEL, ControlKind::Label, I18n::key("ui.instances.page.show_game_log")},
+                {LOGS, ControlKind::Combo},
+                {PATCH_LABEL, ControlKind::Label, I18n::key("ui.instances.page.launcher_patch")},
+                {PATCH, ControlKind::Combo},
+                {OPTIONS_LABEL, ControlKind::Label, I18n::key("ui.instances.page.options_file")},
+                {OPTIONS, ControlKind::Edit},
+                {GAME_OPTIONS_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_game_options")},
+                // Memory
+                {MEMORY_GROUP, ControlKind::Group, I18n::key("launch.crash.detail.memory")},
+                {AUTO_MEMORY, ControlKind::Check, I18n::key("ui.instances.page.auto_memory")},
+                {MAX_LABEL, ControlKind::Label, I18n::key("ui.instances.page.max_memory")},
+                {MAX, ControlKind::Edit},
+                {MAX_UNIT, ControlKind::Label},
+                {MAX_HINT, ControlKind::Label},
+                // Window
+                {WINDOW_GROUP, ControlKind::Group, I18n::key("system.features.section_window")},
+                {SIZE_LABEL, ControlKind::Label, I18n::key("ui.instances.page.window_size")},
+                {WIDTH, ControlKind::Edit},
+                {TIMES, ControlKind::Label},
+                {HEIGHT, ControlKind::Edit},
+                {SIZE_HINT, ControlKind::Label, I18n::key("ui.exui.version.window_size_hint")},
+                {FULLSCREEN, ControlKind::Check, I18n::key("ui.instances.page.fullscreen")},
+                // Server
+                {SERVER_GROUP, ControlKind::Group, I18n::key("ui.settings.server.tab_server")},
+                {LOGIN_LABEL, ControlKind::Label, I18n::key("ui.instances.page.login_method")},
+                {LOGIN, ControlKind::Combo},
+                {AUTH_LABEL, ControlKind::Label},
+                {AUTH, ControlKind::Edit},
+                {AUTH_PRESET, ControlKind::Button},
+                {JOIN_LABEL, ControlKind::Label, I18n::key("ui.instances.page.auto_join_server")},
+                {JOIN, ControlKind::Edit},
+                // Other
+                {OTHER_GROUP, ControlKind::Group, I18n::key("launch.keys.group.other")},
+                {NOTES_LABEL, ControlKind::Label, I18n::key("ui.instances.page.notes")},
+                {NOTES, ControlKind::Edit},
+                // Advanced
+                {COMMANDS_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_commands")},
+                {GAME_ARGS_LABEL, ControlKind::Label, I18n::key("ui.instances.page.game_args")},
+                {GAME_ARGS, ControlKind::Edit},
+                {PRE_LAUNCH_LABEL, ControlKind::Label, I18n::key("ui.instances.page.pre_launch")},
+                {PRE_LAUNCH, ControlKind::Edit},
+                {WRAPPER_LABEL, ControlKind::Label, I18n::key("ui.instances.page.wrapper")},
+                {WRAPPER, ControlKind::Edit},
+                {POST_EXIT_LABEL, ControlKind::Label, I18n::key("ui.instances.page.post_exit")},
+                {POST_EXIT, ControlKind::Edit},
+                {JVM_GROUP, ControlKind::Group, I18n::key("ui.instances.page.section_jvm")},
+                {JVM_LABEL, ControlKind::Label, I18n::key("ui.instances.page.jvm_args")},
+                {JVM, ControlKind::Edit},
+                {MAIN_CLASS_LABEL, ControlKind::Label, I18n::key("ui.instances.page.main_class")},
+                {MAIN_CLASS, ControlKind::Edit},
+                {MIN_LABEL, ControlKind::Label, I18n::key("ui.instances.page.min_memory")},
+                {MIN, ControlKind::Edit},
+                {MIN_UNIT, ControlKind::Label},
+                {ENVIRONMENT_LABEL, ControlKind::Label, I18n::key("ui.instances.page.env_vars")},
+                {ENVIRONMENT, ControlKind::Edit},
+                {COMPATIBILITY_GROUP, ControlKind::Group, I18n::key("ui.downloads.project.compatibility")},
+                {NO_DEFAULT_JVM_ARGS, ControlKind::Check, I18n::key("ui.instances.page.no_default_jvm_args")},
+                {NO_INTEGRITY_CHECK, ControlKind::Check, I18n::key("ui.instances.page.skip_integrity")},
+        };
+
+        constexpr uint32_t FORM_LABELS[] = {
+                DIR_LABEL,       JAVA_LABEL,       VISIBILITY_LABEL, PRIORITY_LABEL,    LOGS_LABEL,
+                PATCH_LABEL,     OPTIONS_LABEL,    MAX_LABEL,        SIZE_LABEL,        LOGIN_LABEL,
+                JOIN_LABEL,      NOTES_LABEL,      GAME_ARGS_LABEL,  PRE_LAUNCH_LABEL,  WRAPPER_LABEL,
+                POST_EXIT_LABEL, JVM_LABEL,        MAIN_CLASS_LABEL, MIN_LABEL,         ENVIRONMENT_LABEL,
+        };
+
+        int measureTextWidth(const exui::Widget& widget, const std::wstring& text) {
+            if (text.empty()) return 0;
+            Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+            Gdiplus::Graphics g(&scratch);
+            auto font = exui::widget_detail::MakeFont(widget, widget.GetFontStyle());
+            if (!font) return 0;
+            Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
+            format.SetTrimming(Gdiplus::StringTrimmingNone);
+            return (int) std::ceil(exui::widget_detail::MeasureText(
+                    g, text, *font, Gdiplus::RectF(0, 0, 10000, 100), format).Width);
+        }
 
         // The version settings of the default interface on one page that scrolls, in the frame of the settings.
         // Every change applies at once.
@@ -239,8 +264,18 @@ namespace ForgottenMelody {
 
             bool create(HWND parent) {
                 const Instances::Entry* entry = Instances::find(key);
-                if (entry == nullptr ||
-                    !createFrame(parent, L"实例设置", Platform::widen(entry->info.id), {{L"实例设置", PAGE}}, FRAME)) {
+                if (entry == nullptr) {
+                    return false;
+                }
+                SectionedForm::Frame frame;
+                frame.width = 640;
+                frame.height = 480;
+                frame.top = 60;
+                frame.bottom = 425;
+                frame.listWidth = 0;
+                frame.done = I18n::trw("instances.installer.detail_done");
+                std::wstring title = I18n::trw("ui.shell.instance.settings");
+                if (!createFrame(parent, title, Platform::widen(entry->info.id), {{title, PAGE}}, frame)) {
                     return false;
                 }
                 const RECT backing = FindControl(PAGE)->GetBounds();
@@ -249,19 +284,34 @@ namespace ForgottenMelody {
                 page = scroll.get();
                 AddControl(SCROLL, scroll);
                 MoveInto(PAGE, {SCROLL});
-                AddControls(CONTROLS);
-                gameOptions = &static_cast<GameOptionsPanel&>(AddControl(GAME_OPTIONS_PANEL, std::make_shared<GameOptionsPanel>()));
-                for (const exui::ControlSpec& spec : CONTROLS) {
+                for (const FieldSpec& spec : FIELDS) {
+                    AddControl({spec.id, spec.kind, {}, L""});
+                }
+                SetText(JAVA_LABEL, L"Java");
+                SetText(MAX_UNIT, L"MB");
+                SetText(MIN_UNIT, L"MB");
+                SetText(TIMES, L"×");
+                Control<exui::Label>(MAX_HINT).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+                Control<exui::Label>(SIZE_HINT).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+                gameOptions = &static_cast<GameOptionsPanel&>(
+                        AddControl(GAME_OPTIONS_PANEL, std::make_shared<GameOptionsPanel>()));
+                for (const FieldSpec& spec : FIELDS) {
                     MoveInto(page->GetContent(), {spec.id});
                 }
                 MoveInto(page->GetContent(), {GAME_OPTIONS_PANEL});
                 fill(*entry);
+                applyLanguage();
                 showSection(0);
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+            }
+
             void refresh() override {
                 const Instances::Entry* entry = Instances::find(key);
                 if (entry == nullptr) {
@@ -271,12 +321,17 @@ namespace ForgottenMelody {
                 const Settings& settings = entry->info.settings;
                 const bool loadersLocked = entry->info.loader_edit_locked;
                 FindControl(LOADERS)->SetEnabled(!loadersLocked);
-                UpdateText(LOADERS, loadersLocked ? L"修改加载器（已锁定）" : L"修改加载器");
+                UpdateText(LOADERS,
+                           loadersLocked
+                                   ? I18n::trwf("common.paren_note", I18n::tr("ui.instances.page.edit_loaders"),
+                                                I18n::tr("ui.settings.launcher.locked"))
+                                   : I18n::trw("ui.instances.page.edit_loaders"));
                 bool automatic = settings.max_memory_mb == 0;
                 FindControl(MAX)->SetEnabled(!automatic);
                 FindControl(OPTIONS)->SetEnabled(Patches::enabled(settings.patch));
-                std::wstring hint = automatic ? L"自动分配时为 " + std::to_wstring(automaticMemory()) + L" MB" : L"";
+                std::wstring hint = automatic ? I18n::trwf("ui.exui.version.auto_memory_hint", automaticMemory()) : L"";
                 UpdateText(MAX_HINT, hint);
+                FindControl(MAX_HINT)->SetTooltipText(hint);
                 bool server = settings.login == "yggdrasil" || settings.login == "nide8";
                 bool nide8 = settings.login == "nide8";
                 bool own = GameOptions::ownFile(*entry);
@@ -289,10 +344,12 @@ namespace ForgottenMelody {
                     layout(server);
                 }
                 revealFocus(*page);
-                std::wstring authLabel = nide8 ? L"服务器 ID" : L"认证服务器";
-                UpdateText(AUTH_LABEL, authLabel);
-                std::wstring preset = nide8 ? L"服主后台" : L"设置为 LittleSkin";
-                UpdateText(AUTH_PRESET, preset);
+                UpdateText(AUTH_LABEL,
+                           I18n::trw(nide8 ? I18n::key("ui.accounts.login.server_id")
+                                           : I18n::key("ui.instances.page.auth_server")));
+                UpdateText(AUTH_PRESET,
+                           I18n::trw(nide8 ? I18n::key("ui.accounts.login.nide8_admin")
+                                           : I18n::key("ui.instances.page.use_littleskin")));
                 // The Java list may still be loading when the window opens.
                 if (javaLabels() != shownJavas) {
                     fillJava(settings);
@@ -386,57 +443,111 @@ namespace ForgottenMelody {
             exui::ScrollPanel* page = nullptr;
             GameOptionsPanel* gameOptions = nullptr;
             int optionsHeight = 0;
+            int labelWidth = 95;
+            int presetWidth = 134;
             bool laidOut = false, withServer = false;
+
+            exui::Layout fieldRow(uint32_t label, std::vector<exui::Layout> fields, int height = 26) {
+                return row(label, std::move(fields), height, labelWidth);
+            }
+
+            int checkWidth(uint32_t id, int minWidth) const {
+                if (auto* widget = FindControl(id)) {
+                    return std::max(minWidth, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*widget)) + 34);
+                }
+                return minWidth;
+            }
+
+            void updateMetrics() {
+                int width = 95;
+                for (uint32_t id : FORM_LABELS) {
+                    if (auto* widget = FindControl(id)) {
+                        width = std::max(width, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*widget)) + 10);
+                    }
+                }
+                if (auto* authLabel = FindControl(AUTH_LABEL)) {
+                    width = std::max(width, measureTextWidth(*authLabel, I18n::trw("ui.accounts.login.server_id")) + 10);
+                    width = std::max(width, measureTextWidth(*authLabel, I18n::trw("ui.instances.page.auth_server")) + 10);
+                }
+                labelWidth = width;
+                if (auto* authPreset = FindControl(AUTH_PRESET)) {
+                    int preset = std::max(measureTextWidth(*authPreset, I18n::trw("ui.accounts.login.nide8_admin")),
+                                          measureTextWidth(*authPreset, I18n::trw("ui.instances.page.use_littleskin")));
+                    presetWidth = std::max(134, preset + 24);
+                }
+            }
+
+            void applyLanguage() {
+                const Instances::Entry* entry = Instances::find(key);
+                std::wstring title = I18n::trw("ui.shell.instance.settings");
+                retranslateFrame(title, entry ? Platform::widen(entry->info.id) : L"", {{title, L""}},
+                                 I18n::trw("instances.installer.detail_done"));
+                for (const FieldSpec& spec : FIELDS) {
+                    if (spec.caption) {
+                        UpdateText(spec.id, I18n::trw(spec.caption));
+                    }
+                }
+                FindControl(SIZE_HINT)->SetTooltipText(I18n::trw("ui.exui.version.window_size_hint"));
+                if (entry != nullptr) {
+                    fillComboOptions(*entry);
+                }
+                if (gameOptions != nullptr) {
+                    gameOptions->applyLanguage();
+                }
+                updateMetrics();
+                laidOut = false;
+            }
 
             void layout(bool server) {
                 using exui::Layout;
                 laidOut = true;
                 withServer = server;
-                std::vector<Layout> serverRows{row(LOGIN_LABEL, {cell(LOGIN, 250)})};
-                auto authRow = row(AUTH_LABEL, {cell(AUTH, 260), cell(AUTH_PRESET, 134, 30)});
+                std::vector<Layout> serverRows{fieldRow(LOGIN_LABEL, {cell(LOGIN, 280)})};
+                auto authRow = fieldRow(AUTH_LABEL, {cell(AUTH), cell(AUTH_PRESET, presetWidth, 30)});
                 authRow.SetVisible(server);
                 if (server) serverRows.push_back(std::move(authRow));
-                serverRows.push_back(row(JOIN_LABEL, {cell(JOIN, 300)}));
+                serverRows.push_back(fieldRow(JOIN_LABEL, {cell(JOIN, 300)}));
                 std::vector<Layout> groups{
                         group(MANAGE_GROUP, {Layout::Row({cell(MODS), cell(LOADERS), cell(EXPORT)}, 8, 30),
                                             Layout::Row({cell(KEYS), cell(SCREENSHOTS), cell(SHORTCUT)}, 8, 30)},
                               {20, 26, 14, 16}),
                         group(GAME_GROUP, {
-                                row(DIR_LABEL, {cell(DIR, 250)}),
-                                row(JAVA_LABEL, {cell(JAVA, 350)}),
-                                row(VISIBILITY_LABEL, {cell(VISIBILITY, 250)}),
-                                row(PRIORITY_LABEL, {cell(PRIORITY, 250)}),
-                                row(LOGS_LABEL, {cell(LOGS, 250)}),
-                                row(PATCH_LABEL, {cell(PATCH, 250)}),
-                                row(OPTIONS_LABEL, {cell(OPTIONS, 250)}),
+                                fieldRow(DIR_LABEL, {cell(DIR, 260)}),
+                                fieldRow(JAVA_LABEL, {cell(JAVA)}),
+                                fieldRow(VISIBILITY_LABEL, {cell(VISIBILITY, 260)}),
+                                fieldRow(PRIORITY_LABEL, {cell(PRIORITY, 260)}),
+                                fieldRow(LOGS_LABEL, {cell(LOGS, 260)}),
+                                fieldRow(PATCH_LABEL, {cell(PATCH, 260)}),
+                                fieldRow(OPTIONS_LABEL, {cell(OPTIONS, 260)}),
                         }),
                         group(MEMORY_GROUP, {
-                                Layout::Row({cell(AUTO_MEMORY, 200)}, 0, 26),
-                                row(MAX_LABEL, {Layout::Row({cell(MAX, 80), cell(MAX_UNIT, 30)}, 5, 119),
-                                                cell(MAX_HINT, 290)}),
+                                Layout::Row({cell(AUTO_MEMORY, checkWidth(AUTO_MEMORY, 200))}, 0, 26),
+                                fieldRow(MAX_LABEL, {Layout::Row({cell(MAX, 80), cell(MAX_UNIT, 30)}, 5, 115),
+                                                     cell(MAX_HINT)}),
                         }),
                         group(WINDOW_GROUP, {
-                                row(SIZE_LABEL, {Layout::Row({cell(WIDTH, 70), cell(TIMES, 15), cell(HEIGHT, 70)}, 5, 170),
-                                                 cell(SIZE_HINT, 240)}),
-                                Layout::Row({cell(FULLSCREEN, 200)}, 0, 26),
+                                fieldRow(SIZE_LABEL,
+                                         {Layout::Row({cell(WIDTH, 70), cell(TIMES, 15), cell(HEIGHT, 70)}, 5, 165),
+                                          cell(SIZE_HINT)}),
+                                Layout::Row({cell(FULLSCREEN, checkWidth(FULLSCREEN, 200))}, 0, 26),
                         }),
                         group(SERVER_GROUP, std::move(serverRows)),
-                        group(OTHER_GROUP, {row(NOTES_LABEL, {cell(NOTES)}, 70)}, {20, 25, 20, 10}),
+                        group(OTHER_GROUP, {fieldRow(NOTES_LABEL, {cell(NOTES)}, 70)}, {20, 25, 20, 10}),
                         group(COMMANDS_GROUP, {
-                                row(GAME_ARGS_LABEL, {cell(GAME_ARGS)}),
-                                row(PRE_LAUNCH_LABEL, {cell(PRE_LAUNCH)}),
-                                row(WRAPPER_LABEL, {cell(WRAPPER)}),
-                                row(POST_EXIT_LABEL, {cell(POST_EXIT)}),
+                                fieldRow(GAME_ARGS_LABEL, {cell(GAME_ARGS)}),
+                                fieldRow(PRE_LAUNCH_LABEL, {cell(PRE_LAUNCH)}),
+                                fieldRow(WRAPPER_LABEL, {cell(WRAPPER)}),
+                                fieldRow(POST_EXIT_LABEL, {cell(POST_EXIT)}),
                         }, {20, 25, 20, 10}),
                         group(JVM_GROUP, {
-                                row(JVM_LABEL, {cell(JVM)}),
-                                row(MAIN_CLASS_LABEL, {cell(MAIN_CLASS)}),
-                                row(MIN_LABEL, {cell(MIN, 80), cell(MIN_UNIT, 30)}),
-                                row(ENVIRONMENT_LABEL, {cell(ENVIRONMENT)}),
+                                fieldRow(JVM_LABEL, {cell(JVM)}),
+                                fieldRow(MAIN_CLASS_LABEL, {cell(MAIN_CLASS)}),
+                                fieldRow(MIN_LABEL, {cell(MIN, 80), cell(MIN_UNIT, 30)}),
+                                fieldRow(ENVIRONMENT_LABEL, {cell(ENVIRONMENT)}),
                         }, {20, 25, 20, 10}),
                         group(COMPATIBILITY_GROUP, {
-                                Layout::Row({cell(NO_DEFAULT_JVM_ARGS, 250)}, 0, 26),
-                                Layout::Row({cell(NO_INTEGRITY_CHECK, 250)}, 0, 26),
+                                Layout::Row({cell(NO_DEFAULT_JVM_ARGS, checkWidth(NO_DEFAULT_JVM_ARGS, 250))}, 0, 26),
+                                Layout::Row({cell(NO_INTEGRITY_CHECK, checkWidth(NO_INTEGRITY_CHECK, 250))}, 0, 26),
                         }, {20, 25, 20, 11}),
                 };
                 FindControl(GAME_OPTIONS_GROUP)->SetVisible(optionsHeight > 0);
@@ -444,7 +555,7 @@ namespace ForgottenMelody {
                 page->SetContentLayout(Layout::Column(std::move(groups), 10), {12, 10, 0, 10});
             }
 
-            // The paths behind the Java choices: none for 自动选择, then the ones found and the one chosen by hand.
+            // The paths behind the Java choices: none for auto, then the ones found and the one chosen by hand.
             std::vector<std::filesystem::path> javaPaths;
             std::vector<std::wstring> shownJavas;
 
@@ -475,7 +586,7 @@ namespace ForgottenMelody {
 
             void fillJava(const Settings& settings) {
                 shownJavas = javaLabels();
-                std::vector<std::wstring> options{L"自动选择"};
+                std::vector<std::wstring> options{I18n::trw("ui.instances.page.auto_java")};
                 javaPaths = {std::filesystem::path()};
                 int selected = 0;
                 const auto& found = Catalog::java().list;
@@ -492,9 +603,8 @@ namespace ForgottenMelody {
                     javaPaths.push_back(*settings.java);
                     selected = (int) javaPaths.size() - 1;
                 }
-                options.push_back(L"浏览…");
-                Control<exui::ComboBox>(JAVA).ClearItems();
-                choose(JAVA, options, selected);
+                options.push_back(I18n::trw("ui.instances.page.browse"));
+                UpdateOptions(JAVA, options, selected);
             }
 
             void chooseJava(int index) {
@@ -522,26 +632,42 @@ namespace ForgottenMelody {
                 }
             }
 
-            void fill(const Instances::Entry& entry) {
+            void fillComboOptions(const Instances::Entry& entry) {
                 const Settings& settings = entry.info.settings;
-                const wchar_t* byDefault =
-                        InstanceSettings::isolatedByDefault(entry) ? L"版本独立" : L"共享 .minecraft";
-                choose(DIR, {std::wstring(L"跟随默认（") + byDefault + L"）", L"版本独立", L"共享 .minecraft"},
-                       tristate(settings.isolated));
+                std::string_view byDefault = I18n::tr(InstanceSettings::isolatedByDefault(entry)
+                                                              ? I18n::key("ui.instances.page.isolated")
+                                                              : I18n::key("ui.instances.page.shared_minecraft"));
+                UpdateOptions(DIR,
+                              {I18n::trwf("ui.instances.page.follow_default", byDefault),
+                               I18n::trw("ui.instances.page.isolated"),
+                               I18n::trw("ui.instances.page.shared_minecraft")},
+                              tristate(settings.isolated));
                 fillJava(settings);
 
-                choose(VISIBILITY, optionLabels(InstanceSettings::VISIBILITY_OPTIONS),
-                       optionOf(InstanceSettings::VISIBILITY_OPTIONS, settings.launcher_visibility));
-                choose(PRIORITY, optionLabels(InstanceSettings::PRIORITY_OPTIONS),
-                       optionOf(InstanceSettings::PRIORITY_OPTIONS, settings.process_priority));
-                choose(LOGS,
-                       {std::wstring(L"跟随全局（") + (LaunchDefaults::showLogs() ? L"显示" : L"不显示") + L"）",
-                        L"显示", L"不显示"},
-                       tristate(settings.show_logs));
-                choose(PATCH,
-                       {std::wstring(L"跟随全局（") + (Patches::all() ? L"启用" : L"不启用") + L"）", L"启用",
-                        L"不启用"},
-                       tristate(settings.patch));
+                UpdateOptions(VISIBILITY, optionLabels(InstanceSettings::VISIBILITY_OPTIONS),
+                              optionOf(InstanceSettings::VISIBILITY_OPTIONS, settings.launcher_visibility));
+                UpdateOptions(PRIORITY, optionLabels(InstanceSettings::PRIORITY_OPTIONS),
+                              optionOf(InstanceSettings::PRIORITY_OPTIONS, settings.process_priority));
+                std::string_view logsDefault = I18n::tr(LaunchDefaults::showLogs() ? I18n::key("ui.instances.page.show")
+                                                                                   : I18n::key("ui.instances.page.hide"));
+                UpdateOptions(LOGS,
+                              {I18n::trwf("ui.instances.page.follow_global", logsDefault),
+                               I18n::trw("ui.instances.page.show"),
+                               I18n::trw("ui.instances.page.hide")},
+                              tristate(settings.show_logs));
+                std::string_view patchDefault = I18n::tr(Patches::all() ? I18n::key("ui.instances.page.enable")
+                                                                        : I18n::key("ui.instances.page.disable"));
+                UpdateOptions(PATCH,
+                              {I18n::trwf("ui.instances.page.follow_global", patchDefault),
+                               I18n::trw("ui.instances.page.enable"),
+                               I18n::trw("ui.instances.page.disable")},
+                              tristate(settings.patch));
+                UpdateOptions(LOGIN, optionLabels(InstanceSettings::LOGIN_OPTIONS),
+                              optionOf(InstanceSettings::LOGIN_OPTIONS, settings.login));
+            }
+
+            void fill(const Instances::Entry& entry) {
+                const Settings& settings = entry.info.settings;
                 text(OPTIONS, settings.options_file, [](Settings& s, const std::wstring& typed) {
                     s.options_file = InstanceSettings::optionsFile(Platform::narrow(typed));
                 });
@@ -562,8 +688,6 @@ namespace ForgottenMelody {
                      });
                 SetChecked(FULLSCREEN, settings.fullscreen);
 
-                choose(LOGIN, optionLabels(InstanceSettings::LOGIN_OPTIONS),
-                       optionOf(InstanceSettings::LOGIN_OPTIONS, settings.login));
                 text(AUTH, settings.auth_server,
                      [](Settings& s, const std::wstring& typed) { s.auth_server = trimmed(typed); });
                 text(JOIN, settings.server, [](Settings& s, const std::wstring& typed) { s.server = trimmed(typed); });

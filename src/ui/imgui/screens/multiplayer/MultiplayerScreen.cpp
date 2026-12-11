@@ -575,7 +575,7 @@ namespace MultiplayerScreen {
         }
 
         void statusRow(const Multiplayer::State& state, float rowY) {
-            const std::string label(I18n::tr("ui.multiplayer.status"));
+            const std::string label(I18n::tr("common.status"));
             Page::label(label, rowY);
             bool failed = state.stage == Stage::Failed;
             bool ready = state.stage == Stage::Ready;

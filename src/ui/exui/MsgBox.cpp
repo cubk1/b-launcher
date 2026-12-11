@@ -2,18 +2,32 @@
 #include "ui/exui/Skins.h"
 #include "ui/exui/widgets/Button.h"
 
+#include <core/base/i18n.hpp>
+
+#include <algorithm>
+#include <cmath>
+
 namespace exui {
     using namespace Gdiplus;
     namespace {
         std::vector<std::pair<std::wstring, int>> StandardButtons(MsgBoxButtons type) {
             // From right to left, with their result codes.
             switch (type) {
-                case MsgBoxButtons::OkCancel: return {{L"取消", 1}, {L"确认", 0}};
-                case MsgBoxButtons::AbortRetryIgnore: return {{L"忽略", 4}, {L"重试", 3}, {L"放弃", 2}};
-                case MsgBoxButtons::YesNoCancel: return {{L"取消", 1}, {L"否(&N)", 6}, {L"是(&Y)", 5}};
-                case MsgBoxButtons::YesNo: return {{L"否(&N)", 6}, {L"是(&Y)", 5}};
-                case MsgBoxButtons::RetryCancel: return {{L"取消", 1}, {L"重试", 3}};
-                default: return {{L"确认", 0}};
+                case MsgBoxButtons::OkCancel:
+                    return {{I18n::trw("common.cancel"), 1}, {I18n::trw("ui.exui.msgbox.ok"), 0}};
+                case MsgBoxButtons::AbortRetryIgnore:
+                    return {{I18n::trw("ui.exui.msgbox.ignore"), 4},
+                            {I18n::trw("common.retry"), 3},
+                            {I18n::trw("ui.exui.msgbox.abort"), 2}};
+                case MsgBoxButtons::YesNoCancel:
+                    return {{I18n::trw("common.cancel"), 1},
+                            {I18n::trw("ui.exui.msgbox.no"), 6},
+                            {I18n::trw("ui.exui.msgbox.yes"), 5}};
+                case MsgBoxButtons::YesNo:
+                    return {{I18n::trw("ui.exui.msgbox.no"), 6}, {I18n::trw("ui.exui.msgbox.yes"), 5}};
+                case MsgBoxButtons::RetryCancel:
+                    return {{I18n::trw("common.cancel"), 1}, {I18n::trw("common.retry"), 3}};
+                default: return {{I18n::trw("ui.exui.msgbox.ok"), 0}};
             }
         }
         class MessageWindow final : public Window {
@@ -52,11 +66,6 @@ namespace exui {
                         &measured);
         const bool hasIcon = icon != MsgBoxIcon::None;
         const float horizontal = hasIcon ? 120.0f : 60.0f;
-        layout.size = Size(std::max(320, static_cast<int>(measured.Width + horizontal)),
-                           std::max(150, static_cast<int>(measured.Height + 100)));
-        layout.message = RectF(hasIcon ? 85.0f : 30.0f, measured.Height < 30 ? 47.0f : 43.0f,
-                               measured.Width > 320 - horizontal ? measured.Width + 10 : 320 - horizontal,
-                               measured.Height > 50 ? measured.Height + 5 : 50);
         layout.icon = hasIcon ? Rect(30, 40, 40, 40) : Rect();
         auto labels = StandardButtons(type);
         if (!custom.empty()) {
@@ -65,12 +74,46 @@ namespace exui {
             for (size_t i = 0; i < custom.size(); ++i)
                 labels.emplace_back(custom[i], i < standard.size() ? standard[i].second : static_cast<int>(i));
         }
-        // Fixed widths: neither long labels nor many buttons widen the box.
-        for (size_t i = 0; i < labels.size(); ++i)
+        constexpr int kMinButtonWidth = 70;
+        constexpr int kButtonHeight = 24;
+        constexpr int kButtonPadding = 22;
+        constexpr int kButtonGap = 6;
+        constexpr int kButtonMargin = 15;
+        StringFormat buttonFormat(StringFormatFlagsNoWrap);
+        buttonFormat.SetHotkeyPrefix(HotkeyPrefixShow);
+        buttonFormat.SetTrimming(StringTrimmingNone);
+        std::vector<int> widths;
+        widths.reserve(labels.size());
+        int totalButtonsWidth = 0;
+        for (const auto& entry : labels) {
+            int width = kMinButtonWidth;
+            RectF textBounds;
+            if (!entry.first.empty() && DefaultFont() &&
+                g.MeasureString(entry.first.data(), static_cast<INT>(entry.first.size()), DefaultFont(), PointF(0, 0),
+                                &buttonFormat, &textBounds) == Ok) {
+                width = std::max(kMinButtonWidth, static_cast<int>(std::ceil(textBounds.Width)) + kButtonPadding);
+            }
+            widths.push_back(width);
+            totalButtonsWidth += width;
+        }
+        if (labels.size() > 1) {
+            totalButtonsWidth += kButtonGap * static_cast<int>(labels.size() - 1);
+        }
+        const int minBoxWidth = std::max(320, totalButtonsWidth + kButtonMargin * 2);
+        layout.size = Size(std::max(minBoxWidth, static_cast<int>(measured.Width + horizontal)),
+                           std::max(150, static_cast<int>(measured.Height + 100)));
+        const float minMessageWidth = static_cast<float>(layout.size.Width) - horizontal;
+        layout.message = RectF(hasIcon ? 85.0f : 30.0f, measured.Height < 30 ? 47.0f : 43.0f,
+                               measured.Width > minMessageWidth ? measured.Width + 10 : minMessageWidth,
+                               measured.Height > 50 ? measured.Height + 5 : 50);
+        int right = layout.size.Width - kButtonMargin;
+        for (size_t i = 0; i < labels.size(); ++i) {
+            const int width = widths[i];
+            right -= width;
             layout.buttons.push_back(
-                    {labels[i].first,
-                     Rect(layout.size.Width - static_cast<int>(i + 1) * 75 - 10, layout.size.Height - 36, 70, 24),
-                     labels[i].second});
+                    {labels[i].first, Rect(right, layout.size.Height - 36, width, kButtonHeight), labels[i].second});
+            right -= kButtonGap;
+        }
         return layout;
     }
     Rect MsgBox::IconSlice(MsgBoxIcon icon) {
@@ -120,7 +163,9 @@ namespace exui {
         window.icon = icon;
         int result = -1;
         const auto background = ResolveBackground(parent, explicitBackground);
-        if (!window.CreateHostWindow(parent, std::wstring(title), window.layout.size.Width, window.layout.size.Height,
+        const std::wstring resolvedTitle =
+                title.empty() ? I18n::trw("ui.home.modal.notice_title") : std::wstring(title);
+        if (!window.CreateHostWindow(parent, resolvedTitle, window.layout.size.Width, window.layout.size.Height,
                                      background.skinBytes, background.baseColor, background.cornerRadius,
                                      CaptionButtonMask::Title | CaptionButtonMask::Close, false))
             return -1;

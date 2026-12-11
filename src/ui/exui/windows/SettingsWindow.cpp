@@ -26,6 +26,7 @@
 #include "app/system/Services.h"
 #include "app/system/UiStyles.h"
 #include "app/system/Updates.h"
+#include "ui/exui/Resources.h"
 #include "ui/exui/widgets/ComboBox.h"
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/Label.h"
@@ -44,11 +45,13 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ForgottenMelody {
@@ -277,138 +280,250 @@ namespace ForgottenMelody {
             bool initialized = false;
         } downloadInput;
 
-        // The sections of the default interface in the frame of 下载中心. Every change applies at once, as in the
+        struct SectionSpec {
+            I18n::key_id nameKey;
+            uint32_t panel;
+            I18n::key_id groupKeyId;
+            const char* groupKey;
+        };
+        constexpr SectionSpec SECTION_SPECS[] = {
+                {I18n::key("system.features.section_launch"), GAME, I18n::key("ui.settings.screen.group.game"), "game"},
+                {I18n::key("system.features.section_options"), OPTIONS_PAGE, I18n::key("ui.settings.screen.group.game"),
+                 "game"},
+                {I18n::key("system.features.section_keys"), KEYS, I18n::key("ui.settings.screen.group.game"), "game"},
+                {I18n::key("system.features.section_patch"), PATCH, I18n::key("ui.settings.screen.group.game"), "game"},
+                {I18n::key("system.features.section_folders"), FOLDERS_PAGE, I18n::key("ui.settings.screen.group.game"),
+                 "game"},
+                {I18n::key("system.features.section_look"), LAUNCHER, I18n::key("ui.settings.screen.group.launcher"),
+                 "launcher"},
+                {I18n::key("system.features.section_network"), NETWORK_PAGE,
+                 I18n::key("ui.settings.screen.group.launcher"), "launcher"},
+                {I18n::key("ui.panel.picker.reset"), RESET_PAGE, I18n::key("ui.settings.screen.group.launcher"),
+                 "launcher"},
+                {I18n::key("system.features.java"), JAVA, {}, ""},
+                {I18n::key("system.features.toolbox"), TOOLS, {}, ""},
+                {I18n::key("ui.settings.screen.tab.about"), ABOUT, {}, ""},
+        };
+
+        struct ControlCaption {
+            uint32_t id;
+            I18n::key_id key;
+        };
+        constexpr ControlCaption CONTROL_CAPTIONS[] = {
+                // Game Settings
+                {INSTANCES, I18n::key("ui.shell.compact.instances")},
+                {ISOLATION_LABEL, I18n::key("ui.settings.game.folders.isolation")},
+                {INHERIT, I18n::key("ui.settings.game.folders.inherit_vanilla")},
+                {COUNT_LABEL, I18n::key("ui.settings.game.folders.instance_list")},
+                {REFRESH, I18n::key("ui.settings.game.folders.refresh")},
+                {MANAGE, I18n::key("ui.exui.settings.manage_instances")},
+                {LAUNCH, I18n::key("system.features.section_launch")},
+                {LANGUAGE_LABEL, I18n::key("ui.settings.game.launch.default_language")},
+                {GC_LABEL, I18n::key("ui.settings.game.launch.gc")},
+                {JVM_LABEL, I18n::key("ui.instances.page.jvm_args")},
+                {GAME_ARGS_LABEL, I18n::key("ui.instances.page.game_args")},
+                {LOGS, I18n::key("ui.instances.page.show_game_log")},
+                {ASK_AI_LABEL, I18n::key("ui.settings.game.launch.ask_ai")},
+                {PRE_LAUNCH_LABEL, I18n::key("ui.settings.game.launch.pre_launch")},
+                {GAME_OPTIONS_GROUP, I18n::key("system.features.section_options")},
+                {GAME_SOURCE_LABEL, I18n::key("ui.instances.page.game_dir")},
+                {KEYS_SOURCE_LABEL, I18n::key("ui.instances.page.game_dir")},
+                // Patches
+                {ENABLE, I18n::key("ui.settings.game.patch.section.enable")},
+                {ALL, I18n::key("ui.settings.game.patch.apply_default")},
+                {SKINS, I18n::key("ui.settings.game.patch.section.skin")},
+                {SKIN_LEGACY, I18n::key("ui.settings.game.patch.legacy_skin")},
+                {SKIN_AUTHLIB, I18n::key("ui.settings.game.patch.custom_skin")},
+                {SKIN_MODE_LABEL, I18n::key("ui.settings.game.patch.skin_priority")},
+                {SKIN_SOURCE_LABEL, I18n::key("ui.settings.game.patch.skin_source")},
+                {SKIN_IMAGE_LABEL, I18n::key("ui.settings.game.patch.skin_image")},
+                {SKIN_IMAGE_PICK, I18n::key("ui.exui.settings.browse")},
+                {CAPE_IMAGE_LABEL, I18n::key("ui.settings.game.patch.cape_image")},
+                {CAPE_IMAGE_PICK, I18n::key("ui.exui.settings.browse")},
+                {PLAYER_LABEL, I18n::key("ui.settings.game.patch.mojang_player")},
+                {SKIN_TRUSTED, I18n::key("ui.settings.game.patch.signed_textures")},
+                {FIXES, I18n::key("ui.settings.game.patch.section.fixes")},
+                {LOG4J, I18n::key("ui.settings.game.patch.log4shell")},
+                {IME, I18n::key("ui.settings.game.patch.chinese_input")},
+                {LWJGL, I18n::key("ui.settings.game.patch.java25_lwjgl")},
+                {GAME_WINDOW, I18n::key("system.features.section_window")},
+                {WINDOW_TITLE_LABEL, I18n::key("ui.settings.builder.window_title")},
+                {WINDOW_ICON_LABEL, I18n::key("ui.settings.game.patch.window_icon")},
+                {WINDOW_ICON_PICK, I18n::key("ui.exui.settings.browse")},
+                {LAN_GROUP, I18n::key("system.features.multiplayer")},
+                {LAN_OFFLINE_JOIN, I18n::key("ui.settings.game.patch.lan_offline")},
+                {DEBUGGING, I18n::key("launch.keys.group.debug")},
+                {DEBUG_LOG, I18n::key("ui.settings.game.patch.debug_log")},
+                // Launcher Options
+                {LOOK, I18n::key("system.features.section_look")},
+                {UI_LANGUAGE_LABEL, I18n::key("settings.look.language")},
+                {STYLE_LABEL, I18n::key("ui.exui.settings.ui_style")},
+                {RESTART, I18n::key("ui.settings.launcher.restart_now")},
+                {AVATAR_LABEL, I18n::key("ui.settings.launcher.account_avatar")},
+                {NETWORK_GROUP, I18n::key("ui.settings.launcher.network")},
+                {SOURCES_GROUP, I18n::key("ui.settings.launcher.download_sources")},
+                {SYSTEM_PROXY, I18n::key("ui.settings.launcher.system_proxy")},
+                {OFFLINE_LAUNCH, I18n::key("ui.settings.launcher.offline_launch")},
+                {SOURCE_ASSETS_LABEL, I18n::key("downloads.sources.assets")},
+                {RESET_GROUP, I18n::key("ui.panel.picker.reset")},
+                {RESET_LABEL, I18n::key("ui.exui.settings.reset_prompt")},
+                {RESET_SETTINGS, I18n::key("ui.settings.launcher.reset_and_restart")},
+                // Java Manager
+                {INSTALLED, I18n::key("ui.exui.settings.java.installed_group")},
+                {ADD_JAVA, I18n::key("common.add")},
+                {REMOVE_JAVA, I18n::key("common.remove")},
+                {JAVA_FOLDER, I18n::key("common.open_folder")},
+                {RESCAN, I18n::key("ui.settings.game.java.rescan")},
+                {DOWNLOADS, I18n::key("ui.downloads.java.title")},
+                {MAJOR_LABEL, I18n::key("common.version")},
+                {RELOAD, I18n::key("ui.downloads.java.refresh")},
+                {INSTALL, I18n::key("ui.instances.new.install")},
+                // Toolbox
+                {FILE_DOWNLOAD, I18n::key("ui.settings.toolbox.section_custom_download")},
+                {URL_LABEL, I18n::key("ui.settings.toolbox.download_url")},
+                {FOLDER_LABEL, I18n::key("ui.settings.toolbox.save_to")},
+                {PICK_FOLDER, I18n::key("ui.exui.settings.tools.pick_folder")},
+                {NAME_LABEL, I18n::key("ui.settings.toolbox.filename")},
+                {DOWNLOAD_NOTE, I18n::key("ui.exui.settings.tools.download_note")},
+                {OPEN_FOLDER, I18n::key("common.open_folder")},
+                {PCL_GROUP, I18n::key("ui.exui.settings.pcl.group")},
+                {PCL_NOTE, I18n::key("ui.exui.settings.pcl.note")},
+                {UNLOCK_PCL, I18n::key("ui.settings.toolbox.pcl_unlock_themes")},
+                // About
+                {PROJECT, I18n::key("ui.settings.about.section.project")},
+                {THANKS, I18n::key("ui.settings.about.section.thanks")},
+                {CREDITS, I18n::key("ui.settings.about.section.credits")},
+        };
+
+        // The sections of the default interface in the frame of Downloads. Every change applies at once, as in the
         // default interface.
         class SettingsWindow : public SectionedForm {
         public:
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        // 游戏设置
-                        {INSTANCES, ControlKind::Group, {}, L"实例"},
-                        {ISOLATION_LABEL, ControlKind::Label, {}, L"默认版本隔离"},
+                const exui::ControlSpec CONTROLS[] = {
+                        // Game Settings
+                        {INSTANCES, ControlKind::Group, {}},
+                        {ISOLATION_LABEL, ControlKind::Label, {}},
                         {ISOLATION, ControlKind::Combo, {}},
-                        {INHERIT, ControlKind::Check, {}, L"安装时继承原版"},
-                        {COUNT_LABEL, ControlKind::Label, {}, L"实例列表"},
+                        {INHERIT, ControlKind::Check, {}},
+                        {COUNT_LABEL, ControlKind::Label, {}},
                         {COUNT, ControlKind::Label, {}},
-                        {REFRESH, ControlKind::Button, {}, L"重新读取"},
-                        {MANAGE, ControlKind::Button, {}, L"实例管理"},
-                        {LAUNCH, ControlKind::Group, {}, L"全局启动项"},
-                        {LANGUAGE_LABEL, ControlKind::Label, {}, L"默认游戏语言"},
+                        {REFRESH, ControlKind::Button, {}},
+                        {MANAGE, ControlKind::Button, {}},
+                        {LAUNCH, ControlKind::Group, {}},
+                        {LANGUAGE_LABEL, ControlKind::Label, {}},
                         {LANGUAGE, ControlKind::Combo, {}},
-                        {GC_LABEL, ControlKind::Label, {}, L"垃圾回收器"},
+                        {GC_LABEL, ControlKind::Label, {}},
                         {GC, ControlKind::Combo, {}},
-                        {JVM_LABEL, ControlKind::Label, {}, L"JVM 参数"},
+                        {JVM_LABEL, ControlKind::Label, {}},
                         {JVM, ControlKind::Edit, {}},
-                        {GAME_ARGS_LABEL, ControlKind::Label, {}, L"游戏参数"},
+                        {GAME_ARGS_LABEL, ControlKind::Label, {}},
                         {GAME_ARGS, ControlKind::Edit, {}},
-                        {LOGS, ControlKind::Check, {}, L"显示游戏日志"},
-                        {ASK_AI_LABEL, ControlKind::Label, {}, L"崩溃时问 AI"},
+                        {LOGS, ControlKind::Check, {}},
+                        {ASK_AI_LABEL, ControlKind::Label, {}},
                         {ASK_AI, ControlKind::Combo, {}},
-                        {PRE_LAUNCH_LABEL, ControlKind::Label, {}, L"启动前命令"},
+                        {PRE_LAUNCH_LABEL, ControlKind::Label, {}},
                         {PRE_LAUNCH, ControlKind::Edit, {}},
-                        {GAME_OPTIONS_GROUP, ControlKind::Group, {}, L"全局游戏选项"},
-                        {GAME_SOURCE_LABEL, ControlKind::Label, {}, L"游戏目录"},
+                        {GAME_OPTIONS_GROUP, ControlKind::Group, {}},
+                        {GAME_SOURCE_LABEL, ControlKind::Label, {}},
                         {GAME_SOURCE, ControlKind::Combo, {}},
-                        {KEYS_SOURCE_LABEL, ControlKind::Label, {}, L"游戏目录"},
+                        {KEYS_SOURCE_LABEL, ControlKind::Label, {}},
                         {KEYS_SOURCE, ControlKind::Combo, {}},
-                        // 补丁
-                        {ENABLE, ControlKind::Group, {}, L"启用"},
-                        {ALL, ControlKind::Check, {}, L"应用给默认设置的实例"},
-                        {SKINS, ControlKind::Group, {}, L"皮肤"},
-                        {SKIN_LEGACY, ControlKind::Check, {}, L"修复旧版皮肤"},
-                        {SKIN_AUTHLIB, ControlKind::Check, {}, L"自定义皮肤"},
-                        {SKIN_MODE_LABEL, ControlKind::Label, {}, L"皮肤优先级"},
+                        // Patches
+                        {ENABLE, ControlKind::Group, {}},
+                        {ALL, ControlKind::Check, {}},
+                        {SKINS, ControlKind::Group, {}},
+                        {SKIN_LEGACY, ControlKind::Check, {}},
+                        {SKIN_AUTHLIB, ControlKind::Check, {}},
+                        {SKIN_MODE_LABEL, ControlKind::Label, {}},
                         {SKIN_MODE, ControlKind::Combo, {}},
-                        {SKIN_SOURCE_LABEL, ControlKind::Label, {}, L"皮肤来源"},
+                        {SKIN_SOURCE_LABEL, ControlKind::Label, {}},
                         {SKIN_SOURCE, ControlKind::Combo, {}},
-                        {SKIN_IMAGE_LABEL, ControlKind::Label, {}, L"皮肤图片"},
+                        {SKIN_IMAGE_LABEL, ControlKind::Label, {}},
                         {SKIN_IMAGE, ControlKind::Edit, {}},
-                        {SKIN_IMAGE_PICK, ControlKind::Button, {}, L"浏览"},
-                        {CAPE_IMAGE_LABEL, ControlKind::Label, {}, L"披风图片"},
+                        {SKIN_IMAGE_PICK, ControlKind::Button, {}},
+                        {CAPE_IMAGE_LABEL, ControlKind::Label, {}},
                         {CAPE_IMAGE, ControlKind::Edit, {}},
-                        {CAPE_IMAGE_PICK, ControlKind::Button, {}, L"浏览"},
-                        {PLAYER_LABEL, ControlKind::Label, {}, L"正版玩家名"},
+                        {CAPE_IMAGE_PICK, ControlKind::Button, {}},
+                        {PLAYER_LABEL, ControlKind::Label, {}},
                         {PLAYER, ControlKind::Edit, {}},
-                        {SKIN_TRUSTED, ControlKind::Check, {}, L"自定义材质标记为已签名"},
-                        {FIXES, ControlKind::Group, {}, L"修复"},
-                        {LOG4J, ControlKind::Check, {}, L"Log4Shell 漏洞修复"},
-                        {IME, ControlKind::Check, {}, L"中文输入修复"},
-                        {LWJGL, ControlKind::Check, {}, L"Java 25 LWJGL 兼容"},
-                        {GAME_WINDOW, ControlKind::Group, {}, L"窗口"},
-                        {WINDOW_TITLE_LABEL, ControlKind::Label, {}, L"窗口标题"},
+                        {SKIN_TRUSTED, ControlKind::Check, {}},
+                        {FIXES, ControlKind::Group, {}},
+                        {LOG4J, ControlKind::Check, {}},
+                        {IME, ControlKind::Check, {}},
+                        {LWJGL, ControlKind::Check, {}},
+                        {GAME_WINDOW, ControlKind::Group, {}},
+                        {WINDOW_TITLE_LABEL, ControlKind::Label, {}},
                         {WINDOW_TITLE, ControlKind::Edit, {}},
-                        {WINDOW_ICON_LABEL, ControlKind::Label, {}, L"窗口图标"},
+                        {WINDOW_ICON_LABEL, ControlKind::Label, {}},
                         {WINDOW_ICON, ControlKind::Edit, {}},
-                        {WINDOW_ICON_PICK, ControlKind::Button, {}, L"浏览"},
-                        {LAN_GROUP, ControlKind::Group, {}, L"联机"},
-                        {LAN_OFFLINE_JOIN, ControlKind::Check, {}, L"离线加入局域网"},
-                        {DEBUGGING, ControlKind::Group, {}, L"调试"},
-                        {DEBUG_LOG, ControlKind::Check, {}, L"输出调试日志"},
-                        // 启动器选项
-                        {LOOK, ControlKind::Group, {}, L"外观"},
-                        {UI_LANGUAGE_LABEL, ControlKind::Label, {}, L""},
+                        {WINDOW_ICON_PICK, ControlKind::Button, {}},
+                        {LAN_GROUP, ControlKind::Group, {}},
+                        {LAN_OFFLINE_JOIN, ControlKind::Check, {}},
+                        {DEBUGGING, ControlKind::Group, {}},
+                        {DEBUG_LOG, ControlKind::Check, {}},
+                        // Launcher Options
+                        {LOOK, ControlKind::Group, {}},
+                        {UI_LANGUAGE_LABEL, ControlKind::Label, {}},
                         {UI_LANGUAGE, ControlKind::Combo, {}},
-                        {STYLE_LABEL, ControlKind::Label, {}, L"界面风格"},
+                        {STYLE_LABEL, ControlKind::Label, {}},
                         {STYLE, ControlKind::Combo, {}},
                         {STYLE_HINT, ControlKind::Label, {}},
-                        {RESTART, ControlKind::Button, {}, L"立即重启"},
-                        {AVATAR_LABEL, ControlKind::Label, {}, L"账户头像"},
+                        {RESTART, ControlKind::Button, {}},
+                        {AVATAR_LABEL, ControlKind::Label, {}},
                         {AVATAR, ControlKind::Combo, {}},
-                        {NETWORK_GROUP, ControlKind::Group, {}, L"网络"},
-                        {SOURCES_GROUP, ControlKind::Group, {}, L"下载源"},
-                        {SYSTEM_PROXY, ControlKind::Check, {}, L"使用系统代理"},
-                        {OFFLINE_LAUNCH, ControlKind::Check, {}, L"以离线模式启动"},
+                        {NETWORK_GROUP, ControlKind::Group, {}},
+                        {SOURCES_GROUP, ControlKind::Group, {}},
+                        {SYSTEM_PROXY, ControlKind::Check, {}},
+                        {OFFLINE_LAUNCH, ControlKind::Check, {}},
                         {SOURCE_MINECRAFT_LABEL, ControlKind::Label, {}, L"Minecraft"},
                         {SOURCE_MINECRAFT, ControlKind::Combo, {}},
-                        {SOURCE_ASSETS_LABEL, ControlKind::Label, {}, L"资源文件"},
+                        {SOURCE_ASSETS_LABEL, ControlKind::Label, {}},
                         {SOURCE_ASSETS, ControlKind::Combo, {}},
                         {SOURCE_MODRINTH_LABEL, ControlKind::Label, {}, L"Modrinth"},
                         {SOURCE_MODRINTH, ControlKind::Combo, {}},
                         {SOURCE_CURSEFORGE_LABEL, ControlKind::Label, {}, L"CurseForge"},
                         {SOURCE_CURSEFORGE, ControlKind::Combo, {}},
-                        {RESET_GROUP, ControlKind::Group, {}, L"重置"},
-                        {RESET_LABEL, ControlKind::Label, {}, L"恢复默认启动器选项"},
-                        {RESET_SETTINGS, ControlKind::Button, {}, L"重置并重启"},
-                        // Java 管理: the Java found on this computer above, the Java to download below.
-                        {INSTALLED, ControlKind::Group, {}, L"本机 Java"},
+                        {RESET_GROUP, ControlKind::Group, {}},
+                        {RESET_LABEL, ControlKind::Label, {}},
+                        {RESET_SETTINGS, ControlKind::Button, {}},
+                        // Java Manager: the Java found on this computer above, the Java to download below.
+                        {INSTALLED, ControlKind::Group, {}},
                         {JAVA_LIST, ControlKind::List, {}},
-                        {ADD_JAVA, ControlKind::Button, {}, L"添加"},
-                        {REMOVE_JAVA, ControlKind::Button, {}, L"移除"},
-                        {JAVA_FOLDER, ControlKind::Button, {}, L"打开目录"},
+                        {ADD_JAVA, ControlKind::Button, {}},
+                        {REMOVE_JAVA, ControlKind::Button, {}},
+                        {JAVA_FOLDER, ControlKind::Button, {}},
                         {JAVA_COUNT, ControlKind::Label, {}},
-                        {RESCAN, ControlKind::Button, {}, L"重新查找"},
-                        {DOWNLOADS, ControlKind::Group, {}, L"下载 Java"},
+                        {RESCAN, ControlKind::Button, {}},
+                        {DOWNLOADS, ControlKind::Group, {}},
                         {DOWNLOAD_LIST, ControlKind::List, {}},
-                        {MAJOR_LABEL, ControlKind::Label, {}, L"版本"},
+                        {MAJOR_LABEL, ControlKind::Label, {}},
                         {MAJOR, ControlKind::Combo, {}},
                         {DOWNLOAD_STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}, L"刷新列表"},
-                        {INSTALL, ControlKind::Button, {}, L"安装"},
-                        // 工具箱
-                        {FILE_DOWNLOAD, ControlKind::Group, {}, L"自定义下载"},
-                        {URL_LABEL, ControlKind::Label, {}, L"下载地址"},
+                        {RELOAD, ControlKind::Button, {}},
+                        {INSTALL, ControlKind::Button, {}},
+                        // Toolbox
+                        {FILE_DOWNLOAD, ControlKind::Group, {}},
+                        {URL_LABEL, ControlKind::Label, {}},
                         {URL, ControlKind::Edit, {}},
-                        {FOLDER_LABEL, ControlKind::Label, {}, L"保存到"},
+                        {FOLDER_LABEL, ControlKind::Label, {}},
                         {FOLDER, ControlKind::Edit, {}},
-                        {PICK_FOLDER, ControlKind::Button, {}, L"选择文件夹"},
-                        {NAME_LABEL, ControlKind::Label, {}, L"文件名"},
+                        {PICK_FOLDER, ControlKind::Button, {}},
+                        {NAME_LABEL, ControlKind::Label, {}},
                         {NAME, ControlKind::Edit, {}},
-                        {DOWNLOAD_NOTE,
-                         ControlKind::Label,
-                         {},
-                         L"文件名留空时根据地址生成。关闭设置后，下载仍会继续。"},
-                        {START_DOWNLOAD, ControlKind::Button, {}, L"开始下载"},
-                        {OPEN_FOLDER, ControlKind::Button, {}, L"打开文件夹"},
-                        {PCL_GROUP, ControlKind::Group, {}, L"PCL 隐藏主题"},
-                        {PCL_NOTE, ControlKind::Label, {}, L"请先运行过 PCL，解锁后重启 PCL 即可生效。"},
-                        {UNLOCK_PCL, ControlKind::Button, {}, L"解锁隐藏主题"},
+                        {DOWNLOAD_NOTE, ControlKind::Label, {}},
+                        {START_DOWNLOAD, ControlKind::Button, {}},
+                        {OPEN_FOLDER, ControlKind::Button, {}},
+                        {PCL_GROUP, ControlKind::Group, {}},
+                        {PCL_NOTE, ControlKind::Label, {}},
+                        {UNLOCK_PCL, ControlKind::Button, {}},
                         {PCL_RESULT, ControlKind::Label, {}},
-                        // 关于
+                        // About
                         {.id = PRODUCT,
                          .kind = ControlKind::Label,
                          .bounds = {},
                          .caption = Platform::widen(About::BRAND),
-                         .font = L"微软雅黑",
+                         .font = exui::DisplayFontFamily(),
                          .fontSize = 22,
                          .fontStyle = Gdiplus::FontStyleBold},
                         {.id = PRODUCT_VERSION,
@@ -423,26 +538,25 @@ namespace ForgottenMelody {
                          .textColor = MUTED},
                         {.id = UPDATE_STATUS, .kind = ControlKind::Label, .bounds = {}, .textColor = 0xD2C00000},
                         {UPDATE, ControlKind::Button, {}},
-                        {PROJECT, ControlKind::Group, {}, L"项目"},
-                        {THANKS, ControlKind::Group, {}, L"鸣谢"},
-                        {CREDITS, ControlKind::Group, {}, L"开源组件"},
+                        {PROJECT, ControlKind::Group, {}},
+                        {THANKS, ControlKind::Group, {}},
+                        {CREDITS, ControlKind::Group, {}},
                 };
-                if (!createFrame(parent, L"选项", L"",
-                                 {{L"全局启动项", GAME, L"游戏设置"},
-                                  {L"全局游戏选项", OPTIONS_PAGE, L"游戏设置"},
-                                  {L"按键绑定", KEYS, L"游戏设置"},
-                                  {L"补丁", PATCH, L"游戏设置"},
-                                  {L"游戏目录", FOLDERS_PAGE, L"游戏设置"},
-                                  {L"外观", LAUNCHER, L"启动器选项"},
-                                  {L"下载与网络", NETWORK_PAGE, L"启动器选项"},
-                                  {L"重置", RESET_PAGE, L"启动器选项"},
-                                  {L"Java 管理", JAVA},
-                                  {L"工具箱", TOOLS},
-                                  {L"关于", ABOUT}})) {
+                std::vector<Section> initialSections;
+                initialSections.reserve(std::size(SECTION_SPECS));
+                for (const SectionSpec& spec : SECTION_SPECS) {
+                    initialSections.push_back({I18n::trw(spec.nameKey), spec.panel,
+                                               spec.groupKeyId.empty() ? std::wstring() : I18n::trw(spec.groupKeyId),
+                                               spec.groupKey});
+                }
+                Frame frame;
+                frame.done = I18n::trw("common.close_action");
+                if (!createFrame(parent, I18n::trw("ui.shell.nav.settings"), L"", std::move(initialSections), frame)) {
                     return false;
                 }
                 AddControls(CONTROLS);
-                gameOptions = &static_cast<GameOptionsPanel&>(AddControl(GAME_OPTIONS_PANEL, std::make_shared<GameOptionsPanel>()));
+                gameOptions = &static_cast<GameOptionsPanel&>(
+                        AddControl(GAME_OPTIONS_PANEL, std::make_shared<GameOptionsPanel>()));
                 for (uint32_t id : PAGE_IDS) {
                     if (id == KEYS) continue;
                     auto& panel = *FindControl(id);
@@ -450,7 +564,6 @@ namespace ForgottenMelody {
                 }
                 auto& keysPage = *FindControl(KEYS);
                 MoveInto(KEYS, {KEYS_SOURCE_LABEL, KEYS_SOURCE});
-                row(KEYS_SOURCE_LABEL, {cell(KEYS_SOURCE)}, 28, 70).Apply({15, 10, keysPage.GetWidth() - 30, 28});
                 keyEditor = &keysPage.Add<KeyBindPanel>();
                 keyEditor->SetBounds(15, 46, keysPage.GetWidth() - 30, keysPage.GetHeight() - 58);
                 MoveInto(pages.at(GAME)->GetContent(),
@@ -462,7 +575,8 @@ namespace ForgottenMelody {
                          {GAME_OPTIONS_GROUP, GAME_SOURCE_LABEL, GAME_SOURCE, GAME_OPTIONS_PANEL});
                 MoveInto(pages.at(PATCH)->GetContent(),
                          {ENABLE, ALL, SKINS, FIXES, LOG4J, IME, LWJGL, GAME_WINDOW, WINDOW_TITLE_LABEL, WINDOW_TITLE,
-                          WINDOW_ICON_LABEL, WINDOW_ICON, WINDOW_ICON_PICK, LAN_GROUP, LAN_OFFLINE_JOIN, DEBUGGING, DEBUG_LOG});
+                          WINDOW_ICON_LABEL, WINDOW_ICON, WINDOW_ICON_PICK, LAN_GROUP, LAN_OFFLINE_JOIN, DEBUGGING,
+                          DEBUG_LOG});
                 for (uint32_t id : SKIN_CONTROLS) {
                     MoveInto(pages.at(PATCH)->GetContent(), {id});
                 }
@@ -481,18 +595,16 @@ namespace ForgottenMelody {
                 MoveInto(pages.at(TOOLS)->GetContent(),
                          {FILE_DOWNLOAD, URL_LABEL, URL, FOLDER_LABEL, FOLDER, PICK_FOLDER, NAME_LABEL, NAME,
                           DOWNLOAD_NOTE, START_DOWNLOAD, OPEN_FOLDER, PCL_GROUP, PCL_NOTE, UNLOCK_PCL, PCL_RESULT});
-                MoveInto(pages.at(ABOUT)->GetContent(), {PRODUCT, PRODUCT_VERSION, TAGLINE, UPDATE_STATUS, UPDATE, PROJECT, THANKS, CREDITS});
-                layoutLaunch();
-                layoutFolders();
-                layoutOptions();
-                layoutLauncher();
-                layoutJava();
+                MoveInto(pages.at(ABOUT)->GetContent(),
+                         {PRODUCT, PRODUCT_VERSION, TAGLINE, UPDATE_STATUS, UPDATE, PROJECT, THANKS, CREDITS});
                 fillGame();
                 fillPatch();
                 fillLauncher();
                 fillJava();
                 fillTools();
                 fillAbout();
+                applyLanguage();
+                ready = true;
                 showSection(lastSection);
                 startRefreshing();
                 return true;
@@ -614,7 +726,8 @@ namespace ForgottenMelody {
                     case RESTART:
                         if (Services::busy()) break;
                         if (!Platform::restart()) {
-                            message(GetHwnd(), L"重启失败，请手动重新打开启动器", L"选项");
+                            message(GetHwnd(), I18n::trw("ui.settings.launcher.restart_failed"),
+                                    I18n::trw("ui.shell.nav.settings"));
                         } else {
                             CloseWindow(false);
                         }
@@ -664,20 +777,22 @@ namespace ForgottenMelody {
         private:
             void resetSettings() {
                 if (Services::busy()) return;
-                if (message(GetHwnd(), L"启动器选项将恢复默认，随后重启。\n账户、已添加的游戏目录和下载的文件会保留。",
-                            L"重置启动器选项", exui::MsgBoxButtons::OkCancel, {L"取消", L"重置并重启"}) != 0)
+                const std::wstring title = I18n::trw("ui.settings.launcher.reset_launcher_options");
+                if (message(GetHwnd(), I18n::trw("ui.exui.settings.reset_confirm_body"), title,
+                            exui::MsgBoxButtons::OkCancel,
+                            {I18n::trw("common.cancel"), I18n::trw("ui.settings.launcher.reset_and_restart")}) != 0)
                     return;
                 if (!GetHwnd()) return;
                 if (Services::busy()) {
-                    message(GetHwnd(), L"当前有任务进行中，未重置设置。请等待任务结束后重试。", L"重置启动器选项");
+                    message(GetHwnd(), I18n::trw("ui.exui.settings.reset_busy"), title);
                     return;
                 }
                 if (!Config::reset()) {
-                    message(GetHwnd(), L"无法保存重置后的设置，请稍后重试。", L"重置启动器选项");
+                    message(GetHwnd(), I18n::trw("ui.settings.launcher.reset_save_failed"), title);
                     return;
                 }
                 if (!Platform::restart()) {
-                    message(GetHwnd(), L"重置已保存，但重启失败。请关闭启动器后重新打开。", L"重置启动器选项");
+                    message(GetHwnd(), I18n::trw("ui.exui.settings.reset_restart_failed"), title);
                 }
                 CloseWindow();
             }
@@ -720,9 +835,19 @@ namespace ForgottenMelody {
                 }
             }
 
-            // How 皮肤 is laid out now, so that its rows only move when it changes.
+            struct AboutLink {
+                uint32_t nameId = 0;
+                uint32_t valueId = 0;
+                const About::Link* link = nullptr;
+                bool valueOpens = false;
+            };
+
+            // How Skins is laid out now, so that its rows only move when it changes.
             int skinShape = -1;
             int toolsShape = -1;
+            int updateButtonWidth = 0;
+            bool ready = false;
+            bool javaDownloadsLoaded = false;
             bool cancelling = false;
             std::map<uint32_t, exui::ScrollPanel*> pages;
             Rows shownJava, shownDownloads;
@@ -730,6 +855,32 @@ namespace ForgottenMelody {
             std::vector<std::string> javaKeys, downloadKeys;
             // The Java versions offered to filter the downloads by, 0 for all of them.
             std::vector<int> shownMajors;
+            std::vector<AboutLink> projectLinks, thanksLinks, creditLinks;
+
+            int textWidth(uint32_t id) const {
+                const exui::Widget* widget = FindControl(id);
+                return widget ? (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*widget)) : 0;
+            }
+
+            int captionWidth(uint32_t fontSampleId, const std::wstring& sample) const {
+                const exui::Widget* widget = FindControl(fontSampleId);
+                if (!widget || sample.empty()) return 0;
+                exui::Label probe(0, 0, 0, 0, sample);
+                probe.SetFont(widget->GetFontFamily(), widget->GetFontSize(), widget->GetFontStyle());
+                return (int) std::ceil(exui::widget_detail::UnboundedTextWidth(probe));
+            }
+
+            int labelWidthFor(std::initializer_list<uint32_t> ids, int minWidth = 95, int maxWidth = 220) const {
+                int width = minWidth;
+                for (uint32_t id : ids) {
+                    width = std::max(width, textWidth(id) + 10);
+                }
+                return std::min(width, maxWidth);
+            }
+
+            int buttonWidthFor(uint32_t id, int minWidth = 80) const {
+                return std::max(minWidth, textWidth(id) + 24);
+            }
 
             exui::Layout field(uint32_t id, int width, int height = 26) {
                 return cell(id, width, height, exui::Layout::Align::Start);
@@ -747,84 +898,111 @@ namespace ForgottenMelody {
                 return group(id, std::move(rows), {20, 25, 20, 15}, 5);
             }
 
+            exui::Layout patchGroup(uint32_t id, std::vector<exui::Layout> rows) {
+                return group(id, std::move(rows), {15, 25, 15, 15}, 5);
+            }
+
             void setPageLayout(uint32_t id, exui::Layout layout) {
                 // The scroll panel reserves 12 pixels for its bar within the frame's right gutter.
                 pages.at(id)->SetContentLayout(std::move(layout), {15, 10, 3, 10});
             }
 
+            void layoutKeys() {
+                auto& keysPage = *FindControl(KEYS);
+                int labelWidth = labelWidthFor({KEYS_SOURCE_LABEL}, 70, 160);
+                row(KEYS_SOURCE_LABEL, {cell(KEYS_SOURCE)}, 28, labelWidth)
+                        .Apply({15, 10, keysPage.GetWidth() - 30, 28});
+            }
+
             void layoutLaunch() {
                 using exui::Layout;
+                int lw = labelWidthFor(
+                        {LANGUAGE_LABEL, GC_LABEL, JVM_LABEL, GAME_ARGS_LABEL, ASK_AI_LABEL, PRE_LAUNCH_LABEL}, 95,
+                        190);
                 setPageLayout(GAME,
                               Layout::Column({formGroup(LAUNCH,
                                                         {
-                                                                setting(LANGUAGE_LABEL, {field(LANGUAGE, 200, 28)}),
-                                                                setting(GC_LABEL, {field(GC, 200, 28)}),
-                                                                setting(JVM_LABEL, {field(JVM, 505)}),
-                                                                setting(GAME_ARGS_LABEL, {field(GAME_ARGS, 505)}),
-                                                                toggle(LOGS, 200),
-                                                                setting(ASK_AI_LABEL, {field(ASK_AI, 200, 28)}),
-                                                                setting(PRE_LAUNCH_LABEL, {field(PRE_LAUNCH, 505)}),
+                                                                setting(LANGUAGE_LABEL, {field(LANGUAGE, 200, 28)}, lw),
+                                                                setting(GC_LABEL, {field(GC, 220, 28)}, lw),
+                                                                setting(JVM_LABEL, {field(JVM, 0)}, lw),
+                                                                setting(GAME_ARGS_LABEL, {field(GAME_ARGS, 0)}, lw),
+                                                                toggle(LOGS, 270),
+                                                                setting(ASK_AI_LABEL, {field(ASK_AI, 200, 28)}, lw),
+                                                                setting(PRE_LAUNCH_LABEL, {field(PRE_LAUNCH, 0)}, lw),
                                                         })},
                                              15));
             }
 
             void layoutFolders() {
                 using exui::Layout;
+                int lw = labelWidthFor({ISOLATION_LABEL, COUNT_LABEL}, 95, 190);
+                int refreshW = buttonWidthFor(REFRESH, 80);
+                int manageW = buttonWidthFor(MANAGE, 90);
                 setPageLayout(
                         FOLDERS_PAGE,
                         Layout::Column({formGroup(INSTANCES,
                                                   {
-                                                          setting(ISOLATION_LABEL, {field(ISOLATION, 200, 28)}),
-                                                          toggle(INHERIT, 200),
+                                                          setting(ISOLATION_LABEL, {field(ISOLATION, 210, 28)}, lw),
+                                                          toggle(INHERIT, 270),
                                                           setting(COUNT_LABEL,
                                                                   {cell(COUNT, 110, 26),
-                                                                   Layout::Row({cell(REFRESH, 80), cell(MANAGE, 90)},
-                                                                               10, 180)}),
+                                                                   Layout::Row(
+                                                                           {cell(REFRESH, refreshW),
+                                                                            cell(MANAGE, manageW)},
+                                                                           10, refreshW + 10 + manageW)},
+                                                                  lw),
                                                   })},
                                        15));
             }
 
             void layoutOptions() {
                 using exui::Layout;
-                std::vector<Layout> rows{setting(GAME_SOURCE_LABEL, {field(GAME_SOURCE, 300, 28)})};
+                int lw = labelWidthFor({GAME_SOURCE_LABEL}, 95, 160);
+                std::vector<Layout> rows{setting(GAME_SOURCE_LABEL, {field(GAME_SOURCE, 300, 28)}, lw)};
                 if (gameOptionsHeight > 0) rows.push_back(cell(GAME_OPTIONS_PANEL, gameOptionsHeight));
                 setPageLayout(OPTIONS_PAGE, Layout::Column({formGroup(GAME_OPTIONS_GROUP, std::move(rows))}, 15));
             }
 
             void layoutLauncher() {
                 using exui::Layout;
+                int lookLw = labelWidthFor({UI_LANGUAGE_LABEL, STYLE_LABEL, AVATAR_LABEL}, 95, 160);
+                int restartW = buttonWidthFor(RESTART, 90);
                 setPageLayout(
                         LAUNCHER,
                         Layout::Column(
                                 {group(LOOK,
                                        {
-                                               setting(UI_LANGUAGE_LABEL, {field(UI_LANGUAGE, 200, 28)}),
+                                               setting(UI_LANGUAGE_LABEL, {field(UI_LANGUAGE, 200, 28)}, lookLw),
                                                row(STYLE_LABEL,
                                                    {
                                                            Layout::Column(
                                                                    {Layout::Inset(
-                                                                           Layout::Row({field(STYLE, 200, 28)}, 0, 28),
+                                                                           Layout::Row({field(STYLE, 175, 28)}, 0, 28),
                                                                            {0, 2, 0, 4})},
-                                                                   0, 205),
-                                                           Layout::Row({cell(STYLE_HINT, 195, 26)}, 0, 200),
-                                                           field(RESTART, 90, 30),
+                                                                   0, 180),
+                                                           cell(STYLE_HINT, 0, 26),
+                                                           field(RESTART, restartW, 30),
                                                    },
-                                                   34, 95, Layout::Align::Center),
-                                               setting(AVATAR_LABEL, {field(AVATAR, 200, 28)}),
+                                                   34, lookLw, Layout::Align::Center),
+                                               setting(AVATAR_LABEL, {field(AVATAR, 200, 28)}, lookLw),
                                        },
                                        {20, 23, 20, 18})},
                                 15));
+                int srcLw = labelWidthFor(
+                        {SOURCE_MINECRAFT_LABEL, SOURCE_ASSETS_LABEL, SOURCE_MODRINTH_LABEL, SOURCE_CURSEFORGE_LABEL},
+                        95, 160);
                 std::vector<Layout> sources;
                 for (const auto& source : DOWNLOAD_SOURCES)
-                    sources.push_back(setting(source.label, {field(source.control, 200, 28)}));
+                    sources.push_back(setting(source.label, {field(source.control, 200, 28)}, srcLw));
                 setPageLayout(NETWORK_PAGE,
                               Layout::Column({formGroup(SOURCES_GROUP, std::move(sources)),
                                               formGroup(NETWORK_GROUP, {toggle(SYSTEM_PROXY), toggle(OFFLINE_LAUNCH)})},
                                              15));
+                int resetW = buttonWidthFor(RESET_SETTINGS, 110);
                 setPageLayout(RESET_PAGE,
                               Layout::Column({formGroup(RESET_GROUP,
-                                                        {Layout::Row({cell(RESET_LABEL), cell(RESET_SETTINGS, 110)}, 10,
-                                                                     30)})},
+                                                        {Layout::Row({cell(RESET_LABEL), cell(RESET_SETTINGS, resetW)},
+                                                                     10, 30)})},
                                              15));
             }
 
@@ -848,35 +1026,51 @@ namespace ForgottenMelody {
             }
 
             void layoutTools(bool pclResult) {
-                int shape = pclResult;
+                int shape = pclResult ? 1 : 0;
                 if (shape == toolsShape) return;
                 toolsShape = shape;
                 using exui::Layout;
                 FindControl(PCL_RESULT)->SetVisible(pclResult);
+                int lw = labelWidthFor({URL_LABEL, FOLDER_LABEL, NAME_LABEL}, 95, 160);
+                int pickW = buttonWidthFor(PICK_FOLDER, 88);
+                int startW = std::max(
+                        {100, captionWidth(START_DOWNLOAD, I18n::trw("ui.settings.toolbox.start_download")) + 24,
+                         captionWidth(START_DOWNLOAD, I18n::trw("ui.settings.toolbox.cancel_download")) + 24,
+                         captionWidth(START_DOWNLOAD, I18n::trw("ui.exui.settings.tools.cancelling")) + 24});
+                int openW = buttonWidthFor(OPEN_FOLDER, 100);
+                int unlockW = buttonWidthFor(UNLOCK_PCL, 120);
                 std::vector<Layout> download{
-                        setting(URL_LABEL, {cell(URL)}),
-                        setting(FOLDER_LABEL, {cell(FOLDER), cell(PICK_FOLDER, 88)}),
-                        setting(NAME_LABEL, {cell(NAME)}),
+                        setting(URL_LABEL, {cell(URL)}, lw),
+                        setting(FOLDER_LABEL, {cell(FOLDER), cell(PICK_FOLDER, pickW)}, lw),
+                        setting(NAME_LABEL, {cell(NAME)}, lw),
                         cell(DOWNLOAD_NOTE, 24),
-                        Layout::Row({Layout::Column({}, 0), cell(START_DOWNLOAD, 100), cell(OPEN_FOLDER, 100)}, 10, 30),
+                        Layout::Row({Layout::Column({}, 0), cell(START_DOWNLOAD, startW), cell(OPEN_FOLDER, openW)}, 10,
+                                    30),
                 };
-                std::vector<Layout> pcl{Layout::Row({cell(PCL_NOTE), cell(UNLOCK_PCL, 120)}, 10, 30)};
+                std::vector<Layout> pcl{Layout::Row({cell(PCL_NOTE), cell(UNLOCK_PCL, unlockW)}, 10, 30)};
                 if (pclResult) pcl.push_back(cell(PCL_RESULT, 32));
-                setPageLayout(TOOLS, Layout::Column({formGroup(FILE_DOWNLOAD, std::move(download)),
-                                                   formGroup(PCL_GROUP, std::move(pcl))}, 15));
+                setPageLayout(TOOLS,
+                              Layout::Column({formGroup(FILE_DOWNLOAD, std::move(download)),
+                                              formGroup(PCL_GROUP, std::move(pcl))},
+                                             15));
             }
 
             void refreshTools() {
                 bool running = CustomDownload::busy();
                 if (!running) cancelling = false;
                 for (uint32_t id : {URL, FOLDER, NAME, PICK_FOLDER}) FindControl(id)->SetEnabled(!running);
-                UpdateText(START_DOWNLOAD, !running ? L"开始下载" : cancelling ? L"正在取消…" : L"取消下载");
+                UpdateText(START_DOWNLOAD,
+                           I18n::trw(!running     ? I18n::key("ui.settings.toolbox.start_download")
+                                     : cancelling ? I18n::key("ui.exui.settings.tools.cancelling")
+                                                  : I18n::key("ui.settings.toolbox.cancel_download")));
                 FindControl(START_DOWNLOAD)->SetEnabled(running ? !cancelling : !trimmed(Text(URL)).empty());
                 FindControl(OPEN_FOLDER)->SetEnabled(!trimmed(Text(FOLDER)).empty());
                 const auto& pcl = PclThemes::status();
-                std::wstring result = pcl.state == PclThemes::State::Done ? L"已解锁隐藏主题，重启 PCL 后生效。"
-                        : pcl.state == PclThemes::State::Failed ? L"解锁失败：" + Platform::widen(pcl.error)
-                                                               : L"";
+                std::wstring result = pcl.state == PclThemes::State::Done
+                        ? I18n::trw("system.pcl_themes.unlocked")
+                        : pcl.state == PclThemes::State::Failed
+                        ? I18n::trwf("system.pcl_themes.unlock_failed", pcl.error)
+                        : std::wstring();
                 UpdateText(PCL_RESULT, result);
                 FindControl(PCL_RESULT)->SetTooltipText(result);
                 layoutTools(!result.empty());
@@ -884,17 +1078,23 @@ namespace ForgottenMelody {
 
             void toolAction(uint32_t id) {
                 if (id == START_DOWNLOAD) {
-                    if (CustomDownload::busy()) { CustomDownload::cancel(); cancelling = true; }
-                    else beginDownload();
+                    if (CustomDownload::busy()) {
+                        CustomDownload::cancel();
+                        cancelling = true;
+                    } else {
+                        beginDownload();
+                    }
                 } else if (id == PICK_FOLDER && !CustomDownload::busy()) {
                     std::string folder = trimmed(Text(FOLDER));
-                    auto picked = Platform::pickFolder(folder.empty() ? Platform::exeDirectory() : blb::path_from_utf8(folder));
+                    auto picked = Platform::pickFolder(folder.empty() ? Platform::exeDirectory()
+                                                                      : blb::path_from_utf8(folder));
                     if (picked && !CustomDownload::busy()) SetText(FOLDER, picked->wstring());
                 } else if (id == OPEN_FOLDER) {
                     std::error_code error;
                     auto folder = blb::path_from_utf8(trimmed(Text(FOLDER)));
                     if (!std::filesystem::is_directory(folder, error) || !Platform::open(folder))
-                        message(GetHwnd(), L"无法打开保存文件夹，请确认路径存在。", L"自定义下载");
+                        message(GetHwnd(), I18n::trw("ui.exui.settings.tools.open_folder_failed"),
+                                I18n::trw("ui.settings.toolbox.section_custom_download"));
                 } else if (id == UNLOCK_PCL) {
                     PclThemes::unlock();
                 }
@@ -912,33 +1112,51 @@ namespace ForgottenMelody {
                 std::string url = trimmed(Text(URL)), folder = trimmed(Text(FOLDER)), name = trimmed(Text(NAME));
                 CustomDownload::Prepared prepared = CustomDownload::prepare(url, folder, name);
                 if (!prepared.ok) {
-                    message(GetHwnd(), Platform::widen(prepared.error) + L"。", L"自定义下载");
+                    message(GetHwnd(), I18n::trwf("ui.instances.delete.note_sentence", prepared.error),
+                            I18n::trw("ui.settings.toolbox.section_custom_download"));
                     return;
                 }
                 if (prepared.exists) {
-                    if (message(GetHwnd(), L"文件已存在：\n" + prepared.target.wstring() + L"\n是否覆盖？原文件将被替换。",
-                                L"覆盖文件", exui::MsgBoxButtons::OkCancel, {L"取消", L"覆盖"}) != 0) return;
+                    if (message(GetHwnd(),
+                                I18n::trwf("ui.exui.settings.tools.overwrite_confirm_body",
+                                           blb::path_to_utf8(prepared.target)),
+                                I18n::trw("ui.exui.settings.tools.overwrite_title"), exui::MsgBoxButtons::OkCancel,
+                                {I18n::trw("common.cancel"),
+                                 I18n::trw("ui.exui.settings.tools.overwrite_action")}) != 0)
+                        return;
                 }
                 if (!CustomDownload::busy()) CustomDownload::start(url, prepared.target);
             }
 
             void layoutJava() {
                 using exui::Layout;
+                int addW = buttonWidthFor(ADD_JAVA, 72);
+                int removeW = buttonWidthFor(REMOVE_JAVA, 72);
+                int folderW = buttonWidthFor(JAVA_FOLDER, 80);
+                int rescanW = buttonWidthFor(RESCAN, 90);
+                int majorLabelW = labelWidthFor({MAJOR_LABEL}, 40, 90);
+                int reloadW = buttonWidthFor(RELOAD, 90);
+                int installW = buttonWidthFor(INSTALL, 80);
                 setPageLayout(JAVA, Layout::Column({
                         group(INSTALLED, {
                                 cell(JAVA_LIST, 150),
                                 Layout::Row({
-                                        Layout::Row({cell(ADD_JAVA, 80), cell(REMOVE_JAVA, 80), cell(JAVA_FOLDER, 80)}, 5, 255),
-                                        cell(JAVA_COUNT, 260, 26), cell(RESCAN, 90),
+                                        cell(ADD_JAVA, addW),
+                                        cell(REMOVE_JAVA, removeW),
+                                        cell(JAVA_FOLDER, folderW),
+                                        cell(JAVA_COUNT, 0, 26),
+                                        cell(RESCAN, rescanW),
                                 }, 5, 28),
                         }, {15, 23, 15, 8}, 6),
                         group(DOWNLOADS, {
                                 cell(DOWNLOAD_LIST, 150),
                                 Layout::Row({
-                                        Layout::Row({cell(MAJOR_LABEL, 40, 26), cell(MAJOR, 125)}, 0, 165),
-                                        cell(DOWNLOAD_STATUS, 245, 26),
-                                        Layout::Row({cell(RELOAD, 90), cell(INSTALL, 90)}, 5, 185),
-                                }, 10, 28),
+                                        cell(MAJOR_LABEL, majorLabelW, 26),
+                                        cell(MAJOR, 125),
+                                        cell(DOWNLOAD_STATUS, 0, 26),
+                                        cell(RELOAD, reloadW),
+                                        cell(INSTALL, installW),
+                                }, 6, 28),
                         }, {15, 23, 15, 8}, 6),
                 }, 10));
             }
@@ -950,35 +1168,21 @@ namespace ForgottenMelody {
             }
 
             void fillGame() {
-                choose(ISOLATION, optionLabels(Instances::ISOLATION_OPTIONS),
-                       optionIndex(Instances::ISOLATION_OPTIONS, Instances::isolation()));
                 SetChecked(INHERIT, Instances::inheritVanilla());
-
-                choose(LANGUAGE, optionLabels(LaunchDefaults::LANGUAGE_OPTIONS),
-                       optionIndex(LaunchDefaults::LANGUAGE_OPTIONS, LaunchDefaults::language()));
-
-                choose(GC, optionLabels(LaunchDefaults::GC_OPTIONS),
-                       optionIndex(LaunchDefaults::GC_OPTIONS, LaunchDefaults::gc()));
-
-                std::vector<std::wstring> options = {L"每次选择"};
-                int selected = 0;
-                for (const AskAi::Service& service : AskAi::services()) {
-                    options.push_back(Platform::widen(service.name));
-                    selected = service.key == AskAi::chosen() ? (int) options.size() - 1 : selected;
-                }
-                choose(ASK_AI, options, selected);
-
                 text(JVM, LaunchDefaults::jvmArgs(), LaunchDefaults::setJvmArgs);
                 text(GAME_ARGS, LaunchDefaults::gameArgs(), LaunchDefaults::setGameArgs);
                 text(PRE_LAUNCH, LaunchDefaults::preLaunch(), LaunchDefaults::setPreLaunch);
-
                 SetChecked(LOGS, LaunchDefaults::showLogs());
             }
 
             void refreshGame() {
+                const size_t count = Instances::list().size();
                 UpdateText(COUNT,
-                         Instances::loading() ? std::wstring(L"正在读取…")
-                                              : std::to_wstring(Instances::list().size()) + L" 个实例");
+                           Instances::loading()
+                                   ? I18n::trw("common.loading")
+                                   : I18n::trwf(count == 1 ? I18n::key("ui.downloads.instance.count_one")
+                                                           : I18n::key("ui.downloads.instance.count_other"),
+                                                count));
                 FindControl(REFRESH)->SetEnabled(!Instances::loading());
             }
 
@@ -987,10 +1191,6 @@ namespace ForgottenMelody {
                 for (const Flag& flag : FLAGS) {
                     SetChecked(flag.id, Patches::flag(flag.key));
                 }
-                choose(SKIN_MODE, optionLabels(Patches::SKIN_MODES),
-                       optionIndex(Patches::SKIN_MODES, Patches::value("skin.mode")));
-                choose(SKIN_SOURCE, optionLabels(Patches::SKIN_SOURCES),
-                       optionIndex(Patches::SKIN_SOURCES, Patches::value("skin.source")));
                 for (const Value& value : VALUES) {
                     const char* key = value.key;
                     text(value.id, Patches::value(key),
@@ -1007,31 +1207,47 @@ namespace ForgottenMelody {
                 if (shape == skinShape) return;
                 skinShape = shape;
                 for (uint32_t id : SKIN_CONTROLS) FindControl(id)->SetVisible(false);
-                std::vector<Layout> rows{toggle(SKIN_LEGACY), toggle(SKIN_AUTHLIB)};
+                int pickW = std::max({50, buttonWidthFor(SKIN_IMAGE_PICK, 50), buttonWidthFor(CAPE_IMAGE_PICK, 50),
+                                      buttonWidthFor(WINDOW_ICON_PICK, 50)});
+                int leftLw = 75;
                 if (custom) {
-                    rows.push_back(setting(SKIN_MODE_LABEL, {field(SKIN_MODE, 195, 28)}, 75));
-                    rows.push_back(setting(SKIN_SOURCE_LABEL, {field(SKIN_SOURCE, 195, 28)}, 75));
+                    leftLw = labelWidthFor({SKIN_MODE_LABEL, SKIN_SOURCE_LABEL}, 75, 125);
                     if (shape == 1) {
-                        rows.push_back(setting(SKIN_IMAGE_LABEL, {field(SKIN_IMAGE, 140), field(SKIN_IMAGE_PICK, 50)}, 75));
-                        rows.push_back(setting(CAPE_IMAGE_LABEL, {field(CAPE_IMAGE, 140), field(CAPE_IMAGE_PICK, 50)}, 75));
+                        leftLw = std::max(leftLw, labelWidthFor({SKIN_IMAGE_LABEL, CAPE_IMAGE_LABEL}, 75, 125));
                     } else if (shape == 3) {
-                        rows.push_back(setting(PLAYER_LABEL, {field(PLAYER, 195)}, 75));
+                        leftLw = std::max(leftLw, labelWidthFor({PLAYER_LABEL}, 75, 125));
                     }
-                    rows.push_back(toggle(SKIN_TRUSTED));
                 }
-                for (const Layout& row : rows) row.SetVisible(true);
+                int rightLw = labelWidthFor({WINDOW_TITLE_LABEL, WINDOW_ICON_LABEL}, 75, 115);
+                std::vector<Layout> rows{toggle(SKIN_LEGACY, 0), toggle(SKIN_AUTHLIB, 0)};
+                if (custom) {
+                    rows.push_back(setting(SKIN_MODE_LABEL, {field(SKIN_MODE, 0, 28)}, leftLw));
+                    rows.push_back(setting(SKIN_SOURCE_LABEL, {field(SKIN_SOURCE, 0, 28)}, leftLw));
+                    if (shape == 1) {
+                        rows.push_back(
+                                setting(SKIN_IMAGE_LABEL, {field(SKIN_IMAGE, 0), field(SKIN_IMAGE_PICK, pickW)}, leftLw));
+                        rows.push_back(
+                                setting(CAPE_IMAGE_LABEL, {field(CAPE_IMAGE, 0), field(CAPE_IMAGE_PICK, pickW)}, leftLw));
+                    } else if (shape == 3) {
+                        rows.push_back(setting(PLAYER_LABEL, {field(PLAYER, 0)}, leftLw));
+                    }
+                    rows.push_back(toggle(SKIN_TRUSTED, 0));
+                }
+                for (const Layout& item : rows) item.SetVisible(true);
                 setPageLayout(PATCH, Layout::Row({
-                        Layout::Column({formGroup(ENABLE, {toggle(ALL)}), formGroup(SKINS, std::move(rows))}, 15),
+                        Layout::Column({patchGroup(ENABLE, {toggle(ALL, 0)}), patchGroup(SKINS, std::move(rows))}, 15,
+                                       348),
                         Layout::Column({
-                                formGroup(FIXES, {toggle(LOG4J), toggle(IME), toggle(LWJGL)}),
-                                formGroup(GAME_WINDOW, {
-                                        setting(WINDOW_TITLE_LABEL, {field(WINDOW_TITLE, 195)}, 75),
-                                        setting(WINDOW_ICON_LABEL, {field(WINDOW_ICON, 140), field(WINDOW_ICON_PICK, 50)}, 75),
+                                patchGroup(FIXES, {toggle(LOG4J, 0), toggle(IME, 0), toggle(LWJGL, 0)}),
+                                patchGroup(GAME_WINDOW, {
+                                        setting(WINDOW_TITLE_LABEL, {field(WINDOW_TITLE, 0)}, rightLw),
+                                        setting(WINDOW_ICON_LABEL,
+                                                {field(WINDOW_ICON, 0), field(WINDOW_ICON_PICK, pickW)}, rightLw),
                                 }),
-                                formGroup(LAN_GROUP, {toggle(LAN_OFFLINE_JOIN)}),
-                                formGroup(DEBUGGING, {toggle(DEBUG_LOG)}),
-                        }, 15),
-                }, 15));
+                                patchGroup(LAN_GROUP, {toggle(LAN_OFFLINE_JOIN, 0)}),
+                                patchGroup(DEBUGGING, {toggle(DEBUG_LOG, 0)}),
+                        }, 15, 0),
+                }, 12));
             }
 
             // Like the default interface: PNG files for the skin and the cape, and the dialog opens where the
@@ -1044,7 +1260,34 @@ namespace ForgottenMelody {
             }
 
             void applyLanguage() {
-                UpdateText(UI_LANGUAGE_LABEL, I18n::trw("settings.look.language"));
+                std::vector<std::pair<std::wstring, std::wstring>> sectionLabels;
+                sectionLabels.reserve(std::size(SECTION_SPECS));
+                for (const SectionSpec& spec : SECTION_SPECS) {
+                    sectionLabels.emplace_back(I18n::trw(spec.nameKey),
+                                               spec.groupKeyId.empty() ? std::wstring() : I18n::trw(spec.groupKeyId));
+                }
+                retranslateFrame(I18n::trw("ui.shell.nav.settings"), L"", sectionLabels,
+                                 I18n::trw("common.close_action"));
+
+                for (const ControlCaption& item : CONTROL_CAPTIONS) {
+                    UpdateText(item.id, I18n::trw(item.key));
+                }
+                FindControl(PRODUCT)->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
+                FindControl(DOWNLOAD_NOTE)->SetTooltipText(Text(DOWNLOAD_NOTE));
+                FindControl(PCL_NOTE)->SetTooltipText(Text(PCL_NOTE));
+
+                auto& javas = Control<exui::ListView>(JAVA_LIST);
+                javas.SetColumnTitle(0, I18n::trw("common.name"));
+                javas.SetColumnTitle(1, I18n::trw("common.type"));
+                javas.SetColumnTitle(2, I18n::trw("ui.exui.settings.java.col_arch"));
+                javas.SetColumnTitle(3, I18n::trw("ui.exui.settings.java.col_location"));
+                javas.SetColumnTitle(4, I18n::trw("common.source"));
+                auto& downloads = Control<exui::ListView>(DOWNLOAD_LIST);
+                downloads.SetColumnTitle(0, I18n::trw("common.name"));
+                downloads.SetColumnTitle(1, I18n::trw("common.version"));
+                downloads.SetColumnTitle(2, I18n::trw("ui.instances.pack_update.col_size"));
+                downloads.SetColumnTitle(3, I18n::trw("common.status"));
+
                 std::vector<std::wstring> languageLabels;
                 languageLabels.reserve(Language::OPTIONS.size());
                 const std::string configured = Language::setting();
@@ -1072,14 +1315,57 @@ namespace ForgottenMelody {
                               optionIndex(LaunchDefaults::LANGUAGE_OPTIONS, LaunchDefaults::language()));
                 UpdateOptions(GC, optionLabels(LaunchDefaults::GC_OPTIONS),
                               optionIndex(LaunchDefaults::GC_OPTIONS, LaunchDefaults::gc()));
+                std::vector<std::wstring> aiOptions = {I18n::trw("ui.settings.game.launch.ask_every_time")};
+                int selectedAi = 0;
+                for (const AskAi::Service& service : AskAi::services()) {
+                    aiOptions.push_back(Platform::widen(service.name));
+                    if (service.key == AskAi::chosen()) {
+                        selectedAi = (int) aiOptions.size() - 1;
+                    }
+                }
+                UpdateOptions(ASK_AI, aiOptions, selectedAi);
                 UpdateOptions(SKIN_MODE, optionLabels(Patches::SKIN_MODES),
                               optionIndex(Patches::SKIN_MODES, Patches::value("skin.mode")));
                 UpdateOptions(SKIN_SOURCE, optionLabels(Patches::SKIN_SOURCES),
                               optionIndex(Patches::SKIN_SOURCES, Patches::value("skin.source")));
+
+                skinShape = -1;
+                toolsShape = -1;
+                shownJava.clear();
+                shownDownloads.clear();
+                shownMajors.clear();
+
+                if (keyEditor != nullptr) {
+                    keyEditor->applyLanguage();
+                }
+                layoutKeys();
+                layoutLaunch();
+                layoutFolders();
+                if (gameOptions != nullptr) {
+                    gameOptions->applyLanguage();
+                }
+                layoutOptions();
+                layoutSkins();
+                layoutLauncher();
+                layoutJava();
+                layoutAbout();
+
+                refreshGame();
+                refreshLauncher();
+                refreshInstalledJava();
+                if (ready && (FindControl(JAVA)->IsVisible() || javaDownloadsLoaded)) {
+                    refreshJavaDownloads();
+                }
+                refreshTools();
+                refreshAbout();
+                if (ready) {
+                    refreshSources();
+                }
+                InvalidateBackground();
             }
 
             void fillLauncher() {
-                applyLanguage();
+                Control<exui::Label>(STYLE_HINT).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 SetChecked(SYSTEM_PROXY, Network::systemProxy());
                 SetChecked(OFFLINE_LAUNCH, Network::offlineLaunch());
                 FindControl(RESET_SETTINGS)->SetTextColor(0xD2C00000);
@@ -1089,7 +1375,11 @@ namespace ForgottenMelody {
                 // A new interface style waits for a restart, which a game, an install or a download would block.
                 bool pending = &UiStyles::current() != &UiStyles::running();
                 bool busy = Services::busy();
-                UpdateText(STYLE_HINT, !pending ? L"" : busy ? L"任务进行中，暂不能重启" : L"重启后生效");
+                std::wstring hint = !pending ? std::wstring()
+                                             : I18n::trw(busy ? I18n::key("ui.settings.launcher.restart_busy")
+                                                              : I18n::key("ui.settings.launcher.restart_to_apply"));
+                UpdateText(STYLE_HINT, hint);
+                FindControl(STYLE_HINT)->SetTooltipText(hint);
                 FindControl(RESTART)->SetVisible(pending);
                 FindControl(RESTART)->SetEnabled(!busy);
                 FindControl(RESET_SETTINGS)->SetEnabled(!busy);
@@ -1104,21 +1394,22 @@ namespace ForgottenMelody {
 
             void fillJava() {
                 auto& javas = Control<exui::ListView>(JAVA_LIST);
-                javas.InsertColumn(L"名称", 230);
-                javas.InsertColumn(L"类型", 45);
-                javas.InsertColumn(L"架构", 50);
-                javas.InsertColumn(L"位置", 205);
-                javas.InsertColumn(L"来源", 70);
+                javas.InsertColumn(L"", 220);
+                javas.InsertColumn(L"", 45);
+                javas.InsertColumn(L"", 55);
+                javas.InsertColumn(L"", 200);
+                javas.InsertColumn(L"", 80);
                 auto& downloads = Control<exui::ListView>(DOWNLOAD_LIST);
-                downloads.InsertColumn(L"名称", 250);
-                downloads.InsertColumn(L"版本", 150);
-                downloads.InsertColumn(L"大小", 80);
-                downloads.InsertColumn(L"状态", 120);
+                downloads.InsertColumn(L"", 250);
+                downloads.InsertColumn(L"", 150);
+                downloads.InsertColumn(L"", 80);
+                downloads.InsertColumn(L"", 120);
                 Control<exui::Label>(JAVA_COUNT)
                         .SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
+                Control<exui::Label>(DOWNLOAD_STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
             }
 
-            void refreshJava() {
+            void refreshInstalledJava() {
                 const Catalog::JavaList& javas = Catalog::java();
                 bool finding = javas.status == Catalog::Status::Loading;
                 Rows rows;
@@ -1127,22 +1418,30 @@ namespace ForgottenMelody {
                     rows.push_back({Platform::widen(JavaVendors::title(java)), java.jdk ? L"JDK" : L"JRE",
                                     Platform::widen(JavaVendors::archLabel(java.arch)),
                                     Platform::widen(Platform::display(java.home)),
-                                    Catalog::addedByHand(java.executable) ? L"手动添加" : L"自动查找"});
+                                    I18n::trw(Catalog::addedByHand(java.executable)
+                                                      ? I18n::key("ui.settings.game.java.added_manually")
+                                                      : I18n::key("ui.exui.settings.java.auto_detected"))});
                     keys.push_back(Platform::narrow(java.executable.wstring()));
                 }
                 if (rows.empty()) {
-                    rows.push_back({finding ? L"正在查找…" : L"没有找到 Java", L"", L"", L"", L""});
+                    rows.push_back({I18n::trw(finding ? I18n::key("ui.exui.settings.java.searching")
+                                                      : I18n::key("ui.exui.settings.java.none_found")),
+                                    L"", L"", L"", L""});
                     keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(JAVA_LIST), shownJava, javaKeys, std::move(rows), std::move(keys));
                 UpdateText(JAVA_COUNT,
-                         finding && javas.list.empty() ? std::wstring(L"正在查找…")
-                                                       : L"共 " + std::to_wstring(javas.list.size()) + L" 个");
+                           finding && javas.list.empty()
+                                   ? I18n::trw("ui.exui.settings.java.searching")
+                                   : I18n::trwf("ui.settings.game.java.count", javas.list.size()));
                 bool chosen = !selectedKey(Control<exui::ListView>(JAVA_LIST), javaKeys).empty();
                 FindControl(REMOVE_JAVA)->SetEnabled(chosen);
                 FindControl(JAVA_FOLDER)->SetEnabled(chosen);
                 FindControl(RESCAN)->SetEnabled(!finding);
+            }
 
+            void refreshJavaDownloads() {
+                javaDownloadsLoaded = true;
                 const JavaDownloads::List& list = JavaDownloads::list();
                 bool loading = list.status == JavaDownloads::Status::Loading;
                 std::vector<int> majors = {0};
@@ -1157,17 +1456,20 @@ namespace ForgottenMelody {
                 }
                 if (majors != shownMajors) {
                     std::vector<std::wstring> options;
+                    options.reserve(majors.size());
                     for (int major : majors) {
-                        options.push_back(major == 0 ? std::wstring(L"全部版本") : L"Java " + std::to_wstring(major));
+                        options.push_back(major == 0 ? I18n::trw("ui.downloads.filter.all_versions")
+                                                     : L"Java " + std::to_wstring(major));
                     }
-                    Control<exui::ComboBox>(MAJOR).ClearItems();
-                    choose(MAJOR, options, (int) (std::find(majors.begin(), majors.end(), javaMajor) - majors.begin()));
+                    UpdateOptions(MAJOR, options,
+                                  (int) (std::find(majors.begin(), majors.end(), javaMajor) - majors.begin()));
                     shownMajors = std::move(majors);
                 }
                 FindControl(MAJOR)->SetEnabled(!loading);
 
-                rows.clear();
-                keys.clear();
+                Rows rows;
+                std::vector<std::string> keys;
+                const std::wstring previewSuffix = L" " + I18n::trw("ui.downloads.java.preview");
                 for (const JavaDownloads::Package& package : list.packages) {
                     if (javaMajor != 0 && package.major != javaMajor) {
                         continue;
@@ -1176,25 +1478,25 @@ namespace ForgottenMelody {
                             ? std::to_wstring((package.archiveSize + 500000) / 1000000) + L" MB"
                             : std::wstring();
                     rows.push_back({Platform::widen(JavaDownloads::name(package)),
-                                    Platform::widen(package.version) + (package.preview ? L" 预览" : L""), size,
+                                    Platform::widen(package.version) + (package.preview ? previewSuffix : L""), size,
                                     stateOf(package)});
                     keys.push_back(package.folder);
                 }
                 int count = (int) rows.size();
                 if (rows.empty()) {
-                    const wchar_t* none = loading                          ? L"正在获取…"
-                            : list.status == JavaDownloads::Status::Failed ? L"获取失败"
-                            : list.packages.empty()                        ? L"列表是空的"
-                                                                           : L"没有这个版本的 Java";
-                    rows.push_back({none, L"", L"", L""});
+                    const I18n::key_id noneKey = loading                               ? I18n::key("ui.exui.settings.java.fetching")
+                            : list.status == JavaDownloads::Status::Failed             ? I18n::key("ui.exui.settings.java.fetch_failed")
+                            : list.packages.empty()                                    ? I18n::key("ui.downloads.java.empty")
+                                                                                       : I18n::key("ui.downloads.java.none_for_version");
+                    rows.push_back({I18n::trw(noneKey), L"", L"", L""});
                     keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(DOWNLOAD_LIST), shownDownloads, downloadKeys, std::move(rows),
                      std::move(keys));
-                std::wstring status = loading ? std::wstring(L"正在获取 Java 列表…")
+                std::wstring status = loading ? I18n::trw("ui.downloads.java.loading")
                         : list.status == JavaDownloads::Status::Failed
-                        ? L"获取 Java 列表失败：" + Platform::widen(list.error)
-                        : L"共 " + std::to_wstring(count) + L" 个";
+                        ? I18n::trwf("ui.downloads.java.load_failed", list.error)
+                        : I18n::trwf("ui.settings.game.java.count", count);
                 if (Text(DOWNLOAD_STATUS) != status) {
                     SetText(DOWNLOAD_STATUS, status);
                     FindControl(DOWNLOAD_STATUS)->SetTooltipText(status);
@@ -1208,15 +1510,21 @@ namespace ForgottenMelody {
                         dlState != JavaDownloads::State::Done && !JavaDownloads::installed(*package));
             }
 
+            void refreshJava() {
+                refreshInstalledJava();
+                refreshJavaDownloads();
+            }
+
             static std::wstring stateOf(const JavaDownloads::Package& package) {
                 switch (JavaDownloads::state(package.folder)) {
                     case JavaDownloads::State::Running:
-                        return L"安装中 " +
-                                std::to_wstring((int) std::lround(JavaDownloads::progress(package.folder) * 100)) +
-                                L"%";
-                    case JavaDownloads::State::Done: return L"已安装";
-                    case JavaDownloads::State::Failed: return L"安装失败";
-                    default: return JavaDownloads::installed(package) ? L"已安装" : L"";
+                        return I18n::trwf("ui.exui.settings.java.installing_percent",
+                                          (int) std::lround(JavaDownloads::progress(package.folder) * 100));
+                    case JavaDownloads::State::Done: return I18n::trw("ui.downloads.status.installed");
+                    case JavaDownloads::State::Failed: return I18n::trw("ui.exui.settings.java.install_failed");
+                    default:
+                        return JavaDownloads::installed(package) ? I18n::trw("ui.downloads.status.installed")
+                                                                 : std::wstring();
                 }
             }
 
@@ -1238,8 +1546,9 @@ namespace ForgottenMelody {
                     return;
                 }
                 std::wstring name = shownJava[list.GetSelectedRow()][0];
-                if (message(GetHwnd(), L"要从列表中移除 " + name + L" 吗？", L"Java 管理",
-                            exui::MsgBoxButtons::OkCancel, {L"取消", L"移除"}) == 0) {
+                if (message(GetHwnd(), I18n::trwf("ui.exui.settings.java.remove_confirm", Platform::narrow(name)),
+                            I18n::trw("system.features.java"), exui::MsgBoxButtons::OkCancel,
+                            {I18n::trw("common.cancel"), I18n::trw("common.remove")}) == 0) {
                     Catalog::removeJava(Platform::widen(key));
                 }
             }
@@ -1255,51 +1564,94 @@ namespace ForgottenMelody {
                 }
             }
 
-            exui::Layout addLink(uint32_t& id, const About::Link& link, int column, bool valueOpens) {
-                using exui::Layout;
+            AboutLink createLink(uint32_t& id, const About::Link& link, bool valueOpens) {
                 uint32_t name = id++, value = id++;
                 AddControl({.id = name,
                             .kind = valueOpens ? ControlKind::Label : ControlKind::Hyperlink,
-                            .bounds = {},
-                            .caption = I18n::trw(link.name)});
+                            .bounds = {}});
                 AddControl({.id = value,
                             .kind = valueOpens ? ControlKind::Hyperlink : ControlKind::Label,
                             .bounds = {},
-                            .caption = I18n::trw(link.value),
-                            .textColor = valueOpens ? 0xD2000000 : MUTED});
+                            .textColor = valueOpens ? Gdiplus::ARGB(0xD2000000) : MUTED});
                 auto& hyperlink = Control<exui::Hyperlink>(valueOpens ? value : name);
                 hyperlink.SetTargetUrl(Platform::widen(link.url));
                 hyperlink.SetTooltipText(Platform::widen(link.url));
-                int linkWidth = (int) std::ceil(exui::widget_detail::UnboundedTextWidth(hyperlink)) + 2;
                 MoveInto(pages.at(ABOUT)->GetContent(), {name, value});
-                Layout label = valueOpens ? cell(name, column - 5)
-                                           : Layout::Row({cell(name, linkWidth)}, 0, column - 5);
-                return Layout::Row({std::move(label), cell(value, valueOpens ? linkWidth : 295 - column)}, 5, 22);
+                return {name, value, &link, valueOpens};
             }
 
             void fillAbout() {
-                using exui::Layout;
                 Control<exui::Label>(UPDATE_STATUS)
                         .SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
                 uint32_t id = LINKS;
-                std::vector<Layout> project, thanks, left, right;
-                for (const About::Link& link : About::PROJECT) project.push_back(addLink(id, link, 75, true));
-                for (const About::Link& link : About::THANKS) thanks.push_back(addLink(id, link, 95, false));
-                size_t split = (std::size(About::CREDITS) + 1) / 2;
-                for (size_t i = 0; i < std::size(About::CREDITS); ++i) {
-                    (i < split ? left : right).push_back(addLink(id, About::CREDITS[i], 160, false));
+                for (const About::Link& link : About::PROJECT) projectLinks.push_back(createLink(id, link, true));
+                for (const About::Link& link : About::THANKS) thanksLinks.push_back(createLink(id, link, false));
+                for (const About::Link& link : About::CREDITS) creditLinks.push_back(createLink(id, link, false));
+            }
+
+            void layoutAbout() {
+                using exui::Layout;
+                auto updateLinks = [this](const std::vector<AboutLink>& items) {
+                    for (const AboutLink& item : items) {
+                        UpdateText(item.nameId, I18n::trw(item.link->name));
+                        UpdateText(item.valueId, I18n::trw(item.link->value));
+                    }
+                };
+                updateLinks(projectLinks);
+                updateLinks(thanksLinks);
+                updateLinks(creditLinks);
+
+                int projectColumn = 75;
+                for (const AboutLink& item : projectLinks) {
+                    projectColumn = std::max(projectColumn, textWidth(item.nameId) + 12);
                 }
-                int productWidth = (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(PRODUCT)));
-                int versionWidth =
-                        (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(PRODUCT_VERSION)));
+                projectColumn = std::min(projectColumn, 110);
+
+                int thanksColumn = 95;
+                for (const AboutLink& item : thanksLinks) {
+                    thanksColumn = std::max(thanksColumn, textWidth(item.nameId) + 12);
+                }
+                thanksColumn = std::min(thanksColumn, 130);
+
+                auto linkRow = [this](const AboutLink& item, int column) {
+                    int linkWidth = textWidth(item.valueOpens ? item.valueId : item.nameId) + 2;
+                    Layout label = item.valueOpens ? cell(item.nameId, column - 5)
+                                                   : Layout::Row({cell(item.nameId, linkWidth)}, 0, column - 5);
+                    return Layout::Row(
+                            {std::move(label), cell(item.valueId, item.valueOpens ? linkWidth : 295 - column)}, 5, 22);
+                };
+
+                std::vector<Layout> project, thanks, left, right;
+                for (const AboutLink& item : projectLinks) project.push_back(linkRow(item, projectColumn));
+                for (const AboutLink& item : thanksLinks) thanks.push_back(linkRow(item, thanksColumn));
+                size_t split = (creditLinks.size() + 1) / 2;
+                for (size_t i = 0; i < creditLinks.size(); ++i) {
+                    (i < split ? left : right).push_back(linkRow(creditLinks[i], 160));
+                }
+
+                const std::string sampleVersion = Updates::latest().empty() ? std::string("0.0.0") : Updates::latest();
+                updateButtonWidth = std::max(
+                        {90, captionWidth(UPDATE, I18n::trw("ui.settings.about.update.check")) + 24,
+                         captionWidth(UPDATE, I18n::trw("ui.settings.about.update.checking")) + 24,
+                         captionWidth(UPDATE, I18n::trw("ui.settings.about.update.up_to_date")) + 24,
+                         captionWidth(UPDATE, I18n::trwf("ui.settings.about.update.download_version", sampleVersion)) +
+                                 24,
+                         textWidth(UPDATE) + 24});
+                int productWidth = textWidth(PRODUCT);
+                int versionWidth = textWidth(PRODUCT_VERSION);
+                int leftCol = std::max(300, productWidth + 10 + std::max(120, versionWidth));
+                leftCol = std::min(leftCol, 615 - 10 - updateButtonWidth - 95);
+                int statusWidth = std::max(95, 615 - leftCol - 10 - updateButtonWidth);
                 auto heading = Layout::Inset(Layout::Row({
                         Layout::Column({
                                 Layout::Row({field(PRODUCT, productWidth, 36),
                                              cell(PRODUCT_VERSION, std::max(120, versionWidth), 22,
                                                   Layout::Align::End)}, 10, 38),
-                                Layout::Inset(Layout::Row({field(TAGLINE, 300, 20)}, 0, 20), {2, 0, 0, 0}),
-                        }, 0, 365),
-                        Layout::Inset(Layout::Row({cell(UPDATE_STATUS, 150, 26), cell(UPDATE, 90)}, 10, 30),
+                                Layout::Inset(Layout::Row({field(TAGLINE, std::min(300, leftCol - 2), 20)}, 0, 20),
+                                              {2, 0, 0, 0}),
+                        }, 0, leftCol),
+                        Layout::Inset(Layout::Row({cell(UPDATE_STATUS, statusWidth, 26),
+                                                   cell(UPDATE, updateButtonWidth)}, 10, 30),
                                       {0, 7, 0, 21}),
                 }, 0), {15, 3, 15, 4});
                 setPageLayout(ABOUT, Layout::Column({
@@ -1318,13 +1670,22 @@ namespace ForgottenMelody {
 
             void refreshAbout() {
                 Updates::State state = Updates::state();
-                UpdateText(UPDATE,
-                         state == Updates::State::Checking            ? std::wstring(L"正在检查…")
-                                 : state == Updates::State::Latest    ? std::wstring(L"已是最新版本")
-                                 : state == Updates::State::Available ? L"下载 v" + Platform::widen(Updates::latest())
-                                                                      : std::wstring(L"检查更新"));
+                std::wstring updateText =
+                        state == Updates::State::Available
+                                ? I18n::trwf("ui.settings.about.update.download_version", Updates::latest())
+                                : I18n::trw(state == Updates::State::Checking
+                                                    ? I18n::key("ui.settings.about.update.checking")
+                                            : state == Updates::State::Latest
+                                                    ? I18n::key("ui.settings.about.update.up_to_date")
+                                                    : I18n::key("ui.settings.about.update.check"));
+                UpdateText(UPDATE, updateText);
+                if (textWidth(UPDATE) + 24 > updateButtonWidth) {
+                    layoutAbout();
+                }
                 FindControl(UPDATE)->SetEnabled(state != Updates::State::Checking && state != Updates::State::Latest);
-                UpdateText(UPDATE_STATUS, state == Updates::State::Failed ? L"检查失败" : L"");
+                UpdateText(UPDATE_STATUS,
+                           state == Updates::State::Failed ? I18n::trw("ui.settings.about.update.failed")
+                                                           : std::wstring());
             }
         };
     }

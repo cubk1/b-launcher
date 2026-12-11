@@ -16,8 +16,11 @@
 #include "ui/exui/widgets/ScrollPanel.h"
 #include "ui/exui/windows/Dialogs.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <memory>
+#include <string_view>
 
 namespace ForgottenMelody {
     namespace {
@@ -43,45 +46,48 @@ namespace ForgottenMelody {
                 Frame frame;
                 frame.width = 760;
                 frame.listWidth = 0;
-                if (!createFrame(parent, L"联机", L"", {{L"联机", HOME}, {L"联机房间", ROOM}}, frame)) return false;
+                frame.done = I18n::trw("common.close_action");
+                if (!createFrame(parent, I18n::trw("system.features.multiplayer"), L"",
+                        {{I18n::trw("system.features.multiplayer"), HOME},
+                         {I18n::trw("ui.exui.multiplayer.room_section"), ROOM}}, frame)) return false;
                 SetIndependent(true);
                 using exui::ControlKind;
                 const exui::ControlSpec controls[] = {
                         {SERVICE, ControlKind::Label, {}},
-                        {HOST_GROUP, ControlKind::Group, {}, L"创建房间"},
+                        {HOST_GROUP, ControlKind::Group, {}},
                         {HOST_NOTE, ControlKind::Label, {}},
                         {WORLDS, ControlKind::List, {}},
-                        {HOST, ControlKind::Button, {}, L"创建房间"},
-                        {CANCEL_HOST, ControlKind::Button, {}, L"取消"},
-                        {JOIN_GROUP, ControlKind::Group, {}, L"加入房间"},
-                        {JOIN_NOTE, ControlKind::Label, {}, L"输入好友发来的 6 位房间码。"},
-                        {JOIN_LABEL, ControlKind::Label, {}, L"房间码"},
+                        {HOST, ControlKind::Button, {}},
+                        {CANCEL_HOST, ControlKind::Button, {}},
+                        {JOIN_GROUP, ControlKind::Group, {}},
+                        {JOIN_NOTE, ControlKind::Label, {}},
+                        {JOIN_LABEL, ControlKind::Label, {}},
                         {JOIN_CODE, ControlKind::Edit, {}},
                         {JOIN_STATUS, ControlKind::Label, {}},
-                        {JOIN, ControlKind::Button, {}, L"加入房间"},
-                        {ROOM_GROUP, ControlKind::Group, {}, L"房间"},
-                        {CODE_LABEL, ControlKind::Label, {}, L"房间码"},
+                        {JOIN, ControlKind::Button, {}},
+                        {ROOM_GROUP, ControlKind::Group, {}},
+                        {CODE_LABEL, ControlKind::Label, {}},
                         {CODE, ControlKind::Edit, {}},
-                        {COPY_CODE, ControlKind::Button, {}, L"复制房间码"},
-                        {STATE_LABEL, ControlKind::Label, {}, L"状态"},
+                        {COPY_CODE, ControlKind::Button, {}},
+                        {STATE_LABEL, ControlKind::Label, {}},
                         {STATE, ControlKind::Label, {}},
-                        {TARGET_LABEL, ControlKind::Label, {}, L"本地端口"},
+                        {TARGET_LABEL, ControlKind::Label, {}},
                         {TARGET, ControlKind::Label, {}},
-                        {ADDRESS_LABEL, ControlKind::Label, {}, L"连接地址"},
+                        {ADDRESS_LABEL, ControlKind::Label, {}},
                         {ADDRESS, ControlKind::Edit, {}},
-                        {COPY_ADDRESS, ControlKind::Button, {}, L"复制地址"},
-                        {GAME_LABEL, ControlKind::Label, {}, L"当前实例"},
+                        {COPY_ADDRESS, ControlKind::Button, {}},
+                        {GAME_LABEL, ControlKind::Label, {}},
                         {GAME, ControlKind::Label, {}},
-                        {PLAY, ControlKind::Button, {}, L"启动并加入"},
-                        {ERROR_GROUP, ControlKind::Group, {}, L"连接失败"},
+                        {PLAY, ControlKind::Button, {}},
+                        {ERROR_GROUP, ControlKind::Group, {}},
                         {ERROR_TEXT, ControlKind::Edit, {}},
-                        {LEAVE, ControlKind::Button, {}, L"退出房间"},
-                        {RETRY, ControlKind::Button, {}, L"重试"},
-                        {BACK, ControlKind::Button, {}, L"返回"},
-                        {MEMBERS_GROUP, ControlKind::Group, {}, L"成员"},
+                        {LEAVE, ControlKind::Button, {}},
+                        {RETRY, ControlKind::Button, {}},
+                        {BACK, ControlKind::Button, {}},
+                        {MEMBERS_GROUP, ControlKind::Group, {}},
                         {MEMBERS, ControlKind::List, {}},
-                        {KICK, ControlKind::Button, {}, L"移出房间"},
-                        {BAN, ControlKind::Button, {}, L"封禁"},
+                        {KICK, ControlKind::Button, {}},
+                        {BAN, ControlKind::Button, {}},
                 };
                 AddControls(controls);
                 auto& homePanel = *FindControl(HOME);
@@ -99,29 +105,77 @@ namespace ForgottenMelody {
                 Control<exui::EditBox>(JOIN_CODE).SetInputMode(exui::EditInputMode::Digits);
                 for (uint32_t id : {CODE, ADDRESS, ERROR_TEXT}) Control<exui::EditBox>(id).SetReadOnly(true);
                 Control<exui::EditBox>(ERROR_TEXT).SetMultiline(true);
-                FindControl(ADDRESS)->SetTooltipText(L"也可以在游戏的多人游戏里选择直接连接，输入这个地址");
                 Control<exui::EditBox>(JOIN_CODE).OnTextChanged = [this](const std::wstring&) {
+                    joinNotFound = false;
                     cancelLookup();
                     UpdateText(JOIN_STATUS, L"");
                     refresh();
                 };
                 auto& worlds = Control<exui::ListView>(WORLDS);
-                worlds.InsertColumn(L"世界", 410);
-                worlds.InsertColumn(L"版本", 150);
-                worlds.InsertColumn(L"端口", 85);
+                worlds.InsertColumn(L"", 410);
+                worlds.InsertColumn(L"", 150);
+                worlds.InsertColumn(L"", 85);
                 auto& members = Control<exui::ListView>(MEMBERS);
                 members.SetRowHeight(24);
                 members.SetHeaderHeight(26);
-                members.InsertColumn(L"成员", 265);
-                members.InsertColumn(L"身份", 110);
-                members.InsertColumn(L"状态", 80);
-                members.InsertColumn(L"地址", 190);
+                members.InsertColumn(L"", 265);
+                members.InsertColumn(L"", 110);
+                members.InsertColumn(L"", 80);
+                members.InsertColumn(L"", 190);
+                applyLanguage();
                 OnDestroying = [this] { cancelLookup(); };
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void applyLanguage() {
+                retranslateFrame(I18n::trw("system.features.multiplayer"), L"",
+                        {{I18n::trw("system.features.multiplayer"), L""},
+                         {I18n::trw("ui.exui.multiplayer.room_section"), L""}},
+                        I18n::trw("common.close_action"));
+                SetText(HOST_GROUP, I18n::trw("ui.multiplayer.create_room"));
+                SetText(CANCEL_HOST, I18n::trw("common.cancel"));
+                SetText(JOIN_GROUP, I18n::trw("ui.multiplayer.join_room"));
+                SetText(JOIN_NOTE, I18n::trw("ui.multiplayer.join_hint"));
+                SetText(JOIN_LABEL, I18n::trw("ui.multiplayer.room_code"));
+                SetText(CODE_LABEL, I18n::trw("ui.multiplayer.room_code"));
+                SetText(COPY_CODE, I18n::trw("ui.exui.multiplayer.copy_code"));
+                SetText(STATE_LABEL, I18n::trw("common.status"));
+                SetText(TARGET_LABEL, I18n::trw("ui.exui.multiplayer.local_port"));
+                SetText(ADDRESS_LABEL, I18n::trw("ui.multiplayer.server_address"));
+                SetText(COPY_ADDRESS, I18n::trw("ui.home.server.copy_address"));
+                SetText(GAME_LABEL, I18n::trw("ui.exui.multiplayer.current_instance"));
+                SetText(PLAY, I18n::trw("ui.multiplayer.launch_and_join"));
+                SetText(ERROR_GROUP, I18n::trw("ui.exui.multiplayer.connection_failed"));
+                SetText(RETRY, I18n::trw("common.retry"));
+                SetText(BACK, I18n::trw("common.back"));
+                SetText(MEMBERS_GROUP, I18n::trw("ui.exui.multiplayer.members_group"));
+                SetText(KICK, I18n::trw("ui.multiplayer.kick_member"));
+                SetText(BAN, I18n::trw("ui.multiplayer.ban_member"));
+                FindControl(ADDRESS)->SetTooltipText(I18n::trw("ui.multiplayer.address_doc"));
+                auto& worlds = Control<exui::ListView>(WORLDS);
+                worlds.SetColumnTitle(0, I18n::trw("ui.settings.server.world"));
+                worlds.SetColumnTitle(1, I18n::trw("common.version"));
+                worlds.SetColumnTitle(2, I18n::trw("ui.settings.server.port"));
+                auto& members = Control<exui::ListView>(MEMBERS);
+                members.SetColumnTitle(0, I18n::trw("ui.downloads.project.role_member"));
+                members.SetColumnTitle(1, I18n::trw("ui.exui.multiplayer.col_role"));
+                members.SetColumnTitle(2, I18n::trw("common.status"));
+                members.SetColumnTitle(3, I18n::trw("ui.exui.multiplayer.col_address"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shownWorlds.clear();
+                shownMembers.clear();
+                if (pendingCode.empty() && joinNotFound) {
+                    UpdateText(JOIN_STATUS, I18n::trw("multiplayer.api.room_not_found"));
+                }
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 bool available = Multiplayer::available();
                 if (!available || (Multiplayer::state().role == Role::None && shownShape > 0)) waiting = false;
@@ -151,7 +205,7 @@ namespace ForgottenMelody {
                     FindControl(BACK)->SetVisible(failed);
                     std::vector<exui::Layout> footer{exui::Layout::Row({})};
                     if (failed) { footer.push_back(cell(BACK, 80)); footer.push_back(cell(RETRY, 80)); }
-                    else if (inRoom) footer.push_back(cell(LEAVE, 100));
+                    else if (inRoom) footer.push_back(cell(LEAVE, 108));
                     setFooterActions(std::move(footer));
                 }
                 revealFocus(inRoom ? *room : *home);
@@ -184,6 +238,7 @@ namespace ForgottenMelody {
                         if (state.role == Role::None && Multiplayer::available() && !waiting) {
                             std::string code = trimmed(Text(JOIN_CODE));
                             if (RoomApi::validCode(code) && pendingCode.empty()) {
+                                joinNotFound = false;
                                 pendingCode = code;
                                 Multiplayer::check(code);
                             }
@@ -222,6 +277,7 @@ namespace ForgottenMelody {
             exui::ScrollPanel *home = nullptr, *room = nullptr;
             int shownShape = -1, homeShape = -1, firstScan = 0;
             bool waiting = false;
+            bool joinNotFound = false;
             Rows shownWorlds;
             std::vector<std::string> worldKeys;
             std::string pendingCode;
@@ -267,22 +323,24 @@ namespace ForgottenMelody {
                 if (waiting) host.push_back(cell(HOST_NOTE, 24));
                 if (multiple) host.push_back(cell(WORLDS, 130));
                 std::vector<Layout> actions{Layout::Row({})};
-                if (!waiting || multiple) actions.push_back(cell(HOST, 120));
+                if (!waiting || multiple) actions.push_back(cell(HOST, 132));
                 if (waiting) actions.push_back(cell(CANCEL_HOST, 80));
                 host.push_back(Layout::Row(std::move(actions), 10, 30));
                 std::vector<Layout> groups{cell(SERVICE, 24), group(HOST_GROUP, std::move(host))};
                 if (!waiting) groups.push_back(group(JOIN_GROUP, {cell(JOIN_NOTE, 24),
-                        row(JOIN_LABEL, {cell(JOIN_CODE, 130), cell(JOIN_STATUS), cell(JOIN, 100)}, 30, 85)}));
+                        row(JOIN_LABEL, {cell(JOIN_CODE, 130), cell(JOIN_STATUS), cell(JOIN, 108)}, 30, 116)}));
                 home->SetContentLayout(Layout::Column(std::move(groups), GROUP_GAP), PAGE_PADDING);
             }
 
             void refreshHome(bool available) {
                 const auto& service = Multiplayer::service();
-                std::wstring status = !available ? L"这个版本没有包含联机组件"
-                        : !service.known ? L"正在查询服务器状态…"
-                        : !service.reachable ? L"联机服务器暂时连不上"
-                        : service.maintenance ? (service.message.empty() ? L"联机服务器维护中" : Platform::widen(service.message))
-                        : L"联机服务器可用性 " + std::to_wstring(service.available) + L"/" + std::to_wstring(service.total);
+                std::wstring status = !available ? I18n::trw("multiplayer.zt.unavailable")
+                        : !service.known ? I18n::trw("ui.multiplayer.service.checking")
+                        : !service.reachable ? I18n::trw("ui.multiplayer.service.unreachable")
+                        : service.maintenance ? (service.message.empty()
+                                ? I18n::trw("ui.multiplayer.service.maintenance")
+                                : Platform::widen(service.message))
+                        : I18n::trwf("ui.multiplayer.service.availability", service.available, service.total);
                 UpdateText(SERVICE, status);
                 FindControl(SERVICE)->SetTooltipText(status);
                 Rows rows;
@@ -294,7 +352,8 @@ namespace ForgottenMelody {
                         return;
                     }
                     for (const auto& world : Multiplayer::worlds()) {
-                        rows.push_back({Platform::widen(world.name.empty() ? "局域网世界" : world.name),
+                        rows.push_back({world.name.empty() ? I18n::trw("ui.multiplayer.lan_world_fallback")
+                                                           : Platform::widen(world.name),
                                         Platform::widen(world.version), std::to_wstring(world.port)});
                         keys.push_back(std::to_string(world.port));
                     }
@@ -306,22 +365,32 @@ namespace ForgottenMelody {
                 FindControl(WORLDS)->SetEnabled(available);
                 FindControl(HOST)->SetEnabled(available && Multiplayer::canHost() && pendingCode.empty() &&
                         (!waiting || selectedWorld() > 0));
-                UpdateText(HOST, waiting ? L"分享选中世界" : L"创建房间");
-                UpdateText(HOST_NOTE, multiple ? L"检测到多个世界，请选择要分享的世界。" : L"请在游戏的单人世界里对局域网开放。");
+                UpdateText(HOST, I18n::trw(waiting ? I18n::key("ui.exui.multiplayer.share_selected")
+                                                   : I18n::key("ui.multiplayer.create_room")));
+                UpdateText(HOST_NOTE, I18n::trw(multiple ? I18n::key("ui.multiplayer.multiple_worlds")
+                                                         : I18n::key("ui.multiplayer.wait_hint")));
                 if (!pendingCode.empty()) {
                     const auto& lookup = Multiplayer::lookup();
                     if (lookup.code == pendingCode && lookup.done) {
                         std::string code = pendingCode;
                         bool exists = lookup.exists && lookup.error.empty();
-                        std::wstring problem = lookup.error.empty() ? L"房间不存在或已关闭" : Platform::widen(lookup.error);
+                        bool emptyError = lookup.error.empty();
+                        std::wstring problem = emptyError ? I18n::trw("multiplayer.api.room_not_found")
+                                                          : Platform::widen(lookup.error);
                         cancelLookup();
-                        if (exists && code == trimmed(Text(JOIN_CODE))) Multiplayer::join(code);
-                        else UpdateText(JOIN_STATUS, problem);
-                    } else UpdateText(JOIN_STATUS, L"正在查找房间…");
+                        if (exists && code == trimmed(Text(JOIN_CODE))) {
+                            joinNotFound = false;
+                            Multiplayer::join(code);
+                        } else {
+                            joinNotFound = emptyError;
+                            UpdateText(JOIN_STATUS, problem);
+                        }
+                    } else UpdateText(JOIN_STATUS, I18n::trw("multiplayer.stage.finding"));
                 }
                 FindControl(JOIN_STATUS)->SetTooltipText(Text(JOIN_STATUS));
                 FindControl(JOIN)->SetEnabled(available && !waiting && pendingCode.empty() && RoomApi::validCode(trimmed(Text(JOIN_CODE))));
-                UpdateText(JOIN, pendingCode.empty() ? L"加入房间" : L"正在查找…");
+                UpdateText(JOIN, I18n::trw(pendingCode.empty() ? I18n::key("ui.multiplayer.join_room")
+                                                               : I18n::key("ui.exui.multiplayer.finding")));
                 layoutHome(multiple);
             }
 
@@ -336,19 +405,19 @@ namespace ForgottenMelody {
                 for (uint32_t id : {MEMBERS_GROUP, MEMBERS}) FindControl(id)->SetVisible(!failed);
                 for (uint32_t id : {KICK, BAN}) FindControl(id)->SetVisible(host && !failed);
                 std::vector<Layout> rows{
-                        row(CODE_LABEL, {cell(CODE), cell(COPY_CODE, 100)}, 30, 85),
-                        row(STATE_LABEL, {cell(STATE)}, 30, 85),
+                        row(CODE_LABEL, {cell(CODE), cell(COPY_CODE, 124)}, 30, 116),
+                        row(STATE_LABEL, {cell(STATE)}, 30, 116),
                 };
-                if (host) rows.push_back(row(TARGET_LABEL, {cell(TARGET)}, 30, 85));
+                if (host) rows.push_back(row(TARGET_LABEL, {cell(TARGET)}, 30, 116));
                 else {
-                    rows.push_back(row(ADDRESS_LABEL, {cell(ADDRESS), cell(COPY_ADDRESS, 100)}, 30, 85));
-                    rows.push_back(row(GAME_LABEL, {cell(GAME), cell(PLAY, 100)}, 30, 85));
+                    rows.push_back(row(ADDRESS_LABEL, {cell(ADDRESS), cell(COPY_ADDRESS, 124)}, 30, 116));
+                    rows.push_back(row(GAME_LABEL, {cell(GAME), cell(PLAY, 124)}, 30, 116));
                 }
                 std::vector<Layout> groups{group(ROOM_GROUP, std::move(rows))};
                 if (failed) groups.push_back(group(ERROR_GROUP, {cell(ERROR_TEXT, 110)}));
                 else {
                     std::vector<Layout> members{cell(MEMBERS)};
-                    if (host) members.push_back(Layout::Row({Layout::Row({}), cell(KICK, 100), cell(BAN, 80)}, 10, 30));
+                    if (host) members.push_back(Layout::Row({Layout::Row({}), cell(KICK, 124), cell(BAN, 80)}, 10, 30));
                     int roomHeight = room->GetHeight() - PAGE_PADDING.top - PAGE_PADDING.bottom;
                     int listHeight = roomHeight - groups.front().Measure().Height - GROUP_GAP -
                             group(MEMBERS_GROUP, members).Measure().Height;
@@ -364,19 +433,30 @@ namespace ForgottenMelody {
 
             void refreshRoom() {
                 const auto& state = Multiplayer::state();
-                UpdateText(ROOM_GROUP, state.role == Role::Host ? L"你的房间" : L"加入的房间");
+                UpdateText(ROOM_GROUP, I18n::trw(state.role == Role::Host ? I18n::key("ui.multiplayer.your_room")
+                                                                          : I18n::key("ui.multiplayer.joined_room")));
                 UpdateText(CODE, Platform::widen(state.code));
                 FindControl(COPY_CODE)->SetEnabled(!state.code.empty());
-                std::wstring status = Platform::widen(Multiplayer::stageText());
-                if (state.role == Role::Host && state.stage == Stage::Ready && state.published)
-                    status += state.links > 0 ? L"，" + std::to_wstring(state.links) + L" 个连接" : L"，等待好友加入";
+                std::string stage = Multiplayer::stageText();
+                std::wstring status;
+                if (state.role == Role::Host && state.stage == Stage::Ready && state.published) {
+                    if (state.links > 0) {
+                        status = I18n::trwf(state.links == 1 ? I18n::key("ui.multiplayer.status_host_links_one")
+                                                             : I18n::key("ui.multiplayer.status_host_links"),
+                                            stage, state.links);
+                    } else {
+                        status = I18n::trwf("ui.multiplayer.status_host_waiting", stage);
+                    }
+                } else {
+                    status = Platform::widen(stage);
+                }
                 UpdateText(STATE, status);
                 FindControl(STATE)->SetTooltipText(status);
-                UpdateText(TARGET, state.target > 0 ? std::to_wstring(state.target) : L"等待世界开放");
+                UpdateText(TARGET, state.target > 0 ? std::to_wstring(state.target) : I18n::trw("ui.multiplayer.waiting_world"));
                 UpdateText(ADDRESS, Platform::widen(state.address));
                 FindControl(COPY_ADDRESS)->SetEnabled(!state.address.empty());
                 const auto* entry = Instances::find(Instances::selected());
-                UpdateText(GAME, entry ? Platform::widen(entry->info.id) : L"请在主窗口选择实例");
+                UpdateText(GAME, entry ? Platform::widen(entry->info.id) : I18n::trw("ui.exui.multiplayer.select_instance_hint"));
                 FindControl(GAME)->SetTooltipText(Text(GAME));
                 FindControl(PLAY)->SetEnabled(state.role == Role::Guest && state.stage == Stage::Ready &&
                         !state.address.empty() && entry && Game::state(entry->key) == Game::State::Idle);
@@ -384,7 +464,9 @@ namespace ForgottenMelody {
                 FindControl(RETRY)->SetEnabled(retryable());
                 FindControl(BACK)->SetEnabled(Multiplayer::canRetry());
                 bool host = state.role == Role::Host, closing = state.stage == Stage::Closing;
-                UpdateText(LEAVE, closing ? (host ? L"正在关闭…" : L"正在退出…") : host ? L"关闭房间" : L"退出房间");
+                UpdateText(LEAVE, I18n::trw(closing
+                        ? (host ? I18n::key("ui.multiplayer.closing") : I18n::key("ui.multiplayer.leaving"))
+                        : (host ? I18n::key("ui.multiplayer.close_room") : I18n::key("ui.multiplayer.leave_room"))));
                 FindControl(LEAVE)->SetEnabled(!closing);
                 refreshMembers();
             }
@@ -394,15 +476,21 @@ namespace ForgottenMelody {
                 Rows rows;
                 std::vector<std::string> keys;
                 for (const auto& member : state.members) {
-                    std::wstring role = member.host ? L"房主" : L"成员";
-                    if (member.self) role += L" - 你";
-                    rows.push_back({Platform::widen(member.name.empty() ? "设备 " + member.device : member.name),
-                                    role, member.online ? L"在线" : L"离线", Platform::widen(member.address)});
+                    std::string_view baseRole = I18n::tr(member.host ? I18n::key("ui.multiplayer.tag_host")
+                                                                     : I18n::key("ui.downloads.project.role_member"));
+                    std::wstring role = member.self ? I18n::trwf("ui.exui.multiplayer.role_self", baseRole)
+                                                    : I18n::utf8_to_wide(baseRole);
+                    rows.push_back({member.name.empty() ? I18n::trwf("multiplayer.device_label", member.device)
+                                                        : Platform::widen(member.name),
+                                    std::move(role),
+                                    I18n::trw(member.online ? I18n::key("ui.exui.multiplayer.status_online")
+                                                            : I18n::key("accounts.kind.offline")),
+                                    Platform::widen(member.address)});
                     keys.push_back(member.device);
                 }
-                if (rows.empty()) { rows.push_back({L"还没有成员", L"", L"", L""}); keys.emplace_back(); }
+                if (rows.empty()) { rows.push_back({I18n::trw("ui.multiplayer.no_members"), L"", L"", L""}); keys.emplace_back(); }
                 fill(Control<exui::ListView>(MEMBERS), shownMembers, memberKeys, std::move(rows), std::move(keys));
-                UpdateText(MEMBERS_GROUP, L"成员（" + std::to_wstring(state.members.size()) + L"）");
+                UpdateText(MEMBERS_GROUP, I18n::trwf("ui.exui.multiplayer.members_count", state.members.size()));
                 bool enabled = manageable(selectedKey(Control<exui::ListView>(MEMBERS), memberKeys)) && !managing;
                 FindControl(KICK)->SetEnabled(enabled);
                 FindControl(BAN)->SetEnabled(enabled);
@@ -423,11 +511,12 @@ namespace ForgottenMelody {
                 if (ban) {
                     auto member = std::find_if(Multiplayer::state().members.begin(), Multiplayer::state().members.end(),
                                               [&](const auto& value) { return value.device == device; });
-                    std::wstring name = Platform::widen(member->name.empty() ? member->device : member->name);
+                    std::string name = member->name.empty() ? member->device : member->name;
                     managing = true;
                     refreshMembers();
-                    int answer = message(GetHwnd(), L"要在当前房间封禁 “" + name + L"” 吗？\n被封禁的设备将无法再次加入。",
-                                         L"封禁成员", exui::MsgBoxButtons::OkCancel, {L"取消", L"封禁"});
+                    int answer = message(GetHwnd(), I18n::trwf("ui.exui.multiplayer.ban_confirm", name),
+                                         I18n::trw("ui.exui.multiplayer.ban_title"), exui::MsgBoxButtons::OkCancel,
+                                         {I18n::trw("common.cancel"), I18n::trw("ui.multiplayer.ban_member")});
                     managing = false;
                     if (answer != 0) return;
                 }

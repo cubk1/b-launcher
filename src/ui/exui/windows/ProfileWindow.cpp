@@ -15,6 +15,8 @@
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/windows/Dialogs.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <optional>
 
@@ -23,7 +25,6 @@ namespace ForgottenMelody {
         namespace blb = b_launcher_base;
         constexpr Gdiplus::ARGB MUTED = 0x96000000, DANGER = 0xD2C00000, SUCCESS = 0xD2208020;
         constexpr const char* NO_CAPE = "none";
-        const SectionedForm::Frame FRAME{.width = 780, .height = 590, .top = 75, .bottom = 535, .listWidth = 160};
 
         class ProfileWindow : public SectionedForm {
         public:
@@ -40,35 +41,44 @@ namespace ForgottenMelody {
 
             bool create(HWND parent) {
                 const auto* account = accountOf();
-                if (!account || !createFrame(parent, L"用户资料", Platform::widen(account->name),
-                        {{L"皮肤", SKIN_PAGE}, {L"披风", CAPE_PAGE}, {L"OptiFine 披风", OPTIFINE_PAGE},
-                         {L"用户名", NAME_PAGE}}, FRAME)) return false;
+                SectionedForm::Frame frame;
+                frame.width = 780;
+                frame.height = 590;
+                frame.top = 75;
+                frame.bottom = 535;
+                frame.listWidth = 160;
+                frame.done = I18n::trw("common.close_action");
+                if (!account || !createFrame(parent, I18n::trw("ui.accounts.profile.title"), Platform::widen(account->name),
+                        {{I18n::trw("ui.accounts.profile.skin"), SKIN_PAGE},
+                         {I18n::trw("ui.accounts.profile.cape"), CAPE_PAGE},
+                         {I18n::trw("ui.accounts.profile.optifine_cape"), OPTIFINE_PAGE},
+                         {I18n::trw("ui.accounts.profile.username"), NAME_PAGE}}, frame)) return false;
                 using exui::ControlKind;
                 const exui::ControlSpec controls[] = {
                         {STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}, L"刷新"},
-                        {LOGIN, ControlKind::Button, {}, L"重新登录"},
-                        {SKIN_GROUP, ControlKind::Group, {}, L"Minecraft 皮肤"},
+                        {RELOAD, ControlKind::Button, {}},
+                        {LOGIN, ControlKind::Button, {}},
+                        {SKIN_GROUP, ControlKind::Group, {}},
                         {SKIN_INFO, ControlKind::Label, {}},
-                        {UPLOAD, ControlKind::Button, {}, L"上传皮肤"},
-                        {RESET_SKIN, ControlKind::Button, {}, L"恢复默认皮肤"},
-                        {SKIN_NOTE, ControlKind::Label, {}, L"支持 64×64 或 64×32 的 PNG 图片，手臂模型会自动识别。"},
-                        {CAPE_GROUP, ControlKind::Group, {}, L"Minecraft 披风"},
-                        {CAPE_NOTE, ControlKind::Label, {}, L"选中后点击应用；选择“不使用披风”可以隐藏当前披风。"},
+                        {UPLOAD, ControlKind::Button, {}},
+                        {RESET_SKIN, ControlKind::Button, {}},
+                        {SKIN_NOTE, ControlKind::Label, {}},
+                        {CAPE_GROUP, ControlKind::Group, {}},
+                        {CAPE_NOTE, ControlKind::Label, {}},
                         {CAPES, ControlKind::List, {}},
-                        {APPLY_CAPE, ControlKind::Button, {}, L"应用披风"},
-                        {OPTIFINE_GROUP, ControlKind::Group, {}, L"OptiFine 披风"},
+                        {APPLY_CAPE, ControlKind::Button, {}},
+                        {OPTIFINE_GROUP, ControlKind::Group, {}},
                         {OPTIFINE_INFO, ControlKind::Label, {}},
-                        {QUERY_OPTIFINE, ControlKind::Button, {}, L"重新查询"},
-                        {MANAGE_OPTIFINE, ControlKind::Button, {}, L"管理披风"},
-                        {BUY_OPTIFINE, ControlKind::Button, {}, L"购买披风"},
-                        {NAME_GROUP, ControlKind::Group, {}, L"Minecraft 用户名"},
-                        {CURRENT_LABEL, ControlKind::Label, {}, L"当前用户名"},
+                        {QUERY_OPTIFINE, ControlKind::Button, {}},
+                        {MANAGE_OPTIFINE, ControlKind::Button, {}},
+                        {BUY_OPTIFINE, ControlKind::Button, {}},
+                        {NAME_GROUP, ControlKind::Group, {}},
+                        {CURRENT_LABEL, ControlKind::Label, {}},
                         {CURRENT_NAME, ControlKind::Label, {}},
-                        {NEW_LABEL, ControlKind::Label, {}, L"新用户名"},
+                        {NEW_LABEL, ControlKind::Label, {}},
                         {NEW_NAME, ControlKind::Edit, {}},
-                        {CHECK_NAME, ControlKind::Button, {}, L"检查可用性"},
-                        {RENAME, ControlKind::Button, {}, L"修改用户名"},
+                        {CHECK_NAME, ControlKind::Button, {}},
+                        {RENAME, ControlKind::Button, {}},
                         {NAME_NOTE, ControlKind::Label, {}},
                 };
                 AddControls(controls);
@@ -79,14 +89,13 @@ namespace ForgottenMelody {
                     Control<exui::Label>(id).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 }
                 auto& list = Control<exui::ListView>(CAPES);
-                list.InsertColumn(L"披风", 270);
-                list.InsertColumn(L"状态", 74);
+                list.InsertColumn(L"", 280);
+                list.InsertColumn(L"", 92);
                 list.SetRowHeight(30);
                 Control<exui::EditBox>(NEW_NAME).OnTextChanged = [this](const std::wstring&) {
                     Profiles::forgetName(key);
                     refresh();
                 };
-                FindControl(NEW_NAME)->SetTooltipText(L"3–16 位，只能使用英文字母、数字和下划线。");
                 using exui::Layout;
                 MoveInto(SKIN_PAGE, {SKIN_GROUP, SKIN_INFO, UPLOAD, RESET_SKIN, SKIN_NOTE});
                 MoveInto(CAPE_PAGE, {CAPE_GROUP, CAPE_NOTE, CAPES, CAPE_IMAGE, APPLY_CAPE});
@@ -95,32 +104,73 @@ namespace ForgottenMelody {
                 MoveInto(NAME_PAGE, {NAME_GROUP, CURRENT_LABEL, CURRENT_NAME, NEW_LABEL, NEW_NAME,
                                     CHECK_NAME, RENAME, NAME_NOTE});
                 place(SKIN_PAGE, group(SKIN_GROUP, {
-                        cell(SKIN_INFO, 26), Layout::Row({cell(UPLOAD, 110), cell(RESET_SKIN, 130)}, 10, 30),
+                        cell(SKIN_INFO, 26), Layout::Row({cell(UPLOAD, 110), cell(RESET_SKIN, 168)}, 10, 30),
                         cell(SKIN_NOTE, 48),
                 }));
                 place(CAPE_PAGE, group(CAPE_GROUP, {
-                        cell(CAPE_NOTE, 36), Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 120)}, 12, 210),
-                        Layout::Row({cell(APPLY_CAPE, 100)}, 0, 30),
+                        cell(CAPE_NOTE, 40), Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 120)}, 12, 210),
+                        Layout::Row({cell(APPLY_CAPE, 110)}, 0, 30),
                 }));
                 place(OPTIFINE_PAGE, group(OPTIFINE_GROUP, {
                         Layout::Row({cell(OPTIFINE_IMAGE, 120), Layout::Column({
                                 cell(OPTIFINE_INFO, 52),
-                                Layout::Row({cell(QUERY_OPTIFINE, 88), cell(MANAGE_OPTIFINE, 88),
-                                             cell(BUY_OPTIFINE, 88)}, 8, 30),
+                                Layout::Row({cell(QUERY_OPTIFINE, 108), cell(MANAGE_OPTIFINE, 108),
+                                             cell(BUY_OPTIFINE, 108)}, 8, 30),
                         }, 12)}, 16, 190),
                 }));
                 place(NAME_PAGE, group(NAME_GROUP, {
-                        row(CURRENT_LABEL, {cell(CURRENT_NAME)}),
-                        row(NEW_LABEL, {cell(NEW_NAME, 180, 26), cell(CHECK_NAME, 88), cell(RENAME, 104)}, 30),
+                        row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, 116),
+                        row(NEW_LABEL, {cell(NEW_NAME, 150, 26), cell(CHECK_NAME, 105), cell(RENAME, 132)}, 30, 116),
                         cell(NAME_NOTE, 48),
                 }));
                 Profiles::forgetName(key);
+                applyLanguage();
                 showSection(0);
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void applyLanguage() {
+                const auto* account = accountOf();
+                const auto* profile = currentProfile();
+                std::wstring subjectName;
+                if (profile && !profile->name.empty()) subjectName = Platform::widen(profile->name);
+                else if (account) subjectName = Platform::widen(account->name);
+                retranslateFrame(I18n::trw("ui.accounts.profile.title"), subjectName,
+                        {{I18n::trw("ui.accounts.profile.skin"), L""},
+                         {I18n::trw("ui.accounts.profile.cape"), L""},
+                         {I18n::trw("ui.accounts.profile.optifine_cape"), L""},
+                         {I18n::trw("ui.accounts.profile.username"), L""}},
+                        I18n::trw("common.close_action"));
+                SetText(SKIN_GROUP, I18n::trw("ui.exui.accounts.profile.skin_group"));
+                SetText(UPLOAD, I18n::trw("ui.accounts.profile.upload_skin"));
+                SetText(RESET_SKIN, I18n::trw("ui.accounts.profile.reset_skin"));
+                SetText(SKIN_NOTE, I18n::trw("ui.exui.accounts.profile.skin_note"));
+                SetText(CAPE_GROUP, I18n::trw("ui.exui.accounts.profile.cape_group"));
+                SetText(CAPE_NOTE, I18n::trw("ui.exui.accounts.profile.cape_note"));
+                SetText(OPTIFINE_GROUP, I18n::trw("ui.accounts.profile.optifine_cape"));
+                SetText(QUERY_OPTIFINE, I18n::trw("ui.exui.accounts.profile.optifine_recheck"));
+                SetText(MANAGE_OPTIFINE, I18n::trw("ui.accounts.profile.optifine_manage"));
+                SetText(BUY_OPTIFINE, I18n::trw("ui.exui.accounts.profile.optifine_buy"));
+                SetText(NAME_GROUP, I18n::trw("ui.exui.accounts.profile.name_group"));
+                SetText(CURRENT_LABEL, I18n::trw("ui.accounts.profile.current_username"));
+                SetText(NEW_LABEL, I18n::trw("ui.accounts.profile.new_username"));
+                SetText(CHECK_NAME, I18n::trw("ui.exui.accounts.profile.check_name"));
+                SetText(RENAME, I18n::trw("ui.exui.accounts.profile.change_name"));
+                FindControl(NEW_NAME)->SetTooltipText(I18n::trw("ui.accounts.profile.username_rule"));
+                auto& list = Control<exui::ListView>(CAPES);
+                list.SetColumnTitle(0, I18n::trw("ui.accounts.profile.cape"));
+                list.SetColumnTitle(1, I18n::trw("common.status"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                capeRows.clear();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const auto* account = accountOf();
                 if (!account) { CloseWindow(); return; }
@@ -134,28 +184,33 @@ namespace ForgottenMelody {
                 bool usable = ready();
                 setSubject(Platform::widen(profile && !profile->name.empty() ? profile->name : account->name));
                 std::wstring status;
-                if (expired) status = L"登录已过期，请重新登录当前账号。";
-                else if (accountBusy) status = L"正在刷新账号…";
-                else if (!profile || profile->status == Profiles::Status::Loading) status = L"正在读取用户资料…";
-                else if (profile->status == Profiles::Status::Failed) status = L"读取失败：" + Platform::widen(profile->error);
-                else if (profile->working == "skin") status = L"正在更换皮肤…";
-                else if (profile->working.starts_with("cape:")) status = L"正在更换披风…";
-                else if (profile->working == "name") status = L"正在修改用户名…";
-                else if (profile->working == "optifine") status = L"正在验证账号并打开 OptiFine 管理页面…";
+                if (expired) status = I18n::trw("accounts.error.auth_expired");
+                else if (accountBusy) status = I18n::trw("ui.exui.accounts.profile.refreshing_account");
+                else if (!profile || profile->status == Profiles::Status::Loading) status = I18n::trw("ui.exui.accounts.profile.loading");
+                else if (profile->status == Profiles::Status::Failed) status = I18n::trwf("ui.downloads.pack.load_failed", profile->error);
+                else if (profile->working == "skin") status = I18n::trw("ui.exui.accounts.profile.updating_skin");
+                else if (profile->working.starts_with("cape:")) status = I18n::trw("ui.exui.accounts.profile.updating_cape");
+                else if (profile->working == "name") status = I18n::trw("ui.exui.accounts.profile.updating_name");
+                else if (profile->working == "optifine") status = I18n::trw("ui.exui.accounts.profile.opening_optifine");
                 UpdateText(STATUS, status);
                 FindControl(STATUS)->SetTooltipText(status);
                 FindControl(RELOAD)->SetEnabled(canReload());
-                UpdateText(RELOAD, profile && profile->status == Profiles::Status::Failed ? L"重试" : L"刷新");
+                UpdateText(RELOAD, I18n::trw(profile && profile->status == Profiles::Status::Failed
+                        ? I18n::key("common.retry") : I18n::key("common.refresh")));
                 FindControl(LOGIN)->SetVisible(expired);
                 FindControl(LOGIN)->SetEnabled(expired && Accounts::login() == Accounts::Login::Idle);
-                UpdateText(LOGIN, Accounts::login() == Accounts::Login::Idle ? L"重新登录" : L"登录中…");
+                UpdateText(LOGIN, I18n::trw(Accounts::login() == Accounts::Login::Idle
+                        ? I18n::key("ui.accounts.relogin") : I18n::key("ui.exui.accounts.signing_in")));
                 std::vector<exui::Layout> actions{cell(STATUS), cell(RELOAD, 80)};
-                if (expired) actions.push_back(cell(LOGIN, 96));
+                if (expired) actions.push_back(cell(LOGIN, 116));
                 setFooterActions(std::move(actions));
                 for (uint32_t id : {UPLOAD, RESET_SKIN}) FindControl(id)->SetEnabled(usable);
-                UpdateText(SKIN_INFO, !profile || profile->status != Profiles::Status::Ready ? L"读取资料后显示当前皮肤"
-                           : profile->skinUrl.empty() ? L"当前使用默认皮肤"
-                           : profile->slim ? L"当前皮肤：纤细模型" : L"当前皮肤：经典模型");
+                const I18n::key_id skinKey = !profile || profile->status != Profiles::Status::Ready
+                        ? I18n::key("ui.exui.accounts.profile.skin_pending")
+                        : profile->skinUrl.empty() ? I18n::key("ui.exui.accounts.profile.skin_default")
+                        : profile->slim ? I18n::key("ui.exui.accounts.profile.skin_slim")
+                                        : I18n::key("ui.exui.accounts.profile.skin_classic");
+                UpdateText(SKIN_INFO, I18n::trw(skinKey));
                 updateCapes(profile, usable);
                 updateOptiFine(profile, usable);
                 if (!submittedName.empty() && profile && profile->status == Profiles::Status::Ready && profile->working.empty()) {
@@ -181,11 +236,16 @@ namespace ForgottenMelody {
                     if (canReload()) { Profiles::forgetName(key); needsReload = true; }
                 } else if (ready()) {
                     if (id == UPLOAD) {
-                        auto files = Platform::pickFiles(Platform::exeDirectory(), L"选择皮肤图片", L"PNG 图片", L"*.png");
+                        std::wstring title = I18n::trw("ui.accounts.profile.pick_skin");
+                        std::wstring filter = I18n::trw("launch.patch.png_filter");
+                        auto files = Platform::pickFiles(Platform::exeDirectory(), title.c_str(),
+                                filter.c_str(), L"*.png");
                         if (!files.empty() && ready()) Profiles::uploadSkin(key, files.front());
                     } else if (id == RESET_SKIN) {
-                        if (message(GetHwnd(), L"要为当前账号恢复默认皮肤吗？", L"恢复默认皮肤",
-                                    exui::MsgBoxButtons::OkCancel, {L"取消", L"恢复"}) == 0 && ready()) Profiles::resetSkin(key);
+                        if (message(GetHwnd(), I18n::trw("ui.exui.accounts.profile.reset_skin_confirm"),
+                                    I18n::trw("ui.accounts.profile.reset_skin"), exui::MsgBoxButtons::OkCancel,
+                                    {I18n::trw("common.cancel"), I18n::trw("ui.exui.accounts.profile.reset_action")}) == 0 && ready())
+                            Profiles::resetSkin(key);
                     } else if (id == APPLY_CAPE) {
                         if (auto cape = selectedCape(); cape && !cape->active) Profiles::setCape(key, cape->id);
                     } else if (id == QUERY_OPTIFINE) {
@@ -199,14 +259,14 @@ namespace ForgottenMelody {
                         if (canCheck(name)) Profiles::checkName(key, name);
                     } else if (id == RENAME) {
                         std::string name = typedName(), previous = currentProfile()->name;
-                        if (canRename(name) && message(GetHwnd(), L"把用户名从 “" + Platform::widen(previous) + L"” 改为 “" +
-                                Platform::widen(name) + L"” 吗？\n改名后 30 天内不能再次修改。", L"修改用户名",
-                                exui::MsgBoxButtons::OkCancel, {L"取消", L"修改"}) == 0) {
+                        if (canRename(name) && message(GetHwnd(), I18n::trwf("ui.exui.accounts.profile.rename_confirm", previous, name),
+                                I18n::trw("ui.exui.accounts.profile.change_name"), exui::MsgBoxButtons::OkCancel,
+                                {I18n::trw("common.cancel"), I18n::trw("ui.accounts.profile.change")}) == 0) {
                             if (canRename(name) && typedName() == name && currentProfile()->name == previous) {
                                 submittedName = name;
                                 Profiles::rename(key, name);
                             } else {
-                                Notices::add(Notices::Kind::Info, "资料状态已变化，请重新检查用户名后再修改", 4000);
+                                Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.exui.accounts.profile.state_changed")), 4000);
                             }
                         }
                     }
@@ -270,21 +330,25 @@ namespace ForgottenMelody {
                     displayed = pixels;
                     Control<exui::ImageView>(id).SetImage(pixels ? exui::BitmapFromRgba(pixels->width, pixels->height, pixels->rgba) : nullptr);
                 }
-                UpdateText(id, url.empty() ? empty : Profiles::capeFrontFailed(url) ? L"预览读取失败，点击上方刷新重试" : L"正在读取预览…");
+                UpdateText(id, url.empty() ? empty : I18n::trw(Profiles::capeFrontFailed(url)
+                        ? I18n::key("ui.exui.accounts.profile.preview_failed")
+                        : I18n::key("ui.exui.accounts.profile.preview_loading")));
             }
             void updateCapes(const Profiles::Profile* profile, bool usable) {
                 Rows rows;
                 std::vector<std::string> keys;
                 int active = 0;
                 if (profile && profile->status == Profiles::Status::Ready) {
-                    rows.push_back({L"不使用披风", L""}); keys.push_back(NO_CAPE);
+                    std::wstring activeText = I18n::trw("ui.downloads.themes.active");
+                    rows.push_back({I18n::trw("ui.exui.accounts.profile.no_cape"), L""}); keys.push_back(NO_CAPE);
                     for (const auto& cape : profile->capes) {
                         if (cape.id.empty()) continue;
-                        rows.push_back({Platform::widen(cape.alias.empty() ? "披风" : cape.alias), cape.active ? L"使用中" : L""});
+                        rows.push_back({cape.alias.empty() ? I18n::trw("ui.accounts.profile.cape") : Platform::widen(cape.alias),
+                                        cape.active ? activeText : L""});
                         keys.push_back("cape:" + cape.id);
                         if (cape.active) active = (int) keys.size() - 1;
                     }
-                    if (active == 0) rows.front()[1] = L"使用中";
+                    if (active == 0) rows.front()[1] = activeText;
                 }
                 auto& list = Control<exui::ListView>(CAPES);
                 // A reload keeps the existing selection until fresh cape IDs arrive.
@@ -293,19 +357,23 @@ namespace ForgottenMelody {
                 if (list.GetSelectedRow() < 0 && !capeKeys.empty()) list.SetSelectedRow(active);
                 auto selected = selectedCape();
                 FindControl(APPLY_CAPE)->SetEnabled(usable && selected && !selected->active);
-                UpdateText(APPLY_CAPE, selected && selected->id.empty() ? L"隐藏披风" : L"应用披风");
+                UpdateText(APPLY_CAPE, I18n::trw(selected && selected->id.empty()
+                        ? I18n::key("ui.exui.accounts.profile.hide_cape")
+                        : I18n::key("ui.exui.accounts.profile.apply_cape")));
                 if (FindControl(CAPE_PAGE)->IsVisible()) updateImage(CAPE_IMAGE, selected ? selected->url : "",
-                        selected ? selected->id.empty() ? L"不使用披风" : L"暂无预览" : L"读取资料后选择披风", capePixels);
+                        I18n::trw(selected ? (selected->id.empty() ? I18n::key("ui.exui.accounts.profile.no_cape")
+                                                                   : I18n::key("ui.exui.accounts.profile.preview_none"))
+                                           : I18n::key("ui.exui.accounts.profile.cape_pending")), capePixels);
             }
             void updateOptiFine(const Profiles::Profile* profile, bool usable) {
                 bool loaded = profile && profile->status == Profiles::Status::Ready;
                 auto state = loaded ? profile->optifine : Profiles::OptiFine::Checking;
-                std::wstring info = !loaded ? L"读取资料后查询 OptiFine 披风"
-                        : state == Profiles::OptiFine::Checking ? L"正在查询 OptiFine 披风…"
-                        : state == Profiles::OptiFine::Owned ? L"管理披风会在浏览器中打开 OptiFine 页面。"
-                        : state == Profiles::OptiFine::None ? L"这个账号没有 OptiFine 披风。"
-                                                         : L"查询失败，可以重新查询。";
-                UpdateText(OPTIFINE_INFO, info);
+                const I18n::key_id infoKey = !loaded ? I18n::key("ui.exui.accounts.profile.optifine_pending")
+                        : state == Profiles::OptiFine::Checking ? I18n::key("ui.exui.accounts.profile.optifine_checking")
+                        : state == Profiles::OptiFine::Owned ? I18n::key("ui.exui.accounts.profile.optifine_owned_note")
+                        : state == Profiles::OptiFine::None ? I18n::key("ui.accounts.profile.optifine_none")
+                                                            : I18n::key("ui.exui.accounts.profile.optifine_failed_note");
+                UpdateText(OPTIFINE_INFO, I18n::trw(infoKey));
                 FindControl(QUERY_OPTIFINE)->SetEnabled(usable && state != Profiles::OptiFine::Checking);
                 FindControl(MANAGE_OPTIFINE)->SetVisible(loaded && state == Profiles::OptiFine::Owned);
                 FindControl(MANAGE_OPTIFINE)->SetEnabled(usable);
@@ -313,7 +381,9 @@ namespace ForgottenMelody {
                 FindControl(BUY_OPTIFINE)->SetEnabled(usable);
                 if (FindControl(OPTIFINE_PAGE)->IsVisible()) updateImage(OPTIFINE_IMAGE,
                         loaded && state == Profiles::OptiFine::Owned ? profile->optifineUrl : "",
-                        loaded && state == Profiles::OptiFine::None ? L"尚未拥有" : L"暂无预览", optifinePixels);
+                        I18n::trw(loaded && state == Profiles::OptiFine::None
+                                ? I18n::key("ui.exui.accounts.profile.not_owned")
+                                : I18n::key("ui.exui.accounts.profile.preview_none")), optifinePixels);
             }
             void updateName(const Profiles::Profile* profile, bool usable) {
                 std::string name = typedName();
@@ -321,22 +391,23 @@ namespace ForgottenMelody {
                 FindControl(NEW_NAME)->SetEnabled(usable && allowed);
                 FindControl(CHECK_NAME)->SetEnabled(canCheck(name));
                 FindControl(RENAME)->SetEnabled(canRename(name));
-                std::wstring note = L"3–16 位英文字母、数字或下划线；每 30 天可以修改一次。";
+                std::wstring note = I18n::trw("ui.exui.accounts.profile.name_note");
                 Gdiplus::ARGB color = MUTED;
                 if (profile && !profile->renameAllowed) {
-                    note = profile->renameAfter.empty() ? L"最近修改过用户名，30 天内不能再次修改。"
-                                                       : Platform::widen(profile->renameAfter) + L" 之后才能再次修改。";
+                    note = profile->renameAfter.empty()
+                            ? I18n::trw("ui.accounts.profile.rename_cooldown_short")
+                            : I18n::trwf("ui.accounts.profile.rename_after", profile->renameAfter);
                 } else if (!name.empty() && !Profiles::validName(name)) {
-                    note = L"用户名需要 3–16 位，只能使用英文字母、数字和下划线。"; color = DANGER;
+                    note = I18n::trw("ui.accounts.profile.username_rule"); color = DANGER;
                 } else {
                     const auto& checked = Profiles::nameCheck(key);
                     if (!name.empty() && checked.name == name) {
                         switch (checked.state) {
-                            case Profiles::Check::Checking: note = L"正在检查用户名…"; break;
-                            case Profiles::Check::Available: note = L"用户名可以使用，点击“修改用户名”确认。"; color = SUCCESS; break;
-                            case Profiles::Check::Taken: note = L"这个用户名已经有人使用。"; color = DANGER; break;
-                            case Profiles::Check::Invalid: note = L"这个用户名不符合要求。"; color = DANGER; break;
-                            case Profiles::Check::Failed: note = L"检查失败：" + Platform::widen(checked.error); color = DANGER; break;
+                            case Profiles::Check::Checking: note = I18n::trw("ui.accounts.profile.name_checking"); break;
+                            case Profiles::Check::Available: note = I18n::trw("ui.exui.accounts.profile.name_available_hint"); color = SUCCESS; break;
+                            case Profiles::Check::Taken: note = I18n::trw("accounts.profile.name_taken"); color = DANGER; break;
+                            case Profiles::Check::Invalid: note = I18n::trw("accounts.profile.invalid_username"); color = DANGER; break;
+                            case Profiles::Check::Failed: note = I18n::trwf("ui.exui.accounts.profile.name_check_failed", checked.error); color = DANGER; break;
                             default: break;
                         }
                     }

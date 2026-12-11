@@ -158,7 +158,8 @@ namespace exui {
     // Text width plus 50, measured in 12px menu font.
     Size Menu::Measure() const {
         HDC dc = GetDC(nullptr);
-        const wchar_t* face = DefaultFontFamily().empty() ? L"宋体" : DefaultFontFamily().c_str();
+        const std::wstring& defaultFace = DefaultFontFamily();
+        const wchar_t* face = defaultFace.empty() ? L"Segoe UI" : defaultFace.c_str();
         HFONT font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, face);
         const auto previous = SelectObject(dc, font);
         int w = 50, h = 16;
@@ -194,12 +195,8 @@ namespace exui {
         }
         g.DrawImage(&background, RectF(0, 0, float(width), float(size.Height)), 0, 0, float(bgW), float(bgH),
                     UnitPixel);
-        const std::wstring resolvedFace(ResolveFontFamily(L"宋体"));
-        FontFamily preferred(resolvedFace.c_str());
-        FontFamily fallback(DefaultFontFamily().c_str());
-        const FontFamily* family = preferred.GetLastStatus() == Ok
-                ? &preferred
-                : (fallback.GetLastStatus() == Ok ? &fallback : FontFamily::GenericSansSerif());
+        FontFamily preferred(DefaultFontFamily().c_str());
+        const FontFamily* family = preferred.GetLastStatus() == Ok ? &preferred : FontFamily::GenericSansSerif();
         Font font(family, 12, FontStyleRegular, UnitPixel);
         auto* check = SkinBitmap(Skin::MenuCheckmark);
         int y = 8;

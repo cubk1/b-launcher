@@ -11,6 +11,7 @@
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/windows/Dialogs.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <algorithm>
 
@@ -24,32 +25,41 @@ namespace ForgottenMelody {
                 const auto* mod = current();
                 if (!mod) return false;
                 Frame frame; frame.width = 760; frame.height = 590; frame.top = 65; frame.bottom = 535;
-                frame.listWidth = 0; frame.done = L"取消";
-                if (!createFrame(parent, L"切换模组版本", Platform::widen(ModManager::displayName(*mod)), {{L"切换版本", PAGE}}, frame)) return false;
+                frame.listWidth = 0; frame.done = I18n::trw("common.cancel");
+                if (!createFrame(parent, I18n::trw("ui.exui.instances.mod_versions.title"),
+                                 Platform::widen(ModManager::displayName(*mod)),
+                                 {{I18n::trw("ui.instances.mods.switch_version"), PAGE}}, frame)) return false;
                 using exui::ControlKind;
                 const exui::ControlSpec controls[] = {
-                        {SOURCE_LABEL, ControlKind::Label, {}, L"来源"}, {SOURCE, ControlKind::Combo, {}},
-                        {SEARCH_LABEL, ControlKind::Label, {}, L"搜索"}, {SEARCH, ControlKind::Edit, {}},
+                        {SOURCE_LABEL, ControlKind::Label, {}}, {SOURCE, ControlKind::Combo, {}},
+                        {SEARCH_LABEL, ControlKind::Label, {}}, {SEARCH, ControlKind::Edit, {}},
                         {LIST, ControlKind::List, {}}, {STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}, L"重试"}, {SELECT, ControlKind::Button, {}, L"选择版本"},
+                        {RELOAD, ControlKind::Button, {}}, {SELECT, ControlKind::Button, {}},
                 };
                 AddControls(controls);
                 MoveInto(PAGE, {SOURCE_LABEL, SOURCE, SEARCH_LABEL, SEARCH, LIST, STATUS});
                 Addons::Source initial = ModManager::preferredSource(key, *mod);
                 choose(SOURCE, {L"Modrinth", L"CurseForge"}, initial == Addons::Source::CurseForge ? 1 : 0);
                 auto& list = Control<exui::ListView>(LIST);
-                list.InsertColumn(L"版本", 240); list.InsertColumn(L"名称", 225);
-                list.InsertColumn(L"发布于", 105); list.InsertColumn(L"状态", 105);
+                list.InsertColumn({}, 235); list.InsertColumn({}, 220);
+                list.InsertColumn({}, 105); list.InsertColumn({}, 115);
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) { refresh(); };
                 Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 using exui::Layout;
-                Layout::Column({Layout::Row({cell(SOURCE_LABEL, 35), cell(SOURCE, 150), cell(SEARCH_LABEL, 35), cell(SEARCH)}, 8, 28),
+                Layout::Column({Layout::Row({cell(SOURCE_LABEL, 52), cell(SOURCE, 150), cell(SEARCH_LABEL, 52), cell(SEARCH)}, 8, 28),
                                 cell(LIST), cell(STATUS, 26)}, 10)
                         .Apply({15, 12, FindControl(PAGE)->GetWidth() - 30, FindControl(PAGE)->GetHeight() - 24});
-                setFooterActions({Layout::Row({}), cell(RELOAD, 80), cell(SELECT, 100)});
+                setFooterActions({Layout::Row({}), cell(RELOAD, 80), cell(SELECT, 116)});
+                applyLanguage();
                 showSection(0); startRefreshing(); return true;
             }
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shown.clear();
+                refresh();
+                InvalidateBackground();
+            }
             void refresh() override {
                 ModManager::prepare(key);
                 const auto* mod = current();
@@ -64,11 +74,16 @@ namespace ForgottenMelody {
                 }
                 Rows rows;
                 std::vector<std::string> ids;
+                auto appendState = [](std::wstring& target, const std::wstring& part) {
+                    if (part.empty()) return;
+                    if (!target.empty()) target += L" - ";
+                    target += part;
+                };
                 for (const ModManager::VersionOption& option : view.options) {
                     const Addons::Version& version = *option.version;
                     std::wstring state = Platform::widen(option.channel);
-                    if (option.installed) state += state.empty() ? L"当前" : L" - 当前";
-                    if (option.staged) state += state.empty() ? L"待应用" : L" - 待应用";
+                    if (option.installed) appendState(state, I18n::trw("ui.instances.pack_update.current"));
+                    if (option.staged) appendState(state, I18n::trw("ui.exui.instances.mod_versions.staged"));
                     rows.push_back({Platform::widen(version.number), Platform::widen(version.name),
                                     Platform::widen(option.date), state});
                     ids.push_back(version.id);
@@ -108,6 +123,21 @@ namespace ForgottenMelody {
             std::filesystem::path file;
             Rows shown;
             std::vector<std::string> shownIds;
+            void applyLanguage() {
+                const auto* mod = current();
+                retranslateFrame(I18n::trw("ui.exui.instances.mod_versions.title"),
+                                 mod ? Platform::widen(ModManager::displayName(*mod)) : L"",
+                                 {{I18n::trw("ui.instances.mods.switch_version"), L""}}, I18n::trw("common.cancel"));
+                UpdateText(SOURCE_LABEL, I18n::trw("common.source"));
+                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(RELOAD, I18n::trw("common.retry"));
+                UpdateText(SELECT, I18n::trw("ui.versions.title"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("common.version"));
+                list.SetColumnTitle(1, I18n::trw("common.name"));
+                list.SetColumnTitle(2, I18n::trw("ui.downloads.project.published"));
+                list.SetColumnTitle(3, I18n::trw("common.status"));
+            }
             Addons::Source sourceOf() const {
                 return Control<exui::ComboBox>(SOURCE).GetSelectedIndex() == 1 ? Addons::Source::CurseForge : Addons::Source::Modrinth;
             }

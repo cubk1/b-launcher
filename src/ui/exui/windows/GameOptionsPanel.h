@@ -3,6 +3,8 @@
 #include "ui/exui/Widget.h"
 #include "app/launch/GameOptions.h"
 
+#include <cstdint>
+
 namespace exui { class Slider; class ComboBox; class Label; }
 
 namespace ForgottenMelody {
@@ -13,25 +15,31 @@ namespace ForgottenMelody {
         GameOptionsPanel();
         void SetFile(std::filesystem::path file);
         void Refresh();
+        void applyLanguage();
         int PreferredHeight() const;
         void OnPaint(Gdiplus::Graphics&) override;
 
     private:
         struct SliderRow {
             GameOptions::Option option;
+            const char* labelKey = nullptr;
             std::string unit;
             exui::Label* label = nullptr;
             exui::Slider* slider = nullptr;
             exui::Label* value = nullptr;
         };
         std::vector<SliderRow> sliderRows;
+        const char* scaleLabelKey = nullptr;
         exui::Label* scaleLabel = nullptr;
         exui::ComboBox* scale = nullptr;
         exui::Label* status = nullptr;
         std::vector<int> scales;
         std::filesystem::path file;
         std::wstring error;
+        int labelWidth = 95;
+        uint64_t localeGeneration = 0;
         void Save(GameOptions::Option option, int value);
+        void UpdateMetrics();
         void Arrange();
     };
 }

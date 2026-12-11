@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <string>
 #include <optional>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <vector>
 
@@ -49,15 +50,22 @@ namespace ForgottenMelody {
         // The default interface's tags, in words.
         std::wstring stateOf(const Mods::Mod& mod) {
             std::wstring state;
-            auto add = [&state](const std::wstring& part) { state += (state.empty() ? L"" : L"，") + part; };
+            const std::wstring sep = I18n::trw("launch.crash.list_separator");
+            auto add = [&state, &sep](const std::wstring& part) {
+                if (!state.empty()) state += sep;
+                state += part;
+            };
             if (!mod.info.problem.empty()) {
-                add(L"无法读取：" + Platform::widen(mod.info.problem));
+                add(I18n::trwf("common.key_value", I18n::tr("ui.instances.mods.tag_unreadable"), mod.info.problem));
             }
             if (!mod.missing.empty()) {
-                add(L"缺少前置：" + Platform::widen(b_launcher_base::join(mod.missing, "、")));
+                const I18n::key_id missingKey = mod.missing.size() == 1 ? I18n::key("ui.instances.mods.tag_missing_dep")
+                                                                        : I18n::key("ui.instances.mods.tag_missing_deps");
+                add(I18n::trwf("common.key_value", I18n::tr(missingKey),
+                               b_launcher_base::join(mod.missing, std::string(I18n::tr("common.list_separator")))));
             }
             if (!mod.info.enabled) {
-                add(L"已禁用");
+                add(I18n::trw("ui.instances.mods.tag_disabled"));
             }
             return state;
         }
@@ -73,39 +81,43 @@ namespace ForgottenMelody {
             explicit ModsWindow(std::string instance) : key(std::move(instance)) {}
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
+                const exui::ControlSpec controls[] = {
                         {LIST, ControlKind::List, {}}, {STATUS, ControlKind::Label, {}},
-                        {SEARCH_LABEL, ControlKind::Label, {}, L"搜索"}, {SEARCH, ControlKind::Edit, {}},
-                        {ADD, ControlKind::Button, {}, L"添加"}, {FOLDER, ControlKind::Button, {}, L"打开文件夹"},
-                        {RESCAN, ControlKind::Button, {}, L"刷新"}, {HOMEPAGE, ControlKind::Button, {}, L"主页"},
-                        {TOGGLE, ControlKind::Button, {}, L"禁用"}, {REMOVE, ControlKind::Button, {}, L"删除"},
-                        {ORIGINAL, ControlKind::Check, {}, L"原名"}, {WIKI, ControlKind::Button, {}, L"百科"},
-                        {VERSIONS, ControlKind::Button, {}, L"切换版本"},
-                        {CHANGES_GROUP, ControlKind::Group, {}, L"待应用更改"}, {CHANGES, ControlKind::List, {}},
+                        {SEARCH_LABEL, ControlKind::Label, {}}, {SEARCH, ControlKind::Edit, {}},
+                        {ADD, ControlKind::Button, {}}, {FOLDER, ControlKind::Button, {}},
+                        {RESCAN, ControlKind::Button, {}}, {HOMEPAGE, ControlKind::Button, {}},
+                        {TOGGLE, ControlKind::Button, {}}, {REMOVE, ControlKind::Button, {}},
+                        {ORIGINAL, ControlKind::Check, {}}, {WIKI, ControlKind::Button, {}},
+                        {VERSIONS, ControlKind::Button, {}},
+                        {CHANGES_GROUP, ControlKind::Group, {}}, {CHANGES, ControlKind::List, {}},
                         {CHANGE_STATUS, ControlKind::Label, {}}, {PROGRESS, ControlKind::Progress, {}},
-                        {UNDO, ControlKind::Button, {}, L"撤销所选"}, {ADD_DEPENDENCY, ControlKind::Button, {}, L"添加前置"},
-                        {DISCARD, ControlKind::Button, {}, L"全部放弃"}, {APPLY, ControlKind::Button, {}, L"应用更改"},
-                        {CANCEL, ControlKind::Button, {}, L"取消"},
+                        {UNDO, ControlKind::Button, {}}, {ADD_DEPENDENCY, ControlKind::Button, {}},
+                        {DISCARD, ControlKind::Button, {}}, {APPLY, ControlKind::Button, {}},
+                        {CANCEL, ControlKind::Button, {}},
                 };
                 const auto* entry = Instances::find(key);
-                Frame frame; frame.width = 960; frame.height = 680; frame.top = 65; frame.bottom = 625; frame.listWidth = 0;
-                if (!entry || !createFrame(parent, L"模组管理", Platform::widen(entry->info.id), {{L"模组管理", PAGE}}, frame)) return false;
-                AddControls(CONTROLS);
-                for (const auto& control : CONTROLS) MoveInto(PAGE, {control.id});
+                const std::wstring title = I18n::trw("ui.instances.page.mods");
+                Frame frame;
+                frame.width = 960;
+                frame.height = 680;
+                frame.top = 65;
+                frame.bottom = 625;
+                frame.listWidth = 0;
+                frame.done = I18n::trw("common.close_action");
+                if (!entry || !createFrame(parent, title, Platform::widen(entry->info.id), {{title, PAGE}}, frame)) return false;
+                AddControls(controls);
+                for (const auto& control : controls) MoveInto(PAGE, {control.id});
                 auto& list = Control<exui::ListView>(LIST);
                 list.SetSingleSelection(false);
-                list.InsertColumn(L"名称", 210); list.InsertColumn(L"版本", 115); list.InsertColumn(L"来源", 165);
-                list.InsertColumn(L"状态", 220); list.InsertColumn(L"文件", 175);
+                list.InsertColumn({}, 210); list.InsertColumn({}, 115); list.InsertColumn({}, 165);
+                list.InsertColumn({}, 220); list.InsertColumn({}, 175);
                 auto& changes = Control<exui::ListView>(CHANGES);
-                changes.InsertColumn(L"项目 / 问题", 555); changes.InsertColumn(L"版本", 165); changes.InsertColumn(L"来源", 120);
+                changes.InsertColumn({}, 555); changes.InsertColumn({}, 165); changes.InsertColumn({}, 120);
                 Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 Control<exui::Label>(CHANGE_STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 Control<exui::ProgressBar>(PROGRESS).SetRange(0, 1000);
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) { refresh(); };
-                FindControl(SEARCH)->SetTooltipText(L"按中文名、原名、ID 或文件名搜索");
-                FindControl(FOLDER)->SetTooltipText(L"打开实例的 mods 文件夹");
-                FindControl(HOMEPAGE)->SetTooltipText(L"打开模组的主页");
-                FindControl(REMOVE)->SetTooltipText(L"移到回收站");
+                applyLanguage();
                 DragAcceptFiles(GetHwnd(), TRUE);
                 // Like the default interface, the folder is read again on the way in.
                 if (!ModManager::busy(key)) Mods::scan(key);
@@ -115,6 +127,14 @@ namespace ForgottenMelody {
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shown.clear();
+                shownChanges.clear();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const auto* entry = Instances::find(key);
                 if (!entry) { CloseWindow(); return; }
@@ -145,26 +165,41 @@ namespace ForgottenMelody {
                             sources += Platform::widen(Addons::sourceName(source));
                         }
                     }
-                    if (sources.empty()) sources = identifying ? L"正在识别…" : L"未识别";
+                    if (sources.empty()) {
+                        sources = I18n::trw(identifying ? I18n::key("ui.exui.instances.mods.identifying")
+                                                        : I18n::key("ui.exui.instances.mods.unidentified"));
+                    }
                     rows.push_back({Platform::widen(name), version, sources, stateOf(mod), Platform::widen(mod.info.file_name)});
                     keys.push_back(keyOf(mod.info.file));
                     hasListedMods = true;
                 }
                 if (rows.empty()) {
-                    std::wstring none = loadingNames ? L"正在获取模组中文名…" : !mods.mods.empty() ? L"没有匹配的模组"
-                            : mods.loading ? L"正在读取…" : L"还没有模组";
-                    rows.push_back({none, L"", L"", L"", L""}); keys.emplace_back();
+                    const I18n::key_id emptyKey = loadingNames ? I18n::key("ui.exui.instances.mods.loading_names")
+                            : !mods.mods.empty()               ? I18n::key("ui.settings.keys.popover.no_matching_mods")
+                            : mods.loading                     ? I18n::key("common.loading")
+                                                               : I18n::key("ui.instances.mods.empty");
+                    rows.push_back({I18n::trw(emptyKey), L"", L"", L"", L""}); keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(LIST), shown, shownKeys, std::move(rows), std::move(keys));
-                std::wstring status = L"共 " + std::to_wstring(mods.mods.size()) + L" 个，已启用 " + std::to_wstring(enabled) + L" 个";
-                if (mods.loading) status = L"正在读取模组…";
-                else if (lacking) status += L"，" + std::to_wstring(lacking) + L" 个缺少前置";
+                std::wstring status;
+                if (mods.loading) {
+                    status = I18n::trw("ui.instances.mods.loading");
+                } else {
+                    std::string counts = I18n::trf("ui.instances.mods.counts", mods.mods.size(), enabled);
+                    if (lacking) {
+                        counts += I18n::trf(lacking == 1 ? I18n::key("ui.instances.mods.counts_missing_one")
+                                                         : I18n::key("ui.instances.mods.counts_missing_other"),
+                                            lacking);
+                    }
+                    status = I18n::utf8_to_wide(counts);
+                }
                 UpdateText(STATUS, status);
                 FindControl(STATUS)->SetTooltipText(status);
                 SetChecked(ORIGINAL, ModNames::original());
                 auto chosen = selected();
                 bool anyOn = std::any_of(chosen.begin(), chosen.end(), [](const auto* mod) { return mod->info.enabled; });
-                UpdateText(TOGGLE, anyOn || chosen.empty() ? L"禁用" : L"启用");
+                UpdateText(TOGGLE, I18n::trw(anyOn || chosen.empty() ? I18n::key("ui.exui.instances.mods.disable")
+                                                                     : I18n::key("ui.settings.game.patch.section.enable")));
                 FindControl(TOGGLE)->SetEnabled(canEditFiles() && !chosen.empty());
                 FindControl(REMOVE)->SetEnabled(canEditFiles() && !chosen.empty());
                 FindControl(ADD)->SetEnabled(canEditFiles());
@@ -191,9 +226,11 @@ namespace ForgottenMelody {
                 switch (id) {
                     case ADD: {
                         if (!canEditFiles()) break;
-                        std::vector<std::filesystem::path> files =
-                                Platform::pickFiles(Mods::folder(key, "mods"), L"添加模组", L"模组 (*.jar)", L"*.jar");
-                        if (canEditFiles()) Mods::add(key, files, "mods", "模组");
+                        std::wstring title = I18n::trw("ui.instances.mods.add_dialog_title");
+                        std::wstring filter = I18n::trw("ui.instances.mods.add_dialog_filter");
+                        std::vector<std::filesystem::path> files = Platform::pickFiles(
+                                Mods::folder(key, "mods"), title.c_str(), filter.c_str(), L"*.jar");
+                        if (canEditFiles()) Mods::add(key, files, "mods", std::string(I18n::tr("instances.drops.kind_mod")));
                         break;
                     }
                     case FOLDER:
@@ -250,6 +287,39 @@ namespace ForgottenMelody {
             int layoutShape = -1;
             bool acceptsDrops = true, cancelling = false, hasListedMods = false;
 
+            void applyLanguage() {
+                const auto* entry = Instances::find(key);
+                const std::wstring title = I18n::trw("ui.instances.page.mods");
+                retranslateFrame(title, entry ? Platform::widen(entry->info.id) : L"", {{title, L""}},
+                                 I18n::trw("common.close_action"));
+                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(ADD, I18n::trw("common.add"));
+                UpdateText(FOLDER, I18n::trw("common.open_folder"));
+                UpdateText(RESCAN, I18n::trw("common.refresh"));
+                UpdateText(HOMEPAGE, I18n::trw("system.features.section_home"));
+                UpdateText(REMOVE, I18n::trw("common.delete"));
+                UpdateText(ORIGINAL, I18n::trw("ui.settings.launcher.mod_names_original"));
+                UpdateText(WIKI, I18n::trw("ui.exui.instances.mods.wiki"));
+                UpdateText(VERSIONS, I18n::trw("ui.instances.mods.switch_version"));
+                UpdateText(UNDO, I18n::trw("ui.instances.mods.undo_change"));
+                UpdateText(DISCARD, I18n::trw("ui.exui.instances.mods.discard_all"));
+                UpdateText(APPLY, I18n::trw("ui.instances.mods.changes_apply"));
+                FindControl(SEARCH)->SetTooltipText(I18n::trw("ui.exui.instances.mods.search_tooltip"));
+                FindControl(FOLDER)->SetTooltipText(I18n::trw("ui.exui.instances.mods.folder_tooltip"));
+                FindControl(HOMEPAGE)->SetTooltipText(I18n::trw("ui.instances.mods.open_homepage"));
+                FindControl(REMOVE)->SetTooltipText(I18n::trw("ui.exui.instances.mods.remove_tooltip"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("common.name"));
+                list.SetColumnTitle(1, I18n::trw("common.version"));
+                list.SetColumnTitle(2, I18n::trw("common.source"));
+                list.SetColumnTitle(3, I18n::trw("common.status"));
+                list.SetColumnTitle(4, I18n::trw("ui.downloads.graph.row_file"));
+                auto& changes = Control<exui::ListView>(CHANGES);
+                changes.SetColumnTitle(0, I18n::trw("ui.exui.instances.mods.col_item_or_issue"));
+                changes.SetColumnTitle(1, I18n::trw("common.version"));
+                changes.SetColumnTitle(2, I18n::trw("common.source"));
+            }
+
             bool canEditFiles() const {
                 return Instances::find(key) && !ModManager::busy(key) && !Mods::of(key).loading && Game::state(key) == Game::State::Idle;
             }
@@ -271,13 +341,13 @@ namespace ForgottenMelody {
                 FindControl(PROGRESS)->SetVisible(busy);
                 using exui::Layout;
                 std::vector<Layout> rows{
-                        Layout::Row({cell(SEARCH_LABEL, 32), cell(SEARCH), cell(ORIGINAL, 65), cell(ADD, 65), cell(FOLDER, 95), cell(RESCAN, 65)}, 8, 30),
+                        Layout::Row({cell(SEARCH_LABEL, 50), cell(SEARCH), cell(ORIGINAL, 88), cell(ADD, 65), cell(FOLDER, 100), cell(RESCAN, 72)}, 8, 30),
                         cell(LIST),
-                        Layout::Row({cell(STATUS), cell(HOMEPAGE, 60), cell(WIKI, 60), cell(VERSIONS, 90), cell(TOGGLE, 65), cell(REMOVE, 65)}, 8, 30),
+                        Layout::Row({cell(STATUS), cell(HOMEPAGE, 84), cell(WIKI, 64), cell(VERSIONS, 114), cell(TOGGLE, 72), cell(REMOVE, 70)}, 8, 30),
                 };
                 if (changes) {
-                    Layout actions = busy ? Layout::Row({Layout::Column({cell(CHANGE_STATUS, 18), cell(PROGRESS, 8)}, 4), cell(CANCEL, 85)}, 10, 32)
-                            : Layout::Row({cell(CHANGE_STATUS), cell(ADD_DEPENDENCY, 85), cell(UNDO, 85), cell(DISCARD, 85), cell(APPLY, 95)}, 8, 32);
+                    Layout actions = busy ? Layout::Row({Layout::Column({cell(CHANGE_STATUS, 18), cell(PROGRESS, 8)}, 4), cell(CANCEL, 104)}, 10, 32)
+                            : Layout::Row({cell(CHANGE_STATUS), cell(ADD_DEPENDENCY, 118), cell(UNDO, 102), cell(DISCARD, 96), cell(APPLY, 110)}, 8, 32);
                     rows.push_back(group(CHANGES_GROUP, {cell(CHANGES, 130), std::move(actions)}, {15, 24, 15, 12}, 8));
                 }
                 Layout::Column(std::move(rows), 10).Apply({15, 10, FindControl(PAGE)->GetWidth() - 30, FindControl(PAGE)->GetHeight() - 20});
@@ -301,7 +371,9 @@ namespace ForgottenMelody {
                 for (size_t issueIndex = 0; issueIndex < sum.issues.size(); issueIndex++) {
                     const auto& issue = sum.issues[issueIndex];
                     bool error = issue.severity == ModManager::Severity::Error;
-                    std::string text = (error ? "错误 - " : "警告 - ") + issue.text;
+                    std::string text = I18n::trf(error ? I18n::key("ui.exui.instances.mods.issue_error")
+                                                       : I18n::key("ui.exui.instances.mods.issue_warning"),
+                                                 issue.text);
                     rows.push_back({Platform::widen(text), {}, {}});
                     ids.push_back(std::string("issue:") + (error ? "err:" : "warn:") + std::to_string(issueIndex) +
                                   ":" + issue.missingProject);
@@ -312,28 +384,43 @@ namespace ForgottenMelody {
                     problems.insert(problems.end(), progress.problems.begin(), progress.problems.end());
                     for (const auto& problem : problems) {
                         if (problem.empty()) continue;
-                        rows.push_back({L"失败 - " + Platform::widen(problem), {}, {}});
+                        rows.push_back({I18n::trwf("ui.exui.instances.mods.issue_failed", problem), {}, {}});
                         ids.push_back("failure:" + std::to_string(ids.size()));
                         pending.push_back({ids.back(), problem, {}, {}});
                     }
                 }
-                if (rows.empty()) { rows.push_back({L"没有待应用更改", {}, {}}); ids.emplace_back(); }
+                if (rows.empty()) { rows.push_back({I18n::trw("ui.exui.instances.mods.no_pending_changes"), {}, {}}); ids.emplace_back(); }
                 fill(Control<exui::ListView>(CHANGES), shownChanges, changeKeys, std::move(rows), std::move(ids));
-                UpdateText(CHANGES_GROUP, L"待应用更改（" + std::to_wstring(changes.size()) + L"）");
+                UpdateText(CHANGES_GROUP, I18n::trwf("ui.exui.instances.mods.pending_changes_count", changes.size()));
                 const auto* chosen = chosenChange();
                 FindControl(CHANGES)->SetTooltipText(chosen ? Platform::widen(chosen->text) : L"");
                 bool adding = chosen && !chosen->missing.empty() && ModManager::adding(key, chosen->missing);
                 FindControl(UNDO)->SetEnabled(!sum.busy && chosen && chosen->change.has_value());
                 FindControl(ADD_DEPENDENCY)->SetEnabled(!sum.busy && chosen && !chosen->missing.empty() && !adding);
-                UpdateText(ADD_DEPENDENCY, adding ? L"正在添加…" : L"添加前置");
+                UpdateText(ADD_DEPENDENCY, I18n::trw(adding ? I18n::key("ui.exui.instances.mods.adding_dependency")
+                                                            : I18n::key("ui.instances.mods.add_dependency")));
                 FindControl(DISCARD)->SetEnabled(!sum.busy);
                 bool game = Game::state(key) != Game::State::Idle;
                 FindControl(APPLY)->SetEnabled(sum.ready && !game);
                 FindControl(CANCEL)->SetEnabled(sum.cancellable && !cancelling);
-                UpdateText(CANCEL, cancelling ? L"正在取消…" : L"取消");
-                std::wstring status = sum.checking ? L"正在检查依赖…" : game ? L"请先关闭游戏再应用" : sum.errors ? std::to_wstring(sum.errors) + L" 个错误"
-                        : sum.warnings ? std::to_wstring(sum.warnings) + L" 个警告" : L"";
-                if (sum.busy) status = Platform::widen(ModManager::phaseText(progress.phase)) + L"…";
+                UpdateText(CANCEL, I18n::trw(cancelling ? I18n::key("ui.exui.instances.mods.cancelling")
+                                                        : I18n::key("common.cancel")));
+                std::wstring status;
+                if (sum.busy) {
+                    status = I18n::trwf("ui.exui.instances.mods.phase_busy", ModManager::phaseText(progress.phase));
+                } else if (sum.checking) {
+                    status = I18n::trw("ui.exui.instances.mods.checking_deps");
+                } else if (game) {
+                    status = I18n::trw("instances.mod_manager.close_game_first");
+                } else if (sum.errors) {
+                    status = I18n::trwf(sum.errors == 1 ? I18n::key("ui.exui.instances.mods.errors_one")
+                                                        : I18n::key("ui.exui.instances.mods.errors_other"),
+                                        sum.errors);
+                } else if (sum.warnings) {
+                    status = I18n::trwf(sum.warnings == 1 ? I18n::key("ui.exui.instances.mods.warnings_one")
+                                                          : I18n::key("ui.exui.instances.mods.warnings_other"),
+                                        sum.warnings);
+                }
                 UpdateText(CHANGE_STATUS, status);
                 FindControl(CHANGE_STATUS)->SetTooltipText(status);
                 auto& bar = Control<exui::ProgressBar>(PROGRESS);
@@ -389,26 +476,27 @@ namespace ForgottenMelody {
 
             void remove() {
                 std::vector<std::filesystem::path> files;
-                std::wstring name;
+                std::string name;
                 for (const Mods::Mod* mod : selected()) {
                     files.push_back(mod->info.file);
-                    name = Platform::widen(mod->info.name.empty() ? mod->info.file_name : mod->info.name);
+                    name = mod->info.name.empty() ? mod->info.file_name : mod->info.name;
                 }
                 if (files.empty()) {
                     return;
                 }
                 std::wstring question = files.size() == 1
-                        ? L"要删除模组 " + name + L" 吗？"
-                        : L"要删除选中的 " + std::to_wstring(files.size()) + L" 个模组吗？";
-                if (message(GetHwnd(), question + L"\n文件会移到回收站。", L"模组管理", exui::MsgBoxButtons::OkCancel,
-                            {L"取消", L"删除"}) != 0) {
+                        ? I18n::trwf("ui.exui.instances.mods.delete_confirm_one", name)
+                        : I18n::trwf("ui.exui.instances.mods.delete_confirm_many", files.size());
+                if (message(GetHwnd(), question, I18n::trw("ui.instances.page.mods"), exui::MsgBoxButtons::OkCancel,
+                            {I18n::trw("common.cancel"), I18n::trw("common.delete")}) != 0) {
                     return;
                 }
                 if (!canEditFiles()) return;
                 for (const std::filesystem::path& file : files) {
                     Deletion::Outcome outcome = Mods::remove(key, file);
                     if (!outcome.ok) {
-                        message(GetHwnd(), L"无法删除：" + Platform::widen(outcome.reason), L"删除模组");
+                        message(GetHwnd(), I18n::trwf("ui.exui.instances.delete_failed", outcome.reason),
+                                I18n::trw("ui.exui.instances.mods.delete_title"));
                     }
                 }
             }
@@ -427,10 +515,10 @@ namespace ForgottenMelody {
                 DragFinish(drop);
                 if (!canEditFiles()) return;
                 if (files.empty()) {
-                    message(GetHwnd(), L"拖进来的文件里没有模组（.jar）", L"模组管理");
+                    message(GetHwnd(), I18n::trw("ui.exui.instances.mods.drop_no_mods"), I18n::trw("ui.instances.page.mods"));
                     return;
                 }
-                Mods::add(key, files, "mods", "模组");
+                Mods::add(key, files, "mods", std::string(I18n::tr("instances.drops.kind_mod")));
             }
         };
     }

@@ -13,7 +13,10 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/ProfileWindow.h"
 
+#include <core/base/i18n.hpp>
+
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ForgottenMelody {
@@ -35,25 +38,38 @@ namespace ForgottenMelody {
             enum : uint32_t { PROFILES = 1, PICK, CANCEL };
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
+                const exui::ControlSpec controls[] = {
                         {PROFILES, ControlKind::List, {18, 35, 264, 160}},
-                        {PICK, ControlKind::Button, {92, 202, 90, 35}, L"选择"},
-                        {CANCEL, ControlKind::Button, {192, 202, 90, 35}, L"取消"},
+                        {PICK, ControlKind::Button, {92, 202, 90, 35}},
+                        {CANCEL, ControlKind::Button, {192, 202, 90, 35}},
                 };
-                if (!createDialog(*this, parent, L"选择角色", 300, 245)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.exui.accounts.pick_profile"), 300, 245)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 auto& list = Control<exui::ListView>(PROFILES);
-                list.InsertColumn(L"角色", 257);
+                list.InsertColumn(L"", 257);
                 for (const auto& profile : Accounts::serverProfiles()) {
                     list.InsertRow({Platform::widen(profile.name)});
                 }
                 list.SetSelectedRow(0);
+                applyLanguage();
                 return true;
             }
 
         protected:
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.exui.accounts.pick_profile"));
+                SetText(PICK, I18n::trw("ui.exui.accounts.select"));
+                SetText(CANCEL, I18n::trw("common.cancel"));
+                Control<exui::ListView>(PROFILES).SetColumnTitle(0, I18n::trw("ui.exui.accounts.col_profile"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                InvalidateBackground();
+            }
+
             void OnAction(uint32_t id) override {
                 int row = Control<exui::ListView>(PROFILES).GetSelectedRow();
                 if (id == PICK && row >= 0) {
@@ -65,8 +81,8 @@ namespace ForgottenMelody {
             }
         };
 
-        // Third-party login in the layout of W02: an authlib-injector server or a 统一通行证 server ID, then the
-        // account and its password. Like the default interface it offers LittleSkin, or the 统一通行证 admin page,
+        // Third-party login in the layout of W02: an authlib-injector server or a Nide8 server ID, then the
+        // account and its password. Like the default interface it offers LittleSkin, or the Nide8 admin page,
         // and the sign-up page of a server it knows.
         class ExternalDialog : public LiveForm {
         public:
@@ -88,42 +104,61 @@ namespace ForgottenMelody {
             };
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {KIND, ControlKind::Label, {25, 35, 65, 25}, L"登录方式"},
-                        {YGGDRASIL, ControlKind::Radio, {95, 35, 90, 25}, L"外置登录"},
-                        {NIDE8, ControlKind::Radio, {190, 35, 100, 25}, L"统一通行证"},
-                        {SERVER_LABEL, ControlKind::Label, {25, 70, 65, 25}},
-                        {SERVER, ControlKind::Edit, {95, 70, 280, 25}},
-                        {USER_LABEL, ControlKind::Label, {25, 105, 65, 25}, L"账号"},
-                        {USER, ControlKind::Edit, {95, 105, 120, 25}},
-                        {PASSWORD_LABEL, ControlKind::Label, {225, 105, 35, 25}, L"密码"},
-                        {PASSWORD, ControlKind::Edit, {255, 105, 120, 25}},
-                        {STATUS, ControlKind::Label, {295, 35, 80, 25}},
-                        {PRESET, ControlKind::Button, {25, 137, 120, 35}},
-                        {REGISTER, ControlKind::Button, {150, 137, 75, 35}, L"注册账号"},
-                        {LOGIN, ControlKind::Button, {230, 137, 70, 35}, L"登录"},
-                        {CANCEL, ControlKind::Button, {305, 137, 70, 35}, L"取消"},
+                const exui::ControlSpec controls[] = {
+                        {KIND, ControlKind::Label, {25, 35, 102, 25}},
+                        {YGGDRASIL, ControlKind::Radio, {132, 35, 96, 25}},
+                        {NIDE8, ControlKind::Radio, {234, 35, 126, 25}},
+                        {SERVER_LABEL, ControlKind::Label, {25, 70, 102, 25}},
+                        {SERVER, ControlKind::Edit, {132, 70, 343, 25}},
+                        {USER_LABEL, ControlKind::Label, {25, 105, 102, 25}},
+                        {USER, ControlKind::Edit, {132, 105, 134, 25}},
+                        {PASSWORD_LABEL, ControlKind::Label, {274, 105, 64, 25}},
+                        {PASSWORD, ControlKind::Edit, {341, 105, 134, 25}},
+                        {STATUS, ControlKind::Label, {366, 35, 109, 25}},
+                        {PRESET, ControlKind::Button, {25, 137, 135, 35}},
+                        {REGISTER, ControlKind::Button, {170, 137, 95, 35}},
+                        {LOGIN, ControlKind::Button, {275, 137, 95, 35}},
+                        {CANCEL, ControlKind::Button, {380, 137, 95, 35}},
                 };
-                if (!createDialog(*this, parent, L"外置登录", 400, 197)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.settings.builder.login_yggdrasil"), 500, 197)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 GroupRadios({YGGDRASIL, NIDE8});
                 SetChecked(remembered.nide8 ? NIDE8 : YGGDRASIL, true);
                 SetText(SERVER, remembered.server);
                 SetText(USER, remembered.user);
                 Control<exui::EditBox>(PASSWORD).SetPasswordMode(true);
+                applyLanguage();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.settings.builder.login_yggdrasil"));
+                SetText(KIND, I18n::trw("ui.instances.page.login_method"));
+                SetText(YGGDRASIL, I18n::trw("ui.exui.accounts.yggdrasil"));
+                SetText(NIDE8, I18n::trw("ui.exui.accounts.nide8"));
+                SetText(USER_LABEL, I18n::trw("ui.exui.accounts.account"));
+                SetText(PASSWORD_LABEL, I18n::trw("ui.accounts.login.password"));
+                SetText(REGISTER, I18n::trw("ui.accounts.login.register"));
+                SetText(LOGIN, I18n::trw("ui.accounts.login.submit"));
+                SetText(CANCEL, I18n::trw("common.cancel"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 bool nide8 = Checked(NIDE8);
-                std::wstring serverLabel = nide8 ? L"服务器 ID" : L"认证服务器";
-                UpdateText(SERVER_LABEL, serverLabel);
-                std::wstring preset = nide8 ? L"服主后台" : L"设置为 LittleSkin";
-                UpdateText(PRESET, preset);
+                UpdateText(SERVER_LABEL, I18n::trw(nide8 ? I18n::key("ui.accounts.login.server_id")
+                                                         : I18n::key("ui.instances.page.auth_server")));
+                UpdateText(PRESET, I18n::trw(nide8 ? I18n::key("ui.accounts.login.nide8_admin")
+                                                   : I18n::key("ui.instances.page.use_littleskin")));
                 bool registrable = !registerUrl().empty();
                 if (FindControl(REGISTER)->IsVisible() != registrable) {
                     FindControl(REGISTER)->SetVisible(registrable);
@@ -139,7 +174,8 @@ namespace ForgottenMelody {
                     choosing = true;
                     PostMessageW(GetHwnd(), CHOOSE_PROFILE, 0, 0);
                 }
-                std::wstring status = state == Accounts::ServerLogin::Working ? L"正在登录…" : L"";
+                std::wstring status =
+                        state == Accounts::ServerLogin::Working ? I18n::trw("ui.exui.accounts.signing_in") : std::wstring();
                 UpdateText(STATUS, status);
                 FindControl(LOGIN)->SetEnabled(state == Accounts::ServerLogin::Idle);
             }
@@ -208,7 +244,7 @@ namespace ForgottenMelody {
                 std::string password = Platform::narrow(Text(PASSWORD));
                 std::string problem = Accounts::serverLoginProblem(type, server, user, password);
                 if (!problem.empty()) {
-                    message(GetHwnd(), Platform::widen(problem), L"外置登录");
+                    message(GetHwnd(), Platform::widen(problem), I18n::trw("ui.settings.builder.login_yggdrasil"));
                     return;
                 }
                 remembered = {nide8, Text(SERVER), Text(USER)};
@@ -223,19 +259,20 @@ namespace ForgottenMelody {
             enum : uint32_t { FOUND = 1, RESCAN, TAKE };
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {FOUND, ControlKind::List, {18, 35, 444, 213}},
-                        {RESCAN, ControlKind::Button, {272, 255, 90, 35}, L"重新查找"},
-                        {TAKE, ControlKind::Button, {372, 255, 90, 35}, L"导入"},
+                const exui::ControlSpec controls[] = {
+                        {FOUND, ControlKind::List, {18, 35, 504, 213}},
+                        {RESCAN, ControlKind::Button, {332, 255, 90, 35}},
+                        {TAKE, ControlKind::Button, {432, 255, 90, 35}},
                 };
-                if (!createDialog(*this, parent, L"从其他启动器导入", 480, 300)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.accounts.welcome.import_title"), 540, 300)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 auto& list = Control<exui::ListView>(FOUND);
-                list.InsertColumn(L"启动器", 120);
-                list.InsertColumn(L"名称", 160);
-                list.InsertColumn(L"状态", 157);
+                list.InsertColumn(L"", 120);
+                list.InsertColumn(L"", 267);
+                list.InsertColumn(L"", 110);
+                applyLanguage();
                 if (Accounts::found().empty() && !Accounts::scanning()) {
                     Accounts::rescan();
                 }
@@ -244,18 +281,37 @@ namespace ForgottenMelody {
             }
 
         protected:
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.accounts.welcome.import_title"));
+                SetText(RESCAN, I18n::trw("ui.settings.game.java.rescan"));
+                SetText(TAKE, I18n::trw("ui.accounts.import"));
+                auto& list = Control<exui::ListView>(FOUND);
+                list.SetColumnTitle(0, I18n::trw("ui.exui.accounts.col_launcher"));
+                list.SetColumnTitle(1, I18n::trw("common.name"));
+                list.SetColumnTitle(2, I18n::trw("common.status"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shown.clear();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const std::vector<Accounts::Found>& found = Accounts::found();
                 Rows rows;
                 int unnamed = 0;
                 for (const Accounts::Found& entry : found) {
-                    std::wstring name = entry.source.name.empty() ? L"账号 " + std::to_wstring(++unnamed)
+                    std::wstring name = entry.source.name.empty() ? I18n::trwf("ui.accounts.unnamed", ++unnamed)
                                                                   : Platform::widen(entry.source.name);
                     rows.push_back({Platform::widen(entry.source.launcher), name, stateOf(entry.state)});
                 }
                 if (found.empty()) {
-                    rows.push_back(
-                            {L"", Accounts::scanning() ? L"正在查找…" : L"没有找到其他启动器保存的微软账号", L""});
+                    rows.push_back({L"",
+                                    I18n::trw(Accounts::scanning() ? I18n::key("ui.accounts.import.scanning")
+                                                                   : I18n::key("ui.accounts.import.none_found")),
+                                    L""});
                 }
                 fill(Control<exui::ListView>(FOUND), shown, std::move(rows));
                 FindControl(RESCAN)->SetEnabled(!Accounts::scanning());
@@ -287,16 +343,15 @@ namespace ForgottenMelody {
 
             static std::wstring stateOf(Accounts::Found::State state) {
                 switch (state) {
-                    case Accounts::Found::State::Importing: return L"正在导入";
-                    case Accounts::Found::State::Imported: return L"已导入";
-                    case Accounts::Found::State::Failed: return L"导入失败";
+                    case Accounts::Found::State::Importing: return I18n::trw("ui.accounts.import.importing");
+                    case Accounts::Found::State::Imported: return I18n::trw("ui.accounts.import.imported");
+                    case Accounts::Found::State::Failed: return I18n::trw("ui.accounts.import.failed");
                     default: return L"";
                 }
             }
         };
 
-        // 更新游戏's list and button row: the ways to add an account on the left, what to do with the selected one
-        // on the right.
+        // List and button row: ways to add an account on the left, actions for the selected account on the right.
         class AccountsWindow : public LiveForm {
         public:
             enum : uint32_t { LIST = 1, MICROSOFT, OFFLINE, EXTERNAL, IMPORT, REMOVE, CURRENT, PROFILE };
@@ -304,30 +359,52 @@ namespace ForgottenMelody {
             static constexpr UINT OPEN_EXTERNAL = WM_APP + 1;
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {LIST, ControlKind::List, {18, 35, 684, 360}},
-                        {MICROSOFT, ControlKind::Button, {20, 402, 100, 35}, L"添加微软账号"},
-                        {OFFLINE, ControlKind::Button, {130, 402, 100, 35}, L"添加离线账号"},
-                        {EXTERNAL, ControlKind::Button, {240, 402, 90, 35}, L"外置登录"},
-                        {IMPORT, ControlKind::Button, {340, 402, 90, 35}, L"导入"},
-                        {PROFILE, ControlKind::Button, {435, 402, 60, 35}, L"用户资料"},
-                        {REMOVE, ControlKind::Button, {500, 402, 90, 35}, L"删除"},
-                        {CURRENT, ControlKind::Button, {610, 402, 90, 35}, L"设为当前"},
+                const exui::ControlSpec controls[] = {
+                        {LIST, ControlKind::List, {18, 35, 752, 360}},
+                        {MICROSOFT, ControlKind::Button, {18, 402, 146, 35}},
+                        {OFFLINE, ControlKind::Button, {172, 402, 104, 35}},
+                        {EXTERNAL, ControlKind::Button, {284, 402, 104, 35}},
+                        {IMPORT, ControlKind::Button, {396, 402, 76, 35}},
+                        {PROFILE, ControlKind::Button, {480, 402, 84, 35}},
+                        {REMOVE, ControlKind::Button, {572, 402, 76, 35}},
+                        {CURRENT, ControlKind::Button, {656, 402, 114, 35}},
                 };
-                if (!createDialog(*this, parent, L"账号管理", 720, 450)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.exui.accounts.title"), 788, 450)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 auto& list = Control<exui::ListView>(LIST);
-                list.InsertColumn(L"名称", 160);
-                list.InsertColumn(L"类型", 160);
-                list.InsertColumn(L"状态", 350);
-                FindControl(PROFILE)->SetTooltipText(L"管理微软账号的皮肤、披风和用户名");
+                list.InsertColumn(L"", 180);
+                list.InsertColumn(L"", 170);
+                list.InsertColumn(L"", 388);
+                applyLanguage();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.exui.accounts.title"));
+                SetText(OFFLINE, I18n::trw("ui.exui.accounts.add_offline"));
+                SetText(EXTERNAL, I18n::trw("ui.exui.accounts.external"));
+                SetText(IMPORT, I18n::trw("ui.accounts.import"));
+                SetText(PROFILE, I18n::trw("ui.accounts.profile.title"));
+                SetText(REMOVE, I18n::trw("common.delete"));
+                SetText(CURRENT, I18n::trw("ui.accounts.menu.set_current"));
+                FindControl(PROFILE)->SetTooltipText(I18n::trw("ui.exui.accounts.profile_tooltip"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("common.name"));
+                list.SetColumnTitle(1, I18n::trw("common.type"));
+                list.SetColumnTitle(2, I18n::trw("common.status"));
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shown.clear();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const auto* current = Accounts::current();
                 std::string currentKey = current != nullptr ? Accounts::keyOf(*current) : std::string();
@@ -342,8 +419,10 @@ namespace ForgottenMelody {
                 // A Microsoft login in progress shows as a row of its own.
                 Accounts::Login login = Accounts::login();
                 if (login != Accounts::Login::Idle) {
-                    rows.push_back({L"微软账号", L"微软",
-                                    login == Accounts::Login::Browser ? L"请在浏览器中完成登录" : L"正在登录"});
+                    rows.push_back({I18n::trw("ui.accounts.add.microsoft"), I18n::trw("accounts.kind.microsoft"),
+                                    I18n::trw(login == Accounts::Login::Browser
+                                                      ? I18n::key("ui.accounts.login.finish_in_browser")
+                                                      : I18n::key("ui.accounts.login.signing_in"))});
                     keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(LIST), shown, shownKeys, std::move(rows), std::move(keys));
@@ -353,8 +432,9 @@ namespace ForgottenMelody {
                 FindControl(PROFILE)->SetEnabled(selected && selected->type == blb::auth::account_type::microsoft);
                 FindControl(REMOVE)->SetEnabled(!key.empty());
                 FindControl(CURRENT)->SetEnabled(!key.empty() && key != currentKey);
-                std::wstring microsoft = login == Accounts::Login::Idle ? L"添加微软账号" : L"取消登录";
-                UpdateText(MICROSOFT, microsoft);
+                UpdateText(MICROSOFT, I18n::trw(login == Accounts::Login::Idle
+                                                        ? I18n::key("ui.exui.accounts.add_microsoft")
+                                                        : I18n::key("ui.exui.accounts.cancel_login")));
             }
 
             void OnAction(uint32_t id) override {
@@ -367,9 +447,10 @@ namespace ForgottenMelody {
                         }
                         break;
                     case OFFLINE:
-                        askName(GetHwnd(), L"添加离线账号", L"输入游戏名字", L"", [](const std::wstring& name) {
-                            return Platform::widen(Accounts::addOffline(Platform::narrow(name)));
-                        });
+                        askName(GetHwnd(), I18n::trw("ui.accounts.offline.add_title"),
+                                I18n::trw("ui.accounts.offline.player_name"), L"", [](const std::wstring& name) {
+                                    return Platform::widen(Accounts::addOffline(Platform::narrow(name)));
+                                });
                         break;
                     case EXTERNAL: external(); break;
                     case IMPORT: {
@@ -384,8 +465,9 @@ namespace ForgottenMelody {
                         std::string key = selectedKey();
                         const auto* account = Accounts::find(key);
                         if (account != nullptr &&
-                            message(GetHwnd(), L"要删除账号 " + Platform::widen(account->name) + L" 吗？", L"账号管理",
-                                    exui::MsgBoxButtons::OkCancel, {L"取消", L"删除"}) == 0) {
+                            message(GetHwnd(), I18n::trwf("ui.exui.accounts.delete_confirm", account->name),
+                                    I18n::trw("ui.exui.accounts.title"), exui::MsgBoxButtons::OkCancel,
+                                    {I18n::trw("common.cancel"), I18n::trw("common.delete")}) == 0) {
                             Accounts::remove(key);
                         }
                         break;
@@ -432,13 +514,18 @@ namespace ForgottenMelody {
             }
 
             static std::wstring statusOf(const std::string& key, bool current) {
-                std::wstring status = current ? L"当前使用" : L"";
+                std::string_view first = current ? I18n::tr("ui.exui.accounts.status_current") : std::string_view{};
+                std::string_view second;
                 if (Accounts::busy(key)) {
-                    status += status.empty() ? L"正在刷新" : L"，正在刷新";
+                    second = I18n::tr("ui.exui.accounts.status_refreshing");
                 } else if (Accounts::expired(key)) {
-                    status += status.empty() ? L"需要重新登录" : L"，需要重新登录";
+                    second = I18n::tr("ui.accounts.card.relogin_required");
                 }
-                return status;
+                if (!first.empty() && !second.empty()) {
+                    return I18n::trwf("ui.instances.pack_update.name_with_extra", first, second);
+                }
+                return !first.empty() ? I18n::utf8_to_wide(first)
+                                      : !second.empty() ? I18n::utf8_to_wide(second) : std::wstring();
             }
         };
     }

@@ -134,7 +134,7 @@ namespace RelationGraph {
                         : item.optional           ? std::string(I18n::tr("ui.downloads.dep.optional"))
                                                   : std::string();
                 if (!status.empty()) {
-                    node.rows.push_back({std::string(I18n::tr("ui.multiplayer.status")), status});
+                    node.rows.push_back({std::string(I18n::tr("common.status")), status});
                 }
                 node.openable = item.resolved && !item.projectId.empty();
                 if (node.openable) {
@@ -170,7 +170,7 @@ namespace RelationGraph {
                 const Projects::Brief* brief = Projects::brief(cached.source, projectId);
                 node.name = brief != nullptr && !brief->title.empty() ? title(brief->title) : "#" + projectId;
                 node.iconUrl = brief != nullptr ? brief->iconUrl : std::string();
-                node.rows.push_back({std::string(I18n::tr("ui.multiplayer.status")),
+                node.rows.push_back({std::string(I18n::tr("common.status")),
                                      std::string(I18n::tr("ui.downloads.graph.missing_required"))});
                 node.openable = true;
                 Target target;

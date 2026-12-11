@@ -8,12 +8,14 @@
 #include "app/instances/Instances.h"
 #include "app/instances/Screenshots.h"
 #include "app/system/Platform.h"
+#include "ui/exui/Resources.h"
 #include "ui/exui/widgets/ImageView.h"
 #include "ui/exui/widgets/Label.h"
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/windows/Dialogs.h"
 
 #include <core/base/format.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -35,40 +37,37 @@ namespace ForgottenMelody {
 
             bool create(HWND parent) {
                 const Instances::Entry* entry = Instances::find(key);
-                if (entry == nullptr || !createDialog(*this, parent, L"截图管理", 900, 570,
+                if (entry == nullptr || !createDialog(*this, parent, I18n::trw("ui.instances.page.screenshots"), 900, 570,
                         exui::CaptionButtonMask::Close | exui::CaptionButtonMask::Maximize)) return false;
                 using exui::ControlKind;
                 const exui::ControlSpec controls[] = {
-                        {TITLE, ControlKind::Label, {}, L"截图管理 - " + Platform::widen(entry->info.id), L"微软雅黑", 16},
+                        {TITLE, ControlKind::Label, {}, I18n::trwf("ui.exui.instances.screenshots.heading", entry->info.id),
+                         exui::DisplayFontFamily(), 16},
                         {LIST, ControlKind::List, {}},
                         {NAME, ControlKind::Label, {}},
                         {DETAILS, ControlKind::Label, {}},
-                        {PREVIOUS, ControlKind::Button, {}, L"上一张"},
+                        {PREVIOUS, ControlKind::Button, {}},
                         {POSITION, ControlKind::Label, {}},
-                        {FIT, ControlKind::Button, {}, L"适应窗口"},
-                        {NEXT, ControlKind::Button, {}, L"下一张"},
+                        {FIT, ControlKind::Button, {}},
+                        {NEXT, ControlKind::Button, {}},
                         {STATUS, ControlKind::Label, {}},
-                        {REFRESH, ControlKind::Button, {}, L"刷新"},
-                        {FOLDER, ControlKind::Button, {}, L"打开文件夹"},
-                        {REVEAL, ControlKind::Button, {}, L"定位文件"},
-                        {COPY, ControlKind::Button, {}, L"复制图片"},
-                        {REMOVE, ControlKind::Button, {}, L"删除"},
-                        {DONE, ControlKind::Button, {}, L"关闭"},
+                        {REFRESH, ControlKind::Button, {}},
+                        {FOLDER, ControlKind::Button, {}},
+                        {REVEAL, ControlKind::Button, {}},
+                        {COPY, ControlKind::Button, {}},
+                        {REMOVE, ControlKind::Button, {}},
+                        {DONE, ControlKind::Button, {}},
                 };
                 AddControls(controls);
                 AddControl(PREVIEW, std::make_shared<exui::ImageView>());
-                FindControl(PREVIEW)->SetTooltipText(L"滚轮缩放，拖动查看；按 0 或点击“适应窗口”还原");
                 for (uint32_t id : {TITLE, NAME, DETAILS, STATUS}) {
                     Control<exui::Label>(id).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 }
                 Control<exui::Label>(POSITION).SetAlignment(Gdiplus::StringAlignmentCenter,
                                                            Gdiplus::StringAlignmentCenter);
                 auto& list = Control<exui::ListView>(LIST);
-                list.InsertColumn(L"截图文件", 272);
+                list.InsertColumn({}, 272);
                 list.SetRowHeight(30);
-                FindControl(REFRESH)->SetTooltipText(L"重新读取截图（F5）");
-                FindControl(COPY)->SetTooltipText(L"复制选中的截图到剪贴板（Ctrl+C）");
-                FindControl(REMOVE)->SetTooltipText(L"把选中的截图移到回收站（Delete）");
                 using exui::Layout;
                 SetLayout(Layout::Column({
                         {*FindControl(TITLE), 26},
@@ -78,28 +77,37 @@ namespace ForgottenMelody {
                                         {*FindControl(PREVIEW)},
                                         {*FindControl(NAME), 22},
                                         {*FindControl(DETAILS), 22},
-                                        Layout::Row({{*FindControl(PREVIOUS), 76}, {*FindControl(POSITION)},
-                                                     {*FindControl(FIT), 80}, {*FindControl(NEXT), 76}}, 8, 30),
+                                        Layout::Row({{*FindControl(PREVIOUS), 80}, {*FindControl(POSITION)},
+                                                     {*FindControl(FIT), 104}, {*FindControl(NEXT), 76}}, 8, 30),
                                 }),
                         }, 14),
-                        Layout::Row({{*FindControl(STATUS)}, {*FindControl(REFRESH), 64},
-                                     {*FindControl(FOLDER), 96}, {*FindControl(REVEAL), 80},
-                                     {*FindControl(COPY), 80}, {*FindControl(REMOVE), 64},
-                                     {*FindControl(DONE), 64}}, 8, 35),
+                        Layout::Row({{*FindControl(STATUS)}, {*FindControl(REFRESH), 74},
+                                     {*FindControl(FOLDER), 98}, {*FindControl(REVEAL), 112},
+                                     {*FindControl(COPY), 90}, {*FindControl(REMOVE), 70},
+                                     {*FindControl(DONE), 70}}, 8, 35),
                 }, 12), {18, 36, 18, 14});
+                applyLanguage();
                 reload();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                rows.clear();
+                seenSerial = -1;
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const Instances::Entry* entry = Instances::find(key);
                 if (entry == nullptr) {
                     CloseWindow();
                     return;
                 }
-                UpdateText(TITLE, L"截图管理 - " + Platform::widen(entry->info.id));
+                UpdateText(TITLE, I18n::trwf("ui.exui.instances.screenshots.heading", entry->info.id));
                 const Screenshots::List& screenshots = Screenshots::of(key);
                 auto now = std::chrono::steady_clock::now();
                 if (now >= nextScan && !screenshots.loading) {
@@ -121,9 +129,14 @@ namespace ForgottenMelody {
                         selectedOnce = true;
                     }
                 }
-                UpdateText(STATUS, screenshots.loading ? L"正在读取截图…"
-                           : screenshots.entries.empty() ? L"还没有截图，游戏里按 F2 可以截图"
-                           : L"共 " + std::to_wstring(screenshots.entries.size()) + L" 张截图");
+                std::wstring status = screenshots.loading ? I18n::trw("ui.instances.screenshots.loading")
+                        : screenshots.entries.empty()     ? I18n::trw("ui.instances.screenshots.empty")
+                                                          : I18n::trwf(screenshots.entries.size() == 1
+                                                                               ? I18n::key("ui.exui.instances.screenshots.count_one")
+                                                                               : I18n::key("ui.exui.instances.screenshots.count_other"),
+                                                                       screenshots.entries.size());
+                UpdateText(STATUS, status);
+                FindControl(STATUS)->SetTooltipText(status);
                 updatePreview();
             }
 
@@ -141,7 +154,8 @@ namespace ForgottenMelody {
                         std::error_code error;
                         std::filesystem::create_directories(folder, error);
                         if (error || !Platform::open(folder)) {
-                            message(GetHwnd(), L"无法打开截图文件夹", L"截图管理");
+                            message(GetHwnd(), I18n::trw("ui.exui.instances.screenshots.open_folder_failed"),
+                                    I18n::trw("ui.instances.page.screenshots"));
                         }
                     }
                     return;
@@ -161,11 +175,13 @@ namespace ForgottenMelody {
                 if (!shot) return;
                 if (id == COPY) Screenshots::copy(shot->path);
                 if (id == REVEAL) Platform::reveal(shot->path);
-                if (id == REMOVE && message(GetHwnd(), L"要把截图 “" + Platform::widen(shot->filename) +
-                        L"” 移到回收站吗？", L"删除截图", exui::MsgBoxButtons::OkCancel, {L"取消", L"删除"}) == 0) {
+                if (id == REMOVE && message(GetHwnd(), I18n::trwf("ui.exui.instances.screenshots.delete_confirm", shot->filename),
+                        I18n::trw("ui.exui.instances.screenshots.delete_title"), exui::MsgBoxButtons::OkCancel,
+                        {I18n::trw("common.cancel"), I18n::trw("common.delete")}) == 0) {
                     Deletion::Outcome outcome = Screenshots::remove(key, shot->path);
                     if (!outcome.ok) {
-                        message(GetHwnd(), L"无法删除：" + Platform::widen(outcome.reason), L"删除截图");
+                        message(GetHwnd(), I18n::trwf("ui.exui.instances.delete_failed", outcome.reason),
+                                I18n::trw("ui.exui.instances.screenshots.delete_title"));
                     }
                     refresh();
                 }
@@ -194,6 +210,25 @@ namespace ForgottenMelody {
             bool selectedOnce = false;
             std::chrono::steady_clock::time_point nextScan;
             std::shared_ptr<const Pixels> shownPixels;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.instances.page.screenshots"));
+                FindControl(TITLE)->SetFont(exui::DisplayFontFamily(), 16);
+                UpdateText(PREVIOUS, I18n::trw("ui.exui.instances.screenshots.previous"));
+                UpdateText(FIT, I18n::trw("ui.instances.screenshots.fit_window"));
+                UpdateText(NEXT, I18n::trw("ui.exui.instances.screenshots.next"));
+                UpdateText(REFRESH, I18n::trw("common.refresh"));
+                UpdateText(FOLDER, I18n::trw("common.open_folder"));
+                UpdateText(REVEAL, I18n::trw("ui.instances.screenshots.reveal_in_folder"));
+                UpdateText(COPY, I18n::trw("ui.exui.instances.screenshots.copy_image"));
+                UpdateText(REMOVE, I18n::trw("common.delete"));
+                UpdateText(DONE, I18n::trw("common.close_action"));
+                FindControl(PREVIEW)->SetTooltipText(I18n::trw("ui.exui.instances.screenshots.preview_tooltip"));
+                FindControl(REFRESH)->SetTooltipText(I18n::trw("ui.exui.instances.screenshots.refresh_tooltip"));
+                FindControl(COPY)->SetTooltipText(I18n::trw("ui.exui.instances.screenshots.copy_tooltip"));
+                FindControl(REMOVE)->SetTooltipText(I18n::trw("ui.exui.instances.screenshots.remove_tooltip"));
+                Control<exui::ListView>(LIST).SetColumnTitle(0, I18n::trw("ui.exui.instances.screenshots.col_file"));
+            }
 
             std::optional<Screenshots::Entry> selected() const {
                 std::string path = selectedKey(Control<exui::ListView>(LIST), shownKeys);
@@ -231,8 +266,11 @@ namespace ForgottenMelody {
                     UpdateText(NAME, L"");
                     UpdateText(DETAILS, L"");
                     UpdateText(POSITION, L"");
-                    UpdateText(PREVIEW, Screenshots::of(key).loading ? L"正在读取截图…"
-                               : shownKeys.empty() ? L"还没有截图，游戏里按 F2 可以截图" : L"选择左侧的截图来预览");
+                    const I18n::key_id previewKeyId = Screenshots::of(key).loading
+                            ? I18n::key("ui.instances.screenshots.loading")
+                            : shownKeys.empty() ? I18n::key("ui.instances.screenshots.empty")
+                                                : I18n::key("ui.exui.instances.screenshots.select_to_preview");
+                    UpdateText(PREVIEW, I18n::trw(previewKeyId));
                     return;
                 }
                 auto full = Screenshots::fullImage(shot->path, shot->modified);
@@ -244,13 +282,16 @@ namespace ForgottenMelody {
                     preview.SetImage(pixels ? exui::BitmapFromRgba(pixels->width, pixels->height, pixels->rgba) : nullptr,
                                      false);
                 }
-                UpdateText(PREVIEW, failed ? L"无法预览这张截图，点击“刷新”重试" : L"正在读取截图…");
+                UpdateText(PREVIEW, I18n::trw(failed ? I18n::key("ui.exui.instances.screenshots.preview_failed")
+                                                     : I18n::key("ui.instances.screenshots.loading")));
                 UpdateText(NAME, Platform::widen(shot->filename));
                 FindControl(NAME)->SetTooltipText(Platform::widen(blb::path_to_utf8(shot->path)));
                 std::string size = shot->size >= 1048576 ? blb::sformat("{:.1f} MB", shot->size / 1048576.0)
                                                         : blb::sformat("{:.1f} KB", shot->size / 1024.0);
-                std::wstring detail = full ? std::to_wstring(full->width) + L" × " + std::to_wstring(full->height)
-                                           : failed ? L"原图读取失败，请刷新重试" : L"正在读取原图…";
+                std::wstring detail = full
+                        ? std::to_wstring(full->width) + L" × " + std::to_wstring(full->height)
+                        : I18n::trw(failed ? I18n::key("ui.exui.instances.screenshots.full_load_failed")
+                                           : I18n::key("ui.exui.instances.screenshots.loading_full"));
                 UpdateText(DETAILS, detail + L"  ·  " + Platform::widen(size));
                 UpdateText(POSITION, std::to_wstring(row + 1) + L" / " + std::to_wstring(shownKeys.size()));
             }

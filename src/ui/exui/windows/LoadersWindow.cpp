@@ -12,6 +12,7 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/InstallControls.h"
 
+#include <core/base/i18n.hpp>
 #include <core/instance/loader_editor.hpp>
 
 #include <map>
@@ -64,15 +65,15 @@ namespace ForgottenMelody {
                 int bottom = TOP + groupHeight + 12;
                 int width = WIDTH - 2 * MARGIN;
                 std::vector<exui::ControlSpec> controls = {
-                        {LOADERS, ControlKind::Group, {MARGIN, TOP, width, groupHeight}, L"加载器"},
+                        {LOADERS, ControlKind::Group, {MARGIN, TOP, width, groupHeight}},
                         {GAME_LABEL, ControlKind::Label, {MARGIN + 20, TOP + 25, 115, 26}, L"Minecraft"},
                         {GAME, ControlKind::Label, {MARGIN + 20 + LoaderRows::LABEL_W, TOP + 25, 300, 26}},
-                        {STATUS, ControlKind::Label, {MARGIN + 2, bottom + 4, 334, 26}},
-                        {REFRESH, ControlKind::Button, {WIDTH - MARGIN - 282, bottom, 90, 35}, L"刷新列表"},
-                        {APPLY, ControlKind::Button, {WIDTH - MARGIN - 186, bottom, 90, 35}, L"应用"},
-                        {CLOSE, ControlKind::Button, {WIDTH - MARGIN - 90, bottom, 90, 35}, L"关闭"},
+                        {STATUS, ControlKind::Label, {MARGIN + 2, bottom + 4, 330, 26}},
+                        {REFRESH, ControlKind::Button, {WIDTH - MARGIN - 284, bottom, 100, 35}},
+                        {APPLY, ControlKind::Button, {WIDTH - MARGIN - 178, bottom, 86, 35}},
+                        {CLOSE, ControlKind::Button, {WIDTH - MARGIN - 86, bottom, 86, 35}},
                 };
-                if (!createDialog(*this, parent, L"修改加载器", WIDTH, bottom + 35 + 25)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.instances.page.edit_loaders"), WIDTH, bottom + 35 + 25)) {
                     return false;
                 }
                 for (uint32_t id : {SETUP_VIEW, PROGRESS_VIEW}) {
@@ -90,16 +91,23 @@ namespace ForgottenMelody {
                 for (uint32_t id = PROGRESS; id < PROGRESS + InstallProgress::ID_COUNT; id++) {
                     MoveInto(PROGRESS_VIEW, {id});
                 }
+                Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 rows.create();
                 progress.create();
                 SetText(GAME, Platform::widen(minecraft));
-                FindControl(REFRESH)->SetTooltipText(L"重新获取加载器的版本列表");
+                applyLanguage();
                 startRefreshing();
                 readLoaders();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const Instances::Entry* entry = Instances::find(key);
                 if (entry == nullptr && !started) {
@@ -115,7 +123,9 @@ namespace ForgottenMelody {
                 FindControl(REFRESH)->SetVisible(!changing);
                 if (changing) {
                     UpdateText(STATUS, L"");
-                    UpdateText(APPLY, progress.hasEnded() ? L"返回" : L"取消");
+                    FindControl(STATUS)->SetTooltipText(L"");
+                    UpdateText(APPLY, I18n::trw(progress.hasEnded() ? I18n::key("common.back")
+                                                                    : I18n::key("common.cancel")));
                     FindControl(APPLY)->SetEnabled(true);
                     return;
                 }
@@ -127,15 +137,21 @@ namespace ForgottenMelody {
                     reloadAfterInstall = false;
                     readLoaders();
                 }
-                bool busy = Installer::running() || readingLoaders || !readError.empty();
+                bool busy = Installer::running() || readingLoaders || readFailed;
                 rows.refresh(!busy);
-                std::wstring problem = readingLoaders                    ? L"正在读取已安装的加载器…"
-                        : !readError.empty()                            ? readError
-                        : busy                                          ? L"正在安装，等它完成后再修改加载器"
-                        : rows.chosen() == original && entry->info.valid ? L"没有改动"
-                                                                         : L"";
+                std::wstring problem;
+                if (readingLoaders) {
+                    problem = I18n::trw("ui.instances.new.reading_loaders");
+                } else if (readFailed) {
+                    problem = I18n::trw("ui.exui.instances.loaders.read_failed");
+                } else if (busy) {
+                    problem = I18n::trw("ui.instances.new.wait_install");
+                } else if (rows.chosen() == original && entry->info.valid) {
+                    problem = I18n::trw("ui.instances.new.no_changes");
+                }
                 UpdateText(STATUS, problem);
-                UpdateText(APPLY, L"应用");
+                FindControl(STATUS)->SetTooltipText(problem);
+                UpdateText(APPLY, I18n::trw("common.apply"));
                 FindControl(APPLY)->SetEnabled(problem.empty());
                 FindControl(REFRESH)->SetEnabled(!Installer::running() && !readingLoaders);
             }
@@ -171,23 +187,31 @@ namespace ForgottenMelody {
             // The loaders of the instance as they were last seen.
             std::map<loader_type, std::string> original;
             LoaderRows rows{*this, ROWS};
-            InstallProgress progress{*this, PROGRESS, L"修改"};
+            InstallProgress progress{*this, PROGRESS, InstallProgress::Mode::Modify};
             // Whether this dialog started the change the installer makes, rather than another install.
             bool started = false;
-            bool readingLoaders = false, reloadAfterInstall = false;
-            std::wstring readError;
+            bool readingLoaders = false, reloadAfterInstall = false, readFailed = false;
             std::shared_ptr<int> lifetime = std::make_shared<int>(0);
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.instances.page.edit_loaders"));
+                UpdateText(LOADERS, I18n::trw("ui.instances.new.loaders"));
+                UpdateText(REFRESH, I18n::trw("ui.downloads.java.refresh"));
+                FindControl(REFRESH)->SetTooltipText(I18n::trw("ui.exui.instances.loaders.refresh_tooltip"));
+                UpdateText(CLOSE, I18n::trw("common.close_action"));
+                progress.applyLanguage();
+            }
 
             void readLoaders() {
                 if (readingLoaders) return;
                 readingLoaders = true;
-                readError.clear();
+                readFailed = false;
                 std::weak_ptr<int> alive = lifetime;
                 Instances::readLoaders(key, [this, alive](auto result) {
                     if (alive.expired()) return;
                     readingLoaders = false;
                     if (!result) {
-                        readError = L"读取失败，点击刷新列表重试";
+                        readFailed = true;
                         return;
                     }
                     std::map<loader_type, std::string> current;
@@ -206,11 +230,13 @@ namespace ForgottenMelody {
             return;
         }
         if (entry->info.loader_edit_locked) {
-            message(parent, L"此实例需要保留原有启动配置，不能修改加载器", L"修改加载器");
+            message(parent, I18n::trw("ui.exui.instances.loaders.locked_message"),
+                    I18n::trw("ui.instances.page.edit_loaders"));
             return;
         }
         if (entry->info.minecraft_version.empty()) {
-            message(parent, L"认不出这个实例的游戏版本，不能修改加载器", L"修改加载器");
+            message(parent, I18n::trw("ui.exui.instances.loaders.unknown_game_version"),
+                    I18n::trw("ui.instances.page.edit_loaders"));
             return;
         }
         LoadersDialog dialog(instanceKey);

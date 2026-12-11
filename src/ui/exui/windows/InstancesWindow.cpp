@@ -13,6 +13,8 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/VersionSettingsWindow.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <filesystem>
 #include <optional>
@@ -43,41 +45,49 @@ namespace ForgottenMelody {
             };
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {DIRECTORIES, ControlKind::List, {18, 35, 160, 360}},
-                        {ADD_DIRECTORY, ControlKind::Button, {18, 402, 77, 35}, L"添加目录"},
-                        {REMOVE_DIRECTORY, ControlKind::Button, {101, 402, 77, 35}, L"移除目录"},
-                        {LIST, ControlKind::List, {186, 35, 516, 360}},
-                        // Over the list of a 当前目录 without .minecraft.
+                const exui::ControlSpec controls[] = {
+                        {DIRECTORIES, ControlKind::List, {18, 35, 206, 360}},
+                        {ADD_DIRECTORY, ControlKind::Button, {18, 402, 100, 35}},
+                        {REMOVE_DIRECTORY, ControlKind::Button, {124, 402, 100, 35}},
+                        {LIST, ControlKind::List, {232, 35, 530, 360}},
+                        // Over the list of a local folder without .minecraft.
                         {.id = CREATE,
                          .kind = ControlKind::Button,
-                         .bounds = {379, 195, 130, 35},
-                         .caption = L"新建 .minecraft",
+                         .bounds = {422, 195, 150, 35},
                          .visible = false},
-                        {SETTINGS, ControlKind::Button, {186, 402, 76, 35}, L"实例设置"},
-                        {FOLDER, ControlKind::Button, {268, 402, 76, 35}, L"打开目录"},
-                        {RENAME, ControlKind::Button, {350, 402, 76, 35}, L"重命名"},
-                        {COPY, ControlKind::Button, {432, 402, 76, 35}, L"复制"},
-                        {REMOVE, ControlKind::Button, {544, 402, 76, 35}, L"删除"},
-                        {CURRENT, ControlKind::Button, {626, 402, 76, 35}, L"设为当前"},
+                        {SETTINGS, ControlKind::Button, {232, 402, 76, 35}},
+                        {FOLDER, ControlKind::Button, {314, 402, 92, 35}},
+                        {RENAME, ControlKind::Button, {412, 402, 74, 35}},
+                        {COPY, ControlKind::Button, {492, 402, 76, 35}},
+                        {REMOVE, ControlKind::Button, {588, 402, 74, 35}},
+                        {CURRENT, ControlKind::Button, {668, 402, 94, 35}},
                 };
-                if (!createDialog(*this, parent, L"实例管理", 720, 450)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.exui.instances.title"), 780, 450)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 auto& directories = Control<exui::ListView>(DIRECTORIES);
-                directories.InsertColumn(L"游戏目录", 100);
-                directories.InsertColumn(L"实例", 46);
+                directories.InsertColumn({}, 122);
+                directories.InsertColumn({}, 68);
                 auto& list = Control<exui::ListView>(LIST);
-                list.InsertColumn(L"名称", 170);
-                list.InsertColumn(L"版本", 100);
-                list.InsertColumn(L"加载器", 155);
-                list.InsertColumn(L"状态", 75);
+                list.InsertColumn({}, 175);
+                list.InsertColumn({}, 100);
+                list.InsertColumn({}, 160);
+                list.InsertColumn({}, 79);
+                applyLanguage();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shownDirectories.clear();
+                shown.clear();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 const std::vector<Instances::Source>& sources = Instances::sources();
                 const Instances::Entry* current = Instances::find(Instances::selected());
@@ -107,27 +117,34 @@ namespace ForgottenMelody {
 
                 rows.clear();
                 keys.clear();
+                const std::string_view separator = I18n::tr("common.list_separator");
                 for (const Instances::Entry& entry : Instances::list()) {
                     if (entry.source != directory) {
                         continue;
                     }
                     std::string loaders;
                     for (const auto& loader : entry.info.loaders) {
-                        loaders += (loaders.empty() ? "" : "、") + Installer::loaderName(loader.type) +
-                                (loader.version.empty() ? "" : " " + loader.version);
+                        if (!loaders.empty()) {
+                            loaders += separator;
+                        }
+                        loaders += Installer::loaderName(loader.type);
+                        if (!loader.version.empty()) {
+                            loaders += ' ';
+                            loaders += loader.version;
+                        }
                     }
                     rows.push_back({Platform::widen(entry.info.id), Platform::widen(entry.info.minecraft_version),
                                     Platform::widen(loaders), statusOf(entry.key)});
                     keys.push_back(entry.key);
                 }
-                // Like the default interface, only 当前目录 offers to create its .minecraft.
+                // Like the default interface, only local folder offers to create its .minecraft.
                 const Instances::Source* source = Instances::source(directory);
                 bool missing = source != nullptr && !source->exists && directory != created && !Instances::loading();
                 if (rows.empty()) {
-                    rows.push_back({Instances::loading() ? L"正在读取…"
-                                            : missing    ? L"没有找到 .minecraft"
-                                                         : L"没有实例",
-                                    L"", L"", L""});
+                    const I18n::key_id emptyKey = Instances::loading() ? I18n::key("common.loading")
+                            : missing                                  ? I18n::key("ui.shell.sidebar.minecraft_not_found")
+                                                                       : I18n::key("ui.shell.sidebar.empty");
+                    rows.push_back({I18n::trw(emptyKey), L"", L"", L""});
                     keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(LIST), shown, shownKeys, std::move(rows), std::move(keys));
@@ -176,7 +193,7 @@ namespace ForgottenMelody {
                         case FOLDER: Platform::open(entry->gameDirectory); break;
                         case RENAME: rename(*entry); break;
                         case COPY: copy(*entry); break;
-                        case REMOVE: remove(key, Platform::widen(entry->info.id)); break;
+                        case REMOVE: remove(key, entry->info.id); break;
                         case CURRENT: Instances::select(key); break;
                     }
                 }
@@ -203,6 +220,27 @@ namespace ForgottenMelody {
             Rows shownDirectories, shown;
             // The directory and the instance of each row; empty for the row that says there is none.
             std::vector<std::string> directoryKeys, shownKeys;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.exui.instances.title"));
+                UpdateText(ADD_DIRECTORY, I18n::trw("ui.exui.instances.add_folder"));
+                UpdateText(REMOVE_DIRECTORY, I18n::trw("ui.exui.instances.remove_folder"));
+                UpdateText(CREATE, I18n::trw("ui.shell.sidebar.create_minecraft"));
+                UpdateText(SETTINGS, I18n::trw("ui.exui.instances.settings"));
+                UpdateText(FOLDER, I18n::trw("common.open_folder"));
+                UpdateText(RENAME, I18n::trw("ui.instances.page.menu_rename"));
+                UpdateText(COPY, I18n::trw("ui.instances.page.menu_duplicate"));
+                UpdateText(REMOVE, I18n::trw("common.delete"));
+                UpdateText(CURRENT, I18n::trw("ui.exui.instances.set_current"));
+                auto& directories = Control<exui::ListView>(DIRECTORIES);
+                directories.SetColumnTitle(0, I18n::trw("ui.instances.page.game_dir"));
+                directories.SetColumnTitle(1, I18n::trw("ui.shell.compact.instances"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("common.name"));
+                list.SetColumnTitle(1, I18n::trw("common.version"));
+                list.SetColumnTitle(2, I18n::trw("ui.instances.new.loaders"));
+                list.SetColumnTitle(3, I18n::trw("common.status"));
+            }
 
             // Lists the instances of another directory from the top.
             void showDirectory(const std::string& key) {
@@ -239,7 +277,7 @@ namespace ForgottenMelody {
                     return;
                 }
                 if (std::string problem = Instances::addFolder(*picked); !problem.empty()) {
-                    message(GetHwnd(), Platform::widen(problem), L"添加目录");
+                    message(GetHwnd(), Platform::widen(problem), I18n::trw("ui.exui.instances.add_folder"));
                     return;
                 }
                 chooseDirectory(Instances::sources().back().key);
@@ -252,9 +290,9 @@ namespace ForgottenMelody {
                     return;
                 }
                 std::string key = source->key;
-                if (message(GetHwnd(),
-                            L"要移除游戏目录 " + Platform::widen(source->label) + L" 吗？文件夹里的文件不会被删除。",
-                            L"实例管理", exui::MsgBoxButtons::OkCancel, {L"取消", L"移除"}) != 0) {
+                if (message(GetHwnd(), I18n::trwf("ui.exui.instances.remove_folder_confirm", source->label),
+                            I18n::trw("ui.exui.instances.title"), exui::MsgBoxButtons::OkCancel,
+                            {I18n::trw("common.cancel"), I18n::trw("common.remove")}) != 0) {
                     return;
                 }
                 const std::vector<Instances::Source>& sources = Instances::sources();
@@ -282,16 +320,17 @@ namespace ForgottenMelody {
                     return Platform::widen(activity);
                 }
                 if (Game::state(key) != Game::State::Idle) {
-                    return L"运行中";
+                    return I18n::trw("ui.versions.status_running");
                 }
-                return key == Instances::selected() ? L"当前" : L"";
+                return key == Instances::selected() ? I18n::trw("ui.instances.pack_update.current") : L"";
             }
 
             void rename(const Instances::Entry& entry) {
                 std::string key = entry.key;
                 std::string source = entry.source;
                 std::string id = entry.info.id;
-                askName(GetHwnd(), L"重命名", L"输入新名字", Platform::widen(id),
+                askName(GetHwnd(), I18n::trw("ui.instances.page.menu_rename"),
+                        I18n::trw("ui.exui.instances.rename_prompt"), Platform::widen(id),
                         [key, source, id](const std::wstring& typed) {
                             std::string to = trimmed(typed);
                             if (to == id) {
@@ -317,13 +356,16 @@ namespace ForgottenMelody {
             }
 
             // Asks first; a current instance hands over to its neighbour in the list as it is after the question.
-            void remove(const std::string& key, const std::wstring& name) {
-                std::wstring question = L"要删除实例 " + name + L" 吗？";
+            void remove(const std::string& key, const std::string& name) {
                 std::vector<std::string> children = Instances::dependents(key);
-                if (!children.empty()) {
-                    question += L"\n继承它的 " + std::to_wstring(children.size()) + L" 个实例将无法启动。";
-                }
-                if (message(GetHwnd(), question, L"实例管理", exui::MsgBoxButtons::OkCancel, {L"取消", L"删除"}) != 0) {
+                std::wstring question = children.empty()
+                        ? I18n::trwf("ui.exui.instances.delete_confirm", name)
+                        : I18n::trwf(children.size() == 1
+                                             ? I18n::key("ui.exui.instances.delete_confirm_dependents_one")
+                                             : I18n::key("ui.exui.instances.delete_confirm_dependents_other"),
+                                     name, children.size());
+                if (message(GetHwnd(), question, I18n::trw("ui.exui.instances.title"), exui::MsgBoxButtons::OkCancel,
+                            {I18n::trw("common.cancel"), I18n::trw("common.delete")}) != 0) {
                     return;
                 }
                 const std::vector<Instances::Entry>& list = Instances::list();

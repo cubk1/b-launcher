@@ -56,7 +56,7 @@ namespace ForgottenMelody {
         exui::Form& form;
         uint32_t first;
         LoaderSelection selection;
-        // The loader of each row shown, and the versions behind the options of its combo box after 未选择.
+        // The loader of each row shown, and the versions behind the options of its combo box after "Not selected".
         std::vector<blb::install::loader_type> types;
         std::vector<std::vector<std::string>> versions;
     };
@@ -65,19 +65,27 @@ namespace ForgottenMelody {
     // Once the install ends it stays as it ended until it is dismissed.
     class InstallProgress {
     public:
+        enum class Mode { Install, Modify };
+
         // The activity, the time taken, the bar and the list of the parts.
         static constexpr uint32_t ID_COUNT = 4;
 
         static std::vector<exui::ControlSpec> controls(uint32_t firstId, int x, int y, int width, int height);
 
-        // what names the work in what it ended with, such as 安装 in 安装完成.
-        InstallProgress(exui::Form& form, uint32_t firstId, std::wstring what = L"安装")
+        InstallProgress(exui::Form& form, uint32_t firstId, Mode mode = Mode::Install)
             : form(form),
               first(firstId),
-              what(std::move(what)) {}
+              mode(mode) {}
+
+        // Backward-compatible constructor for callers passing an action label (non-empty selects Modify mode).
+        InstallProgress(exui::Form& form, uint32_t firstId, std::wstring what)
+            : form(form),
+              first(firstId),
+              mode(what.empty() ? Mode::Install : Mode::Modify) {}
 
         // The columns of the list, once the controls are made.
         void create();
+        void applyLanguage();
         void refresh();
         void cancel();
         // Forgets an install that ended.
@@ -95,7 +103,7 @@ namespace ForgottenMelody {
     private:
         exui::Form& form;
         uint32_t first;
-        std::wstring what;
+        Mode mode = Mode::Install;
         std::vector<Installer::Part> parts;
         std::string activity;
         double elapsed = 0.0;

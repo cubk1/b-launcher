@@ -13,6 +13,7 @@
 #include "ui/exui/widgets/ListView.h"
 #include "ui/exui/widgets/ProgressBar.h"
 
+#include <core/base/i18n.hpp>
 #include <core/instance/loader_editor.hpp>
 
 #include <algorithm>
@@ -26,21 +27,21 @@ namespace ForgottenMelody {
 
         constexpr Gdiplus::ARGB MUTED = 0x96000000;
 
-        std::wstring labelOf(const std::string& coreName) {
+        std::string labelOf(const std::string& coreName) {
             if (std::optional<loader_type> type = blb::install::parse_loader_type(coreName)) {
-                return Platform::widen(Installer::loaderName(*type));
+                return Installer::loaderName(*type);
             }
-            return Platform::widen(coreName);
+            return coreName;
         }
 
         std::wstring day(const std::string& time) {
             return Platform::widen(time.size() >= 10 ? time.substr(0, 10) : time);
         }
 
-        std::wstring clock(double seconds) {
+        std::string clock(double seconds) {
             int whole = (int) seconds;
-            wchar_t text[16];
-            std::swprintf(text, 16, L"%d:%02d", whole / 60, whole % 60);
+            char text[16];
+            std::snprintf(text, sizeof(text), "%d:%02d", whole / 60, whole % 60);
             return text;
         }
     }
@@ -107,10 +108,10 @@ namespace ForgottenMelody {
             auto chosen = picked.find(choice.type);
             bool isPicked = chosen != picked.end();
             bool available = choice.state == blb::instance::choice_state::available;
-            std::wstring name = Platform::widen(Installer::loaderName(choice.type));
-            form.UpdateText(id, name);
+            const std::string loaderLabel = Installer::loaderName(choice.type);
+            form.UpdateText(id, Platform::widen(loaderLabel));
 
-            std::vector<std::wstring> options = {L"未选择"};
+            std::vector<std::wstring> options = {I18n::trw("common.not_selected")};
             std::wstring note;
             int selected = 0;
             if (isPicked || available) {
@@ -118,7 +119,10 @@ namespace ForgottenMelody {
                 const Catalog::LoaderVersions& list = Catalog::loader(choice.type, minecraft);
                 for (const blb::install::loader_version& version : list.list) {
                     versions[i].push_back(version.version);
-                    options.push_back(Platform::widen(version.version) + (version.stable ? L"" : L"（测试版）"));
+                    options.push_back(version.stable
+                                              ? Platform::widen(version.version)
+                                              : I18n::trwf("common.paren_note", version.version,
+                                                           I18n::tr("instances.mod_manager.channel_beta")));
                     if (isPicked && version.version == chosen->second) {
                         selected = (int) versions[i].size();
                         note = day(version.release_time);
@@ -130,19 +134,23 @@ namespace ForgottenMelody {
                     selected = 1;
                 }
                 if (!isPicked && list.list.empty()) {
-                    note = list.status == Catalog::Status::Loading ? L"正在获取版本…"
+                    note = list.status == Catalog::Status::Loading
+                            ? I18n::trw("ui.instances.new.loader_fetching")
                             : list.status == Catalog::Status::Failed
-                            ? L"获取版本失败：" + Platform::widen(list.error)
-                            : name + L" 没有适用于 " + Platform::widen(minecraft) + L" 的版本";
+                            ? I18n::trwf("ui.downloads.versions.load_failed", list.error)
+                            : I18n::trwf("ui.instances.new.loader_no_versions", loaderLabel, minecraft);
                 }
             } else if (choice.state == blb::instance::choice_state::incompatible) {
-                note = L"与 " + labelOf(choice.related) + L" 不兼容";
+                note = I18n::trwf("ui.instances.new.loader_incompatible", labelOf(choice.related));
             } else if (choice.state == blb::instance::choice_state::requires_loader) {
-                note = L"需要先选择 " + labelOf(choice.related);
+                note = I18n::trwf("ui.instances.new.loader_requires", labelOf(choice.related));
             }
             form.UpdateOptions(id + 1, options, selected);
             form.FindControl(id + 1)->SetEnabled(enabled && options.size() > 1);
-            form.UpdateText(id + 2, note);
+            if (form.Text(id + 2) != note) {
+                form.SetText(id + 2, note);
+                form.FindControl(id + 2)->SetTooltipText(note);
+            }
         }
     }
 
@@ -192,9 +200,18 @@ namespace ForgottenMelody {
         form.Control<exui::Label>(first).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
         form.Control<exui::Label>(first + 1).SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
         auto& list = form.Control<exui::ListView>(first + 3);
-        list.InsertColumn(L"项目", 180);
-        list.InsertColumn(L"进度", 70);
-        list.InsertColumn(L"详情", 370);
+        list.InsertColumn(L"", 180);
+        list.InsertColumn(L"", 80);
+        list.InsertColumn(L"", 360);
+        applyLanguage();
+    }
+
+    void InstallProgress::applyLanguage() {
+        auto& list = form.Control<exui::ListView>(first + 3);
+        list.SetColumnTitle(0, I18n::trw("ui.exui.downloads.progress.col_item"));
+        list.SetColumnTitle(1, I18n::trw("ui.exui.downloads.progress.col_progress"));
+        list.SetColumnTitle(2, I18n::trw("ui.shell.markdown.details"));
+        shown.clear();
     }
 
     bool InstallProgress::succeeded() const {
@@ -236,16 +253,23 @@ namespace ForgottenMelody {
             return;
         }
 
-        // The installer says 安装完成 for a while before it stops, whatever it did.
+        // The installer reports done briefly before it stops, whatever it did.
         bool done = !parts.empty() && std::all_of(parts.begin(), parts.end(), [](const Installer::Part& part) {
             return part.status == Installer::Part::Status::Done;
         });
-        std::wstring status = done ? what + L"完成"
-                : !ended           ? Platform::widen(activity)
-                : !error.empty()   ? what + L"失败：" + Platform::widen(error)
-                                   : L"已取消" + what;
+        const bool modify = mode == Mode::Modify;
+        std::wstring status = done
+                ? I18n::trw(modify ? I18n::key("ui.exui.downloads.progress.modify_done")
+                                   : I18n::key("instances.installer.activity_done"))
+                : !ended ? Platform::widen(activity)
+                : !error.empty()
+                ? I18n::trwf(modify ? I18n::key("ui.exui.downloads.progress.modify_failed")
+                                    : I18n::key("instances.installer.install_failed"),
+                             error)
+                : I18n::trw(modify ? I18n::key("ui.exui.downloads.progress.modify_cancelled")
+                                   : I18n::key("ui.exui.downloads.progress.install_cancelled"));
         form.UpdateText(first, status);
-        std::wstring taken = L"已用 " + clock(elapsed);
+        std::wstring taken = I18n::trwf("ui.exui.downloads.progress.elapsed", clock(elapsed));
         form.UpdateText(first + 1, taken);
         float fraction = done ? 1.0f : Installer::running() ? Installer::progress() : -1.0f;
         auto& bar = form.Control<exui::ProgressBar>(first + 2);
@@ -261,13 +285,15 @@ namespace ForgottenMelody {
                 case Installer::Part::Status::Done: amount = part.fraction >= 0.0f ? L"100%" : L""; break;
                 case Installer::Part::Status::Failed:
                     // Cancelling fails the part that was going on; the reason of a failure is on top.
-                    amount = ended && error.empty() ? L"已取消" : L"失败";
+                    amount = I18n::trw(ended && error.empty() ? I18n::key("common.cancelled")
+                                                              : I18n::key("instances.installer.detail_failed"));
                     detail.clear();
                     break;
                 case Installer::Part::Status::Running:
                     if (ended) {
                         // The installer leaves the parts as they were when it fails or is cancelled.
-                        amount = error.empty() ? L"已取消" : L"失败";
+                        amount = I18n::trw(error.empty() ? I18n::key("common.cancelled")
+                                                         : I18n::key("instances.installer.detail_failed"));
                         detail.clear();
                     } else {
                         amount = part.fraction >= 0.0f ? std::to_wstring((int) (part.fraction * 100)) + L"%" : L"…";
@@ -275,7 +301,7 @@ namespace ForgottenMelody {
                     break;
                 case Installer::Part::Status::Waiting:
                     if (ended) {
-                        detail = L"未进行";
+                        detail = I18n::trw("ui.exui.downloads.progress.not_started");
                     }
                     break;
             }

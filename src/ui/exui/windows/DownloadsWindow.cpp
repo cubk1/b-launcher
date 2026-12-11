@@ -17,6 +17,7 @@
 #include "app/system/Config.h"
 #include "app/system/Pixels.h"
 #include "app/system/Platform.h"
+#include "ui/exui/Resources.h"
 #include "ui/exui/widgets/ComboBox.h"
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/Label.h"
@@ -25,6 +26,7 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/InstallControls.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/modpack/modpack.hpp>
@@ -115,16 +117,16 @@ namespace ForgottenMelody {
 
         struct KindInfo {
             Kind kind;
-            const wchar_t* label;
+            I18n::key_id label;
             uint32_t panel;
         };
-        // In the order of the default interface, after 新建实例.
-        const KindInfo KINDS[] = {
-                {Kind::Mod, L"模组", MOD_PANEL},
-                {Kind::Modpack, L"整合包", MODPACK_PANEL},
-                {Kind::ResourcePack, L"资源包", RESOURCE_PACK_PANEL},
-                {Kind::Shader, L"光影包", SHADER_PANEL},
-                {Kind::Datapack, L"数据包", DATAPACK_PANEL},
+        // In the order of the default interface, after New Instance.
+        constexpr KindInfo KINDS[] = {
+                {Kind::Mod, I18n::key("ui.downloads.kind.mod"), MOD_PANEL},
+                {Kind::Modpack, I18n::key("ui.downloads.kind.modpack"), MODPACK_PANEL},
+                {Kind::ResourcePack, I18n::key("ui.downloads.kind.resourcepack"), RESOURCE_PACK_PANEL},
+                {Kind::Shader, I18n::key("ui.downloads.kind.shader"), SHADER_PANEL},
+                {Kind::Datapack, I18n::key("ui.downloads.kind.datapack"), DATAPACK_PANEL},
         };
 
         // LiveForm's refresh timer is 1.
@@ -217,8 +219,8 @@ namespace ForgottenMelody {
                                 GetHeight() - 2 * INSET);
                 g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
                 g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-                // 微软雅黑 rather than the 宋体 of the window: the descriptions are mostly English.
-                FontFamily preferred(L"微软雅黑");
+                // Use the active locale's display font rather than the window's body font: descriptions are mostly Latin.
+                FontFamily preferred(exui::DisplayFontFamily().c_str());
                 FontFamily fallback(exui::DefaultFontFamily().c_str());
                 const FontFamily* family = preferred.GetLastStatus() == Ok
                         ? &preferred
@@ -283,9 +285,9 @@ namespace ForgottenMelody {
                     }
                     REAL textX = (REAL) view.X + 8 + ICON + 10;
                     REAL rightEdge = (REAL) view.GetRight() - 10;
-                    RectF downloads(rightEdge - 90, (REAL) y + 5, 90, 20);
+                    RectF downloads(rightEdge - 115, (REAL) y + 5, 115, 20);
                     g.DrawString(row.downloads.c_str(), -1, body, downloads, &right, &muted);
-                    RectF heading(textX, (REAL) y + 5, rightEdge - 96 - textX, 20);
+                    RectF heading(textX, (REAL) y + 5, rightEdge - 121 - textX, 20);
                     RectF titleSize;
                     g.MeasureString(row.title.c_str(), -1, &title, heading, &line, &titleSize);
                     g.DrawString(row.title.c_str(), -1, &title, heading, &line, &ink);
@@ -383,10 +385,15 @@ namespace ForgottenMelody {
             void show(const Addons::Hit& hit) {
                 title = Platform::widen(hit.title);
                 std::string line = hit.author.empty() ? std::string() : "by " + hit.author + "  -  ";
-                byline = Platform::widen(line + Addons::count(hit.downloads) + " 次下载");
+                std::string downloads = I18n::trf(hit.downloads == 1 ? I18n::key("ui.downloads.author.downloads_one")
+                                                                     : I18n::key("ui.downloads.author.downloads_other"),
+                                                  Addons::count(hit.downloads));
+                byline = Platform::widen(line + downloads);
                 description = Platform::widen(hit.description);
-                iconUrl = hit.iconUrl;
-                icon.reset();
+                if (iconUrl != hit.iconUrl) {
+                    iconUrl = hit.iconUrl;
+                    icon.reset();
+                }
                 Invalidate();
             }
 
@@ -410,7 +417,7 @@ namespace ForgottenMelody {
                     SolidBrush placeholder(Color(0x18000000));
                     g.FillRectangle(&placeholder, iconBox);
                 }
-                FontFamily preferred(L"微软雅黑");
+                FontFamily preferred(exui::DisplayFontFamily().c_str());
                 FontFamily fallback(exui::DefaultFontFamily().c_str());
                 const FontFamily* family = preferred.GetLastStatus() == Ok
                         ? &preferred
@@ -434,19 +441,21 @@ namespace ForgottenMelody {
             std::unique_ptr<Gdiplus::Bitmap> icon;
         };
 
-        const wchar_t* versionTypeLabel(const std::string& type) {
-            return type == "beta" ? L"测试版" : type == "alpha" ? L"早期版" : L"正式版";
+        std::wstring versionTypeLabel(const std::string& type) {
+            return I18n::trw(type == "beta"        ? I18n::key("instances.mod_manager.channel_beta")
+                                     : type == "alpha" ? I18n::key("ui.downloads.version_type.alpha")
+                                                       : I18n::key("ui.instances.new.kind_release"));
         }
 
-        // The kinds of game versions listed, for the rest of the run; at first only 正式版.
+        // The kinds of game versions listed, for the rest of the run; at first only releases.
         bool showReleases = true, showSnapshots = false, showAprilFools = false, showOld = false;
 
-        const wchar_t* gameTypeLabel(const blb::meta::manifest_version& version) {
+        std::wstring gameTypeLabel(const blb::meta::manifest_version& version) {
             switch (Catalog::kindOf(version)) {
-                case Catalog::Kind::Release: return L"正式版";
-                case Catalog::Kind::AprilFools: return L"愚人节版";
-                case Catalog::Kind::Old: return L"远古版";
-                default: return L"快照版";
+                case Catalog::Kind::Release: return I18n::trw("ui.instances.new.kind_release");
+                case Catalog::Kind::AprilFools: return I18n::trw("ui.instances.new.kind_april_fools");
+                case Catalog::Kind::Old: return I18n::trw("instances.covers.stage_old");
+                default: return I18n::trw("ui.instances.new.kind_snapshot");
             }
         }
 
@@ -465,35 +474,34 @@ namespace ForgottenMelody {
         class DownloadsWindow : public SectionedForm {
         public:
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
+                const exui::ControlSpec CONTROLS[] = {
                         // A game version
-                        {GAME_SEARCH, ControlKind::Edit, {225, 86, 130, 26}},
-                        {RELEASES, ControlKind::Check, {365, 86, 70, 26}, L"正式版"},
-                        {SNAPSHOTS, ControlKind::Check, {439, 86, 70, 26}, L"快照版"},
-                        {APRIL_FOOLS, ControlKind::Check, {513, 86, 84, 26}, L"愚人节版"},
-                        {OLD_VERSIONS, ControlKind::Check, {601, 86, 70, 26}, L"远古版"},
-                        {GAME_REFRESH, ControlKind::Button, {683, 85, 80, 28}, L"刷新"},
-                        {IMPORT, ControlKind::Button, {769, 85, 100, 28}, L"导入整合包"},
+                        {GAME_SEARCH, ControlKind::Edit, {225, 86, 95, 26}},
+                        {RELEASES, ControlKind::Check, {324, 86, 78, 26}},
+                        {SNAPSHOTS, ControlKind::Check, {404, 86, 86, 26}},
+                        {APRIL_FOOLS, ControlKind::Check, {492, 86, 96, 26}},
+                        {OLD_VERSIONS, ControlKind::Check, {590, 86, 88, 26}},
+                        {GAME_REFRESH, ControlKind::Button, {682, 85, 70, 28}},
+                        {IMPORT, ControlKind::Button, {758, 85, 112, 28}},
                         {GAMES, ControlKind::List, {225, 119, 645, 380}},
                         {.id = GAMES_RETRY,
                          .kind = ControlKind::Button,
                          .bounds = {507, 310, 80, 30},
-                         .caption = L"重试",
                          .visible = false},
                         {PICK_STATUS, ControlKind::Label, {225, 510, 540, 26}},
-                        {NEXT_STEP, ControlKind::Button, {779, 509, 90, 28}, L"下一步"},
+                        {NEXT_STEP, ControlKind::Button, {779, 509, 90, 28}},
                         // The instance
-                        {SETUP_BACK, ControlKind::Button, {225, 85, 60, 28}, L"返回"},
-                        {SETUP_TITLE, ControlKind::Label, {295, 86, 300, 26}},
-                        {LOADERS_REFRESH, ControlKind::Button, {749, 85, 120, 28}, L"刷新加载器版本"},
+                        {SETUP_BACK, ControlKind::Button, {225, 85, 60, 28}},
+                        {SETUP_TITLE, ControlKind::Label, {295, 86, 425, 26}},
+                        {LOADERS_REFRESH, ControlKind::Button, {730, 85, 140, 28}},
                         // In the columns of the loaders' rows.
-                        {NAME_LABEL, ControlKind::Label, {225, 129, 115, 26}, L"名称"},
+                        {NAME_LABEL, ControlKind::Label, {225, 129, 115, 26}},
                         {NAME, ControlKind::Edit, {345, 129, 300, 26}},
-                        {PLACE_LABEL, ControlKind::Label, {225, 163, 115, 26}, L"安装位置"},
+                        {PLACE_LABEL, ControlKind::Label, {225, 163, 115, 26}},
                         {PLACE, ControlKind::Combo, {345, 162, 300, 28}},
                         {SETUP_STATUS, ControlKind::Label, {225, 510, 540, 26}},
-                        {INSTALL, ControlKind::Button, {779, 509, 90, 28}, L"安装"},
-                        {FINISH, ControlKind::Button, {779, 509, 90, 28}, L"取消"},
+                        {INSTALL, ControlKind::Button, {779, 509, 90, 28}},
+                        {FINISH, ControlKind::Button, {779, 509, 90, 28}},
                         // The search
                         {SOURCE, ControlKind::Combo, {225, 85, 110, 28}},
                         {SEARCH, ControlKind::Edit, {341, 86, 300, 26}},
@@ -503,17 +511,16 @@ namespace ForgottenMelody {
                         {CATEGORY, ControlKind::Combo, {477, 119, 150, 28}},
                         {SORT, ControlKind::Combo, {633, 119, 110, 28}},
                         {COUNT, ControlKind::Label, {749, 120, 120, 26}},
-                        {PREVIOUS, ControlKind::Button, {411, 509, 80, 28}, L"上一页"},
-                        {PAGE, ControlKind::Label, {497, 510, 100, 26}},
-                        {NEXT, ControlKind::Button, {603, 509, 80, 28}, L"下一页"},
+                        {PREVIOUS, ControlKind::Button, {401, 509, 84, 28}},
+                        {PAGE, ControlKind::Label, {491, 510, 112, 26}},
+                        {NEXT, ControlKind::Button, {609, 509, 84, 28}},
                         {.id = RETRY,
                          .kind = ControlKind::Button,
                          .bounds = {507, 340, 80, 30},
-                         .caption = L"重试",
                          .visible = false},
                         // A project
-                        {BACK, ControlKind::Button, {225, 85, 60, 28}, L"返回"},
-                        {WEBSITE, ControlKind::Hyperlink, {749, 88, 120, 22}},
+                        {BACK, ControlKind::Button, {225, 85, 60, 28}},
+                        {WEBSITE, ControlKind::Hyperlink, {731, 88, 138, 22}},
                         {PROJECT_INSTANCE, ControlKind::Combo, {225, 142, 222, 28}},
                         {PROJECT_VERSION, ControlKind::Combo, {453, 142, 120, 28}},
                         {PROJECT_LOADER, ControlKind::Combo, {579, 142, 120, 28}},
@@ -521,16 +528,17 @@ namespace ForgottenMelody {
                         {.id = VERSIONS_RETRY,
                          .kind = ControlKind::Button,
                          .bounds = {507, 350, 80, 30},
-                         .caption = L"重试",
                          .visible = false},
                         {STATUS, ControlKind::Label, {225, 510, 540, 26}},
-                        {ACTION, ControlKind::Button, {779, 509, 90, 28}, L"安装"},
+                        {ACTION, ControlKind::Button, {779, 509, 90, 28}},
                 };
-                std::vector<Section> navSections = {{L"新建实例", NEW_PANEL}};
+                std::vector<Section> navSections = {{I18n::trw("system.features.new_instance"), NEW_PANEL}};
                 for (const KindInfo& info : KINDS) {
-                    navSections.push_back({info.label, info.panel});
+                    navSections.push_back({I18n::trw(info.label), info.panel});
                 }
-                if (!createFrame(parent, L"下载中心", L"", navSections)) {
+                Frame frame;
+                frame.done = I18n::trw("common.close_action");
+                if (!createFrame(parent, I18n::trw("system.features.downloads"), L"", navSections, frame)) {
                     return false;
                 }
                 AddControl(BROWSE, std::make_shared<exui::Panel>(210, 75, 675, 470));
@@ -540,7 +548,7 @@ namespace ForgottenMelody {
                 results = list.get();
                 results->OnOpen = [this](int index) { openProject(index); };
                 AddControl(RESULTS, list);
-                auto top = std::make_shared<ProjectHeader>(295, 80, 448, 56);
+                auto top = std::make_shared<ProjectHeader>(295, 80, 430, 56);
                 header = top.get();
                 AddControl(HEADER, top);
                 for (uint32_t id : {PICK_VIEW, SETUP_VIEW, PROGRESS_VIEW}) {
@@ -578,17 +586,14 @@ namespace ForgottenMelody {
                 loaders.create();
                 progress.create();
                 auto& games = Control<exui::ListView>(GAMES);
-                games.InsertColumn(L"版本", 300);
-                games.InsertColumn(L"类型", 120);
-                games.InsertColumn(L"发布日期", 200);
+                games.InsertColumn(L"", 300);
+                games.InsertColumn(L"", 120);
+                games.InsertColumn(L"", 200);
                 SetChecked(RELEASES, showReleases);
                 SetChecked(SNAPSHOTS, showSnapshots);
                 SetChecked(APRIL_FOOLS, showAprilFools);
                 SetChecked(OLD_VERSIONS, showOld);
                 Control<exui::EditBox>(GAME_SEARCH).OnTextChanged = [this](const std::wstring&) { refresh(); };
-                FindControl(GAME_SEARCH)->SetTooltipText(L"按版本号搜索");
-                FindControl(NAME)->SetTooltipText(L"实例的名称，也是它的文件夹名");
-                FindControl(PLACE)->SetTooltipText(L"实例装进哪个游戏目录");
                 MoveInto(SEARCH_VIEW,
                          {SOURCE, SEARCH, INSTANCE, VERSION, LOADER, CATEGORY, SORT, COUNT, RESULTS, RETRY, PREVIOUS,
                           PAGE, NEXT});
@@ -603,18 +608,15 @@ namespace ForgottenMelody {
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) {
                     SetTimer(GetHwnd(), SEARCH_TIMER, TYPING_PAUSE_MS, nullptr);
                 };
-                FindControl(SEARCH)->SetTooltipText(L"按名称搜索");
-                for (uint32_t id : {INSTANCE, PROJECT_INSTANCE}) {
-                    FindControl(id)->SetTooltipText(L"下载的东西装进这个实例；搜索也跟着它的游戏版本和加载器");
-                }
                 auto& versions = Control<exui::ListView>(VERSIONS);
-                versions.InsertColumn(L"版本", 220);
-                versions.InsertColumn(L"类型", 56);
-                versions.InsertColumn(L"游戏版本", 100);
-                versions.InsertColumn(L"加载器", 100);
-                versions.InsertColumn(L"发布日期", 80);
-                versions.InsertColumn(L"状态", 75);
+                versions.InsertColumn(L"", 195);
+                versions.InsertColumn(L"", 64);
+                versions.InsertColumn(L"", 96);
+                versions.InsertColumn(L"", 92);
+                versions.InsertColumn(L"", 88);
+                versions.InsertColumn(L"", 96);
                 UpdateOptions(SOURCE, {L"Modrinth", L"CurseForge"}, 0);
+                applyLanguage();
 
                 target = b_launcher_base::json_text(Config::data(), "downloadInstance", Instances::selected());
                 showView(false);
@@ -756,6 +758,12 @@ namespace ForgottenMelody {
                 }
             }
 
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+                InvalidateBackground();
+            }
+
         private:
             ProjectList* results = nullptr;
             ProjectHeader* header = nullptr;
@@ -788,6 +796,70 @@ namespace ForgottenMelody {
 
             bool hasLoaders() const {
                 return ProjectBrowser::hasLoaders(source, query.kind);
+            }
+
+            void applyLanguage() {
+                std::vector<std::pair<std::wstring, std::wstring>> sectionLabels = {
+                        {I18n::trw("system.features.new_instance"), L""},
+                };
+                for (const KindInfo& info : KINDS) {
+                    sectionLabels.emplace_back(I18n::trw(info.label), L"");
+                }
+                retranslateFrame(I18n::trw("system.features.downloads"), L"", sectionLabels,
+                                 I18n::trw("common.close_action"));
+
+                UpdateText(RELEASES, I18n::trw("ui.instances.new.kind_release"));
+                UpdateText(SNAPSHOTS, I18n::trw("ui.instances.new.kind_snapshot"));
+                UpdateText(APRIL_FOOLS, I18n::trw("ui.instances.new.kind_april_fools"));
+                UpdateText(OLD_VERSIONS, I18n::trw("instances.covers.stage_old"));
+                UpdateText(GAME_REFRESH, I18n::trw("common.refresh"));
+                UpdateText(IMPORT, I18n::trw("ui.home.quick.import_modpack"));
+                UpdateText(GAMES_RETRY, I18n::trw("common.retry"));
+                UpdateText(NEXT_STEP, I18n::trw("ui.onboarding.next"));
+
+                UpdateText(SETUP_BACK, I18n::trw("common.back"));
+                UpdateText(LOADERS_REFRESH, I18n::trw("ui.exui.downloads.refresh_loaders"));
+                UpdateText(NAME_LABEL, I18n::trw("common.name"));
+                UpdateText(PLACE_LABEL, I18n::trw("ui.instances.new.install_location"));
+                UpdateText(INSTALL, I18n::trw("ui.instances.new.install"));
+
+                UpdateText(PREVIOUS, I18n::trw("ui.exui.downloads.previous_page"));
+                UpdateText(NEXT, I18n::trw("ui.exui.downloads.next_page"));
+                UpdateText(RETRY, I18n::trw("common.retry"));
+
+                UpdateText(BACK, I18n::trw("common.back"));
+                UpdateText(VERSIONS_RETRY, I18n::trw("common.retry"));
+                UpdateText(WEBSITE, I18n::trwf("ui.downloads.view_on_site", Addons::sourceName(source)));
+
+                auto& games = Control<exui::ListView>(GAMES);
+                games.SetColumnTitle(0, I18n::trw("common.version"));
+                games.SetColumnTitle(1, I18n::trw("common.type"));
+                games.SetColumnTitle(2, I18n::trw("ui.exui.downloads.col_release_date"));
+
+                auto& versions = Control<exui::ListView>(VERSIONS);
+                versions.SetColumnTitle(0, I18n::trw("common.version"));
+                versions.SetColumnTitle(1, I18n::trw("common.type"));
+                versions.SetColumnTitle(2, I18n::trw("ui.instances.new.game_version"));
+                versions.SetColumnTitle(3, I18n::trw("ui.instances.new.loaders"));
+                versions.SetColumnTitle(4, I18n::trw("ui.exui.downloads.col_release_date"));
+                versions.SetColumnTitle(5, I18n::trw("common.status"));
+
+                FindControl(GAME_SEARCH)->SetTooltipText(I18n::trw("ui.exui.downloads.tooltip.game_search"));
+                FindControl(NAME)->SetTooltipText(I18n::trw("ui.exui.downloads.tooltip.instance_name"));
+                FindControl(PLACE)->SetTooltipText(I18n::trw("ui.exui.downloads.tooltip.install_location"));
+                FindControl(SEARCH)->SetTooltipText(I18n::trw("ui.downloads.filter.search_hint"));
+                const std::wstring targetTip = I18n::trw("ui.exui.downloads.tooltip.target_instance");
+                for (uint32_t id : {INSTANCE, PROJECT_INSTANCE}) {
+                    FindControl(id)->SetTooltipText(targetTip);
+                }
+
+                progress.applyLanguage();
+                shown = Addons::Results();
+                shownVersions.clear();
+                shownGames.clear();
+                if (viewingProject) {
+                    header->show(project);
+                }
             }
 
             const std::vector<std::string>& loaderTags() const {
@@ -870,9 +942,9 @@ namespace ForgottenMelody {
                 }
             }
 
-            // The instances after 不指定实例, the same two places alike.
+            // The instances after "No Instance", the same two places alike.
             void fillInstances(uint32_t id) {
-                std::vector<std::wstring> options = {L"不指定实例"};
+                std::vector<std::wstring> options = {I18n::trw("ui.downloads.instance.none")};
                 instanceKeys.clear();
                 int selected = 0;
                 const std::vector<Instances::Entry>& list = Instances::list();
@@ -886,7 +958,8 @@ namespace ForgottenMelody {
                     std::wstring label = Platform::widen(entry.info.id);
                     if (shared) {
                         const Instances::Source* where = Instances::source(entry.source);
-                        label += L"（" + Platform::widen(where != nullptr ? where->label : entry.source) + L"）";
+                        label = I18n::trwf("common.paren_note", entry.info.id,
+                                           where != nullptr ? where->label : entry.source);
                     }
                     options.push_back(label);
                     instanceKeys.push_back(entry.key);
@@ -895,10 +968,10 @@ namespace ForgottenMelody {
                 UpdateOptions(id, options, selected);
             }
 
-            // The released game versions after 全部版本, with chosen among them even when it is not one.
+            // The released game versions after "All Versions", with chosen among them even when it is not one.
             void fillVersions(uint32_t id, const std::string& chosen) {
                 versionChoices = {""};
-                std::vector<std::wstring> options = {L"全部版本"};
+                std::vector<std::wstring> options = {I18n::trw("ui.downloads.filter.all_versions")};
                 for (const auto& version : Catalog::minecraft().list) {
                     if (version.type == "release") {
                         versionChoices.push_back(version.id);
@@ -917,7 +990,7 @@ namespace ForgottenMelody {
             }
 
             void fillLoaders(uint32_t id, const std::string& chosen) {
-                std::vector<std::wstring> options = {L"全部加载器"};
+                std::vector<std::wstring> options = {I18n::trw("ui.downloads.filter.all_loaders")};
                 int selected = 0;
                 const auto& tags = loaderTags();
                 for (size_t i = 0; i < tags.size(); i++) {
@@ -947,7 +1020,7 @@ namespace ForgottenMelody {
                     x += 126;
                 }
 
-                std::vector<std::wstring> options = {L"全部分类"};
+                std::vector<std::wstring> options = {I18n::trw("ui.exui.keys.all_categories")};
                 categoryKeys.clear();
                 int selected = 0;
                 for (const Addons::Category& category : Addons::categories(source, query.kind)) {
@@ -989,7 +1062,10 @@ namespace ForgottenMelody {
                         }
                         rows.push_back({Platform::widen(hit.title), Platform::widen(byline),
                                         Platform::widen(hit.description),
-                                        L"下载 " + Platform::widen(Addons::count(hit.downloads)), hit.iconUrl});
+                                        I18n::trwf(hit.downloads == 1 ? I18n::key("ui.downloads.author.downloads_one")
+                                                                      : I18n::key("ui.downloads.author.downloads_other"),
+                                                   Addons::count(hit.downloads)),
+                                        hit.iconUrl});
                     }
                     results->setRows(std::move(rows));
                 }
@@ -997,20 +1073,23 @@ namespace ForgottenMelody {
                     shown = Addons::Results();
                     results->setRows({});
                 }
-                std::wstring sourceName = Platform::widen(Addons::sourceName(source));
-                results->setMessage(failed ? L"搜索失败：" + Platform::widen(found.error)
-                                            : loading ? L"正在搜索 " + sourceName + L"…"
-                                                      : L"没有找到符合条件的内容");
+                const char* sourceName = Addons::sourceName(source);
+                results->setMessage(failed    ? I18n::trwf("ui.downloads.search_failed", found.error)
+                                    : loading ? I18n::trwf("ui.exui.downloads.searching_source", sourceName)
+                                              : I18n::trw("ui.downloads.catalog.no_results"));
                 results->setStale(loading || failed);
                 results->updateIcons();
                 FindControl(RETRY)->SetVisible(failed);
 
                 bool counted = !shown.hits.empty() || found.status == Addons::Status::Ready;
-                UpdateText(COUNT, counted ? L"共 " + std::to_wstring(shown.total) + L" 个" : L"");
+                UpdateText(COUNT,
+                           counted ? I18n::trwf(shown.total == 1 ? I18n::key("ui.downloads.catalog.total_one")
+                                                                 : I18n::key("ui.downloads.catalog.total_other"),
+                                                shown.total)
+                                   : L"");
                 int pages = std::max(1, (shown.total + Addons::PAGE_SIZE - 1) / Addons::PAGE_SIZE);
-                UpdateText(PAGE,
-                        L"第 " + std::to_wstring(std::min(query.page, pages - 1) + 1) + L" / " +
-                                std::to_wstring(pages) + L" 页");
+                UpdateText(PAGE, I18n::trwf("ui.exui.downloads.page_indicator", std::min(query.page, pages - 1) + 1,
+                                            pages));
                 FindControl(PREVIOUS)->SetEnabled(!loading && query.page > 0);
                 FindControl(NEXT)->SetEnabled(!loading && query.page + 1 < pages);
             }
@@ -1028,7 +1107,7 @@ namespace ForgottenMelody {
                 website.OnOpenTarget = [](std::wstring_view url) {
                     Platform::openUrl(Platform::narrow(std::wstring(url)));
                 };
-                SetText(WEBSITE, L"在 " + Platform::widen(Addons::sourceName(source)) + L" 上查看");
+                SetText(WEBSITE, I18n::trwf("ui.downloads.view_on_site", Addons::sourceName(source)));
                 website.SetVisible(!project.pageUrl.empty());
                 shownVersions.clear();
                 versionKeys.clear();
@@ -1069,23 +1148,30 @@ namespace ForgottenMelody {
                 std::string prefix = ProjectBrowser::sharedPrefix(versions.list);
                 Rows rows;
                 std::vector<std::string> keys;
+                const std::string listSeparator(I18n::tr("common.list_separator"));
                 for (const Addons::Version* version : ProjectBrowser::matching(versions.list, versionFilter, loaderFilter)) {
                     std::string games = versionFilter;
                     if (games.empty() && !version->gameVersions.empty()) {
-                        games = version->gameVersions.back() + (version->gameVersions.size() > 1 ? " 等" : "");
+                        games = version->gameVersions.size() > 1
+                                ? I18n::trf("ui.downloads.game_range_more", version->gameVersions.back())
+                                : version->gameVersions.back();
                     }
                     std::string loaderNames;
                     for (const std::string& tag : version->loaders) {
-                        loaderNames += (loaderNames.empty() ? "" : "、") + Modrinth::label(tag);
+                        loaderNames += (loaderNames.empty() ? std::string() : listSeparator) + Modrinth::label(tag);
                     }
                     std::wstring state;
                     switch (ProjectInstaller::state(version->id)) {
                         case ProjectInstaller::State::Running:
-                            state = L"安装中 " +
-                                    std::to_wstring((int) (ProjectInstaller::progress(version->id) * 100)) + L"%";
+                            state = I18n::trwf("ui.exui.settings.java.installing_percent",
+                                               (int) (ProjectInstaller::progress(version->id) * 100));
                             break;
-                        case ProjectInstaller::State::Done: state = L"已完成"; break;
-                        case ProjectInstaller::State::Failed: state = L"失败"; break;
+                        case ProjectInstaller::State::Done:
+                            state = I18n::trw("ui.downloads.transfers.completed");
+                            break;
+                        case ProjectInstaller::State::Failed:
+                            state = I18n::trw("instances.installer.detail_failed");
+                            break;
                         default: break;
                     }
                     rows.push_back({Platform::widen(ProjectBrowser::shortName(*version, prefix, project.title)),
@@ -1095,9 +1181,10 @@ namespace ForgottenMelody {
                 }
                 bool failed = versions.status == Addons::Status::Failed;
                 if (rows.empty()) {
-                    std::wstring none = versions.status == Addons::Status::Loading ? L"正在获取版本列表…"
-                            : failed ? L"获取版本失败：" + Platform::widen(versions.error)
-                                     : L"没有符合条件的版本";
+                    std::wstring none = versions.status == Addons::Status::Loading
+                            ? I18n::trw("ui.instances.new.versions_loading")
+                            : failed ? I18n::trwf("ui.downloads.versions.load_failed", versions.error)
+                                     : I18n::trw("ui.downloads.versions.empty");
                     rows.push_back({none, L"", L"", L"", L"", L""});
                     keys.emplace_back();
                 }
@@ -1114,20 +1201,27 @@ namespace ForgottenMelody {
                          (query.kind == Kind::Modpack && state == ProjectInstaller::State::Done));
                 std::wstring status;
                 if (version == nullptr) {
-                    status = versionKeys.size() > 1 || !versionKeys.front().empty() ? L"选择一个版本" : L"";
+                    status = versionKeys.size() > 1 || !versionKeys.front().empty()
+                            ? I18n::trw("ui.exui.downloads.select_version")
+                            : L"";
                 } else if (state == ProjectInstaller::State::Running) {
-                    status = (saveAs ? L"正在下载 " : L"正在安装 ") +
-                            std::to_wstring((int) (ProjectInstaller::progress(version->id) * 100)) + L"%";
+                    const int percent = (int) (ProjectInstaller::progress(version->id) * 100);
+                    status = I18n::trwf(saveAs ? I18n::key("instances.server_builds.progress_downloading_percent")
+                                               : I18n::key("ui.exui.downloads.status_installing_percent"),
+                                        percent);
                 } else if (installed) {
-                    status = L"已安装";
+                    status = I18n::trw("ui.downloads.status.installed");
                 }
                 UpdateText(STATUS, status);
-                UpdateText(ACTION, saveAs ? L"另存为" : query.kind == Kind::Datapack ? L"下载" : L"安装");
+                UpdateText(ACTION,
+                           I18n::trw(saveAs ? I18n::key("system.platform.dialog.save_as")
+                                     : query.kind == Kind::Datapack ? I18n::key("common.download")
+                                                                    : I18n::key("ui.instances.new.install")));
                 FindControl(ACTION)->SetEnabled(version != nullptr && !installed &&
                                                 state != ProjectInstaller::State::Running);
             }
 
-            // 新建实例 shows the install while one goes on or until what it ended with is seen, otherwise the game
+            // New Instance shows the install while one goes on or until what it ended with is seen, otherwise the game
             // versions or, once one is chosen, the instance to make of it.
             void showNew() {
                 bool installing = progress.active();
@@ -1135,7 +1229,10 @@ namespace ForgottenMelody {
                 FindControl(SETUP_VIEW)->SetVisible(!installing && settingUp);
                 FindControl(PROGRESS_VIEW)->SetVisible(installing);
                 if (installing) {
-                    UpdateText(FINISH, !progress.hasEnded() ? L"取消" : progress.succeeded() ? L"完成" : L"返回");
+                    UpdateText(FINISH,
+                               I18n::trw(!progress.hasEnded()   ? I18n::key("common.cancel")
+                                         : progress.succeeded() ? I18n::key("instances.installer.detail_done")
+                                                                : I18n::key("common.back")));
                 } else if (settingUp) {
                     showSetup();
                 } else {
@@ -1158,16 +1255,20 @@ namespace ForgottenMelody {
                 size_t count = rows.size();
                 bool failed = all.list.empty() && all.status == Catalog::Status::Failed;
                 if (rows.empty()) {
-                    std::wstring none = failed ? L"获取版本列表失败：" + Platform::widen(all.error)
-                            : all.list.empty() ? L"正在获取版本列表…"
-                            : !text.empty()    ? L"没有找到“" + Platform::widen(text) + L"”"
-                                               : L"没有符合筛选的版本";
+                    std::wstring none = failed ? I18n::trwf("ui.instances.new.versions_failed", all.error)
+                            : all.list.empty() ? I18n::trw("ui.instances.new.versions_loading")
+                            : !text.empty()    ? I18n::trwf("ui.instances.new.no_search_results", text)
+                                               : I18n::trw("ui.instances.new.no_matching_versions");
                     rows.push_back({none, L"", L""});
                     keys.emplace_back();
                 }
                 fill(Control<exui::ListView>(GAMES), shownGames, gameKeys, std::move(rows), std::move(keys));
                 FindControl(GAMES_RETRY)->SetVisible(failed);
-                UpdateText(PICK_STATUS, count > 0 ? L"共 " + std::to_wstring(count) + L" 个版本" : L"");
+                UpdateText(PICK_STATUS,
+                           count > 0 ? I18n::trwf(count == 1 ? I18n::key("instances.mod_manager.view_version_count_one")
+                                                             : I18n::key("instances.mod_manager.view_version_count"),
+                                                  count)
+                                     : L"");
                 FindControl(NEXT_STEP)->SetEnabled(!selectedKey(Control<exui::ListView>(GAMES), gameKeys).empty());
             }
 
@@ -1185,14 +1286,17 @@ namespace ForgottenMelody {
 
             // A modpack from a file, read as the default interface reads one dropped on it.
             void importPack() {
+                std::wstring title = I18n::trw("ui.home.quick.import_modpack");
+                std::wstring filter = I18n::trw("ui.downloads.kind.modpack");
                 std::vector<std::filesystem::path> picked =
-                        Platform::pickFiles(Platform::exeDirectory(), L"导入整合包", L"整合包", L"*.zip;*.mrpack");
+                        Platform::pickFiles(Platform::exeDirectory(), title.c_str(), filter.c_str(), L"*.zip;*.mrpack");
                 if (picked.empty()) {
                     return;
                 }
                 auto manifest = blb::modpack::read_modpack(picked.front());
                 if (!manifest) {
-                    message(GetHwnd(), L"无法导入：" + Platform::widen(manifest.err().message), L"导入整合包");
+                    message(GetHwnd(), I18n::trwf("ui.exui.downloads.import_failed", manifest.err().message),
+                            I18n::trw("ui.home.quick.import_modpack"));
                     return;
                 }
                 openPack(ModpackSetup::fromFile(picked.front(), *manifest), -1);
@@ -1244,9 +1348,9 @@ namespace ForgottenMelody {
                 bool pack = modpack.has_value();
                 bool multimc = pack && modpack->pack.multimc;
                 UpdateText(SETUP_TITLE,
-                           multimc        ? L"导入 MMC 实例"
-                                   : pack ? L"安装整合包"
-                                          : L"新建 " + Platform::widen(minecraft) + L" 实例");
+                           multimc ? I18n::trw("ui.instances.new.import_mmc_title")
+                                   : pack ? I18n::trw("ui.instances.new.install_modpack_title")
+                                          : I18n::trwf("ui.instances.new.create_version_title", minecraft));
                 FindControl(LOADERS_REFRESH)->SetVisible(!pack);
 
                 std::vector<std::wstring> places;
@@ -1271,13 +1375,19 @@ namespace ForgottenMelody {
                 std::vector<std::pair<std::wstring, std::wstring>> info;
                 if (pack) {
                     std::string names;
+                    const std::string listSeparator(I18n::tr("common.list_separator"));
                     for (const std::string& loader : modpack->loaders) {
-                        names += (names.empty() ? "" : "、") + loader;
+                        names += (names.empty() ? std::string() : listSeparator) + loader;
                     }
-                    info = {{multimc ? L"MMC 实例" : L"整合包", Platform::widen(modpack->title)},
-                            {L"版本", Platform::widen(modpack->version)},
-                            {L"游戏版本", minecraft.empty() ? L"未知" : L"Minecraft " + Platform::widen(minecraft)},
-                            {L"加载器", names.empty() ? L"无" : Platform::widen(names)}};
+                    info = {{I18n::trw(multimc ? I18n::key("ui.instances.new.mmc_instance")
+                                               : I18n::key("instances.installer.part_modpack")),
+                             Platform::widen(modpack->title)},
+                            {I18n::trw("common.version"), Platform::widen(modpack->version)},
+                            {I18n::trw("ui.instances.new.game_version"),
+                             minecraft.empty() ? I18n::trw("instances.modpack_setup.unknown_version")
+                                               : L"Minecraft " + Platform::widen(minecraft)},
+                            {I18n::trw("ui.instances.new.loaders"),
+                             names.empty() ? I18n::trw("common.none") : Platform::widen(names)}};
                     loaders.hide();
                 } else {
                     info = {{L"Minecraft", Platform::widen(minecraft)}};
@@ -1298,7 +1408,7 @@ namespace ForgottenMelody {
                     SetText(NAME, generated);
                 }
                 nameShown = generated;
-                std::string problem = dest == nullptr ? std::string("没有可用的游戏目录")
+                std::string problem = dest == nullptr ? std::string(I18n::tr("ui.instances.new.no_game_dir"))
                         : multimc                     ? Instances::checkId(dest->key, trimmed(Text(NAME)))
                                                       : Instances::checkInstallId(dest->key, trimmed(Text(NAME)));
                 UpdateText(SETUP_STATUS, Platform::widen(problem));
@@ -1355,7 +1465,8 @@ namespace ForgottenMelody {
                             break;
                         }
                         if (Installer::running()) {
-                            message(GetHwnd(), L"正在安装，等它完成后再安装整合包", L"下载中心");
+                            message(GetHwnd(), I18n::trw("ui.exui.downloads.busy_installing_modpack"),
+                                    I18n::trw("system.features.downloads"));
                             break;
                         }
                         openPack(*setup, lastSection);

@@ -26,7 +26,10 @@
 #include "ui/exui/widgets/ComboBox.h"
 #include "ui/exui/widgets/Label.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cmath>
 
 namespace ForgottenMelody {
 
@@ -37,41 +40,27 @@ namespace ForgottenMelody {
 
         constexpr Gdiplus::ARGB CREDIT_COLOR = 0xFEC0C0C0;
 
-        // The 2014 window, with 下载中心 in the place of 更新游戏 and the account across from the credit line,
-        // as close to the right edge as the credit is to the left one.
-        const exui::ControlSpec CONTROLS[] = {
-                {LAUNCH, ControlKind::Button, {430, 310, 150, 75}, L"启动游戏"},
-                {DOWNLOADS, ControlKind::Button, {590, 310, 100, 35}, L"下载中心"},
-                {SETTINGS, ControlKind::Button, {590, 350, 100, 35}, L"选项"},
-                {INSTANCE, ControlKind::Combo, {430, 390, 185, 30}},
-                {.id = FOLDER,
-                 .kind = ControlKind::Hyperlink,
-                 .bounds = {620, 393, 100, 25},
-                 .caption = L"打开目录",
-                 .fontSize = 15,
-                 .textColor = 0xFE0000FF,
-                 .autoTextColor = true},
-                {.id = CREDIT,
-                 .kind = ControlKind::Hyperlink,
-                 .bounds = {10, 423, 250, 25},
-                 .caption = Platform::widen(std::string(About::NAME) + " " + About::VERSION + " by " + About::AUTHOR),
-                 .textColor = CREDIT_COLOR},
-                {.id = ACCOUNT,
-                 .kind = ControlKind::Hyperlink,
-                 .bounds = {461, 423, 252, 25},
-                 .textColor = CREDIT_COLOR},
-                {.id = MULTIPLAYER,
-                 .kind = ControlKind::Hyperlink,
-                 .bounds = {351, 423, 100, 25},
-                 .caption = L"联机",
-                 .textColor = CREDIT_COLOR},
-        };
+        void fitFontToWidth(exui::Widget& widget, const std::wstring& family, float preferredSize, float minSize,
+                            int style, int maxWidth) {
+            const float limit = static_cast<float>(std::max(1, maxWidth));
+            float size = preferredSize;
+            widget.SetFont(family, size, style);
+            const float width = exui::widget_detail::UnboundedTextWidth(widget);
+            if (width > limit) {
+                size = std::max(minSize, std::floor(size * (limit / width)));
+                widget.SetFont(family, size, style);
+                while (size > minSize && exui::widget_detail::UnboundedTextWidth(widget) > limit) {
+                    size -= 1.0f;
+                    widget.SetFont(family, size, style);
+                }
+            }
+        }
 
-        const wchar_t* launchCaption(Game::State state) {
+        std::wstring launchCaption(Game::State state) {
             switch (state) {
-                case Game::State::Preparing: return L"启动中…";
-                case Game::State::Running: return L"游戏运行中";
-                default: return L"启动游戏";
+                case Game::State::Preparing: return I18n::trw("ui.exui.main.launching");
+                case Game::State::Running: return I18n::trw("ui.exui.main.game_running");
+                default: return I18n::trw("ui.home.launch.start");
             }
         }
 
@@ -110,11 +99,11 @@ namespace ForgottenMelody {
         }
 
         std::wstring crashText(const Crashes::Report& report) {
-            std::string text = "请不要给别人发送这个窗口，点击“导出日志”，使用导出的文件去求助。\n\n";
+            std::string text = std::string(I18n::tr("ui.exui.main.crash_export_hint")) + "\n\n";
             if (report.causes.empty()) {
-                text += "没有识别出具体原因。";
+                text += I18n::tr("ui.launch.crash.no_cause");
             } else {
-                text += "可能的原因：";
+                text += I18n::tr("launch.crash.detail.causes_heading");
                 for (const Crashes::Cause& cause : report.causes) {
                     text += "\n" + cause.title;
                     size_t from = 0;
@@ -148,11 +137,16 @@ namespace ForgottenMelody {
                 SetVisible(false);
             }
 
+            void resetCache() {
+                fullText.clear();
+                tail.clear();
+            }
+
             void show(const std::wstring& text, const std::wstring& suffix = {}) {
                 if (text == fullText && suffix == tail) return;
                 fullText = text;
                 tail = suffix;
-                SetTooltipText(text.empty() ? std::wstring() : text + L"\n点击查看全部消息");
+                SetTooltipText(text.empty() ? std::wstring() : text + L"\n" + I18n::trw("ui.exui.main.notice_click_all"));
                 std::wstring caption = text.substr(0, 256);
                 for (wchar_t& ch : caption) if (ch == L'\r' || ch == L'\n' || ch == L'\t') ch = L' ';
                 Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
@@ -194,27 +188,78 @@ namespace ForgottenMelody {
         // The main window stretches its skin; the edge fade into the base color is for dialogs.
         SetBackgroundMode(exui::SkinBackgroundMode::Stretch);
         SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade, false);
-        AddControls(CONTROLS);
-        FindControl(LAUNCH)->SetFont(L"微软雅黑", 25, Gdiplus::FontStyleBold);
+        // The 2014 window, with Downloads in the place of Update and the account across from the credit line,
+        // as close to the right edge as the credit is to the left one.
+        const exui::ControlSpec controls[] = {
+                {LAUNCH, ControlKind::Button, {430, 310, 150, 75}},
+                {DOWNLOADS, ControlKind::Button, {590, 310, 100, 35}},
+                {SETTINGS, ControlKind::Button, {590, 350, 100, 35}},
+                {INSTANCE, ControlKind::Combo, {430, 390, 185, 30}},
+                {.id = FOLDER,
+                 .kind = ControlKind::Hyperlink,
+                 .bounds = {620, 393, 93, 25},
+                 .fontSize = 15,
+                 .textColor = 0xFE0000FF,
+                 .autoTextColor = true},
+                {.id = CREDIT,
+                 .kind = ControlKind::Hyperlink,
+                 .bounds = {10, 423, 250, 25},
+                 .caption = Platform::widen(std::string(About::NAME) + " " + About::VERSION + " by " + About::AUTHOR),
+                 .textColor = CREDIT_COLOR},
+                {.id = ACCOUNT,
+                 .kind = ControlKind::Hyperlink,
+                 .bounds = {461, 423, 252, 25},
+                 .textColor = CREDIT_COLOR},
+                {.id = MULTIPLAYER,
+                 .kind = ControlKind::Hyperlink,
+                 .bounds = {351, 423, 100, 25},
+                 .textColor = CREDIT_COLOR},
+        };
+        AddControls(controls);
         Control<exui::Hyperlink>(CREDIT).SetTargetUrl(Platform::widen(About::REPOSITORY_URL));
         auto& account = Control<exui::Hyperlink>(ACCOUNT);
         account.SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
         // It opens the account settings rather than a page, so it never turns to the visited color.
         account.SetColors(CREDIT_COLOR, 0xD20060C0, CREDIT_COLOR);
         Control<exui::Hyperlink>(MULTIPLAYER).SetColors(CREDIT_COLOR, 0xD20060C0, CREDIT_COLOR);
-        // Notices go above 启动游戏, centered over it and 下载中心; failures get a message box.
+        // Notices go above Launch, centered over it and Downloads; failures get a message box.
         AddControl(NOTICE, std::make_shared<NoticeLine>(430, 283, 260, 25));
         // Over everything while files are dragged over the window, saying what dropping them does, as the default
         // interface does.
         auto drop = std::make_shared<exui::Label>(14, 14, 692, 422, std::wstring());
         drop->SetAlignment(Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
-        drop->SetFont(L"微软雅黑", 18, Gdiplus::FontStyleBold);
+        drop->SetFont(exui::DisplayFontFamily(), 18, Gdiplus::FontStyleBold);
         drop->SetBackgroundColor(0xE0FFFFFF);
         drop->SetBorderColor(0x50000000);
         drop->SetVisible(false);
         AddControl(DROP, drop);
+        applyLanguage();
         refresh();
         return true;
+    }
+
+    void MainWindow::applyLanguage() {
+        UpdateText(DOWNLOADS, I18n::trw("system.features.downloads"));
+        UpdateText(SETTINGS, I18n::trw("ui.shell.nav.settings"));
+        UpdateText(FOLDER, I18n::trw("ui.exui.main.open_folder"));
+        if (auto* folder = FindControl(FOLDER)) {
+            fitFontToWidth(*folder, L"", 15.0f, 11.0f, Gdiplus::FontStyleRegular, folder->GetWidth() - 4);
+        }
+        if (auto* drop = FindControl(DROP)) {
+            drop->SetFont(exui::DisplayFontFamily(), 18, Gdiplus::FontStyleBold);
+        }
+        layoutDirty = true;
+        launchFontDirty = true;
+    }
+
+    void MainWindow::OnLanguageChanged() {
+        applyLanguage();
+        if (listLoading) {
+            listLoading = false;
+        }
+        Control<NoticeLine>(NOTICE).resetCache();
+        refresh();
+        InvalidateBackground();
     }
 
     void MainWindow::refresh() {
@@ -230,7 +275,7 @@ namespace ForgottenMelody {
             instanceKeys.clear();
             combo.ClearItems();
             if (loading) {
-                combo.AddItem(L"正在读取…");
+                combo.AddItem(I18n::trw("common.loading"));
                 combo.SetSelectedIndex(0);
             } else {
                 for (const Instances::Entry& entry : entries) {
@@ -247,25 +292,35 @@ namespace ForgottenMelody {
         }
 
         const auto* current = Accounts::current();
-        std::wstring account = current == nullptr ? std::wstring(L"还没有账号")
+        std::wstring account = current == nullptr ? I18n::trw("ui.accounts.welcome.empty")
                                                   : Platform::widen(current->name + " - " + Accounts::kindOf(*current));
         const auto& room = Multiplayer::state();
-        std::wstring online = L"联机";
+        std::wstring online = I18n::trw("system.features.multiplayer");
         if (room.role != Multiplayer::Role::None && !room.code.empty()) online += L" - " + Platform::widen(room.code);
-        if (Text(ACCOUNT) != account || Text(MULTIPLAYER) != online) {
+        if (layoutDirty || Text(ACCOUNT) != account || Text(MULTIPLAYER) != online) {
+            layoutDirty = false;
             UpdateText(ACCOUNT, account);
             UpdateText(MULTIPLAYER, online);
             int accountWidth = std::clamp((int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(ACCOUNT))) + 4, 60, 252);
-            int onlineWidth = std::clamp((int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(MULTIPLAYER))) + 4, 32, 100);
+            int maxOnlineWidth = std::max(100, 713 - accountWidth - 12 - 268);
+            int onlineWidth = std::clamp((int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(MULTIPLAYER))) + 4, 32, maxOnlineWidth);
             FindControl(ACCOUNT)->SetBounds(713 - accountWidth, 423, accountWidth, 25);
             FindControl(MULTIPLAYER)->SetBounds(713 - accountWidth - 12 - onlineWidth, 423, onlineWidth, 25);
         }
-        FindControl(MULTIPLAYER)->SetTooltipText(room.role == Multiplayer::Role::None ? L"创建或加入联机房间"
-                                                                                   : Platform::widen(Multiplayer::stageText()));
+        FindControl(MULTIPLAYER)->SetTooltipText(
+                room.role == Multiplayer::Role::None ? I18n::trw("ui.exui.main.multiplayer_tooltip")
+                                                     : Platform::widen(Multiplayer::stageText()));
 
         Game::State state = Game::state(Instances::selected());
         std::wstring caption = launchCaption(state);
-        UpdateText(LAUNCH, caption);
+        if (launchFontDirty || Text(LAUNCH) != caption) {
+            launchFontDirty = false;
+            UpdateText(LAUNCH, caption);
+            if (auto* launch = FindControl(LAUNCH)) {
+                fitFontToWidth(*launch, exui::DisplayFontFamily(), 25.0f, 12.0f, Gdiplus::FontStyleBold,
+                               launch->GetWidth() - 16);
+            }
+        }
         bool launchable = state == Game::State::Idle && index >= 0;
         if (FindControl(LAUNCH)->IsEnabled() != launchable) {
             FindControl(LAUNCH)->SetEnabled(launchable);
@@ -366,9 +421,14 @@ namespace ForgottenMelody {
         }
         Platform::raiseWindow();
         std::string chosen = AskAi::chosen();
-        std::wstring ask = chosen.empty() ? std::wstring(L"问 AI") : Platform::widen("问 " + AskAi::nameOf(chosen));
-        int choice = message(modalWindow(GetHwnd()), crashText(*report), L"游戏崩溃", exui::MsgBoxButtons::YesNoCancel,
-                             {L"关闭", L"查看日志", L"导出日志", ask});
+        std::wstring ask = chosen.empty() ? I18n::trw("ui.launch.crash.ask_ai")
+                                          : I18n::trwf("ui.launch.crash.ask_service", AskAi::nameOf(chosen));
+        int choice = message(modalWindow(GetHwnd()), crashText(*report), I18n::trw("ui.launch.crash.title"),
+                             exui::MsgBoxButtons::YesNoCancel,
+                             {I18n::trw("common.close_action"),
+                              I18n::trw("ui.launch.crash.view_log"),
+                              I18n::trw("ui.launch.crash.export_report"),
+                              ask});
         if (choice == 6) {
             GameLog::show(report->launch.log);
             showLog();
@@ -380,7 +440,7 @@ namespace ForgottenMelody {
         } else if (choice == 3) {
             std::string key = chosen.empty() ? pickAi(GetHwnd()) : chosen;
             if (!key.empty()) {
-                Notices::add(Notices::Kind::Info, "正在上传崩溃报告…", 3000);
+                Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.exui.main.uploading_crash")), 3000);
                 Crashes::ask(report, key);
             }
         }
@@ -398,7 +458,7 @@ namespace ForgottenMelody {
             const auto* entry = noticeHistory.find(failure.id);
             if (entry != nullptr && entry->read) continue;
             // Over the dialog that is open, if any: one under it would hide behind it and still take its input.
-            if (message(modalWindow(GetHwnd()), failure.text, L"提示：") == 0) {
+            if (message(modalWindow(GetHwnd()), failure.text, I18n::trw("ui.home.modal.notice_title")) == 0) {
                 noticeHistory.markRead(failure.id);
                 if (!showingNotices) clearReadNotices();
                 else refreshNotice();
@@ -468,9 +528,10 @@ namespace ForgottenMelody {
         auto& line = Control<NoticeLine>(NOTICE);
         size_t count = noticeHistory.runningCount() + noticeHistory.unreadCount();
         if (const auto* current = noticeHistory.current(); current != nullptr && !current->text.empty()) {
-            line.show(current->text, count > 1 ? L"（另有 " + std::to_wstring(count - 1) + L" 条）" : std::wstring());
+            line.show(current->text,
+                      count > 1 ? I18n::trwf("ui.exui.main.notice_more", count - 1) : std::wstring());
         } else {
-            line.show(count > 0 ? L"消息记录（" + std::to_wstring(count) + L" 条）" : std::wstring());
+            line.show(count > 0 ? I18n::trwf("ui.exui.main.notice_history", count) : std::wstring());
         }
     }
 

@@ -11,8 +11,10 @@
 #include "ui/exui/widgets/ListView.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 
 namespace ForgottenMelody {
@@ -28,13 +30,14 @@ namespace ForgottenMelody {
             explicit KeyBindCopyWindow(std::filesystem::path file) : source(std::move(file)) {}
             bool create(HWND parent) {
                 Frame frame; frame.width = 740; frame.height = 520; frame.top = 65; frame.bottom = 465;
-                frame.listWidth = 0; frame.done = L"取消";
-                if (!createFrame(parent, L"复制按键绑定", L"", {{L"复制按键绑定", PAGE}}, frame)) return false;
+                frame.listWidth = 0; frame.done = I18n::trw("common.cancel");
+                std::wstring title = I18n::trw("ui.exui.keys.copy.title");
+                if (!createFrame(parent, title, L"", {{title, PAGE}}, frame)) return false;
                 const exui::ControlSpec controls[] = {
-                        {SOURCE, exui::ControlKind::Label, {}, L"来源：" + source.parent_path().filename().wstring() + L"/" + source.filename().wstring()},
-                        {TARGETS, exui::ControlKind::List, {}},
-                        {RESULT, exui::ControlKind::Label, {}},
-                        {COPY, exui::ControlKind::Button, {}, L"复制所选"},
+                        {SOURCE, exui::ControlKind::Label, {}, L""},
+                        {TARGETS, exui::ControlKind::List, {}, L""},
+                        {RESULT, exui::ControlKind::Label, {}, L""},
+                        {COPY, exui::ControlKind::Button, {}, L""},
                 };
                 AddControls(controls);
                 MoveInto(PAGE, {SOURCE, TARGETS, RESULT});
@@ -42,17 +45,21 @@ namespace ForgottenMelody {
                 Control<exui::Label>(SOURCE).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 auto& list = Control<exui::ListView>(TARGETS);
                 list.SetSingleSelection(false);
-                list.InsertColumn(L"实例 / 共用设置", 380);
-                list.InsertColumn(L"版本", 150);
-                list.InsertColumn(L"状态", 125);
+                list.InsertColumn(L"", 380);
+                list.InsertColumn(L"", 150);
+                list.InsertColumn(L"", 125);
                 Control<exui::Label>(RESULT).SetMultiline(true);
                 Control<exui::Label>(RESULT).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 exui::Layout::Column({cell(SOURCE, 26), cell(TARGETS), cell(RESULT, 48)}, 8)
                         .Apply({15, 10, FindControl(PAGE)->GetWidth() - 30, FindControl(PAGE)->GetHeight() - 20});
-                setFooterActions({exui::Layout::Row({}), cell(COPY, 100)});
+                applyLanguage();
                 showSection(0); startRefreshing(); return true;
             }
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+            }
             void refresh() override {
                 decltype(previousInput) input;
                 for (const auto& entry : Instances::list()) {
@@ -60,7 +67,7 @@ namespace ForgottenMelody {
                     std::string label = entry.info.id;
                     if (!GameOptions::ownFile(entry)) {
                         const auto* directory = Instances::source(entry.source);
-                        label = (directory ? directory->label : label) + " 共用设置";
+                        label = I18n::trf("launch.keys.copy.shared_options", directory ? directory->label : label);
                     }
                     input.emplace_back(std::move(file), std::move(label), entry.info.minecraft_version);
                 }
@@ -77,10 +84,11 @@ namespace ForgottenMelody {
                 }
                 Rows rows = targetRows;
                 auto keys = targetKeys;
+                const std::wstring inUse = I18n::trw("ui.exui.keys.copy.in_use");
                 for (size_t i = 0; i < destinations.size(); ++i)
-                    rows[i][2] = GameOptions::inUse(destinations[i].file) ? L"游戏正在使用" : L"";
+                    rows[i][2] = GameOptions::inUse(destinations[i].file) ? inUse : L"";
                 bool empty = rows.empty();
-                if (empty) { rows.push_back({L"没有其他可复制的设置文件", L"", L""}); keys.emplace_back(); }
+                if (empty) { rows.push_back({I18n::trw("ui.exui.keys.copy.empty"), L"", L""}); keys.emplace_back(); }
                 auto& list = Control<exui::ListView>(TARGETS);
                 fill(list, shown, shownKeys, std::move(rows), std::move(keys));
                 auto selected = list.GetSelectedRows();
@@ -106,6 +114,23 @@ namespace ForgottenMelody {
                 FindControl(RESULT)->SetTooltipText(Platform::widen(error));
             }
         private:
+            void applyLanguage() {
+                std::wstring title = I18n::trw("ui.exui.keys.copy.title");
+                retranslateFrame(title, L"", {{title, L""}}, I18n::trw("common.cancel"));
+                std::string sourceDisplay =
+                        blb::path_to_utf8(source.parent_path().filename()) + "/" + blb::path_to_utf8(source.filename());
+                UpdateText(SOURCE, I18n::trwf("ui.exui.keys.copy.source", sourceDisplay));
+                UpdateText(COPY, I18n::trw("ui.exui.keys.copy.copy_selected"));
+                auto& list = Control<exui::ListView>(TARGETS);
+                list.SetColumnTitle(0, I18n::trw("ui.exui.keys.copy.col_target"));
+                list.SetColumnTitle(1, I18n::trw("common.version"));
+                list.SetColumnTitle(2, I18n::trw("common.status"));
+                int copyWidth = std::max(
+                        100, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(COPY))) + 24);
+                setFooterActions({exui::Layout::Row({}), cell(COPY, copyWidth)});
+                reloadTargets = true;
+            }
+
             std::filesystem::path source;
             Rows shown;
             std::vector<std::string> shownKeys;

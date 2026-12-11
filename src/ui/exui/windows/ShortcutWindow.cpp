@@ -11,6 +11,8 @@
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/windows/Dialogs.h"
 
+#include <core/base/i18n.hpp>
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -40,22 +42,22 @@ namespace ForgottenMelody {
             explicit ShortcutDialog(std::string instance) : key(std::move(instance)) {}
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {ICON_LABEL, ControlKind::Label, {25, 35, 65, 25}, L"图标"},
-                        {LAUNCHER_ICON, ControlKind::Radio, {95, 35, 90, 25}, L"启动器图标"},
-                        {INSTANCE_ICON, ControlKind::Radio, {190, 35, 85, 25}, L"实例图标"},
-                        {CUSTOM_ICON, ControlKind::Radio, {280, 35, 95, 25}, L"自定义图片"},
-                        {FILE_LABEL, ControlKind::Label, {25, 70, 65, 25}, L"图标文件"},
-                        {FILE, ControlKind::Edit, {95, 70, 220, 25}},
-                        {PICK, ControlKind::Button, {320, 70, 55, 25}, L"浏览"},
-                        {HEADLESS, ControlKind::Check, {25, 105, 200, 25}, L"不显示启动器窗口"},
-                        {CREATE, ControlKind::Button, {230, 137, 70, 35}, L"生成"},
-                        {CANCEL, ControlKind::Button, {305, 137, 70, 35}, L"取消"},
+                const exui::ControlSpec controls[] = {
+                        {ICON_LABEL, ControlKind::Label, {25, 35, 65, 25}},
+                        {LAUNCHER_ICON, ControlKind::Radio, {95, 35, 112, 25}},
+                        {INSTANCE_ICON, ControlKind::Radio, {211, 35, 108, 25}},
+                        {CUSTOM_ICON, ControlKind::Radio, {323, 35, 110, 25}},
+                        {FILE_LABEL, ControlKind::Label, {25, 70, 65, 25}},
+                        {FILE, ControlKind::Edit, {95, 70, 258, 25}},
+                        {PICK, ControlKind::Button, {359, 70, 74, 25}},
+                        {HEADLESS, ControlKind::Check, {25, 105, 280, 25}},
+                        {CREATE, ControlKind::Button, {271, 137, 78, 35}},
+                        {CANCEL, ControlKind::Button, {355, 137, 78, 35}},
                 };
-                if (!createDialog(*this, parent, L"生成快捷方式", 400, 197)) {
+                if (!createDialog(*this, parent, I18n::trw("ui.instances.shortcut.title"), 456, 197)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
                 GroupRadios({LAUNCHER_ICON, INSTANCE_ICON, CUSTOM_ICON});
                 const Shortcuts::Draft& draft = Shortcuts::draft(key);
                 SetChecked(draft.icon == Shortcuts::Icon::Launcher         ? LAUNCHER_ICON
@@ -67,14 +69,18 @@ namespace ForgottenMelody {
                     Shortcuts::draft(key).custom = Platform::widen(trimmed(typed));
                 };
                 SetChecked(HEADLESS, draft.headless);
-                FindControl(LAUNCHER_ICON)->SetTooltipText(L"启动器程序的图标");
-                FindControl(INSTANCE_ICON)->SetTooltipText(L"实例所用加载器的图标，原版是草方块");
-                FindControl(FILE)->SetTooltipText(L"PNG、JPG、ICO 等图片");
+                applyLanguage();
                 update();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                update();
+                InvalidateBackground();
+            }
+
             LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
                 if (msg == WM_KEYDOWN && wp == VK_RETURN) {
                     make();
@@ -103,6 +109,22 @@ namespace ForgottenMelody {
 
         private:
             std::string key;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.instances.shortcut.title"));
+                UpdateText(ICON_LABEL, I18n::trw("ui.instances.shortcut.icon"));
+                UpdateText(LAUNCHER_ICON, I18n::trw("ui.instances.shortcut.icon_launcher"));
+                UpdateText(INSTANCE_ICON, I18n::trw("ui.instances.shortcut.icon_instance"));
+                UpdateText(CUSTOM_ICON, I18n::trw("ui.instances.shortcut.icon_custom"));
+                UpdateText(FILE_LABEL, I18n::trw("ui.instances.shortcut.icon_file"));
+                UpdateText(PICK, I18n::trw("ui.instances.page.browse"));
+                UpdateText(HEADLESS, I18n::trw("ui.instances.shortcut.headless"));
+                UpdateText(CREATE, I18n::trw("ui.instances.shortcut.create"));
+                UpdateText(CANCEL, I18n::trw("common.cancel"));
+                FindControl(LAUNCHER_ICON)->SetTooltipText(I18n::trw("ui.exui.instances.shortcut.launcher_icon_tooltip"));
+                FindControl(INSTANCE_ICON)->SetTooltipText(I18n::trw("ui.exui.instances.shortcut.instance_icon_tooltip"));
+                FindControl(FILE)->SetTooltipText(I18n::trw("ui.exui.instances.shortcut.icon_file_tooltip"));
+            }
 
             // The picture is only asked for a custom icon.
             void update() {

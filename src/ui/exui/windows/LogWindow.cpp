@@ -13,7 +13,10 @@
 #include "ui/exui/widgets/ScrollBar.h"
 #include "ui/exui/windows/Dialogs.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -46,10 +49,6 @@ namespace ForgottenMelody {
                 case GameLog::Level::Launcher: return 0xD20060C0;
                 default: return 0xD2000000;
             }
-        }
-
-        std::wstring withCommas(uint64_t value) {
-            return Platform::widen(LogViewModel::withCommas(value));
         }
 
         bool writeClipboard(HWND owner, const std::wstring& text) {
@@ -94,6 +93,11 @@ namespace ForgottenMelody {
                     following = scroll >= maxScroll();
                     Invalidate();
                 };
+            }
+
+            void resetFontMetrics() {
+                cell = 0;
+                Invalidate();
             }
 
             // Takes in the lines that arrived and lets go of those the log dropped.
@@ -232,7 +236,9 @@ namespace ForgottenMelody {
                     centered.SetAlignment(StringAlignmentCenter);
                     centered.SetLineAlignment(StringAlignmentCenter);
                     SolidBrush muted(Color(0x96000000));
-                    g.DrawString(GameLog::any() ? L"没有日志" : L"启动游戏后，这里会显示它的日志", -1, font.get(),
+                    const std::wstring emptyText = I18n::trw(GameLog::any() ? I18n::key("ui.launch.log.empty")
+                                                                            : I18n::key("ui.launch.log.empty_idle"));
+                    g.DrawString(emptyText.c_str(), -1, font.get(),
                                  RectF((REAL) view.X, (REAL) view.Y, (REAL) view.Width, (REAL) view.Height), &centered,
                                  &muted);
                     g.Restore(saved);
@@ -486,23 +492,22 @@ namespace ForgottenMelody {
             };
 
             bool create() {
-                static const exui::ControlSpec CONTROLS[] = {
+                const exui::ControlSpec controls[] = {
                         {STATUS, ControlKind::Label, {20, 370, 600, 26}},
                         {.id = BOTTOM,
                          .kind = ControlKind::Button,
                          .bounds = {626, 369, 76, 28},
-                         .caption = L"回到底部",
                          .visible = false},
-                        {SEARCH_LABEL, ControlKind::Label, {18, 406, 32, 26}, L"搜索"},
+                        {SEARCH_LABEL, ControlKind::Label, {18, 406, 32, 26}},
                         {SEARCH, ControlKind::Edit, {52, 406, 146, 26}},
-                        {PREVIOUS, ControlKind::Button, {204, 402, 70, 35}, L"上一个"},
-                        {NEXT, ControlKind::Button, {280, 402, 70, 35}, L"下一个"},
-                        {PAUSE, ControlKind::Button, {380, 402, 76, 35}, L"暂停"},
-                        {COPY, ControlKind::Button, {462, 402, 76, 35}, L"复制"},
-                        {EXPORT, ControlKind::Button, {544, 402, 76, 35}, L"导出"},
-                        {CLEAR, ControlKind::Button, {626, 402, 76, 35}, L"清空"},
+                        {PREVIOUS, ControlKind::Button, {204, 402, 70, 35}},
+                        {NEXT, ControlKind::Button, {280, 402, 70, 35}},
+                        {PAUSE, ControlKind::Button, {380, 402, 76, 35}},
+                        {COPY, ControlKind::Button, {462, 402, 76, 35}},
+                        {EXPORT, ControlKind::Button, {544, 402, 76, 35}},
+                        {CLEAR, ControlKind::Button, {626, 402, 76, 35}},
                 };
-                if (!createDialog(*this, nullptr, L"游戏日志", 720, 450,
+                if (!createDialog(*this, nullptr, I18n::trw("ui.launch.log.title"), 720, 450,
                                   exui::CaptionButtonMask::Minimize | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
@@ -511,52 +516,81 @@ namespace ForgottenMelody {
                 view = lines.get();
                 view->OnCopy = [this] { copy(); };
                 AddControl(VIEW, lines);
-                AddControls(CONTROLS);
+                AddControls(controls);
                 Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) {
                     SetTimer(GetHwnd(), SEARCH_TIMER, SEARCH_DELAY_MS, nullptr);
                 };
-                FindControl(SEARCH)->SetTooltipText(L"搜索日志（Ctrl+F）");
-                FindControl(PREVIOUS)->SetTooltipText(L"上一个（Shift+Enter）");
-                FindControl(NEXT)->SetTooltipText(L"下一个（Enter）");
+                applyLanguage();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                flashUntil = 0;
+                flash.clear();
+                if (view != nullptr) {
+                    view->resetFontMetrics();
+                }
+                applyLanguage();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 view->update();
-                std::wstring title =
-                        GameLog::title().empty() ? L"游戏日志" : L"游戏日志 - " + Platform::widen(GameLog::title());
+                std::wstring title = GameLog::title().empty() ? I18n::trw("ui.launch.log.title")
+                                                              : I18n::trwf("log_window.title_format", GameLog::title());
                 if (GetTitle() != title) {
                     SetTitle(title);
                 }
 
+                const std::wstring sep = I18n::trw("ui.launch.log.status_separator");
                 uint64_t count = view->count();
-                std::wstring status = withCommas(count) + L" 行";
+                std::wstring status = I18n::trwf(count == 1 ? I18n::key("ui.launch.log.status_lines_one")
+                                                            : I18n::key("ui.launch.log.status_lines"),
+                                                 LogViewModel::withCommas(count));
                 if (uint64_t selected = view->selected(); selected > 0) {
-                    status += L"，已选 " + withCommas(selected) + L" 行";
+                    status += sep + I18n::trwf(selected == 1 ? I18n::key("ui.launch.log.status_selected_lines_one")
+                                                             : I18n::key("ui.launch.log.status_selected_lines"),
+                                               LogViewModel::withCommas(selected));
                 }
-                if (GameLog::dropped() > 0) {
-                    status += L"，已丢弃最早的 " + withCommas(GameLog::dropped()) + L" 行";
+                if (uint64_t dropped = GameLog::dropped(); dropped > 0) {
+                    status += sep + I18n::trwf(dropped == 1 ? I18n::key("ui.launch.log.status_dropped_one")
+                                                            : I18n::key("ui.launch.log.status_dropped"),
+                                               LogViewModel::withCommas(dropped));
                 }
                 if (view->searching()) {
                     size_t matches = view->matchCount();
-                    status += matches == 0 ? std::wstring(L"，没有找到")
-                            : view->currentMatch() < 0
-                            ? L"，找到 " + withCommas(matches) + L" 处"
-                            : L"，第 " + withCommas(view->currentMatch() + 1) + L" / " + withCommas(matches) + L" 处";
+                    if (matches == 0) {
+                        status += sep + I18n::trw("ui.launch.log.no_matches");
+                    } else if (view->currentMatch() < 0) {
+                        status += sep + I18n::trwf(matches == 1 ? I18n::key("ui.exui.log.matches_found_one")
+                                                                : I18n::key("ui.exui.log.matches_found"),
+                                                   LogViewModel::withCommas(matches));
+                    } else {
+                        status += sep + I18n::trwf("ui.exui.log.match_of",
+                                                   LogViewModel::withCommas(static_cast<uint64_t>(view->currentMatch()) + 1),
+                                                   LogViewModel::withCommas(matches));
+                    }
                 }
                 if (GameLog::paused()) {
-                    status += L"，已暂停，" + withCommas(GameLog::held()) + L" 行未显示";
+                    const uint64_t held = GameLog::held();
+                    status += sep + I18n::trwf(held == 1 ? I18n::key("ui.launch.log.status_paused_one")
+                                                         : I18n::key("ui.launch.log.status_paused"),
+                                               LogViewModel::withCommas(held));
                 }
                 if (GetTickCount64() < flashUntil) {
                     status = flash;
                 }
                 UpdateText(STATUS, status);
                 FindControl(BOTTOM)->SetVisible(!view->isFollowing() && count > 0);
-                UpdateText(PAUSE, GameLog::paused() ? L"继续" : L"暂停");
-                FindControl(COPY)->SetTooltipText(view->selected() > 0 ? L"复制选中的行（Ctrl+C）" : L"复制全部");
+                UpdateText(PAUSE, I18n::trw(GameLog::paused() ? I18n::key("ui.launch.log.resume")
+                                                              : I18n::key("ui.launch.log.pause")));
+                FindControl(COPY)->SetTooltipText(I18n::trw(view->selected() > 0
+                                                                    ? I18n::key("ui.launch.log.copy_selection")
+                                                                    : I18n::key("ui.launch.log.copy_all")));
                 FindControl(COPY)->SetEnabled(count > 0);
                 FindControl(EXPORT)->SetEnabled(count > 0);
                 FindControl(PREVIOUS)->SetEnabled(view->matchCount() > 0);
@@ -615,6 +649,33 @@ namespace ForgottenMelody {
             std::wstring flash;
             ULONGLONG flashUntil = 0;
 
+            void applyLanguage() {
+                UpdateText(BOTTOM, I18n::trw("ui.launch.log.scroll_bottom"));
+                UpdateText(SEARCH_LABEL, I18n::trw("ui.panel.popup.search"));
+                UpdateText(PREVIOUS, I18n::trw("ui.exui.log.previous"));
+                UpdateText(NEXT, I18n::trw("ui.exui.log.next"));
+                UpdateText(COPY, I18n::trw("common.copy"));
+                UpdateText(EXPORT, I18n::trw("ui.launch.log.export"));
+                UpdateText(CLEAR, I18n::trw("ui.launch.log.clear"));
+                FindControl(SEARCH)->SetTooltipText(I18n::trw("ui.launch.log.search"));
+                FindControl(PREVIOUS)->SetTooltipText(I18n::trw("ui.launch.log.previous_match"));
+                FindControl(NEXT)->SetTooltipText(I18n::trw("ui.launch.log.next_match"));
+
+                const int bottomW = std::clamp(
+                        static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(BOTTOM)))) + 20,
+                        76, 180);
+                const int bottomX = 702 - bottomW;
+                FindControl(BOTTOM)->SetBounds(bottomX, 369, bottomW, 28);
+                FindControl(STATUS)->SetBounds(20, 370, bottomX - 26, 26);
+
+                const int searchLabelW = std::clamp(
+                        static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(SEARCH_LABEL)))) + 4,
+                        32, 80);
+                const int searchX = 18 + searchLabelW + 2;
+                FindControl(SEARCH_LABEL)->SetBounds(18, 406, searchLabelW, 26);
+                FindControl(SEARCH)->SetBounds(searchX, 406, 198 - searchX, 26);
+            }
+
             void say(const std::wstring& text) {
                 flash = text;
                 flashUntil = GetTickCount64() + FLASH_MS;
@@ -631,22 +692,25 @@ namespace ForgottenMelody {
                 uint64_t lines = 0;
                 std::wstring text = view->text(lines);
                 if (lines > 0 && writeClipboard(GetHwnd(), text)) {
-                    say(L"已复制 " + withCommas(lines) + L" 行日志");
+                    say(I18n::trwf(lines == 1 ? I18n::key("ui.exui.log.copied_lines_one")
+                                              : I18n::key("ui.exui.log.copied_lines"),
+                                   LogViewModel::withCommas(lines)));
                 }
             }
 
             void exportLog() {
+                std::wstring title = I18n::trw("ui.launch.log.export_dialog_title");
                 std::optional<std::filesystem::path> target = Platform::pickSaveFile(
-                        Platform::userDirectory() / Platform::widen(GameLog::suggestedFilename()), L"导出游戏日志",
-                        GetHwnd());
+                        Platform::userDirectory() / Platform::widen(GameLog::suggestedFilename()),
+                        title.c_str(), GetHwnd());
                 if (!target) {
                     return;
                 }
-                std::wstring where = Platform::widen(Platform::display(*target));
+                const std::string where = Platform::display(*target);
                 if (GameLog::exportTo(*target)) {
-                    say(L"已导出日志到 " + where);
+                    say(I18n::trwf("ui.launch.log.exported_to", where));
                 } else {
-                    message(GetHwnd(), L"无法写入 " + where, L"游戏日志");
+                    message(GetHwnd(), I18n::trwf("common.write_file_failed", where), I18n::trw("ui.launch.log.title"));
                 }
             }
         };

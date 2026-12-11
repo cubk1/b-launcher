@@ -93,7 +93,7 @@ namespace ForgottenMelody {
             int top = 75, bottom = 545;
             int listWidth = 194;
             int doneWidth = 80, doneHeight = 32;
-            std::wstring done = L"关闭";
+            std::wstring done;
         };
 
     protected:
@@ -120,6 +120,7 @@ namespace ForgottenMelody {
         void revealFocus(exui::ScrollPanel& page);
         void OnSelection(uint32_t id, int index) override;
         void OnAction(uint32_t id) override;
+        void OnLanguageChanged() override;
 
     private:
         enum : uint32_t { SECTIONS = 1, DONE, TITLE, BACKING };
@@ -132,6 +133,7 @@ namespace ForgottenMelody {
         std::vector<std::wstring> shownRows;
         int currentSection = 0;
         std::wstring subject;
+        std::wstring customDone;
         int footerButtonWidth = 80;
         exui::Widget* focused = nullptr;
     };

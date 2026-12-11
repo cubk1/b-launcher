@@ -24,14 +24,14 @@ namespace exui {
         std::vector<MsgBoxButtonLayout> buttons; // from right to left
     };
 
-    // The skinned message box: icon, text and a row of 70px buttons at the bottom
+    // The skinned message box: icon, text and a row of buttons at the bottom
     // right. It inherits the look of an EXUI owner window.
     class MsgBox {
     public:
         // Returns the index of the clicked button (counted from the right), or -1
         // when the box was closed. Custom labels replace the captions of the
         // buttons type lays out, keeping their result codes.
-        static int Show(HWND parent, std::wstring_view message, std::wstring_view title = L"提示：",
+        static int Show(HWND parent, std::wstring_view message, std::wstring_view title = {},
                         MsgBoxIcon icon = MsgBoxIcon::None, MsgBoxButtons buttons = MsgBoxButtons::Ok,
                         const std::vector<std::wstring>& customLabels = {}, bool showWindow = true,
                         const std::optional<WindowBackground>& background = std::nullopt, bool beep = true);

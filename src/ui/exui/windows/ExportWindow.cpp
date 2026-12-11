@@ -9,7 +9,10 @@
 #include "app/instances/Instances.h"
 #include "app/system/Platform.h"
 #include "ui/exui/widgets/EditBox.h"
+#include "ui/exui/widgets/Label.h"
 #include "ui/exui/windows/Dialogs.h"
+
+#include <core/base/i18n.hpp>
 
 #include <string>
 
@@ -79,35 +82,36 @@ namespace ForgottenMelody {
             explicit ExportDialog(std::string instance) : key(std::move(instance)) {}
 
             bool create(HWND parent) {
-                static const exui::ControlSpec CONTROLS[] = {
-                        {PACK, ControlKind::Group, {18, 35, 484, 96}, L"整合包"},
-                        {NAME_LABEL, ControlKind::Label, {38, 60, 40, 26}, L"名称"},
-                        {NAME, ControlKind::Edit, {80, 60, 170, 26}},
-                        {VERSION_LABEL, ControlKind::Label, {270, 60, 40, 26}, L"版本"},
-                        {VERSION, ControlKind::Edit, {312, 60, 170, 26}},
-                        {AUTHOR_LABEL, ControlKind::Label, {38, 93, 40, 26}, L"作者"},
-                        {AUTHOR, ControlKind::Edit, {80, 93, 170, 26}},
-                        {SUMMARY_LABEL, ControlKind::Label, {270, 93, 40, 26}, L"简介"},
-                        {SUMMARY, ControlKind::Edit, {312, 93, 170, 26}},
-                        {CONTENT, ControlKind::Group, {18, 141, 484, 96}, L"包含的内容"},
-                        {MODS, ControlKind::Check, {38, 166, 105, 26}, L"模组"},
-                        {DISABLED_MODS, ControlKind::Check, {149, 166, 105, 26}, L"已禁用的模组"},
-                        {MOD_SETTINGS, ControlKind::Check, {260, 166, 105, 26}, L"模组配置文件"},
-                        {GAME_SETTINGS, ControlKind::Check, {371, 166, 110, 26}, L"游戏选项"},
-                        {RESOURCE_PACKS, ControlKind::Check, {38, 199, 105, 26}, L"资源包"},
-                        {SHADER_PACKS, ControlKind::Check, {149, 199, 105, 26}, L"光影包"},
-                        {SAVES, ControlKind::Check, {260, 199, 105, 26}, L"存档"},
-                        {SERVERS, ControlKind::Check, {371, 199, 110, 26}, L"服务器列表"},
-                        {FILES, ControlKind::Group, {18, 247, 484, 63}, L"文件"},
-                        {BUNDLE, ControlKind::Check, {38, 272, 300, 26}, L"全部打包进整合包"},
-                        {STATUS, ControlKind::Label, {20, 326, 290, 26}},
-                        {EXPORT, ControlKind::Button, {316, 322, 90, 35}, L"导出"},
-                        {CLOSE, ControlKind::Button, {412, 322, 90, 35}, L"关闭"},
+                const exui::ControlSpec controls[] = {
+                        {PACK, ControlKind::Group, {18, 35, 556, 96}},
+                        {NAME_LABEL, ControlKind::Label, {36, 60, 64, 26}},
+                        {NAME, ControlKind::Edit, {104, 60, 180, 26}},
+                        {VERSION_LABEL, ControlKind::Label, {302, 60, 64, 26}},
+                        {VERSION, ControlKind::Edit, {370, 60, 186, 26}},
+                        {AUTHOR_LABEL, ControlKind::Label, {36, 93, 64, 26}},
+                        {AUTHOR, ControlKind::Edit, {104, 93, 180, 26}},
+                        {SUMMARY_LABEL, ControlKind::Label, {302, 93, 64, 26}},
+                        {SUMMARY, ControlKind::Edit, {370, 93, 186, 26}},
+                        {CONTENT, ControlKind::Group, {18, 141, 556, 96}},
+                        {MODS, ControlKind::Check, {36, 166, 126, 26}},
+                        {DISABLED_MODS, ControlKind::Check, {167, 166, 126, 26}},
+                        {MOD_SETTINGS, ControlKind::Check, {298, 166, 126, 26}},
+                        {GAME_SETTINGS, ControlKind::Check, {429, 166, 128, 26}},
+                        {RESOURCE_PACKS, ControlKind::Check, {36, 199, 126, 26}},
+                        {SHADER_PACKS, ControlKind::Check, {167, 199, 126, 26}},
+                        {SAVES, ControlKind::Check, {298, 199, 126, 26}},
+                        {SERVERS, ControlKind::Check, {429, 199, 128, 26}},
+                        {FILES, ControlKind::Group, {18, 247, 556, 63}},
+                        {BUNDLE, ControlKind::Check, {36, 272, 400, 26}},
+                        {STATUS, ControlKind::Label, {20, 326, 358, 26}},
+                        {EXPORT, ControlKind::Button, {386, 322, 90, 35}},
+                        {CLOSE, ControlKind::Button, {484, 322, 90, 35}},
                 };
-                if (!createDialog(*this, parent, L"导出整合包", 520, 382)) {
+                if (!createDialog(*this, parent, I18n::trw("system.platform.dialog.export_modpack"), 592, 382)) {
                     return false;
                 }
-                AddControls(CONTROLS);
+                AddControls(controls);
+                Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 const Options& options = Exports::options(key);
                 for (const Field& field : FIELDS) {
                     auto& box = Control<exui::EditBox>(field.id);
@@ -118,15 +122,21 @@ namespace ForgottenMelody {
                         Exports::save(key);
                     };
                 }
-                FindControl(VERSION)->SetTooltipText(L"例如 1.0.0");
                 for (const Part& part : PARTS) {
                     SetChecked(part.id, options.*part.member);
                 }
+                applyLanguage();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                refresh();
+                InvalidateBackground();
+            }
+
             void refresh() override {
                 if (Instances::find(key) == nullptr) {
                     CloseWindow();
@@ -135,11 +145,11 @@ namespace ForgottenMelody {
                 bool running = Exports::running();
                 bool mine = running && Exports::runningKey() == key;
                 std::wstring status = mine ? Platform::widen(Exports::status())
-                        : running          ? std::wstring(L"另一个实例正在导出")
+                        : running          ? I18n::trw("ui.instances.export.another_exporting")
                                            : std::wstring();
                 UpdateText(STATUS, status);
-                std::wstring action = mine ? L"取消" : L"导出";
-                UpdateText(EXPORT, action);
+                FindControl(STATUS)->SetTooltipText(status);
+                UpdateText(EXPORT, I18n::trw(mine ? I18n::key("common.cancel") : I18n::key("ui.launch.log.export")));
                 FindControl(EXPORT)->SetEnabled(!running || mine);
                 // The options stay as they are while the pack is written from them.
                 for (const Field& field : FIELDS) {
@@ -176,6 +186,28 @@ namespace ForgottenMelody {
 
         private:
             std::string key;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("system.platform.dialog.export_modpack"));
+                UpdateText(PACK, I18n::trw("instances.installer.part_modpack"));
+                UpdateText(NAME_LABEL, I18n::trw("common.name"));
+                UpdateText(VERSION_LABEL, I18n::trw("common.version"));
+                UpdateText(AUTHOR_LABEL, I18n::trw("common.author"));
+                UpdateText(SUMMARY_LABEL, I18n::trw("ui.instances.export.summary"));
+                UpdateText(CONTENT, I18n::trw("ui.exui.instances.export.content_group"));
+                UpdateText(MODS, I18n::trw("ui.downloads.kind.mod"));
+                UpdateText(DISABLED_MODS, I18n::trw("ui.exui.instances.export.disabled_mods"));
+                UpdateText(MOD_SETTINGS, I18n::trw("ui.exui.instances.export.mod_configs"));
+                UpdateText(GAME_SETTINGS, I18n::trw("ui.instances.page.section_game_options"));
+                UpdateText(RESOURCE_PACKS, I18n::trw("ui.downloads.kind.resourcepack"));
+                UpdateText(SHADER_PACKS, I18n::trw("ui.exui.instances.export.shader_packs"));
+                UpdateText(SAVES, I18n::trw("ui.instances.tree.purpose_saves"));
+                UpdateText(SERVERS, I18n::trw("ui.exui.instances.export.server_list"));
+                UpdateText(FILES, I18n::trw("common.files"));
+                UpdateText(BUNDLE, I18n::trw("ui.instances.export.bundle_files"));
+                UpdateText(CLOSE, I18n::trw("common.close_action"));
+                FindControl(VERSION)->SetTooltipText(I18n::trw("ui.exui.instances.export.version_tooltip"));
+            }
         };
     }
 

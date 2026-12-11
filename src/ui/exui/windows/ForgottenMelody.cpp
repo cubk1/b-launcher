@@ -23,6 +23,8 @@
 #include "ui/exui/windows/MainWindow.h"
 #include "ui/exui/windows/MultiplayerWindow.h"
 
+#include <core/base/i18n.hpp>
+
 #include <ole2.h>
 
 #include <optional>
@@ -93,7 +95,8 @@ namespace ForgottenMelody {
                         Multiplayer::leave();
                         window.GetRoot().SetEnabled(false);
                         closeMultiplayer();
-                        Notices::add(Notices::Kind::Info, "正在关闭房间，关闭后启动器会退出", 4000);
+                        Notices::add(Notices::Kind::Info,
+                                     std::string(I18n::tr("ui.shell.closing_room_before_exit")), 4000);
                     }
                     result = 0;
                     return true;

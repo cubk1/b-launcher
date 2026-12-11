@@ -10,6 +10,8 @@
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/ListView.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <ctime>
 #include <iterator>
@@ -19,10 +21,11 @@ namespace ForgottenMelody {
     namespace {
         using exui::ControlKind;
 
-        const wchar_t* statusOf(const NoticeHistory::Entry& entry) {
-            if (entry.running) return L"进行中";
-            if (entry.kind == Notices::Kind::Failed) return L"失败";
-            return entry.kind == Notices::Kind::Done ? L"已完成" : L"提示";
+        std::wstring statusOf(const NoticeHistory::Entry& entry) {
+            if (entry.running) return I18n::trw("instances.installer.detail_running");
+            if (entry.kind == Notices::Kind::Failed) return I18n::trw("instances.installer.detail_failed");
+            return I18n::trw(entry.kind == Notices::Kind::Done ? I18n::key("ui.downloads.transfers.completed")
+                                                               : I18n::key("ui.home.modal.notice_title"));
         }
 
         std::wstring timeOf(std::time_t time) {
@@ -42,32 +45,40 @@ namespace ForgottenMelody {
             bool create(HWND parent) {
                 const exui::ControlSpec controls[] = {
                         {LIST, ControlKind::List, {18, 42, 604, 184}},
-                        {CONTENT_LABEL, ControlKind::Label, {18, 236, 180, 22}, L"消息内容："},
+                        {CONTENT_LABEL, ControlKind::Label, {18, 236, 180, 22}},
                         {CONTENT, ControlKind::Edit, {18, 260, 604, 70}},
                         {COUNT, ControlKind::Label, {18, 351, 360, 25}},
-                        {COPY, ControlKind::Button, {422, 350, 95, 30}, L"复制内容"},
-                        {CLOSE, ControlKind::Button, {527, 350, 95, 30}, L"关闭"},
+                        {COPY, ControlKind::Button, {422, 350, 95, 30}},
+                        {CLOSE, ControlKind::Button, {527, 350, 95, 30}},
                 };
-                if (!createDialog(*this, parent, L"消息记录", 640, 390,
+                if (!createDialog(*this, parent, I18n::trw("ui.exui.notices.title"), 640, 390,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) return false;
                 AddControls(controls);
                 auto& list = Control<exui::ListView>(LIST);
                 list.SetSingleSelection(true);
                 list.SetHeaderHeight(24);
                 list.SetRowHeight(28);
-                list.InsertColumn(L"状态", 78);
-                list.InsertColumn(L"消息", 424);
-                list.InsertColumn(L"时间", 88);
+                list.InsertColumn({}, 78);
+                list.InsertColumn({}, 424);
+                list.InsertColumn({}, 88);
                 auto& content = Control<exui::EditBox>(CONTENT);
                 content.SetMultiline(true);
                 content.SetReadOnly(true);
-                FindControl(COUNT)->SetTooltipText(L"窗口打开期间，已有和新增的已完成消息都视为已读，关闭时清除。进行中的任务会保留。");
+                applyLanguage();
                 refresh();
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                shown.clear();
+                loaded = false;
+                refresh();
+                InvalidateBackground();
+            }
+
             LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
                 if (msg == WM_KEYDOWN && wp == VK_ESCAPE) {
                     CloseWindow();
@@ -115,8 +126,9 @@ namespace ForgottenMelody {
                     list.ScrollTo(at == keys.end() ? scroll : (int) (at - keys.begin()) * rowHeight + scroll % rowHeight);
                 }
                 initial.clear();
-                UpdateText(COUNT, L"共 " + std::to_wstring(keys.size()) + L" 条消息，" +
-                                          std::to_wstring(history.runningCount()) + L" 项进行中");
+                UpdateText(COUNT, I18n::trwf(keys.size() == 1 ? I18n::key("ui.exui.notices.count_one")
+                                                              : I18n::key("ui.exui.notices.count"),
+                                             keys.size(), history.runningCount()));
                 revision = history.revision();
                 loaded = true;
                 selection();
@@ -149,6 +161,18 @@ namespace ForgottenMelody {
             uint64_t revision = 0;
             bool loaded = false;
             bool opened = false;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.exui.notices.title"));
+                UpdateText(CONTENT_LABEL, I18n::trw("ui.exui.notices.content_label"));
+                UpdateText(COPY, I18n::trw("ui.exui.notices.copy"));
+                UpdateText(CLOSE, I18n::trw("common.close_action"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("common.status"));
+                list.SetColumnTitle(1, I18n::trw("ui.exui.notices.col_message"));
+                list.SetColumnTitle(2, I18n::trw("launch.crash.detail.time"));
+                FindControl(COUNT)->SetTooltipText(I18n::trw("ui.exui.notices.count_tooltip"));
+            }
 
             void selection() {
                 std::string id = selectedKey(Control<exui::ListView>(LIST), keys);

@@ -16,7 +16,10 @@
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/KeyBindCopyWindow.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <utility>
 
@@ -26,6 +29,18 @@ namespace ForgottenMelody {
             auto origin = widget.GetWindowOrigin();
             return widget.IsEffectivelyVisible() && widget.Contains(point.x - origin.x, point.y - origin.y);
         }
+
+        int measureTextWidth(const exui::Widget& widget, const std::wstring& text) {
+            if (text.empty()) return 0;
+            Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+            Gdiplus::Graphics g(&scratch);
+            auto font = exui::widget_detail::MakeFont(widget, widget.GetFontStyle());
+            if (!font) return 0;
+            Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
+            format.SetTrimming(Gdiplus::StringTrimmingNone);
+            return (int) std::ceil(exui::widget_detail::MeasureText(
+                    g, text, *font, Gdiplus::RectF(0, 0, 10000, 100), format).Width);
+        }
     }
 
     KeyBindPanel::KeyBindPanel() {
@@ -33,19 +48,17 @@ namespace ForgottenMelody {
         device = &Add<exui::ComboBox>(); device->SetId(DEVICE);
         group = &Add<exui::ComboBox>(); group->SetId(GROUP);
         search = &Add<exui::EditBox>(); search->SetId(SEARCH);
-        searchLabel = &Add<exui::Label>(0, 0, 0, 0, L"搜索");
-        allKeys = &Add<exui::Button>(0, 0, 0, 0, L"全部按键"); allKeys->SetId(ALL_KEYS);
+        searchLabel = &Add<exui::Label>(0, 0, 0, 0, L"");
+        allKeys = &Add<exui::Button>(0, 0, 0, 0, L""); allKeys->SetId(ALL_KEYS);
         board = &Add<exui::KeyBoard>(); board->SetId(BOARD); board->SetFont(L"Segoe UI", 10);
         bindings = &Add<exui::ListView>(); bindings->SetId(BINDINGS);
-        change = &Add<exui::Button>(0, 0, 0, 0, L"更改按键"); change->SetId(CHANGE);
-        unbind = &Add<exui::Button>(0, 0, 0, 0, L"解除绑定"); unbind->SetId(UNBIND);
-        cancel = &Add<exui::Button>(0, 0, 0, 0, L"取消录入"); cancel->SetId(CANCEL);
+        change = &Add<exui::Button>(0, 0, 0, 0, L""); change->SetId(CHANGE);
+        unbind = &Add<exui::Button>(0, 0, 0, 0, L""); unbind->SetId(UNBIND);
+        cancel = &Add<exui::Button>(0, 0, 0, 0, L""); cancel->SetId(CANCEL);
         status = &Add<exui::Label>(); status->SetId(STATUS);
-        copy = &Add<exui::Button>(0, 0, 0, 0, L"复制到…"); copy->SetId(COPY);
-        onlyConflicts = &Add<exui::CheckBox>(0, 0, 0, 0, L"仅冲突"); onlyConflicts->SetId(CONFLICTS);
+        copy = &Add<exui::Button>(0, 0, 0, 0, L""); copy->SetId(COPY);
+        onlyConflicts = &Add<exui::CheckBox>(0, 0, 0, 0, L""); onlyConflicts->SetId(CONFLICTS);
         status->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-        search->SetTooltipText(L"搜索操作、分类或按键");
-        device->SetItems({L"键盘", L"鼠标"}); device->SetSelectedIndex(0);
         device->OnSelectionChanged = [this](int index) { CancelCapture(); board->SetMouse(index == 1); keyFilter.clear(); Refresh(); };
         group->OnSelectionChanged = [this](int index) {
             CancelCapture();
@@ -58,11 +71,11 @@ namespace ForgottenMelody {
             if (!capturing.empty()) Assign(key);
             else { keyFilter = keyFilter == key ? "" : key; Refresh(); }
         };
-        bindings->InsertColumn(L"操作", 260);
-        bindings->InsertColumn(L"按键", 155);
-        bindings->InsertColumn(L"分类", 210);
-        bindings->InsertColumn(L"状态", 55);
-        bindings->OnSelectionChanged = [this](int) { CancelCapture(); notice.clear(); Refresh(); };
+        bindings->InsertColumn(L"", 260);
+        bindings->InsertColumn(L"", 155);
+        bindings->InsertColumn(L"", 210);
+        bindings->InsertColumn(L"", 55);
+        bindings->OnSelectionChanged = [this](int) { CancelCapture(); notice.clear(); savedNotice = false; Refresh(); };
         change->OnClick = [this] { Capture(); };
         unbind->OnClick = [this] { capturing = Selected(); Assign(KeyBinds::UNBOUND); };
         cancel->OnClick = [this] { CancelCapture(); Refresh(); };
@@ -74,12 +87,35 @@ namespace ForgottenMelody {
             if (GetWindow()) Refresh();
         };
         cancel->SetVisible(false);
+        applyLanguage();
+    }
+
+    void KeyBindPanel::applyLanguage() {
+        localeGeneration = I18n::generation();
+        searchLabel->SetCaption(I18n::trw("ui.panel.popup.search"));
+        allKeys->SetCaption(I18n::trw("ui.exui.keys.all_keys"));
+        change->SetCaption(I18n::trw("ui.exui.keys.change"));
+        unbind->SetCaption(I18n::trw("ui.settings.keys.popover.unbind"));
+        cancel->SetCaption(I18n::trw("ui.exui.keys.cancel_capture"));
+        copy->SetCaption(I18n::trw("ui.exui.keys.copy_to"));
+        onlyConflicts->SetCaption(I18n::trw("ui.exui.keys.conflicts_only"));
+        search->SetTooltipText(I18n::trw("ui.exui.keys.search_tooltip"));
+        int selectedDevice = device->GetSelectedIndex();
+        device->SetItems({I18n::trw("ui.settings.keys.tab.keyboard"), I18n::trw("ui.settings.keys.tab.mouse")});
+        device->SetSelectedIndex(selectedDevice >= 0 ? selectedDevice : 0);
+        bindings->SetColumnTitle(0, I18n::trw("ui.exui.keys.col_action"));
+        bindings->SetColumnTitle(1, I18n::trw("ui.exui.keys.col_key"));
+        bindings->SetColumnTitle(2, I18n::trw("ui.exui.keys.col_category"));
+        bindings->SetColumnTitle(3, I18n::trw("common.status"));
+        UpdateMetrics();
+        if (IsEffectivelyVisible()) Refresh();
+        else Arrange();
     }
 
     void KeyBindPanel::SetFile(std::filesystem::path value, bool old) {
         if (file == value && legacy == old) return;
         file = std::move(value); legacy = old;
-        CancelCapture(); groupKey.clear(); keyFilter.clear(); notice.clear();
+        CancelCapture(); groupKey.clear(); keyFilter.clear(); notice.clear(); savedNotice = false;
         rowKeys.clear(); shown.clear(); bindings->ClearRows();
         Refresh();
     }
@@ -93,7 +129,7 @@ namespace ForgottenMelody {
 
     void KeyBindPanel::Capture() {
         if (file.empty() || GameOptions::inUse(file)) return;
-        capturing = Selected(); notice.clear();
+        capturing = Selected(); notice.clear(); savedNotice = false;
         if (!capturing.empty()) board->Focus();
         Refresh();
     }
@@ -106,18 +142,22 @@ namespace ForgottenMelody {
             Refresh(); return;
         }
         notice = KeyBinds::assign(file, id, key, legacy);
-        if (notice.empty()) notice = "已保存";
+        savedNotice = notice.empty();
         Refresh();
     }
 
     void KeyBindPanel::Refresh() {
+        if (localeGeneration != I18n::generation()) {
+            applyLanguage();
+            return;
+        }
         if (!IsEffectivelyVisible()) { CancelCapture(); return; }
         bool available = !file.empty();
         static const KeyBinds::Table empty;
         const auto& table = available ? KeyBinds::table(file) : empty;
         bool locked = available && GameOptions::inUse(file);
         if (locked) CancelCapture();
-        std::vector<std::wstring> labels{L"全部分类"};
+        std::vector<std::wstring> labels{I18n::trw("ui.exui.keys.all_categories")};
         groupKeys = {""};
         for (const auto& item : table.groups) { labels.push_back(Platform::widen(item.label)); groupKeys.push_back(item.id); }
         auto chosen = std::find(groupKeys.begin(), groupKeys.end(), groupKey);
@@ -128,6 +168,7 @@ namespace ForgottenMelody {
         std::vector<std::vector<std::wstring>> rows;
         std::vector<std::string> keys;
         std::map<std::string, int> counts;
+        const std::wstring conflictLabel = I18n::trw("ui.exui.keys.conflict");
         for (const auto& binding : table.bindings) {
             if (binding.id == selected) {
                 selectedKey = binding.key;
@@ -142,11 +183,17 @@ namespace ForgottenMelody {
             if (onlyConflicts->IsChecked() && !binding.conflict) continue;
             if ((!keyFilter.empty() && binding.key != keyFilter) || !KeyBinds::matches(binding, query)) continue;
             rows.push_back({Platform::widen(binding.name), Platform::widen(KeyBinds::bindingLabel(binding)),
-                            Platform::widen(binding.category), binding.conflict ? L"冲突" : L""});
+                            Platform::widen(binding.category), binding.conflict ? conflictLabel : L""});
             keys.push_back(binding.id);
         }
         bool any = !keys.empty();
-        if (!any) { rows.push_back({!available ? L"还没有游戏目录" : table.bindings.empty() ? L"暂无按键记录，请先运行一次游戏" : L"没有匹配的按键", L"", L"", L""}); keys.emplace_back(); }
+        if (!any) {
+            rows.push_back({I18n::trw(!available               ? I18n::key("ui.settings.game.folders.empty")
+                                      : table.bindings.empty() ? I18n::key("ui.settings.keys.empty_uncreated")
+                                                               : I18n::key("ui.exui.keys.no_match")),
+                            L"", L"", L""});
+            keys.emplace_back();
+        }
         bool changed = keys != rowKeys;
         if (LiveForm::fill(*bindings, shown, std::move(rows)) || changed) {
             rowKeys = std::move(keys);
@@ -163,12 +210,15 @@ namespace ForgottenMelody {
         cancel->SetVisible(capture);
         allKeys->SetEnabled(!keyFilter.empty());
         copy->SetEnabled(available && !table.bindings.empty() && !capture);
-        std::wstring text = locked ? L"游戏正在使用这些设置"
-                : capture ? L"请按键或点键帽，Esc 解除绑定"
+        std::wstring text = locked ? I18n::trw("ui.exui.keys.in_use")
+                : capture ? I18n::trw("ui.exui.keys.capture_prompt")
+                : savedNotice ? I18n::trw("ui.exui.keys.saved")
                 : !notice.empty() ? Platform::widen(notice)
-                : table.naming ? L"正在读取模组按键名称…"
-                : selectedConflict ? L"此按键与其他操作冲突"
-                : !keyFilter.empty() ? L"按键：" + Platform::widen(KeyBinds::keyLabel(keyFilter)) : L"";
+                : table.naming ? I18n::trw("ui.exui.keys.loading_mod_names")
+                : selectedConflict ? I18n::trw("ui.exui.keys.conflict_hint")
+                : !keyFilter.empty()
+                        ? I18n::trwf("common.key_value", I18n::tr("ui.exui.keys.col_key"), KeyBinds::keyLabel(keyFilter))
+                        : L"";
         if (status->GetCaption() != text) status->SetCaption(text);
         status->SetTooltipText(text.empty() ? file.wstring() : text);
         Arrange();
@@ -198,20 +248,46 @@ namespace ForgottenMelody {
         return msg == WM_CHAR || msg == WM_SYSCHAR;
     }
 
+    void KeyBindPanel::UpdateMetrics() {
+        int deviceText = std::max(measureTextWidth(*device, I18n::trw("ui.settings.keys.tab.keyboard")),
+                                  measureTextWidth(*device, I18n::trw("ui.settings.keys.tab.mouse")));
+        deviceWidth = std::max(70, deviceText + 34);
+        groupWidth = std::max(125, measureTextWidth(*group, I18n::trw("ui.exui.keys.all_categories")) + 36);
+        searchLabelWidth = std::max(28, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*searchLabel)) + 6);
+        onlyConflictsWidth = std::max(74, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*onlyConflicts)) + 32);
+        allKeysWidth = std::max(80, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*allKeys)) + 20);
+        changeWidth = std::max(90, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*change)) + 22);
+        unbindWidth = std::max(80, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*unbind)) + 22);
+        copyWidth = std::max(80, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*copy)) + 22);
+        cancelWidth = std::max(90, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*cancel)) + 22);
+        int statusText = std::max(measureTextWidth(*bindings, I18n::trw("common.status")),
+                                  measureTextWidth(*bindings, I18n::trw("ui.exui.keys.conflict")));
+        statusColumnWidth = std::max(55, statusText + 18);
+    }
+
     void KeyBindPanel::Arrange() {
         using exui::Layout;
         int width = GetWidth(), height = GetHeight();
         int boardHeight = std::min(190, (int) ((width - 12) / 23.0 * 6.25));
-        Layout::Row({{*device, 70}, {*group, 125}, {*searchLabel, 28}, {*search}, {*onlyConflicts, 74}, {*allKeys, 80}}, 6).Apply({0, 0, width, 28});
+        Layout::Row({{*device, deviceWidth},
+                     {*group, groupWidth},
+                     {*searchLabel, searchLabelWidth},
+                     {*search},
+                     {*onlyConflicts, onlyConflictsWidth},
+                     {*allKeys, allKeysWidth}},
+                    6)
+                .Apply({0, 0, width, 28});
         board->SetBounds(0, 34, width, boardHeight);
         bindings->SetBounds(0, 40 + boardHeight, width, std::max(50, height - boardHeight - 78));
         int columns = std::max(0, width - 16);
+        int statusCol = std::min(statusColumnWidth, columns / 4);
         bindings->SetColumnWidth(0, columns * 40 / 100);
         bindings->SetColumnWidth(1, columns * 26 / 100);
-        bindings->SetColumnWidth(2, columns - columns * 40 / 100 - columns * 26 / 100 - 50);
-        bindings->SetColumnWidth(3, 50);
-        Layout::Row({{*status}, {*change, 90}, {*unbind, 80}, {*copy, 80}}, 6).Apply({0, height - 30, width, 30});
-        cancel->SetBounds(width - 90, height - 30, 90, 30);
+        bindings->SetColumnWidth(2, std::max(0, columns - columns * 40 / 100 - columns * 26 / 100 - statusCol));
+        bindings->SetColumnWidth(3, statusCol);
+        Layout::Row({{*status}, {*change, changeWidth}, {*unbind, unbindWidth}, {*copy, copyWidth}}, 6)
+                .Apply({0, height - 30, width, 30});
+        cancel->SetBounds(width - cancelWidth, height - 30, cancelWidth, 30);
         change->SetVisible(capturing.empty()); unbind->SetVisible(capturing.empty());
         copy->SetVisible(capturing.empty());
     }
@@ -223,13 +299,18 @@ namespace ForgottenMelody {
             explicit KeyBindWindow(std::string key) : instance(std::move(key)) {}
             bool create(HWND parent) {
                 Frame frame; frame.width = 940; frame.height = 680; frame.bottom = 625; frame.listWidth = 0;
-                if (!createFrame(parent, L"按键绑定", L"", {{L"按键绑定", FIRST_CONTROL}}, frame)) return false;
+                frame.done = I18n::trw("common.close_action");
+                std::wstring title = I18n::trw("system.features.section_keys");
+                if (!createFrame(parent, title, L"", {{title, FIRST_CONTROL}}, frame)) return false;
                 auto& panel = *FindControl(FIRST_CONTROL);
                 editor = &panel.Add<KeyBindPanel>();
                 editor->SetBounds(15, 12, panel.GetWidth() - 30, panel.GetHeight() - 24);
                 showSection(0); startRefreshing(); return true;
             }
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+            }
             void refresh() override {
                 const auto* entry = Instances::find(instance);
                 if (!entry) { CloseWindow(); return; }
@@ -242,6 +323,13 @@ namespace ForgottenMelody {
                 return SectionedForm::HandleMessage(msg, wp, lp);
             }
         private:
+            void applyLanguage() {
+                std::wstring title = I18n::trw("system.features.section_keys");
+                const auto* entry = Instances::find(instance);
+                retranslateFrame(title, entry ? Platform::widen(entry->info.id) : L"", {{title, L""}},
+                                 I18n::trw("common.close_action"));
+                if (editor) editor->applyLanguage();
+            }
             std::string instance;
             KeyBindPanel* editor = nullptr;
         };

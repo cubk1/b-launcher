@@ -1,6 +1,7 @@
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/Label.h"
 #include "ui/exui/Window.h"
+#include <core/base/i18n.hpp>
 #include <commctrl.h>
 #include <windowsx.h>
 #include <climits>
@@ -213,7 +214,8 @@ namespace exui {
         RectF measured;
         const auto state = g.Save();
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        g.MeasureString(L"中", 1, font.get(), PointF(0, 0), &format, &measured);
+        static constexpr wchar_t kCjkSample[2] = {L'\u4E2D', L'\0'};
+        g.MeasureString(kCjkSample, 1, font.get(), PointF(0, 0), &format, &measured);
         g.Restore(state);
         return float(int(measured.Height));
     }
@@ -792,14 +794,14 @@ namespace exui {
         const bool selection = m_buffer.HasSelection();
         const auto clip = ReadClipboardText();
         const MenuItem separator{0, L"", true, false, true};
-        m_menu.SetItems({{UndoCommand, L"撤销(&U)", CanEdit() && m_buffer.CanUndo()},
+        m_menu.SetItems({{UndoCommand, I18n::trw("ui.exui.edit.undo"), CanEdit() && m_buffer.CanUndo()},
                          separator,
-                         {CutCommand, L"剪切(&T)", CanEdit() && selection && !m_passwordMode},
-                         {CopyCommand, L"复制(&C)", selection && !m_passwordMode},
-                         {PasteCommand, L"粘贴(&P)", CanEdit() && clip && !clip->empty()},
-                         {DeleteCommand, L"删除(&D)", CanEdit() && selection},
+                         {CutCommand, I18n::trw("ui.exui.edit.cut"), CanEdit() && selection && !m_passwordMode},
+                         {CopyCommand, I18n::trw("ui.exui.edit.copy"), selection && !m_passwordMode},
+                         {PasteCommand, I18n::trw("ui.exui.edit.paste"), CanEdit() && clip && !clip->empty()},
+                         {DeleteCommand, I18n::trw("ui.exui.edit.delete"), CanEdit() && selection},
                          separator,
-                         {SelectAllCommand, L"全选(&A)", !m_caption.empty()}});
+                         {SelectAllCommand, I18n::trw("ui.exui.edit.select_all"), !m_caption.empty()}});
         Focus();
         return m_menu.Show(Hwnd(), p);
     }

@@ -45,6 +45,7 @@ namespace ForgottenMelody {
         LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override;
         void OnAction(uint32_t id) override;
         void OnSelection(uint32_t id, int index) override;
+        void OnLanguageChanged() override;
 
     private:
         // The keys of the instance list, in its order, and whether it says the instances are still being read.
@@ -64,7 +65,10 @@ namespace ForgottenMelody {
         std::optional<std::pair<std::filesystem::path, b_launcher_base::modpack::pack_manifest>> droppedPack;
 
         std::shared_ptr<const Crashes::Report> crash;
+        bool layoutDirty = true;
+        bool launchFontDirty = true;
 
+        void applyLanguage();
         void showFailures();
         void presentCrash();
         void refreshNotice();

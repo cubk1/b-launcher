@@ -1,6 +1,7 @@
 #include "ui/exui/widgets/KeyBoard.h"
 #include "app/launch/KeyboardLayout.h"
 #include "ui/exui/widgets/Label.h"
+#include <core/base/i18n.hpp>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -10,8 +11,13 @@ namespace exui {
         struct Cap {
             const char* name;
             std::wstring label;
+            I18n::key_id labelKey;
             float x, y, w, h;
         };
+
+        std::wstring capLabel(const Cap& cap) {
+            return cap.labelKey ? I18n::trw(cap.labelKey) : cap.label;
+        }
 
         std::wstring widenUtf8(const char* text) {
             if (text == nullptr || *text == '\0') return {};
@@ -28,7 +34,7 @@ namespace exui {
                 const auto& layout = KeyboardLayout::keys();
                 out.reserve(layout.size());
                 for (const KeyboardLayout::Cap& cap : layout) {
-                    out.push_back(Cap{cap.name, widenUtf8(cap.compactLabel()), cap.x, cap.y, cap.w, cap.h});
+                    out.push_back(Cap{cap.name, widenUtf8(cap.compactLabel()), {}, cap.x, cap.y, cap.w, cap.h});
                 }
                 return out;
             }();
@@ -120,11 +126,11 @@ namespace exui {
 
         const std::vector<Cap>& caps(bool mouse) {
             static const std::vector<Cap> buttons = {
-                    {"key.mouse.left", L"左键", 1, 0, 2, 2.5f},
-                    {"key.mouse.right", L"右键", 3.5f, 0, 2, 2.5f},
-                    {"key.mouse.middle", L"中键", 2.7f, 0.5f, 1.1f, 1.4f},
-                    {"key.mouse.4", L"侧键 4", 0, 2.8f, 1.6f, 1},
-                    {"key.mouse.5", L"侧键 5", 0, 4, 1.6f, 1},
+                    {"key.mouse.left", {}, I18n::key("ui.settings.keys.mouse_left_short"), 1, 0, 2, 2.5f},
+                    {"key.mouse.right", {}, I18n::key("ui.settings.keys.mouse_right_short"), 3.5f, 0, 2, 2.5f},
+                    {"key.mouse.middle", {}, I18n::key("ui.exui.keyboard.mouse_middle_short"), 2.7f, 0.5f, 1.1f, 1.4f},
+                    {"key.mouse.4", {}, I18n::key("ui.exui.keyboard.mouse_4_short"), 0, 2.8f, 1.6f, 1},
+                    {"key.mouse.5", {}, I18n::key("ui.exui.keyboard.mouse_5_short"), 0, 4, 1.6f, 1},
             };
             return mouse ? buttons : keyboard();
         }
@@ -194,7 +200,7 @@ namespace exui {
         format.SetTrimming(StringTrimmingEllipsisCharacter);
         const auto& keys = caps(mouse);
         if (mouse) {
-            auto body = bounds(*this, {"", L"", 1, 0, 4.5f, 6}, true);
+            auto body = bounds(*this, {"", L"", {}, 1, 0, 4.5f, 6}, true);
             FillRoundedRect(g, body, 25, 0xA0DFEAF0);
             DrawRoundedRect(g, body, 25, 0x70005070);
         }
@@ -210,7 +216,8 @@ namespace exui {
             if (hover || pressed == (int) i) FillRoundedRect(g, box, 3, pressed == (int) i ? 0x500078BA : 0x70FFFFFF);
             DrawRoundedRect(g, box, 3, chosen ? 0xFF0078B0 : hover ? 0xC00078B0 : 0x70003048);
             SolidBrush ink(Color(0xE6203542));
-            g.DrawString(key.label.c_str(), -1, font.get(), box, &format, &ink);
+            const std::wstring label = capLabel(key);
+            g.DrawString(label.c_str(), -1, font.get(), box, &format, &ink);
             if (count != 0) {
                 SolidBrush dot(Color(count < 0 ? 0xFFB52C28 : 0xFF1680AA));
                 g.FillEllipse(&dot, box.GetRight() - 5, box.GetBottom() - 5, 2.5f, 2.5f);
@@ -228,7 +235,7 @@ namespace exui {
         int key = Hit(x, y);
         if (hovered != key) {
             hovered = key;
-            SetTooltipText(key >= 0 ? caps(mouse)[key].label : std::wstring());
+            SetTooltipText(key >= 0 ? capLabel(caps(mouse)[key]) : std::wstring());
             Invalidate();
         }
         return true;
