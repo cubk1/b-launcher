@@ -394,6 +394,7 @@ namespace Customization {
             return true;
         }
 
+#if !defined(__APPLE__)
         bool copyBytes(std::ifstream& in, std::ofstream& out, std::uint64_t count, blb::sha256* sum) {
             std::string buffer(1 << 20, '\0');
             while (count > 0) {
@@ -413,6 +414,7 @@ namespace Customization {
             }
             return true;
         }
+#endif
 
 #if defined(_WIN32)
         bool upxPacked(const std::filesystem::path& exe) {
