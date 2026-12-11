@@ -17,7 +17,8 @@ namespace exui {
             return ToArgb(0, static_cast<uint8_t>(color >> 24));
         }
         std::unique_ptr<Font> MakeFont(const Widget& widget, int style) {
-            FontFamily requested(widget.GetFontFamily().c_str());
+            const std::wstring name(ResolveFontFamily(widget.GetFontFamily()));
+            FontFamily requested(name.c_str());
             FontFamily fallback(DefaultFontFamily().c_str());
             auto font = std::make_unique<Font>(requested.GetLastStatus() == Ok ? &requested : &fallback,
                                                widget.GetFontSize(), style, UnitPixel);

@@ -286,7 +286,7 @@ namespace KeyBindEditor {
 
         std::string keyTitle(const std::string& key) {
             std::string label = KeyBinds::keyLabel(key);
-            return label.rfind("鼠标", 0) == 0 ? label : label + " 键";
+            return key.rfind("key.mouse.", 0) == 0 ? label : label + " 键";
         }
 
         using Index = std::unordered_map<std::string, std::vector<const KeyBinds::Binding*>>;

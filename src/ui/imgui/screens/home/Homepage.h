@@ -12,9 +12,13 @@ namespace Homepage {
     constexpr int SOURCE_ANNOUNCEMENT = 4;
 
     int source();
-    std::vector<std::string> choices();
+    std::vector<std::string> optionIds();
+    std::string currentOptionId();
+    std::string optionLabel(const std::string& optionId);
+    std::string presetOptionFor(const std::string& storedPreset);
+    std::string storedPresetFor(const std::string& optionId);
+    void chooseOption(const std::string& optionId);
     std::string choice();
-    void choose(const std::string& name);
     std::string url();
     void setUrl(const std::string& value);
     std::string file();

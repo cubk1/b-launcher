@@ -4,6 +4,7 @@
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
 
+#include <CoreFoundation/CoreFoundation.h>
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
@@ -104,5 +105,24 @@ namespace Platform {
         }
         mach_port_deallocate(mach_task_self(), host);
         return out;
+    }
+
+    std::string systemLocale() {
+        CFArrayRef languages = CFLocaleCopyPreferredLanguages();
+        if (languages == nullptr) {
+            return {};
+        }
+        std::string result;
+        if (CFArrayGetCount(languages) > 0) {
+            CFStringRef first = (CFStringRef) CFArrayGetValueAtIndex(languages, 0);
+            if (first != nullptr) {
+                char buffer[128] = {};
+                if (CFStringGetCString(first, buffer, sizeof(buffer), kCFStringEncodingUTF8)) {
+                    result = buffer;
+                }
+            }
+        }
+        CFRelease(languages);
+        return result;
     }
 }

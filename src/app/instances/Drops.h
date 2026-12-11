@@ -31,9 +31,16 @@ namespace Drops {
     void dropped(std::vector<std::filesystem::path> files, int x, int y);
     void droppedText(const std::string& text);
     void hover(bool inside, int x, int y);
-    // Whether files are dragged over the window, and what dropping them would do; it starts with 松开 when they can
-    // be taken.
+    enum class PromiseKind { Rejected, Ready, Login };
+
+    struct Promise {
+        PromiseKind kind = PromiseKind::Rejected;
+        std::string text;
+    };
+
+    // Whether files are dragged over the window, and what dropping them would do.
     bool hovering();
+    Promise promiseInfo();
     std::string promise();
     bool point(int& x, int& y);
     int modCount();

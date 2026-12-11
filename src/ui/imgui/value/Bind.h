@@ -2,6 +2,8 @@
 
 #include "Values.h"
 
+#include <core/base/i18n.hpp>
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -24,6 +26,7 @@ public:
     std::function<std::string()> getter;
     std::function<void(const std::string&)> setter;
     std::function<std::vector<std::string>()> source;
+    std::function<std::string(const std::string&)> labeler;
     std::unordered_map<std::string, std::string> icons;
     std::unordered_map<std::string, uint32_t> images;
     std::unordered_map<std::string, float> imageRadii;
@@ -68,15 +71,32 @@ public:
                     return labels;
                 });
     }
+
+    // Like mapped(), but each pair stores an i18n key resolved dynamically on every frame.
+    template <class Value>
+    static std::shared_ptr<ModeBinding> mappedTranslated(const std::string& owner, std::function<Value()> read,
+                                                         std::function<void(Value)> write,
+                                                         std::vector<std::pair<Value, std::string>> options,
+                                                         std::string fallbackKey = {}) {
+        auto binding = mapped<Value>(owner, std::move(read), std::move(write), std::move(options),
+                                     std::move(fallbackKey));
+        binding->labelWith([](const std::string& key) {
+            return key.empty() ? std::string() : std::string(I18n::tr(key));
+        });
+        return binding;
+    }
+
     std::vector<std::string> options() override;
     bool selected(const std::string& option) override;
     void choose(const std::string& option) override;
     std::string label() override;
+    std::string optionLabel(const std::string& option) override;
     std::string optionIcon(const std::string& option) override;
     uint32_t optionImage(const std::string& option) override;
     float optionImageRadius(const std::string& option) override;
     bool anchorGlyphs() override;
 
+    ModeBinding& labelWith(std::function<std::string(const std::string&)> fn);
     ModeBinding& icon(const std::string& option, int codepoint);
     ModeBinding& image(const std::string& option, uint32_t texture, float radius = 0.0f);
     ModeBinding& anchorIcons();
@@ -90,6 +110,7 @@ public:
     double high;
     double increment;
     std::string unit;
+    bool translateUnit;
 
     NumberBinding(const std::string& owner, std::function<double()> getter, std::function<void(double)> setter,
                   double low, double high, double increment, const std::string& unit);
@@ -99,6 +120,8 @@ public:
     std::string suffix() override;
     double get() override;
     void set(double value) override;
+
+    NumberBinding& unitKey(const std::string& key);
 };
 
 class ColorBinding final : public ColorValue {
@@ -122,6 +145,7 @@ public:
     std::function<std::string()> getter;
     std::function<void(const std::string&)> setter;
     std::string placeholder;
+    bool translatePlaceholder;
     int limit;
     bool masked;
 
@@ -132,4 +156,6 @@ public:
     std::string hint() override;
     int maxLength() override;
     bool secret() override;
+
+    TextBinding& hintKey(const std::string& key);
 };

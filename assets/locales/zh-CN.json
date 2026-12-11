@@ -1,0 +1,19 @@
+{
+  "common.close": "关闭",
+  "common.list_separator": "、",
+  "common.none": "无",
+  "common.paren_note": "{0}（{1}）",
+  "common.paren_suffix": "（{0}）",
+  "common.select": "请选择",
+  "language.auto": "跟随系统",
+  "language.en_US": "English",
+  "language.zh_CN": "简体中文",
+  "language.zh_HK": "繁體中文",
+  "log_window.title_format": "游戏日志 - {0}",
+  "menu.confirm_action": "确认{0}",
+  "settings.look.language": "界面语言",
+  "settings.look.language_keywords": "language locale 语言 简体 繁体 英文 english",
+  "tray.open_main": "打开主窗口",
+  "tray.quit": "退出",
+  "tray.show_panel": "显示面板"
+}

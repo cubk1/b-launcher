@@ -25,6 +25,7 @@ namespace LogWindow {
     void init(ShellWindow* main);
     void setIcons(void* large, void* compact);
     void setTitle(const std::wstring& title);
+    void refreshLanguage();
     void open();
     void close();
     bool isOpen();

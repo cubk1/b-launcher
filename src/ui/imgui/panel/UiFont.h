@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -60,6 +61,7 @@ namespace UiFont {
     };
 
     int roleFamily(int role);
+    void setLocale(std::string_view locale);
     void request(const FontSet& set);
     bool applyPending();
     unsigned generation();

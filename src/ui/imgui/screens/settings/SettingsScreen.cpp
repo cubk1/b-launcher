@@ -8,6 +8,7 @@
 #include "app/launch/GameOptions.h"
 #include "app/system/Features.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include "ui/imgui/overlay/UiOverlays.h"
@@ -215,7 +216,23 @@ namespace SettingsScreen {
             int section;
             const char* label;
             const char* keywords;
+            const char* labelKey = nullptr;
+            const char* keywordsKey = nullptr;
         };
+
+        std::string entryLabel(const Entry& entry) {
+            if (entry.labelKey != nullptr) {
+                return std::string(I18n::tr(entry.labelKey));
+            }
+            return entry.label != nullptr ? std::string(entry.label) : std::string();
+        }
+
+        std::string entryKeywords(const Entry& entry) {
+            if (entry.keywordsKey != nullptr) {
+                return std::string(I18n::tr(entry.keywordsKey));
+            }
+            return entry.keywords != nullptr ? std::string(entry.keywords) : std::string();
+        }
 
         const Entry ENTRIES[] = {
                 {SECTION_LAUNCH, "默认游戏语言", "语言 中文 英文"},
@@ -248,6 +265,8 @@ namespace SettingsScreen {
 #if defined(_WIN32)
                 {SECTION_FOLDERS, "搜索硬盘上的 .minecraft", "扫描 游戏目录"},
 #endif
+                {SECTION_LOOK, nullptr, nullptr, I18n::trKey("settings.look.language").data(),
+                 I18n::trKey("settings.look.language_keywords").data()},
                 {SECTION_LOOK, "主题色", "强调色 颜色 主色"},
                 {SECTION_LOOK, "界面缩放", "缩放 大小"},
                 {SECTION_LOOK, "模组名称", "中文名 原名"},
@@ -301,20 +320,22 @@ namespace SettingsScreen {
 
         std::unordered_map<int, std::vector<std::string>> collectedLabels;
         bool labelsCollected = false;
+        uint64_t collectedLocaleGeneration = ~0ull;
 
-        const char* keywordsOf(int section, const std::string& label) {
+        std::string keywordsOf(int section, const std::string& label) {
             for (const Entry& entry : ENTRIES) {
-                if (entry.section == section && entry.label != nullptr && label == entry.label) {
-                    return entry.keywords;
+                if (entry.section == section && (entry.label != nullptr || entry.labelKey != nullptr) &&
+                    label == entryLabel(entry)) {
+                    return entryKeywords(entry);
                 }
             }
-            return nullptr;
+            return {};
         }
 
         std::vector<std::string> labelsOf(int section) {
             std::vector<std::string> labels;
             auto add = [&](const std::string& label) {
-                if (std::find(labels.begin(), labels.end(), label) == labels.end()) {
+                if (!label.empty() && std::find(labels.begin(), labels.end(), label) == labels.end()) {
                     labels.push_back(label);
                 }
             };
@@ -324,8 +345,8 @@ namespace SettingsScreen {
                 }
             }
             for (const Entry& entry : ENTRIES) {
-                if (entry.section == section && entry.label != nullptr) {
-                    add(entry.label);
+                if (entry.section == section && (entry.label != nullptr || entry.labelKey != nullptr)) {
+                    add(entryLabel(entry));
                 }
             }
             if (section == SECTION_OPTIONS) {
@@ -337,7 +358,7 @@ namespace SettingsScreen {
         }
 
         std::vector<Hit> hitsFor(const std::string& query) {
-            auto matches = [&](const char* text) { return text != nullptr && blb::icontains(text, query); };
+            auto matches = [&](std::string_view text) { return !text.empty() && blb::icontains(text, query); };
             std::vector<Hit> hits;
             for (const Tab& tab : TABS) {
                 if (!tabShown(tab.section)) {
@@ -346,13 +367,14 @@ namespace SettingsScreen {
                 bool whole = matches(tab.label) || (tab.group != GROUP_NONE && matches(GROUPS[tab.group].label));
                 for (const Entry& entry : ENTRIES) {
                     whole = whole ||
-                            (entry.section == tab.section && entry.label == nullptr && matches(entry.keywords));
+                            (entry.section == tab.section && entry.label == nullptr && entry.labelKey == nullptr &&
+                             matches(entryKeywords(entry)));
                 }
                 if (whole) {
                     hits.push_back({&tab, tab.label, false});
                 }
                 for (const std::string& label : labelsOf(tab.section)) {
-                    if (matches(label.c_str()) || matches(keywordsOf(tab.section, label))) {
+                    if (matches(label) || matches(keywordsOf(tab.section, label))) {
                         hits.push_back({&tab, label, true});
                     }
                 }
@@ -548,6 +570,12 @@ namespace SettingsScreen {
         sections.go(SECTION_TOOLS);
     }
 
+    void invalidateLabels() {
+        collectedLabels.clear();
+        labelsCollected = false;
+        collectedLocaleGeneration = ~0ull;
+    }
+
     void reset() {
         if (NewUi::textEditing == SEARCH_OWNER) {
             NewUi::cancelTextEdit();
@@ -578,9 +606,11 @@ namespace SettingsScreen {
             labelsCollected = false;
             drawSection(sections.page, covered);
         } else {
-            if (!labelsCollected && !NewUi::popupOpen) {
+            uint64_t localeGen = I18n::generation();
+            if ((!labelsCollected || collectedLocaleGeneration != localeGen) && !NewUi::popupOpen) {
                 collectLabels();
                 labelsCollected = true;
+                collectedLocaleGeneration = localeGen;
             }
             resultsView(query, covered);
         }

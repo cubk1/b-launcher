@@ -2,6 +2,8 @@
 #include "UiGzip.h"
 #include "../theme/ThemeStyle.h"
 
+#include <core/base/strings.hpp>
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -134,7 +136,7 @@ namespace UiSound {
 
         bool has(const std::string& label, std::initializer_list<const char*> words) {
             for (const char* word : words) {
-                if (label.find(word) != std::string::npos) {
+                if (b_launcher_base::icontains(label, word)) {
                     return true;
                 }
             }
@@ -225,10 +227,15 @@ namespace UiSound {
     }
 
     Kind forLabel(const std::string& label) {
-        if (has(label, {"取消", "删除", "关闭", "清除", "清空", "移除", "退出", "结束", "停止"})) {
+        if (has(label, {"取消", "删除", "刪除", "关闭", "關閉", "清除", "清空", "移除", "退出", "结束", "結束",
+                        "停止", "cancel", "delete", "close", "clear", "remove", "quit", "exit", "stop", "discard",
+                        "leave"})) {
             return RELEASE;
         }
-        if (has(label, {"添加", "保存", "创建", "新建", "安装", "导入", "发送", "提交", "登录", "下载", "启动"})) {
+        if (has(label, {"添加", "新增", "保存", "儲存", "创建", "建立", "新建", "安装", "安裝", "导入", "匯入",
+                        "发送", "傳送", "提交", "登录", "登入", "下载", "下載", "启动", "啟動", "add", "save",
+                        "create", "install", "import", "send", "submit", "sign in", "login", "download", "launch",
+                        "play", "apply"})) {
             return PULSE;
         }
         return PRESS;

@@ -2,6 +2,7 @@
 #include "ui/exui/Graphics.h"
 #include "ui/exui/Skins.h"
 #include <string>
+#include <string_view>
 
 namespace exui {
 
@@ -10,10 +11,16 @@ namespace exui {
     bool Initialize(const wchar_t* appIcon = nullptr);
     // Destroy all windows and surfaces first.
     void Shutdown();
+    // Switches EXUI's default and display font families for the active locale.
+    void SetLocale(std::string_view locale);
 
     HICON AppIcon(int size);
-    // 宋体, or the caption font where 宋体 is missing.
+    // Active locale's body font (宋体 for zh-CN, Microsoft JhengHei UI for zh-HK, Segoe UI for en-US).
     const std::wstring& DefaultFontFamily();
+    // Active locale's display/heading font (微软雅黑 for zh-CN, Microsoft JhengHei UI for zh-HK, Segoe UI for en-US).
+    const std::wstring& DisplayFontFamily();
+    // Maps legacy hardcoded Chinese font names (宋体 / 微软雅黑) or empty names to the active locale font.
+    std::wstring_view ResolveFontFamily(std::wstring_view requested);
     const Gdiplus::Font* DefaultFont();
     // Decoded once per Initialize.
     Gdiplus::Bitmap* SkinBitmap(Skin skin);

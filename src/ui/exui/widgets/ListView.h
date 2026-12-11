@@ -21,6 +21,7 @@ namespace exui {
         ListView(int x, int y, int width, int height);
         ~ListView() override;
         void InsertColumn(std::wstring title, int width);
+        void SetColumnTitle(int column, std::wstring title);
         void SetColumnWidth(int column, int width);
         int InsertRow(const std::vector<std::wstring>& cellTexts = {});
         void SetCellText(int rowIndex, int colIndex, std::wstring text);

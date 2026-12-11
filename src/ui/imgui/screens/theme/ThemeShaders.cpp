@@ -217,16 +217,22 @@ namespace ThemeShaders {
             state.gpuMs = info.gpuMs;
             state.halfRes = entry.halfRes;
             if (entry.missing) {
+                state.kind = StatusKind::Missing;
                 state.status = "找不到文件";
             } else if (info.failed) {
+                state.kind = StatusKind::CompileFailed;
                 state.status = "编译失败";
             } else if (entry.slow) {
+                state.kind = StatusKind::TooSlow;
                 state.status = "太慢，已停用";
             } else if (blocked()) {
+                state.kind = StatusKind::Paused;
                 state.status = "已暂停";
             } else if (entry.halfRes) {
+                state.kind = StatusKind::HalfRes;
                 state.status = "半分辨率";
             } else {
+                state.kind = StatusKind::Normal;
                 state.status = "正常";
             }
             out.push_back(std::move(state));
@@ -237,7 +243,8 @@ namespace ThemeShaders {
     std::vector<std::string> problems() {
         std::vector<std::string> out;
         for (const LayerState& state : states()) {
-            if (state.status == "找不到文件" || state.status == "编译失败" || state.status == "太慢，已停用") {
+            if (state.kind == StatusKind::Missing || state.kind == StatusKind::CompileFailed ||
+                state.kind == StatusKind::TooSlow) {
                 std::string line = state.source + "：" + state.status;
                 if (!state.log.empty()) {
                     std::string first = state.log.substr(0, state.log.find('\n'));

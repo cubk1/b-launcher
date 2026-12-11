@@ -8,8 +8,11 @@
 
 namespace ThemeShaders {
 
+    enum class StatusKind { Normal, HalfRes, Paused, Missing, CompileFailed, TooSlow };
+
     struct LayerState {
         std::string source;
+        StatusKind kind = StatusKind::Normal;
         std::string status;
         std::string log;
         float gpuMs = 0.0f;

@@ -1,4 +1,6 @@
 #include "app/launch/KeyBinds.h"
+
+#include <core/base/i18n.hpp>
 #include "app/instances/Instances.h"
 #include "app/launch/GameOptions.h"
 #include "app/system/AsyncTasks.h"
@@ -150,54 +152,67 @@ namespace KeyBinds {
                 {"key.mouse.8", -93, "鼠标侧键 8"},
         };
 
+        enum class VanillaCategory { Movement = 0, Gameplay, Inventory, Creative, Multiplayer, Misc, Count };
+
+        const char* categoryLabel(VanillaCategory category) {
+            switch (category) {
+                case VanillaCategory::Movement: return "移动";
+                case VanillaCategory::Gameplay: return "游戏内容";
+                case VanillaCategory::Inventory: return "物品栏";
+                case VanillaCategory::Creative: return "创造模式";
+                case VanillaCategory::Multiplayer: return "多人游戏";
+                case VanillaCategory::Misc: return "杂项";
+                case VanillaCategory::Count: break;
+            }
+            return "杂项";
+        }
+
         struct Vanilla {
             const char* id;
             const char* name;
-            const char* category;
+            VanillaCategory category;
         };
 
-        const char* const CATEGORIES[] = {"移动", "游戏内容", "物品栏", "创造模式", "多人游戏", "杂项"};
-
         const Vanilla VANILLA[] = {
-                {"key.forward", "向前移动", "移动"},
-                {"key.left", "向左移动", "移动"},
-                {"key.back", "向后移动", "移动"},
-                {"key.right", "向右移动", "移动"},
-                {"key.jump", "跳跃", "移动"},
-                {"key.sneak", "潜行", "移动"},
-                {"key.sprint", "疾跑", "移动"},
-                {"key.attack", "攻击/摧毁", "游戏内容"},
-                {"key.use", "使用物品/放置方块", "游戏内容"},
-                {"key.pickItem", "选取方块", "游戏内容"},
-                {"key.drop", "丢弃所选物品", "物品栏"},
-                {"key.inventory", "开启/关闭物品栏", "物品栏"},
-                {"key.swapOffhand", "与副手交换物品", "物品栏"},
-                {"key.hotbar.1", "快捷栏 1", "物品栏"},
-                {"key.hotbar.2", "快捷栏 2", "物品栏"},
-                {"key.hotbar.3", "快捷栏 3", "物品栏"},
-                {"key.hotbar.4", "快捷栏 4", "物品栏"},
-                {"key.hotbar.5", "快捷栏 5", "物品栏"},
-                {"key.hotbar.6", "快捷栏 6", "物品栏"},
-                {"key.hotbar.7", "快捷栏 7", "物品栏"},
-                {"key.hotbar.8", "快捷栏 8", "物品栏"},
-                {"key.hotbar.9", "快捷栏 9", "物品栏"},
-                {"key.saveToolbarActivator", "保存快捷栏", "创造模式"},
-                {"key.loadToolbarActivator", "加载快捷栏", "创造模式"},
-                {"key.chat", "打开聊天栏", "多人游戏"},
-                {"key.playerlist", "显示玩家列表", "多人游戏"},
-                {"key.command", "输入命令", "多人游戏"},
-                {"key.socialInteractions", "社交屏幕", "多人游戏"},
-                {"key.screenshot", "截图", "杂项"},
-                {"key.togglePerspective", "切换视角", "杂项"},
-                {"key.smoothCamera", "切换电影视角", "杂项"},
-                {"key.fullscreen", "切换全屏", "杂项"},
-                {"key.spectatorOutlines", "高亮玩家（旁观者）", "杂项"},
-                {"key.advancements", "进度", "杂项"},
-                {"key.streamStartStop", "开始/停止直播", "杂项"},
-                {"key.streamPauseUnpause", "暂停/继续直播", "杂项"},
-                {"key.streamCommercials", "显示直播广告", "杂项"},
-                {"key.streamToggleMic", "开关麦克风", "杂项"},
-                {"key.quickActions", "快捷操作", "杂项"},
+                {"key.forward", "向前移动", VanillaCategory::Movement},
+                {"key.left", "向左移动", VanillaCategory::Movement},
+                {"key.back", "向后移动", VanillaCategory::Movement},
+                {"key.right", "向右移动", VanillaCategory::Movement},
+                {"key.jump", "跳跃", VanillaCategory::Movement},
+                {"key.sneak", "潜行", VanillaCategory::Movement},
+                {"key.sprint", "疾跑", VanillaCategory::Movement},
+                {"key.attack", "攻击/摧毁", VanillaCategory::Gameplay},
+                {"key.use", "使用物品/放置方块", VanillaCategory::Gameplay},
+                {"key.pickItem", "选取方块", VanillaCategory::Gameplay},
+                {"key.drop", "丢弃所选物品", VanillaCategory::Inventory},
+                {"key.inventory", "开启/关闭物品栏", VanillaCategory::Inventory},
+                {"key.swapOffhand", "与副手交换物品", VanillaCategory::Inventory},
+                {"key.hotbar.1", "快捷栏 1", VanillaCategory::Inventory},
+                {"key.hotbar.2", "快捷栏 2", VanillaCategory::Inventory},
+                {"key.hotbar.3", "快捷栏 3", VanillaCategory::Inventory},
+                {"key.hotbar.4", "快捷栏 4", VanillaCategory::Inventory},
+                {"key.hotbar.5", "快捷栏 5", VanillaCategory::Inventory},
+                {"key.hotbar.6", "快捷栏 6", VanillaCategory::Inventory},
+                {"key.hotbar.7", "快捷栏 7", VanillaCategory::Inventory},
+                {"key.hotbar.8", "快捷栏 8", VanillaCategory::Inventory},
+                {"key.hotbar.9", "快捷栏 9", VanillaCategory::Inventory},
+                {"key.saveToolbarActivator", "保存快捷栏", VanillaCategory::Creative},
+                {"key.loadToolbarActivator", "加载快捷栏", VanillaCategory::Creative},
+                {"key.chat", "打开聊天栏", VanillaCategory::Multiplayer},
+                {"key.playerlist", "显示玩家列表", VanillaCategory::Multiplayer},
+                {"key.command", "输入命令", VanillaCategory::Multiplayer},
+                {"key.socialInteractions", "社交屏幕", VanillaCategory::Multiplayer},
+                {"key.screenshot", "截图", VanillaCategory::Misc},
+                {"key.togglePerspective", "切换视角", VanillaCategory::Misc},
+                {"key.smoothCamera", "切换电影视角", VanillaCategory::Misc},
+                {"key.fullscreen", "切换全屏", VanillaCategory::Misc},
+                {"key.spectatorOutlines", "高亮玩家（旁观者）", VanillaCategory::Misc},
+                {"key.advancements", "进度", VanillaCategory::Misc},
+                {"key.streamStartStop", "开始/停止直播", VanillaCategory::Misc},
+                {"key.streamPauseUnpause", "暂停/继续直播", VanillaCategory::Misc},
+                {"key.streamCommercials", "显示直播广告", VanillaCategory::Misc},
+                {"key.streamToggleMic", "开关麦克风", VanillaCategory::Misc},
+                {"key.quickActions", "快捷操作", VanillaCategory::Misc},
         };
 
         struct Names {
@@ -213,6 +228,7 @@ namespace KeyBinds {
             bool built = false;
             unsigned revision = 0;
             unsigned names = 0;
+            uint64_t localeGeneration = ~0ull;
             Table table;
         };
 
@@ -404,16 +420,20 @@ namespace KeyBinds {
         }
 
         void loadNames(const std::filesystem::path& folderKey, const std::filesystem::path& folder,
-                       const std::set<std::string>& wanted, const std::string& signature) {
+                       const std::set<std::string>& wanted, const std::string& signature, std::string locale) {
             Names& names = folders[folderKey];
             names.loading = true;
             names.asked = signature;
             tasks.run(
-                    [folderKey, folder, wanted](blb::cancellation_token token) -> Continuation {
-                        std::unordered_map<std::string, std::string> chinese;
+                    [folderKey, folder, wanted, locale = std::move(locale)](blb::cancellation_token token) -> Continuation {
+                        std::unordered_map<std::string, std::string> zhHk;
+                        std::unordered_map<std::string, std::string> zhTw;
+                        std::unordered_map<std::string, std::string> zhCn;
                         std::unordered_map<std::string, std::string> english;
                         std::unordered_map<std::string, std::string> mods;
                         std::unordered_map<std::string, std::shared_ptr<const Pixels>> icons;
+                        const bool wantHk = locale == "zh-HK";
+                        const bool wantCn = locale == "zh-CN" || wantHk;
                         std::error_code error;
                         for (const auto& item : std::filesystem::directory_iterator(folder / "mods", error)) {
                             if (token.is_cancelled()) {
@@ -436,13 +456,21 @@ namespace KeyBinds {
                                     return true;
                                 }
                                 std::string file = path.substr(path.rfind('/') + 1);
-                                bool zh = file == "zh_cn.json" || file == "zh_cn.lang";
-                                bool en = file == "en_us.json" || file == "en_us.lang";
-                                if (!zh && !en) {
+                                std::unordered_map<std::string, std::string>* dest = nullptr;
+                                if (wantHk && (file == "zh_hk.json" || file == "zh_hk.lang")) {
+                                    dest = &zhHk;
+                                } else if (wantHk && (file == "zh_tw.json" || file == "zh_tw.lang")) {
+                                    dest = &zhTw;
+                                } else if (wantCn && (file == "zh_cn.json" || file == "zh_cn.lang")) {
+                                    dest = &zhCn;
+                                } else if (file == "en_us.json" || file == "en_us.lang") {
+                                    dest = &english;
+                                }
+                                if (dest == nullptr) {
                                     return true;
                                 }
                                 if (auto content = reader.read_current()) {
-                                    absorb(*content, file.ends_with(".json"), wanted, zh ? chinese : english);
+                                    absorb(*content, file.ends_with(".json"), wanted, *dest);
                                 }
                                 return true;
                             });
@@ -457,8 +485,18 @@ namespace KeyBinds {
                                 }
                             }
                         }
-                        for (auto& item : chinese) {
-                            english[item.first] = std::move(item.second);
+                        if (wantCn) {
+                            for (auto& item : zhCn) {
+                                english[item.first] = std::move(item.second);
+                            }
+                        }
+                        if (wantHk) {
+                            for (auto& item : zhTw) {
+                                english[item.first] = std::move(item.second);
+                            }
+                            for (auto& item : zhHk) {
+                                english[item.first] = std::move(item.second);
+                            }
                         }
                         return [folderKey, text = std::move(english), mods = std::move(mods),
                                 icons = std::move(icons)]() mutable {
@@ -488,22 +526,15 @@ namespace KeyBinds {
             return (int) std::size(VANILLA);
         }
 
-        int rankOf(const std::string& category) {
-            for (int i = 0; i < (int) std::size(CATEGORIES); i++) {
-                if (category == CATEGORIES[i]) {
-                    return i;
-                }
-            }
-            return (int) std::size(CATEGORIES);
-        }
-
         void describe(Binding& binding, const Names& names) {
             if (const Vanilla* vanilla = vanillaOf(binding.id)) {
                 binding.name = vanilla->name;
-                binding.category = vanilla->category;
+                binding.category = categoryLabel(vanilla->category);
+                binding.categoryRank = (int) vanilla->category;
                 binding.group = VANILLA_GROUP;
                 return;
             }
+            binding.categoryRank = (int) VanillaCategory::Count;
             auto text = names.text.find(binding.id);
             binding.name = text != names.text.end() && !text->second.empty() ? text->second : prettify(binding.id);
             std::string space = namespaceOf(binding.id);
@@ -530,20 +561,25 @@ namespace KeyBinds {
         }
         Cached& cached = tables[blb::fs::path_key(file)];
         unsigned revision = GameOptions::revision(file);
+        uint64_t localeGen = I18n::generation();
         const std::map<std::string, std::string>& values = GameOptions::all(file);
         std::filesystem::path folder = file.parent_path();
         std::filesystem::path folderKey = blb::fs::path_key(folder);
         Names& names = folders[folderKey];
-        if (cached.built && cached.revision == revision && cached.names == names.version) {
+        if (cached.built && cached.revision == revision && cached.names == names.version &&
+            cached.localeGeneration == localeGen) {
             cached.table.naming = names.loading;
             return cached.table;
         }
         cached.built = true;
         cached.revision = revision;
         cached.names = names.version;
+        cached.localeGeneration = localeGen;
         Table fresh;
         std::set<std::string> wanted;
-        std::string signature;
+        std::string locale(I18n::current_locale());
+        std::string signature = locale + "\n";
+        bool hasNonVanilla = false;
         for (const auto& [key, value] : values) {
             if (key.rfind("key_", 0) != 0) {
                 continue;
@@ -562,15 +598,14 @@ namespace KeyBinds {
                 wanted.insert("key.categories." + space);
                 wanted.insert("key.category." + space);
                 signature += binding.id + "\n";
+                hasNonVanilla = true;
             }
             fresh.bindings.push_back(std::move(binding));
         }
         fresh.exists = !values.empty();
         std::stable_sort(fresh.bindings.begin(), fresh.bindings.end(), [](const Binding& a, const Binding& b) {
-            int rankA = rankOf(a.category);
-            int rankB = rankOf(b.category);
-            if (rankA != rankB) {
-                return rankA < rankB;
+            if (a.categoryRank != b.categoryRank) {
+                return a.categoryRank < b.categoryRank;
             }
             std::string catA = blb::to_lower(a.category);
             std::string catB = blb::to_lower(b.category);
@@ -659,8 +694,8 @@ namespace KeyBinds {
             }
             return blb::to_lower(a.label) < blb::to_lower(b.label);
         });
-        if (!names.loading && !signature.empty() && signature != names.asked) {
-            loadNames(folderKey, folder, wanted, signature);
+        if (!names.loading && hasNonVanilla && signature != names.asked) {
+            loadNames(folderKey, folder, wanted, signature, locale);
         }
         fresh.naming = names.loading;
         cached.table = std::move(fresh);

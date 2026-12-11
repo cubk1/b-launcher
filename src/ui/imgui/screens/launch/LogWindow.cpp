@@ -1,4 +1,6 @@
 #include "ui/imgui/screens/launch/LogWindow.h"
+
+#include <core/base/i18n.hpp>
 #include "ui/imgui/screens/shell/Logo.h"
 #include "ui/imgui/screens/shell/Appearance.h"
 #if defined(_WIN32)
@@ -93,7 +95,10 @@ namespace LogWindow {
         uint64_t hiddenAt = 0;
         constexpr uint64_t RELEASE_AFTER = 10000;
 #endif
-        std::wstring logTitle = L"游戏日志 - " + Platform::widen(About::NAME);
+        std::wstring baseTitle = Platform::widen(About::NAME);
+        std::wstring logTitle;
+        uint64_t seenLocaleGeneration = ~0ull;
+        unsigned seenFontGeneration = 0;
         ImGuiContext* context = nullptr;
         bool created = false;
         bool shown = false;
@@ -1388,7 +1393,25 @@ namespace LogWindow {
             statusBar();
         }
 
+        void syncTitle() {
+            uint64_t gen = I18n::generation();
+            if (gen == seenLocaleGeneration && !logTitle.empty()) {
+                return;
+            }
+            seenLocaleGeneration = gen;
+            logTitle = I18n::trwf("log_window.title_format", Platform::narrow(baseTitle));
+            if (!created) {
+                return;
+            }
+#if defined(_WIN32)
+            window.setTitle(logTitle);
+#else
+            window.setTitle(Platform::narrow(logTitle));
+#endif
+        }
+
         void create() {
+            syncTitle();
             ImGuiContext* main = ImGui::GetCurrentContext();
             window.resizable = true;
             window.framed = Appearance::systemFrameRunning();
@@ -1422,6 +1445,7 @@ namespace LogWindow {
             context = ImGui::CreateContext(ImGui::GetIO().Fonts);
             ImFont* font = ImGui::GetIO().FontDefault;
             ImGui::SetCurrentContext(context);
+            seenFontGeneration = UiFont::generation();
             ImGui::GetIO().IniFilename = nullptr;
             ImGui::GetIO().FontDefault = font;
 #if defined(_WIN32)
@@ -1460,12 +1484,13 @@ namespace LogWindow {
     }
 
     void setTitle(const std::wstring& title) {
-        logTitle = L"游戏日志 - " + title;
-#if defined(_WIN32)
-        window.setTitle(logTitle);
-#else
-        window.setTitle(Platform::narrow(logTitle));
-#endif
+        baseTitle = title;
+        seenLocaleGeneration = ~0ull;
+        syncTitle();
+    }
+
+    void refreshLanguage() {
+        syncTitle();
     }
 
     void init(ShellWindow* main) {
@@ -1555,6 +1580,14 @@ namespace LogWindow {
         float savedUiScale = UiRender::uiScale;
 
         ImGui::SetCurrentContext(context);
+        syncTitle();
+        if (unsigned fontGen = UiFont::generation(); fontGen != seenFontGeneration) {
+            seenFontGeneration = fontGen;
+            if (UiFont::baseFonts[UiFont::MEDIUM] != nullptr) {
+                ImGui::GetIO().FontDefault = UiFont::baseFonts[UiFont::MEDIUM];
+            }
+            layoutColumns = 0;
+        }
 #if defined(_WIN32)
         wglMakeCurrent(window.deviceContext, window.glContext);
 #else

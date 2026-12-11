@@ -47,6 +47,8 @@ namespace exui {
         Window& operator=(const Window&) = delete;
 
         static Window* FromHandle(HWND hwnd);
+        // Retranslates and repaints every live top-level EXUI window after a locale change.
+        static void NotifyLanguageChanged();
         // corner: 0 square, 1 a bare popup surface without frame, otherwise rounded.
         bool CreateHostWindow(HWND parent, const std::wstring& title, int width, int height,
                               std::span<const uint8_t> skinBytes, COLORREF base = 0xFFFFFF, int corner = 4,
@@ -205,6 +207,7 @@ namespace exui {
         // the widgets: Background before the frame lines, Foreground after the title.
         virtual void PaintClientBackground(Gdiplus::Graphics&) {}
         virtual void PaintClientForeground(Gdiplus::Graphics&) {}
+        virtual void OnLanguageChanged() {}
         bool CanReceiveInput(const Widget* widget) const;
         // Activates the widget, then notifies the window if it remains available here.
         void ActivateWidget(Widget* widget);

@@ -263,18 +263,22 @@ namespace ForgottenMelody {
         if (names == nullptr || current < 0 || current >= (int) sections.size()) {
             return;
         }
-        const std::wstring& open = sections[current].group;
+        auto groupId = [](const Section& section) -> std::wstring {
+            return section.groupKey.empty() ? section.group : Platform::widen(section.groupKey);
+        };
+        const std::wstring open = groupId(sections[current]);
         std::vector<std::wstring> labels;
         rowSections.clear();
         rowTargets.clear();
         for (int i = 0; i < (int) sections.size(); i++) {
             const Section& section = sections[i];
-            if (!section.group.empty() && (i == 0 || sections[i - 1].group != section.group)) {
+            const std::wstring key = groupId(section);
+            if (!section.group.empty() && (i == 0 || groupId(sections[i - 1]) != key)) {
                 labels.push_back(section.group);
                 rowSections.push_back(-1);
                 rowTargets.push_back(i);
             }
-            if (!section.group.empty() && section.group != open) {
+            if (!section.group.empty() && key != open) {
                 continue;
             }
             labels.push_back(section.group.empty() ? section.name : L"    " + section.name);
@@ -303,6 +307,24 @@ namespace ForgottenMelody {
                 UpdateText(TITLE, subject.empty() ? section.name : subject + L" - " + section.name);
                 break;
             }
+        }
+    }
+
+    void SectionedForm::retranslateFrame(const std::wstring& caption, const std::wstring& title,
+                                         const std::vector<std::pair<std::wstring, std::wstring>>& sectionLabels,
+                                         const std::wstring& doneCaption) {
+        SetTitle(caption);
+        subject = title;
+        const size_t count = std::min(sections.size(), sectionLabels.size());
+        for (size_t i = 0; i < count; i++) {
+            sections[i].name = sectionLabels[i].first;
+            sections[i].group = sectionLabels[i].second;
+        }
+        UpdateText(DONE, doneCaption);
+        if (currentSection >= 0 && currentSection < (int) sections.size()) {
+            UpdateText(TITLE,
+                       subject.empty() ? sections[currentSection].name : subject + L" - " + sections[currentSection].name);
+            listSections(currentSection);
         }
     }
 
@@ -355,7 +377,10 @@ namespace ForgottenMelody {
     void SectionedForm::OnSelection(uint32_t id, int index) {
         if (id == SECTIONS && index >= 0 && index < (int) rowTargets.size()) {
             int target = rowTargets[index];
-            if (rowSections[index] < 0 && sections[target].group == sections[currentSection].group) {
+            auto groupId = [](const Section& section) -> std::wstring {
+                return section.groupKey.empty() ? section.group : Platform::widen(section.groupKey);
+            };
+            if (rowSections[index] < 0 && groupId(sections[target]) == groupId(sections[currentSection])) {
                 listSections(currentSection);
                 return;
             }

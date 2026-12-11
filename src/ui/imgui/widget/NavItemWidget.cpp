@@ -9,6 +9,8 @@
 #include "../theme/ThemeStyle.h"
 #include "../theme/ThemeHooks.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 
 NavItemWidget::NavItemWidget(const std::string& id, const std::string& glyph, const std::string& label)
@@ -86,13 +88,13 @@ void NavItemWidget::paint() {
     bool cut = shown != label;
     if (!aside.empty() && !cut) {
         float noteX = x + indent + labelX + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
-        float parens = UiFont::width("\xEF\xBC\x88\xEF\xBC\x89", UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+        float parens = UiFont::width(I18n::trf("common.paren_suffix", ""), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
         float left = x + labelW - 10 - trail - noteX - parens;
         if (left > 12.0f) {
             std::string inner = NewUi::fit(aside, left);
             cut = inner != aside;
             uint32_t dim = UiRender::mix(UiTheme::textFaint(), UiTheme::textMuted(), r);
-            UiRender::textY("\xEF\xBC\x88" + inner + "\xEF\xBC\x89", noteX, y, h, dim, UiFont::MEDIUM,
+            UiRender::textY(I18n::trf("common.paren_suffix", inner), noteX, y, h, dim, UiFont::MEDIUM,
                             UiWidgets::TEXT_BODY);
         } else {
             cut = true;
@@ -100,11 +102,11 @@ void NavItemWidget::paint() {
     }
     UiRender::alphaMul = savedAlpha;
     if (isHovered && fold > 0.5f) {
-        NewUi::tooltipText = aside.empty() ? label : label + "\xEF\xBC\x88" + aside + "\xEF\xBC\x89";
+        NewUi::tooltipText = aside.empty() ? label : I18n::trf("common.paren_note", label, aside);
         NewUi::tooltipX = x + w + 8;
         NewUi::tooltipY = y + 3;
     } else if (isHovered && cut) {
-        NewUi::tooltipText = aside.empty() ? label : label + "\xEF\xBC\x88" + aside + "\xEF\xBC\x89";
+        NewUi::tooltipText = aside.empty() ? label : I18n::trf("common.paren_note", label, aside);
         NewUi::tooltipX = x + indent + 22;
         NewUi::tooltipY = y + h + 4;
     }

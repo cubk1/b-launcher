@@ -22,11 +22,13 @@
 #include "app/system/Customization.h"
 #include "app/system/Deletion.h"
 #include "app/system/Features.h"
+#include "app/system/Language.h"
 #include "app/system/Network.h"
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include "ui/imgui/panel/NewUi.h"
@@ -144,7 +146,7 @@ namespace SettingsScreen::detail {
         }
 
         int lookCount() {
-            return Appearance::backgroundImage() ? 7 : 6;
+            return Appearance::backgroundImage() ? 8 : 7;
         }
 
         int windowCount() {
@@ -188,6 +190,20 @@ namespace SettingsScreen::detail {
         }
 
         void lookRows(float y, bool blocked) {
+            Page::label(std::string(I18n::tr("settings.look.language")), y);
+            static auto language = [] {
+                std::vector<std::pair<std::string, std::string>> opts;
+                opts.reserve(Language::OPTIONS.size());
+                for (const Language::Option& option : Language::OPTIONS) {
+                    opts.emplace_back(option.code, option.labelKey);
+                }
+                return ModeBinding::mappedTranslated<std::string>(
+                        "settings#language", Language::setting, Language::set, std::move(opts),
+                        std::string(I18n::trKey("language.auto")));
+            }();
+            select("settings#language", language, y, blocked);
+            y += Page::ROW_H;
+
             Page::label("主题色", y);
             auto accent = std::make_shared<ColorBinding>(
                     "settings#accent", [] { return Appearance::accent(); },
@@ -442,12 +458,12 @@ namespace SettingsScreen::detail {
             if (homeLocked) {
                 UiRender::alphaMul = savedAlpha * 0.45f;
             }
-            select("settings#homepage",
-                   std::make_shared<ModeBinding>(
-                           "settings#homepage", [] { return Homepage::choice(); },
-                           [](const std::string& value) { Homepage::choose(value); },
-                           [] { return Homepage::choices(); }),
-                   y, lockBlocked);
+            auto homepageBinding = std::make_shared<ModeBinding>(
+                    "settings#homepage", [] { return Homepage::currentOptionId(); },
+                    [](const std::string& value) { Homepage::chooseOption(value); },
+                    [] { return Homepage::optionIds(); });
+            homepageBinding->labelWith([](const std::string& id) { return Homepage::optionLabel(id); });
+            select("settings#homepage", homepageBinding, y, lockBlocked);
             UiRender::alphaMul = savedAlpha;
             y += Page::ROW_H;
             if (Homepage::source() == Homepage::SOURCE_NONE) {

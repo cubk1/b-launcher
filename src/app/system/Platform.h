@@ -113,6 +113,7 @@ namespace Platform {
     void raiseWindow();
     void closeWindow();
     std::string display(const std::filesystem::path& path);
+    std::string systemLocale();
 
     std::optional<std::string> loadValue(const std::string& name);
     bool storeValue(const std::string& name, const std::string& data, bool text);

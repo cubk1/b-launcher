@@ -48,6 +48,7 @@ namespace Notifications {
         std::vector<Item> items;
         long long lastUpdate = 0;
         long long serial = 0;
+        unsigned seenFontGeneration = 0;
 
         long long nowMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -154,6 +155,13 @@ namespace Notifications {
         }
 
         void renderItems(float screenW, float screenH, float inset, bool top, float topInset) {
+            unsigned fontGen = UiFont::generation();
+            if (fontGen != seenFontGeneration) {
+                seenFontGeneration = fontGen;
+                for (Item& item : items) {
+                    item.width = widthOf(item.text, item.live);
+                }
+            }
             long long now = nowMs();
             long long elapsed = lastUpdate == 0 ? 16 : std::min(100LL, now - lastUpdate);
             lastUpdate = now;

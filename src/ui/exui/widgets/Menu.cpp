@@ -194,7 +194,8 @@ namespace exui {
         }
         g.DrawImage(&background, RectF(0, 0, float(width), float(size.Height)), 0, 0, float(bgW), float(bgH),
                     UnitPixel);
-        FontFamily preferred(L"宋体");
+        const std::wstring resolvedFace(ResolveFontFamily(L"宋体"));
+        FontFamily preferred(resolvedFace.c_str());
         FontFamily fallback(DefaultFontFamily().c_str());
         const FontFamily* family = preferred.GetLastStatus() == Ok
                 ? &preferred

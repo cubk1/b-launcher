@@ -3,9 +3,11 @@
 #include "app/launch/ShortcutLaunch.h"
 #include "app/multiplayer/Multiplayer.h"
 #include "app/system/Config.h"
+#include "app/system/Language.h"
 #include "app/system/Notices.h"
 #include "app/system/Services.h"
 #include "ui/imgui/gl/UiGL.h"
+#include "ui/imgui/menu/MenuItems.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/Notifications.h"
 #include "ui/imgui/panel/UiFont.h"
@@ -13,6 +15,8 @@
 #include "ui/imgui/panel/UiSound.h"
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/screens/home/Homepage.h"
+#include "ui/imgui/screens/launch/LogWindow.h"
+#include "ui/imgui/screens/settings/SettingsScreen.h"
 #include "ui/imgui/screens/shell/Appearance.h"
 #include "ui/imgui/screens/shell/Background.h"
 #include "ui/imgui/screens/shell/Logo.h"
@@ -124,7 +128,16 @@ namespace ImGuiAppCommon {
 
     void startSubsystems(const std::string& pendingLaunch, bool headless) {
         UiGL::load();
+        UiFont::setLocale(Language::active());
         UiFont::init();
+        Language::onChange([] {
+            UiFont::setLocale(Language::active());
+            NewUi::closeAllOverlays();
+            ActionMenuItem::resetConfirmation();
+            Page::clearReveal();
+            SettingsScreen::invalidateLabels();
+            LogWindow::refreshLanguage();
+        });
         Appearance::load();
         ThemeShaders::startup();
         MainWindow::init();
@@ -161,6 +174,7 @@ namespace ImGuiAppCommon {
     }
 
     void shutdownSubsystems() {
+        Language::clearListeners();
         UiSound::shutdown();
         Homepage::shutdown();
         Background::shutdown();

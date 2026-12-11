@@ -353,4 +353,13 @@ namespace Platform {
         out.availableMb = (uint32_t) (available / 1024);
         return out;
     }
+
+    std::string systemLocale() {
+        for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"}) {
+            if (auto value = blb::environment(name); value && !value->empty()) {
+                return *value;
+            }
+        }
+        return {};
+    }
 }

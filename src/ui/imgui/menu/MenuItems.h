@@ -77,6 +77,7 @@ class ActionMenuItem final : public MenuItem, public std::enable_shared_from_thi
 public:
     std::function<void()> action;
     std::string shortcut;
+    std::string confirmId;
     std::function<bool()> enabledWhen;
     std::function<bool()> checkedWhen;
     bool danger;
@@ -99,7 +100,7 @@ public:
     std::shared_ptr<ActionMenuItem> checked(bool value);
     std::shared_ptr<ActionMenuItem> checkedIf(std::function<bool()> predicate);
     std::shared_ptr<ActionMenuItem> dangerous();
-    std::shared_ptr<ActionMenuItem> confirmFirst();
+    std::shared_ptr<ActionMenuItem> confirmFirst(std::string id = {});
     std::shared_ptr<ActionMenuItem> trailing(int codepoint);
     std::shared_ptr<ActionMenuItem> terminalIcon(int kind);
     std::shared_ptr<ActionMenuItem> image(uint32_t texture, float radius = 0.0f);

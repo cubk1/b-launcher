@@ -298,11 +298,13 @@ namespace ForgottenMelody {
                     ids.push_back(id);
                     pending.push_back({std::move(id), change.name + " " + version, change, {}});
                 }
-                for (const auto& issue : sum.issues) {
+                for (size_t issueIndex = 0; issueIndex < sum.issues.size(); issueIndex++) {
+                    const auto& issue = sum.issues[issueIndex];
                     bool error = issue.severity == ModManager::Severity::Error;
                     std::string text = (error ? "错误 - " : "警告 - ") + issue.text;
                     rows.push_back({Platform::widen(text), {}, {}});
-                    ids.push_back("issue:" + text);
+                    ids.push_back(std::string("issue:") + (error ? "err:" : "warn:") + std::to_string(issueIndex) +
+                                  ":" + issue.missingProject);
                     pending.push_back({ids.back(), text, {}, issue.missingProject});
                 }
                 if (progress.phase == ModManager::Phase::Failed) {

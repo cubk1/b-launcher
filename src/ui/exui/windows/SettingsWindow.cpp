@@ -18,6 +18,7 @@
 #include "app/system/Catalog.h"
 #include "app/system/Config.h"
 #include "app/system/CustomDownload.h"
+#include "app/system/Language.h"
 #include "app/system/Notices.h"
 #include "app/system/Network.h"
 #include "app/system/PclThemes.h"
@@ -36,6 +37,7 @@
 #include "ui/exui/windows/GameOptionsPanel.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -128,6 +130,8 @@ namespace ForgottenMelody {
             NETWORK_PAGE,
             RESET_PAGE,
             LOOK,
+            UI_LANGUAGE_LABEL,
+            UI_LANGUAGE,
             STYLE_LABEL,
             STYLE,
             STYLE_HINT,
@@ -342,6 +346,8 @@ namespace ForgottenMelody {
                         {DEBUG_LOG, ControlKind::Check, {}, L"输出调试日志"},
                         // 启动器选项
                         {LOOK, ControlKind::Group, {}, L"外观"},
+                        {UI_LANGUAGE_LABEL, ControlKind::Label, {}, L""},
+                        {UI_LANGUAGE, ControlKind::Combo, {}},
                         {STYLE_LABEL, ControlKind::Label, {}, L"界面风格"},
                         {STYLE, ControlKind::Combo, {}},
                         {STYLE_HINT, ControlKind::Label, {}},
@@ -461,7 +467,8 @@ namespace ForgottenMelody {
                     MoveInto(pages.at(PATCH)->GetContent(), {id});
                 }
                 MoveInto(pages.at(LAUNCHER)->GetContent(),
-                         {LOOK, STYLE_LABEL, STYLE, STYLE_HINT, RESTART, AVATAR_LABEL, AVATAR});
+                         {LOOK, UI_LANGUAGE_LABEL, UI_LANGUAGE, STYLE_LABEL, STYLE, STYLE_HINT, RESTART, AVATAR_LABEL,
+                          AVATAR});
                 MoveInto(pages.at(NETWORK_PAGE)->GetContent(),
                          {SOURCES_GROUP, NETWORK_GROUP, SYSTEM_PROXY, OFFLINE_LAUNCH});
                 for (const auto& source : DOWNLOAD_SOURCES) {
@@ -492,6 +499,10 @@ namespace ForgottenMelody {
             }
 
         protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+            }
+
             void refresh() override {
                 refreshGame();
                 layoutSkins();
@@ -556,6 +567,11 @@ namespace ForgottenMelody {
                     case SKIN_SOURCE:
                         if (index < (int) Patches::SKIN_SOURCES.size()) {
                             Patches::setValue("skin.source", Patches::SKIN_SOURCES[index].value);
+                        }
+                        break;
+                    case UI_LANGUAGE:
+                        if (index < (int) Language::OPTIONS.size()) {
+                            Language::set(Language::OPTIONS[index].code);
                         }
                         break;
                     case STYLE: UiStyles::set(UiStyles::all()[index].key); break;
@@ -782,6 +798,7 @@ namespace ForgottenMelody {
                         Layout::Column(
                                 {group(LOOK,
                                        {
+                                               setting(UI_LANGUAGE_LABEL, {field(UI_LANGUAGE, 200, 28)}),
                                                row(STYLE_LABEL,
                                                    {
                                                            Layout::Column(
@@ -1026,7 +1043,23 @@ namespace ForgottenMelody {
                 }
             }
 
+            void applyLanguage() {
+                UpdateText(UI_LANGUAGE_LABEL, I18n::trw("settings.look.language"));
+                std::vector<std::wstring> languageLabels;
+                languageLabels.reserve(Language::OPTIONS.size());
+                const std::string configured = Language::setting();
+                int selectedLanguage = 0;
+                for (int i = 0; i < (int) Language::OPTIONS.size(); i++) {
+                    languageLabels.push_back(I18n::trw(Language::OPTIONS[i].labelKey));
+                    if (configured == Language::OPTIONS[i].code) {
+                        selectedLanguage = i;
+                    }
+                }
+                UpdateOptions(UI_LANGUAGE, languageLabels, selectedLanguage);
+            }
+
             void fillLauncher() {
+                applyLanguage();
                 std::vector<std::wstring> options;
                 int selected = 0;
                 const auto& styles = UiStyles::all();
@@ -1158,9 +1191,11 @@ namespace ForgottenMelody {
                 }
                 FindControl(RELOAD)->SetEnabled(!loading);
                 const JavaDownloads::Package* package = selectedPackage();
+                const JavaDownloads::State dlState =
+                        package != nullptr ? JavaDownloads::state(package->folder) : JavaDownloads::State::None;
                 FindControl(INSTALL)->SetEnabled(
-                        package != nullptr && JavaDownloads::state(package->folder) != JavaDownloads::State::Running &&
-                        stateOf(*package) != L"已安装");
+                        package != nullptr && dlState != JavaDownloads::State::Running &&
+                        dlState != JavaDownloads::State::Done && !JavaDownloads::installed(*package));
             }
 
             static std::wstring stateOf(const JavaDownloads::Package& package) {

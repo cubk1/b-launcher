@@ -25,6 +25,7 @@ namespace KeyBinds {
         std::string name;
         std::string category;
         std::string group;
+        int categoryRank = 999;
     };
 
     struct Group {

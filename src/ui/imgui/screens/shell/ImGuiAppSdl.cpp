@@ -22,6 +22,8 @@
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 
@@ -209,6 +211,13 @@ namespace {
             }
         }
 
+        void refreshLanguage() {
+            if (tray != nullptr) {
+                removeTray();
+                addTray();
+            }
+        }
+
     private:
         SDL_Surface* iconSurface() {
             if (icon.size() < (size_t) ICON_SIZE * ICON_SIZE * 4) {
@@ -236,10 +245,13 @@ namespace {
             if (menu == nullptr) {
                 return;
             }
-            entry(menu, "显示面板", [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->showWanted = true; });
-            entry(menu, "打开主窗口", [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->mainWanted = true; });
+            std::string showLabel(I18n::tr("tray.show_panel"));
+            std::string mainLabel(I18n::tr("tray.open_main"));
+            std::string quitLabel(I18n::tr("tray.quit"));
+            entry(menu, showLabel.c_str(), [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->showWanted = true; });
+            entry(menu, mainLabel.c_str(), [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->mainWanted = true; });
             SDL_InsertTrayEntryAt(menu, -1, nullptr, 0);
-            entry(menu, "退出", [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->quitWanted = true; });
+            entry(menu, quitLabel.c_str(), [](void* self, SDL_TrayEntry*) { ((TrayPanel*) self)->quitWanted = true; });
         }
 
         void place() {
@@ -345,6 +357,7 @@ namespace ImGuiApp {
         bool shown = false;
         uint32_t iconAccent = 0;
         int iconRevision = -1;
+        uint64_t trayLocaleGen = I18n::generation();
         FramePacer pacer(window.refreshMs());
 
         auto frame = [&]() {
@@ -405,6 +418,10 @@ namespace ImGuiApp {
                 window.setIcon(rgba, ICON_SIZE);
                 panel.setIcon(rgba);
                 LogWindow::setIcons(nullptr, nullptr);
+            }
+            if (uint64_t localeGen = I18n::generation(); localeGen != trayLocaleGen) {
+                trayLocaleGen = localeGen;
+                panel.refreshLanguage();
             }
             if (std::string title = Appearance::windowTitle(); title != shownTitle) {
                 shownTitle = title;

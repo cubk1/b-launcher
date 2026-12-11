@@ -143,6 +143,11 @@ namespace Page {
         revealScrolled = false;
     }
 
+    void clearReveal() {
+        revealText.clear();
+        revealScrolled = false;
+    }
+
     void collect(std::vector<std::string>* sink) {
         collected = sink;
     }
@@ -271,7 +276,7 @@ namespace Page {
     }
 
     bool button(const std::string& id, const std::string& text, float x, float y, float w, bool primary, bool blocked,
-                int glyph, float h) {
+                int glyph, float h, int sound) {
         bool hovered = !blocked && NewUi::hit(x, y, w, h);
         float hover = UiState::motion(id + "#hover", hovered ? 1.0f : 0.0f, 18.0f);
         uint32_t ink;
@@ -300,7 +305,8 @@ namespace Page {
             UiRender::textY(text, x + (w - textW) * 0.5f, y, h, ink, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
         }
         if (!blocked && NewUi::click(x, y, w, h)) {
-            UiSound::request(UiSound::forLabel(text));
+            UiSound::request(sound >= 0 && sound < UiSound::KIND_COUNT ? (UiSound::Kind) sound
+                                                                       : UiSound::forLabel(text));
             return true;
         }
         return false;

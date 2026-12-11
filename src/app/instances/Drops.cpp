@@ -616,9 +616,9 @@ namespace Drops {
         return true;
     }
 
-    std::string promise() {
+    Promise promiseInfo() {
         if (!draggedServer.empty()) {
-            return "松开以登录 " + hostOf(draggedServer);
+            return {PromiseKind::Login, "松开以登录 " + hostOf(draggedServer)};
         }
         int mods = 0;
         int packs = 0;
@@ -626,7 +626,7 @@ namespace Drops {
         int themes = 0;
         for (const std::filesystem::path& file : dragged) {
             if (multimcFolder(file)) {
-                return "松开以导入 MMC 实例";
+                return {PromiseKind::Ready, "松开以导入 MMC 实例"};
             }
             std::string name = nameOf(file);
             mods += Mods::acceptsDrop(name) ? 1 : 0;
@@ -636,33 +636,38 @@ namespace Drops {
             if (zip) {
                 Kind hint = archiveHint(file);
                 if (hint == Kind::Modpack) {
-                    return "松开以导入 MMC 实例";
+                    return {PromiseKind::Ready, "松开以导入 MMC 实例"};
                 }
                 themes += hint == Kind::Theme ? 1 : 0;
             }
         }
         if (themes > 0 && themes == (int) dragged.size()) {
-            return "松开以导入主题";
+            return {PromiseKind::Ready, "松开以导入主题"};
         }
 #if !defined(_WIN32)
         if (dragged.empty()) {
-            return "松开以添加";
+            return {PromiseKind::Ready, "松开以添加"};
         }
 #endif
         if (mods + packs + zips == 0) {
-            return "不能添加这些文件";
+            return {PromiseKind::Rejected, "不能添加这些文件"};
         }
         if (packs > 0) {
-            return "松开以安装整合包";
+            return {PromiseKind::Ready, "松开以安装整合包"};
         }
         std::string instance = instanceName(targetInstance());
         if (instance.empty()) {
-            return zips > 0 ? std::string("松开以安装整合包") : std::string("还没有实例，先新建一个实例");
+            return zips > 0 ? Promise{PromiseKind::Ready, "松开以安装整合包"}
+                            : Promise{PromiseKind::Rejected, "还没有实例，先新建一个实例"};
         }
         if (zips == 0) {
-            return "松开以添加 " + std::to_string(mods) + " 个模组到 " + instance;
+            return {PromiseKind::Ready, "松开以添加 " + std::to_string(mods) + " 个模组到 " + instance};
         }
-        return "松开以添加到 " + instance;
+        return {PromiseKind::Ready, "松开以添加到 " + instance};
+    }
+
+    std::string promise() {
+        return promiseInfo().text;
     }
 
     void poll() {

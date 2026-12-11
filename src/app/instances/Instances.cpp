@@ -1342,34 +1342,56 @@ namespace Instances {
         });
     }
 
+    namespace {
+        enum class IdProblem { None, TooLong, Empty, Dot, InvalidCharacter, TrailingDotOrSpace, AlreadyExists };
+
+        IdProblem inspectId(const std::string& source, const std::string& id) {
+            if (id.size() > 128) {
+                return IdProblem::TooLong;
+            }
+            switch (blb::fs::check_component(id)) {
+                case blb::fs::component_error::empty: return IdProblem::Empty;
+                case blb::fs::component_error::dot: return IdProblem::Dot;
+                case blb::fs::component_error::invalid_character: return IdProblem::InvalidCharacter;
+                case blb::fs::component_error::trailing_dot_or_space: return IdProblem::TrailingDotOrSpace;
+                case blb::fs::component_error::none: break;
+            }
+            const Source* target = sourceMutable(source);
+            std::error_code error;
+            if (target != nullptr &&
+                std::filesystem::exists(blb::meta::game_layout(target->root).version_dir(id), error)) {
+                return IdProblem::AlreadyExists;
+            }
+            return IdProblem::None;
+        }
+
+        std::string describeIdProblem(IdProblem problem) {
+            switch (problem) {
+                case IdProblem::TooLong: return "名称太长";
+                case IdProblem::Empty: return "名称不能为空";
+                case IdProblem::Dot: return "名称无效";
+                case IdProblem::InvalidCharacter: return "名称不能包含 / \\ : * ? \" < > |";
+                case IdProblem::TrailingDotOrSpace: return "名称不能以点或空格结尾";
+                case IdProblem::AlreadyExists: return "已有同名实例";
+                case IdProblem::None: break;
+            }
+            return std::string();
+        }
+    }
+
     std::string checkId(const std::string& source, const std::string& id) {
-        if (id.size() > 128) {
-            return "名称太长";
-        }
-        switch (blb::fs::check_component(id)) {
-            case blb::fs::component_error::empty: return "名称不能为空";
-            case blb::fs::component_error::dot: return "名称无效";
-            case blb::fs::component_error::invalid_character: return "名称不能包含 / \\ : * ? \" < > |";
-            case blb::fs::component_error::trailing_dot_or_space: return "名称不能以点或空格结尾";
-            case blb::fs::component_error::none: break;
-        }
-        const Source* target = sourceMutable(source);
-        std::error_code error;
-        if (target != nullptr && std::filesystem::exists(blb::meta::game_layout(target->root).version_dir(id), error)) {
-            return "已有同名实例";
-        }
-        return std::string();
+        return describeIdProblem(inspectId(source, id));
     }
 
     std::string checkInstallId(const std::string& source, const std::string& id) {
-        std::string problem = checkId(source, id);
-        if (problem != "已有同名实例") {
-            return problem;
+        IdProblem problem = inspectId(source, id);
+        if (problem != IdProblem::AlreadyExists) {
+            return describeIdProblem(problem);
         }
         const Source* target = sourceMutable(source);
         bool real = target != nullptr &&
                 blb::meta::find_version_json(blb::meta::game_layout(target->root), id).has_value();
-        return real ? problem : std::string();
+        return real ? describeIdProblem(problem) : std::string();
     }
 
     std::string freeId(const std::string& source, const std::string& base) {

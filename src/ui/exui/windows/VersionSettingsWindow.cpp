@@ -357,13 +357,15 @@ namespace ForgottenMelody {
                         edit([on](Settings& s) { s.fullscreen = on; });
                         break;
                     }
-                    case AUTH_PRESET:
-                        if (Text(AUTH_LABEL) == L"服务器 ID") {
+                    case AUTH_PRESET: {
+                        const Instances::Entry* entry = Instances::find(key);
+                        if (entry != nullptr && entry->info.settings.login == "nide8") {
                             Platform::openUrl(std::string(blb::auth::nide8_admin_url));
                         } else {
                             SetText(AUTH, Platform::widen(std::string(blb::auth::littleskin_api)));
                         }
                         break;
+                    }
                     case NO_DEFAULT_JVM_ARGS: {
                         bool off = Checked(NO_DEFAULT_JVM_ARGS);
                         edit([off](Settings& s) { s.default_jvm_args = !off; });

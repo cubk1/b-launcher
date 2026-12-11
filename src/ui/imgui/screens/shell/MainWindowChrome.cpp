@@ -15,6 +15,8 @@
 #include "ui/imgui/screens/theme/ThemePaint.h"
 #include "ui/imgui/theme/ThemeStyle.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -128,7 +130,7 @@ namespace MainWindow {
                             UiFont::MEDIUM, UiWidgets::TEXT_BODY);
                 }
                 if (hovered && (mode == PILL_GLYPH || !note.empty())) {
-                    NewUi::tooltipText = note.empty() ? label : label + "\xEF\xBC\x88" + note + "\xEF\xBC\x89";
+                    NewUi::tooltipText = note.empty() ? label : I18n::trf("common.paren_note", label, note);
                     NewUi::tooltipX = x;
                     NewUi::tooltipY = y + PILL_H + 4.0f;
                 }

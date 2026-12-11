@@ -236,54 +236,43 @@ namespace LauncherBuilderPage {
         }
 
         std::shared_ptr<Choice> homepageChoice() {
-            return std::make_shared<ModeBinding>(
+            auto binding = std::make_shared<ModeBinding>(
                     "builder#homepage",
                     [] {
                         const Project& p = project();
-                        std::vector<std::string> choices = Homepage::choices();
-                        if (p.homepage == "none") {
-                            return choices.front();
-                        }
-                        if (p.homepage == "announcement") {
-                            return choices[1];
-                        }
-                        if (p.homepage == "file") {
-                            return choices[choices.size() - 2];
-                        }
-                        if (p.homepage == "url") {
-                            return choices.back();
+                        if (p.homepage == "none" || p.homepage == "announcement" || p.homepage == "file" ||
+                            p.homepage == "url") {
+                            return p.homepage;
                         }
                         if (p.homepage == "preset") {
-                            return p.homepagePreset;
+                            return Homepage::presetOptionFor(p.homepagePreset);
                         }
-                        return std::string(HOME_DEFAULT);
+                        return std::string("default");
                     },
-                    [](const std::string& label) {
+                    [](const std::string& optionId) {
                         Project& p = project();
-                        std::vector<std::string> choices = Homepage::choices();
-                        if (label == HOME_DEFAULT) {
+                        if (optionId == "default") {
                             p.homepage.clear();
-                        } else if (label == choices.front()) {
-                            p.homepage = "none";
-                        } else if (label == choices[1]) {
-                            p.homepage = "announcement";
-                        } else if (label == choices[choices.size() - 2]) {
-                            p.homepage = "file";
-                        } else if (label == choices.back()) {
-                            p.homepage = "url";
+                        } else if (optionId == "none" || optionId == "announcement" || optionId == "file" ||
+                                   optionId == "url") {
+                            p.homepage = optionId;
                         } else {
                             p.homepage = "preset";
-                            p.homepagePreset = label;
+                            p.homepagePreset = Homepage::storedPresetFor(optionId);
                         }
                         save();
                     },
                     [] {
-                        std::vector<std::string> out = {HOME_DEFAULT};
-                        for (const std::string& choice : Homepage::choices()) {
-                            out.push_back(choice);
+                        std::vector<std::string> out = {"default"};
+                        for (const std::string& id : Homepage::optionIds()) {
+                            out.push_back(id);
                         }
                         return out;
                     });
+            binding->labelWith([](const std::string& optionId) {
+                return optionId == "default" ? std::string(HOME_DEFAULT) : Homepage::optionLabel(optionId);
+            });
+            return binding;
         }
 
         std::shared_ptr<Choice> joinChoice() {

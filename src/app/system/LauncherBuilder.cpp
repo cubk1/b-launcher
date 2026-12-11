@@ -35,6 +35,7 @@ namespace LauncherBuilder {
                                         "themeShaders",
                                         "uiSounds",
                                         "uiStyle",
+                                        "language",
                                         "zoom",
                                         "compactMode",
                                         "systemFrame",

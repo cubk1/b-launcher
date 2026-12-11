@@ -1014,6 +1014,25 @@ namespace Platform {
         return text;
     }
 
+    std::string systemLocale() {
+        ULONG count = 0;
+        ULONG length = 0;
+        if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &length) && length > 1) {
+            std::wstring list(length, L'\0');
+            if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, list.data(), &length) && count > 0) {
+                std::wstring first(list.c_str());
+                if (!first.empty()) {
+                    return wide_to_utf8(first);
+                }
+            }
+        }
+        wchar_t locale[LOCALE_NAME_MAX_LENGTH] = {};
+        if (GetUserDefaultLocaleName(locale, LOCALE_NAME_MAX_LENGTH) > 0 && locale[0] != L'\0') {
+            return wide_to_utf8(locale);
+        }
+        return {};
+    }
+
     Memory memory() {
         MEMORYSTATUSEX status = {};
         status.dwLength = sizeof(status);

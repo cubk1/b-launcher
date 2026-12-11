@@ -277,10 +277,11 @@ namespace ModGraph::detail {
                     Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(wiki) + ".html");
                 }
             }
-            const std::tuple<std::string, int, const char*> links[] = {{mod->info.homepage, 0xf0ac, "主页"},
-                                                                       {mod->info.sources, 0xf121, "源代码"},
-                                                                       {mod->info.issues, 0xf188, "问题反馈"}};
-            for (const auto& [url, glyph, hint] : links) {
+            const std::tuple<std::string, int, const char*, const char*> links[] = {
+                    {mod->info.homepage, 0xf0ac, "home", "主页"},
+                    {mod->info.sources, 0xf121, "source", "源代码"},
+                    {mod->info.issues, 0xf188, "issues", "问题反馈"}};
+            for (const auto& [url, glyph, linkId, hint] : links) {
                 if (!isLink(url)) {
                     continue;
                 }
@@ -288,7 +289,8 @@ namespace ModGraph::detail {
                 if (linkX < limit) {
                     break;
                 }
-                if (Page::iconButton(std::string("mods#graph#card#link#") + hint, glyph, hint, linkX, linkY, blocked)) {
+                if (Page::iconButton(std::string("mods#graph#card#link#") + linkId, glyph, hint, linkX, linkY,
+                                     blocked)) {
                     Platform::openUrl(url);
                 }
             }

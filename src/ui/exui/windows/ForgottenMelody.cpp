@@ -13,6 +13,7 @@
 #include "app/multiplayer/Multiplayer.h"
 #include "app/system/Config.h"
 #include "app/system/Interface.h"
+#include "app/system/Language.h"
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
@@ -180,6 +181,11 @@ namespace ForgottenMelody {
             OleUninitialize();
             return 1;
         }
+        exui::SetLocale(Language::active());
+        Language::onChange([] {
+            exui::SetLocale(Language::active());
+            exui::Window::NotifyLanguageChanged();
+        });
         int code = 1;
         {
             MainWindow window;
@@ -188,6 +194,7 @@ namespace ForgottenMelody {
                 serve(window, pendingLaunch, headless);
             }
         }
+        Language::clearListeners();
         exui::Shutdown();
         OleUninitialize();
         return code;

@@ -12,6 +12,8 @@
 #include "misc/freetype/imgui_freetype.h"
 #endif
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <climits>
 #include <cstring>
@@ -20,6 +22,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -36,7 +39,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <string_view>
 #if defined(__APPLE__)
 #include <CoreText/CoreText.h>
 #elif defined(BLB_FONTCONFIG_LINKED)
@@ -135,14 +137,25 @@ namespace UiFont {
             return face < 0 ? std::string() : file + "#" + std::to_string(face);
         }
 
-        std::vector<std::string> systemFallbacks() {
+        std::vector<std::string> systemFallbacksFor(std::string_view locale) {
             std::vector<std::string> out;
-            for (const char* name : {"PingFang SC", "Hiragino Sans GB", "STHeiti"}) {
-                std::string spec = systemFont(name);
-                if (!spec.empty() && covers(spec, 0x4E2D)) {
-                    out.push_back(spec);
-                    break;
+            const bool traditional = locale == "zh-HK";
+            const char* const traditionalNames[] = {"PingFang HK", "PingFang TC", "PingFang SC", "Hiragino Sans GB",
+                                                    "STHeiti"};
+            const char* const simplifiedNames[] = {"PingFang SC", "Hiragino Sans GB", "STHeiti"};
+            auto tryAdd = [&](const char* const* names, size_t count) {
+                for (size_t i = 0; i < count; i++) {
+                    std::string spec = systemFont(names[i]);
+                    if (!spec.empty() && covers(spec, 0x4E2D)) {
+                        out.push_back(spec);
+                        return;
+                    }
                 }
+            };
+            if (traditional) {
+                tryAdd(traditionalNames, sizeof(traditionalNames) / sizeof(traditionalNames[0]));
+            } else {
+                tryAdd(simplifiedNames, sizeof(simplifiedNames) / sizeof(simplifiedNames[0]));
             }
             std::string symbols = systemFont("Apple Symbols");
             if (!symbols.empty()) {
@@ -272,35 +285,63 @@ namespace UiFont {
             return instance;
         }
 
-        std::vector<std::string> systemFallbacks() {
+        std::vector<std::string> systemFallbacksFor(std::string_view locale) {
             std::vector<std::string> out;
-            for (const char* query :
-                 {"sans-serif:lang=zh-cn", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN",
-                  "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback", "AR PL UMing CN", ":lang=zh-cn"}) {
-                std::string spec = fontConfig().find(query);
+            const bool traditional = locale == "zh-HK";
+            const char* const traditionalQueries[] = {
+                    "sans-serif:lang=zh-hk", "Noto Sans CJK HK", "Source Han Sans HK", "sans-serif:lang=zh-tw",
+                    "Noto Sans CJK TC", "Source Han Sans TC", "sans-serif:lang=zh-cn", "Noto Sans CJK SC",
+                    "Source Han Sans SC", "Source Han Sans CN", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei",
+                    "Droid Sans Fallback", "AR PL UMing HK", "AR PL UMing TW", "AR PL UMing CN", ":lang=zh-hk",
+                    ":lang=zh-tw", ":lang=zh-cn"};
+            const char* const simplifiedQueries[] = {
+                    "sans-serif:lang=zh-cn", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN",
+                    "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback", "AR PL UMing CN",
+                    ":lang=zh-cn"};
+            const char* const* queries = traditional ? traditionalQueries : simplifiedQueries;
+            size_t queryCount = traditional ? sizeof(traditionalQueries) / sizeof(traditionalQueries[0])
+                                            : sizeof(simplifiedQueries) / sizeof(simplifiedQueries[0]);
+            for (size_t i = 0; i < queryCount; i++) {
+                std::string spec = fontConfig().find(queries[i]);
                 if (!spec.empty() && covers(spec, 0x4E2D)) {
                     out.push_back(spec);
                     break;
                 }
             }
-            const char* known[][2] = {
+            const char* knownTraditional[][2] = {
+                    {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK HK"},
+                    {"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK HK"},
+                    {"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK HK"},
+                    {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK TC"},
+                    {"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK TC"},
+                    {"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK TC"}};
+            const char* knownSimplified[][2] = {
                     {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
                     {"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
                     {"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
                     {"/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "WenQuanYi Micro Hei"},
                     {"/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc", "WenQuanYi Micro Hei"},
                     {"/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf", "Droid Sans Fallback"}};
-            for (const auto& [file, family] : known) {
-                if (!out.empty()) {
-                    break;
-                }
-                if (readable(file)) {
-                    int face = faceNamed(file, family);
-                    std::string spec = std::string(file) + "#" + std::to_string(face < 0 ? 0 : face);
-                    if (covers(spec, 0x4E2D)) {
-                        out.push_back(spec);
+            auto tryKnown = [&](const char* (*list)[2], size_t count) {
+                for (size_t i = 0; i < count && out.empty(); i++) {
+                    const char* file = list[i][0];
+                    const char* family = list[i][1];
+                    if (readable(file)) {
+                        int face = faceNamed(file, family);
+                        std::string spec = std::string(file) + "#" + std::to_string(face < 0 ? 0 : face);
+                        if (covers(spec, 0x4E2D)) {
+                            out.push_back(spec);
+                        }
                     }
                 }
+            };
+            if (traditional) {
+                tryKnown(knownTraditional, sizeof(knownTraditional) / sizeof(knownTraditional[0]));
+            }
+            tryKnown(knownSimplified, sizeof(knownSimplified) / sizeof(knownSimplified[0]));
+            std::string latin = fontConfig().find("sans-serif");
+            if (!latin.empty() && covers(latin, 'A') && std::find(out.begin(), out.end(), latin) == out.end()) {
+                out.push_back(latin);
             }
             std::string symbols = fontConfig().find("symbol");
             if (!symbols.empty() && std::find(out.begin(), out.end(), symbols) == out.end()) {
@@ -314,14 +355,23 @@ namespace UiFont {
         }
 #endif
 
-        std::string textFont() {
-            for (const std::string& spec : fallbackFonts) {
+        std::string textFontFor(const std::vector<std::string>& fallbacks) {
+            for (const std::string& spec : fallbacks) {
                 if (covers(spec, 'A') && covers(spec, 0x4E2D)) {
                     return spec;
                 }
             }
             std::string sans = systemFontSpec("sans-serif");
             return !sans.empty() && covers(sans, 'A') ? sans : std::string();
+        }
+    }
+#else
+    namespace {
+        std::vector<std::string> systemFallbacksFor(std::string_view locale) {
+            if (locale == "zh-HK") {
+                return {"msjh.ttc#1", "msjh.ttf", "msyh.ttc#1", "msyh.ttf", "seguisym.ttf"};
+            }
+            return {"msyh.ttc#1", "msyh.ttf", "seguisym.ttf"};
         }
     }
 #endif
@@ -332,11 +382,7 @@ namespace UiFont {
     bool raw = false;
     bool shadow = false;
     bool shadowPass = false;
-#if defined(_WIN32)
-    std::vector<std::string> fallbackFonts = {"msyh.ttc#1", "msyh.ttf", "seguisym.ttf"};
-#else
-    std::vector<std::string> fallbackFonts = systemFallbacks();
-#endif
+    std::vector<std::string> fallbackFonts = systemFallbacksFor(I18n::DEFAULT_LOCALE);
 #ifdef IMGUI_ENABLE_FREETYPE
     unsigned int loaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;
 #else
@@ -360,9 +406,23 @@ namespace UiFont {
             unsigned int mappedSize = 0;
         };
 
+        struct SystemFont {
+            ImFont* font = nullptr;
+            const unsigned char* mapped = nullptr;
+            unsigned int mappedSize = 0;
+        };
+
         ImFont* defaultFonts[FAMILY_COUNT] = {};
         std::vector<Loaded> themeFonts;
         std::vector<std::pair<const unsigned char*, unsigned int>> baseMappings;
+        std::vector<SystemFont> fallbackLoaded;
+#if !defined(_WIN32)
+        SystemFont defaultTextLoaded;
+        std::string defaultTextSpec;
+#endif
+        std::string activeLocale{I18n::DEFAULT_LOCALE};
+        std::string pendingLocale;
+        bool hasPendingLocale = false;
         FontSet activeSet;
         FontSet pendingSet;
         bool hasPending = false;
@@ -531,7 +591,8 @@ namespace UiFont {
 #endif
     }
 
-    static ImFont* fromSystem(const std::string& spec, unsigned int flags) {
+    static SystemFont fromSystemManaged(const std::string& spec, unsigned int flags) {
+        SystemFont result;
         std::string file = spec;
         int face = 0;
         size_t hash = spec.find('#');
@@ -551,11 +612,13 @@ namespace UiFont {
             config.FontDataOwnedByAtlas = false;
             ImFont* font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*) data, (int) size, 16.0f, &config);
             if (font != nullptr) {
-                baseMappings.emplace_back(data, size);
-                return font;
+                result.font = font;
+                result.mapped = data;
+                result.mappedSize = size;
+                return result;
             }
             unmap(data, size);
-            return nullptr;
+            return result;
         }
 #if defined(_WIN32)
         std::filesystem::path fsPath(utf8ToWide(path));
@@ -564,10 +627,50 @@ namespace UiFont {
 #endif
         std::ifstream probe(fsPath, std::ios::binary);
         if (!probe) {
-            return nullptr;
+            return result;
         }
         probe.close();
-        return ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), 16.0f, &config);
+        result.font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), 16.0f, &config);
+        return result;
+    }
+
+    static ImFont* fromSystem(const std::string& spec, unsigned int flags) {
+        SystemFont loadedFont = fromSystemManaged(spec, flags);
+        if (loadedFont.font != nullptr && loadedFont.mapped != nullptr) {
+            baseMappings.emplace_back(loadedFont.mapped, loadedFont.mappedSize);
+        }
+        return loadedFont.font;
+    }
+
+    static void releaseSystemFont(SystemFont& entry, bool removeFromAtlas) {
+        if (removeFromAtlas && entry.font != nullptr) {
+            ImGui::GetIO().Fonts->RemoveFont(entry.font);
+        }
+        unmap(entry.mapped, entry.mappedSize);
+        entry.font = nullptr;
+        entry.mapped = nullptr;
+        entry.mappedSize = 0;
+    }
+
+    static void loadFallbacks() {
+        fallbackLoaded.clear();
+        fallbackCount = 0;
+        for (int i = 0; i < MAX_FALLBACKS; i++) {
+            baseFonts[FALLBACK + i] = nullptr;
+            defaultFonts[FALLBACK + i] = nullptr;
+        }
+        for (const std::string& spec : fallbackFonts) {
+            if (fallbackCount >= MAX_FALLBACKS) {
+                break;
+            }
+            SystemFont font = fromSystemManaged(spec, fallbackLoaderFlags);
+            if (font.font != nullptr) {
+                baseFonts[FALLBACK + fallbackCount] = font.font;
+                defaultFonts[FALLBACK + fallbackCount] = font.font;
+                fallbackLoaded.push_back(font);
+                fallbackCount++;
+            }
+        }
     }
 
     void init() {
@@ -596,13 +699,23 @@ namespace UiFont {
         activeSubpixel = resolveSubpixel();
         ImGuiFreeType::SetCoverageGamma(resolveGamma());
 #endif
-        std::string textSpec;
-        // Windows still draws Latin text with SST and falls back to YaHei for CJK. It can switch to the system
-        // font like the other platforms; once i18n lands, SST is only needed for the English locale.
+        if (hasPendingLocale) {
+            activeLocale = pendingLocale;
+            pendingLocale.clear();
+            hasPendingLocale = false;
+        } else {
+            activeLocale = std::string(I18n::current_locale());
+        }
+        fallbackFonts = systemFallbacksFor(activeLocale);
+        ImFont* text = nullptr;
+        // Windows still draws Latin text with SST and falls back to YaHei/JhengHei for CJK.
 #if !defined(_WIN32)
-        textSpec = textFont();
+        defaultTextSpec = textFontFor(fallbackFonts);
+        if (!defaultTextSpec.empty()) {
+            defaultTextLoaded = fromSystemManaged(defaultTextSpec, loaderFlags);
+            text = defaultTextLoaded.font;
+        }
 #endif
-        ImFont* text = textSpec.empty() ? nullptr : fromSystem(textSpec, loaderFlags);
         if (text == nullptr) {
             text = fromMemory(EmbeddedFonts::textFont, EmbeddedFonts::textFontSize, "SSTRg.TTF");
         }
@@ -618,17 +731,8 @@ namespace UiFont {
 #endif
         baseFonts[CODE] = code != nullptr ? code : text;
         baseFonts[ICON] = fromMemory(EmbeddedFonts::iconFont, EmbeddedFonts::iconFontSize, "fa-solid-900.ttf");
-        fallbackCount = 0;
-        for (const std::string& spec : fallbackFonts) {
-            if (fallbackCount >= MAX_FALLBACKS) {
-                break;
-            }
-            ImFont* font = fromSystem(spec, fallbackLoaderFlags);
-            if (font != nullptr) {
-                baseFonts[FALLBACK + fallbackCount++] = font;
-            }
-        }
         std::copy(std::begin(baseFonts), std::end(baseFonts), std::begin(defaultFonts));
+        loadFallbacks();
     }
 
     static ImFont* baseOf(int family) {
@@ -1170,6 +1274,22 @@ namespace UiFont {
         return fontProblems;
     }
 
+    void setLocale(std::string_view locale) {
+        std::string next = I18n::normalize_locale(locale);
+        if (!loaded) {
+            activeLocale = next;
+            pendingLocale.clear();
+            hasPendingLocale = false;
+            fallbackFonts = systemFallbacksFor(activeLocale);
+            return;
+        }
+        if (next == (hasPendingLocale ? pendingLocale : activeLocale)) {
+            return;
+        }
+        pendingLocale = std::move(next);
+        hasPendingLocale = true;
+    }
+
     void request(const FontSet& set) {
         pendingSet = set;
         hasPending = true;
@@ -1311,14 +1431,105 @@ namespace UiFont {
         return found != fontScales.end() ? found->second : 1.0f;
     }
 
-    bool applyPending() {
-        if (!hasPending) {
+    static void clearGlyphCaches() {
+        fallbackCache.clear();
+        emRatios.clear();
+        inks.clear();
+        bakedSizes.clear();
+        fitted.clear();
+    }
+
+    static void refreshThemeScales(float scale) {
+        fontScales.clear();
+        float user = std::clamp(scale, 0.9f, 1.15f);
+        float reference = capHeight(defaultFonts[MEDIUM]);
+        for (const Loaded& entry : themeFonts) {
+            float own = capHeight(entry.font);
+            float normal = reference > 0.0f && own > 0.0f ? std::clamp(reference / own, 0.8f, 1.25f) : 1.0f;
+            fontScales[entry.font] = normal * user;
+        }
+    }
+
+    static bool applyPendingLocale() {
+        if (!hasPendingLocale) {
             return false;
+        }
+        hasPendingLocale = false;
+        if (pendingLocale == activeLocale) {
+            pendingLocale.clear();
+            return false;
+        }
+        activeLocale = std::move(pendingLocale);
+        pendingLocale.clear();
+        ensureBaseFonts();
+
+        std::vector<std::string> nextFallbackSpecs = systemFallbacksFor(activeLocale);
+        bool changed = false;
+
+#if !defined(_WIN32)
+        std::string nextTextSpec = textFontFor(nextFallbackSpecs);
+        if (nextTextSpec != defaultTextSpec) {
+            SystemFont nextText;
+            ImFont* newText = nullptr;
+            if (!nextTextSpec.empty()) {
+                nextText = fromSystemManaged(nextTextSpec, loaderFlags);
+                newText = nextText.font;
+            }
+            if (newText == nullptr) {
+                newText = fromMemory(EmbeddedFonts::textFont, EmbeddedFonts::textFontSize, "SSTRg.TTF");
+            }
+            if (newText != nullptr) {
+                ImFont* oldText = defaultFonts[MEDIUM];
+                for (int family : {MEDIUM, BOLD, DISPLAY, MONO, CODE}) {
+                    if (defaultFonts[family] == oldText) {
+                        defaultFonts[family] = newText;
+                    }
+                    if (baseFonts[family] == oldText) {
+                        baseFonts[family] = newText;
+                    }
+                }
+                if (ImGui::GetIO().FontDefault == oldText) {
+                    ImGui::GetIO().FontDefault = newText;
+                }
+                if (defaultTextLoaded.font != nullptr) {
+                    releaseSystemFont(defaultTextLoaded, true);
+                } else if (oldText != nullptr) {
+                    ImGui::GetIO().Fonts->RemoveFont(oldText);
+                }
+                defaultTextLoaded = nextText;
+                defaultTextSpec = std::move(nextTextSpec);
+                changed = true;
+            }
+        }
+#endif
+
+        if (nextFallbackSpecs != fallbackFonts) {
+            std::vector<SystemFont> oldFallbacks = std::move(fallbackLoaded);
+            fallbackFonts = std::move(nextFallbackSpecs);
+            loadFallbacks();
+            for (SystemFont& old : oldFallbacks) {
+                releaseSystemFont(old, true);
+            }
+            changed = true;
+        }
+
+        if (changed) {
+            clearGlyphCaches();
+            refreshThemeScales(activeSet.scale);
+            fontGeneration++;
+        }
+        return changed;
+    }
+
+    bool applyPending() {
+        bool localeChanged = applyPendingLocale();
+        if (!hasPending) {
+            return localeChanged;
         }
         hasPending = false;
         ensureBaseFonts();
         if (pendingSet.same(activeSet)) {
-            return false;
+            return localeChanged;
         }
         std::vector<Loaded> next;
         ImFont* chosen[ROLE_COUNT] = {};
@@ -1365,19 +1576,8 @@ namespace UiFont {
             release(old);
         }
         themeFonts = std::move(next);
-        fallbackCache.clear();
-        emRatios.clear();
-        inks.clear();
-        bakedSizes.clear();
-        fitted.clear();
-        fontScales.clear();
-        float user = std::clamp(pendingSet.scale, 0.9f, 1.15f);
-        float reference = capHeight(defaultFonts[MEDIUM]);
-        for (const Loaded& entry : themeFonts) {
-            float own = capHeight(entry.font);
-            float normal = reference > 0.0f && own > 0.0f ? std::clamp(reference / own, 0.8f, 1.25f) : 1.0f;
-            fontScales[entry.font] = normal * user;
-        }
+        clearGlyphCaches();
+        refreshThemeScales(pendingSet.scale);
         for (int role = 0; role < ROLE_COUNT; role++) {
             int family = ROLE_FAMILIES[role];
             baseFonts[family] = chosen[role] != nullptr ? chosen[role] : defaultFonts[family];
@@ -1395,18 +1595,25 @@ namespace UiFont {
             entry.data.reset();
         }
         themeFonts.clear();
+        for (SystemFont& entry : fallbackLoaded) {
+            releaseSystemFont(entry, false);
+        }
+        fallbackLoaded.clear();
+#if !defined(_WIN32)
+        releaseSystemFont(defaultTextLoaded, false);
+        defaultTextSpec.clear();
+#endif
         for (const auto& [view, size] : baseMappings) {
             unmap(view, size);
         }
         baseMappings.clear();
         std::fill(std::begin(baseFonts), std::end(baseFonts), nullptr);
         std::fill(std::begin(defaultFonts), std::end(defaultFonts), nullptr);
-        fallbackCache.clear();
-        emRatios.clear();
-        inks.clear();
-        bakedSizes.clear();
-        fitted.clear();
+        clearGlyphCaches();
         fontScales.clear();
+        fallbackCount = 0;
+        hasPendingLocale = false;
+        pendingLocale.clear();
         loaded = false;
     }
 

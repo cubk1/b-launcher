@@ -31,6 +31,7 @@
 #include "ui/imgui/widget/TextFieldWidget.h"
 
 #include <core/instance/loader_editor.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -61,13 +62,8 @@ namespace NewInstanceScreen {
         constexpr float BUTTON_H = 36.0f;
         constexpr float BUTTON_MARGIN = 28.0f;
 
-        const char* const RELEASE = "正式版";
-        const char* const SNAPSHOT = "快照版";
-        const char* const APRIL_FOOLS = "愚人节版";
-        const char* const OLD = "远古版";
-
         PageTransition steps(STEP_VERSIONS);
-        std::vector<std::string> kinds = {RELEASE};
+        std::vector<Catalog::Kind> kinds = {Catalog::Kind::Release};
         LoaderSelection loaderSelection;
         const std::string& minecraft = loaderSelection.minecraft();
         const auto& chosen = loaderSelection.chosen();
@@ -86,13 +82,20 @@ namespace NewInstanceScreen {
         std::string automaticFabricApi;
         std::set<loader_type> wanting;
 
-        std::string kindOf(const blb::meta::manifest_version& version) {
-            switch (Catalog::kindOf(version)) {
-                case Catalog::Kind::Release: return RELEASE;
-                case Catalog::Kind::AprilFools: return APRIL_FOOLS;
-                case Catalog::Kind::Old: return OLD;
-                default: return SNAPSHOT;
+        std::string kindLabel(Catalog::Kind kind) {
+            switch (kind) {
+                case Catalog::Kind::Release: return "正式版";
+                case Catalog::Kind::AprilFools: return "愚人节版";
+                case Catalog::Kind::Old: return "远古版";
+                default: return "快照版";
             }
+        }
+
+        Catalog::Kind kindFromKey(const std::string& key) {
+            if (key == "release") return Catalog::Kind::Release;
+            if (key == "april_fools") return Catalog::Kind::AprilFools;
+            if (key == "old") return Catalog::Kind::Old;
+            return Catalog::Kind::Snapshot;
         }
 
         class KindChoice final : public Choice {
@@ -100,7 +103,11 @@ namespace NewInstanceScreen {
             KindChoice() : Choice("new#kinds") {}
 
             std::vector<std::string> options() override {
-                return {RELEASE, SNAPSHOT, APRIL_FOOLS, OLD};
+                return {"release", "snapshot", "april_fools", "old"};
+            }
+
+            std::string optionLabel(const std::string& option) override {
+                return kindLabel(kindFromKey(option));
             }
 
             bool multi() override {
@@ -108,23 +115,26 @@ namespace NewInstanceScreen {
             }
 
             bool selected(const std::string& option) override {
-                return std::find(kinds.begin(), kinds.end(), option) != kinds.end();
+                Catalog::Kind kind = kindFromKey(option);
+                return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
             }
 
             void choose(const std::string& option) override {
-                auto found = std::find(kinds.begin(), kinds.end(), option);
+                Catalog::Kind kind = kindFromKey(option);
+                auto found = std::find(kinds.begin(), kinds.end(), kind);
                 if (found != kinds.end()) {
                     kinds.erase(found);
                 } else {
-                    kinds.push_back(option);
+                    kinds.push_back(kind);
                 }
             }
 
             std::string label() override {
                 std::string text;
+                std::string sep(I18n::tr("common.list_separator"));
                 for (const std::string& option : options()) {
                     if (selected(option)) {
-                        text += (text.empty() ? "" : "、") + option;
+                        text += (text.empty() ? std::string() : sep) + optionLabel(option);
                     }
                 }
                 return text.empty() ? std::string("不显示") : text;
@@ -284,7 +294,7 @@ namespace NewInstanceScreen {
                 }
             }
             if (key == SNAPSHOT_GROUP) {
-                return SNAPSHOT;
+                return kindLabel(Catalog::Kind::Snapshot);
             }
             return key.find('.') == std::string::npos ? key + ".x" : key;
         }
@@ -330,9 +340,9 @@ namespace NewInstanceScreen {
             static std::vector<Major> cached;
             static std::string signature;
             std::string now = std::to_string((uintptr_t) all.list.data()) + "#" + std::to_string(all.list.size()) +
-                    "#" + std::to_string(versionsDigest(all)) + "#" + query;
-            for (const std::string& kind : kinds) {
-                now += "#" + kind;
+                    "#" + std::to_string(versionsDigest(all)) + "#" + std::to_string(I18n::generation()) + "#" + query;
+            for (Catalog::Kind kind : kinds) {
+                now += "#" + std::to_string((int) kind);
             }
             if (now == signature) {
                 return cached;
@@ -343,7 +353,7 @@ namespace NewInstanceScreen {
             std::string upcoming;
             for (const blb::meta::manifest_version& version : all.list) {
                 std::string key = Covers::keyOf(version, upcoming);
-                if (std::find(kinds.begin(), kinds.end(), kindOf(version)) == kinds.end() ||
+                if (std::find(kinds.begin(), kinds.end(), Catalog::kindOf(version)) == kinds.end() ||
                     !blb::icontains(version.id, query)) {
                     continue;
                 }

@@ -67,8 +67,11 @@ namespace Drop {
         float uy = 0.0f;
         std::string key = targetInstance();
         int mods = Drops::modCount();
+        Drops::Promise dropPromise = Drops::hovering() ? Drops::promiseInfo() : Drops::Promise{};
+        bool usable = dropPromise.kind != Drops::PromiseKind::Rejected;
+        bool login = dropPromise.kind == Drops::PromiseKind::Login;
         bool placing = Drops::hovering() && mods > 0 && InstanceMods::graphShown(key) && Drops::point(px, py) &&
-                toInterface(px, py, ux, uy) && Drops::promise().rfind("松开", 0) == 0;
+                toInterface(px, py, ux, uy) && usable;
         float pinned = UiState::motion("drop#pinned", placing ? 1.0f : 0.0f, 18.0f);
         if (placing) {
             UiState::keepAnimating();
@@ -89,9 +92,7 @@ namespace Drop {
         const float inset = 14.0f;
         uint32_t accent = UiTheme::accent();
         UiRender::dashedOutline(inset, inset, width - inset * 2.0f, height - inset * 2.0f, 14.0f, accent, 8.0f, 6.0f);
-        std::string text = Drops::promise();
-        bool usable = text.rfind("松开", 0) == 0;
-        bool login = text.rfind("松开以登录", 0) == 0;
+        const std::string& text = dropPromise.text;
         float cy = height * 0.5f;
         UiWidgets::icon(Ui::glyph(login            ? 0xf090
                                           : usable ? 0xf56f

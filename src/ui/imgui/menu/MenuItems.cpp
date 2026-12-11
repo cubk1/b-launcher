@@ -1,4 +1,6 @@
 #include "MenuItems.h"
+
+#include <core/base/i18n.hpp>
 #include "../gl/ShaderUtil.h"
 #include "../panel/NewUi.h"
 #include "../panel/UiCommon.h"
@@ -159,8 +161,9 @@ std::shared_ptr<ActionMenuItem> ActionMenuItem::dangerous() {
     return shared_from_this();
 }
 
-std::shared_ptr<ActionMenuItem> ActionMenuItem::confirmFirst() {
+std::shared_ptr<ActionMenuItem> ActionMenuItem::confirmFirst(std::string id) {
     confirm = true;
+    confirmId = std::move(id);
     return shared_from_this();
 }
 
@@ -191,11 +194,15 @@ std::shared_ptr<ActionMenuItem> ActionMenuItem::keepOpen() {
 }
 
 bool ActionMenuItem::armed() const {
-    return confirm && armedAction == text + "#" + std::to_string(glyph);
+    if (!confirm) {
+        return false;
+    }
+    const std::string key = confirmId.empty() ? text + "#" + std::to_string(glyph) : confirmId;
+    return armedAction == key;
 }
 
 std::string ActionMenuItem::itemText() {
-    return armed() ? "确认" + text : text;
+    return armed() ? I18n::trf("menu.confirm_action", text) : text;
 }
 
 int ActionMenuItem::itemGlyph() {
@@ -271,7 +278,7 @@ void ActionMenuItem::itemIdle() {
 
 void ActionMenuItem::itemRun() {
     if (confirm && !armed()) {
-        armedAction = text + "#" + std::to_string(glyph);
+        armedAction = confirmId.empty() ? text + "#" + std::to_string(glyph) : confirmId;
         return;
     }
     if (armed()) {

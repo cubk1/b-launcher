@@ -2,6 +2,7 @@
 #include "../panel/UiCommon.h"
 #include "../panel/UiTheme.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -14,7 +15,7 @@ std::string Choice::label() {
                 return optionLabel(option);
             }
         }
-        return "Select";
+        return std::string(I18n::tr("common.select"));
     }
     std::vector<std::string> picked;
     for (const std::string& option : all) {
@@ -22,7 +23,8 @@ std::string Choice::label() {
             picked.push_back(optionLabel(option));
         }
     }
-    return picked.empty() ? std::string("无") : b_launcher_base::join(picked, "、");
+    return picked.empty() ? std::string(I18n::tr("common.none"))
+                          : b_launcher_base::join(picked, I18n::tr("common.list_separator"));
 }
 
 uint32_t Choice::optionColor(const std::string& option, bool selected) {
@@ -83,7 +85,16 @@ void ModeBinding::choose(const std::string& option) {
 }
 
 std::string ModeBinding::label() {
-    return getter ? getter() : std::string();
+    return getter ? optionLabel(getter()) : std::string();
+}
+
+std::string ModeBinding::optionLabel(const std::string& option) {
+    return labeler ? labeler(option) : option;
+}
+
+ModeBinding& ModeBinding::labelWith(std::function<std::string(const std::string&)> fn) {
+    labeler = std::move(fn);
+    return *this;
 }
 
 std::string ModeBinding::optionIcon(const std::string& option) {
@@ -130,7 +141,8 @@ NumberBinding::NumberBinding(const std::string& owner, std::function<double()> g
       low(low),
       high(high),
       increment(increment),
-      unit(unit) {}
+      unit(unit),
+      translateUnit(false) {}
 
 double NumberBinding::min() {
     return low;
@@ -145,7 +157,13 @@ double NumberBinding::step() {
 }
 
 std::string NumberBinding::suffix() {
-    return unit;
+    return translateUnit && !unit.empty() ? std::string(I18n::tr(unit)) : unit;
+}
+
+NumberBinding& NumberBinding::unitKey(const std::string& key) {
+    unit = key;
+    translateUnit = true;
+    return *this;
 }
 
 double NumberBinding::get() {
@@ -198,6 +216,7 @@ TextBinding::TextBinding(const std::string& owner, std::function<std::string()> 
       getter(std::move(getter)),
       setter(std::move(setter)),
       placeholder(placeholder),
+      translatePlaceholder(false),
       limit(32),
       masked(false) {}
 
@@ -212,7 +231,13 @@ void TextBinding::set(const std::string& value) {
 }
 
 std::string TextBinding::hint() {
-    return placeholder;
+    return translatePlaceholder && !placeholder.empty() ? std::string(I18n::tr(placeholder)) : placeholder;
+}
+
+TextBinding& TextBinding::hintKey(const std::string& key) {
+    placeholder = key;
+    translatePlaceholder = true;
+    return *this;
 }
 
 int TextBinding::maxLength() {

@@ -285,7 +285,7 @@ namespace exui {
                       int flags, float scale) {
         if (size <= 0) return;
         // Font() would silently substitute a generic family for a missing one.
-        const std::wstring name(family);
+        const std::wstring name(ResolveFontFamily(family));
         FontFamily requested(name.empty() ? DefaultFontFamily().c_str() : name.c_str());
         FontFamily fallback(DefaultFontFamily().c_str());
         Font font(requested.GetLastStatus() == Ok ? &requested : &fallback, size, style, UnitPixel);

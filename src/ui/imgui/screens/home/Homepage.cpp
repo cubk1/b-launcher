@@ -70,31 +70,36 @@ namespace Homepage {
         using Continuation = AsyncTasks::Continuation;
 
         struct Preset {
-            const char* name;
+            const char* id;
+            const char* legacyName;
             const char* url;
         };
 
         const Preset PRESETS[] = {
-                {"Minecraft 新闻", "https://news.bugjump.net/"},
-                {"每日整合包推荐", "https://pclsub.sodamc.com/"},
-                {"Minecraft 皮肤推荐", "https://forgepixel.com/pcl_sub_file"},
-                {"整合包推荐引擎", "https://qawsedrftgyhujiko.fun/pcl2/Custom.xaml"},
+                {"preset:news", "Minecraft 新闻", "https://news.bugjump.net/"},
+                {"preset:modpack_daily", "每日整合包推荐", "https://pclsub.sodamc.com/"},
+                {"preset:skin_daily", "Minecraft 皮肤推荐", "https://forgepixel.com/pcl_sub_file"},
+                {"preset:modpack_engine", "整合包推荐引擎", "https://qawsedrftgyhujiko.fun/pcl2/Custom.xaml"},
         };
         constexpr int PRESET_COUNT = (int) (sizeof(PRESETS) / sizeof(PRESETS[0]));
-        const char* const NONE_CHOICE = "无";
-        const char* const ANNOUNCEMENT_CHOICE = "公告";
+        const char* const OPTION_NONE = "none";
+        const char* const OPTION_ANNOUNCEMENT = "announcement";
+        const char* const OPTION_FILE = "file";
+        const char* const OPTION_URL = "url";
         const std::string ANNOUNCEMENT_URL = Server::file("announcement.xaml");
-        const char* const FILE_CHOICE = "本地文件";
-        const char* const URL_CHOICE = "自定义网址";
 
-        int preset() {
-            std::string name = blb::json_text(Config::data(), "homepagePreset");
+        int findPreset(const std::string& name) {
             for (int i = 0; i < PRESET_COUNT; i++) {
-                if (name == PRESETS[i].name) {
+                if (name == PRESETS[i].id || name == PRESETS[i].legacyName) {
                     return i;
                 }
             }
-            return 0;
+            return -1;
+        }
+
+        int preset() {
+            int found = findPreset(blb::json_text(Config::data(), "homepagePreset"));
+            return found >= 0 ? found : 0;
         }
         constexpr float HEADER_H = 36.0f;
         constexpr float TOP_PAD = 12.0f;
@@ -726,42 +731,73 @@ namespace Homepage {
         return SOURCE_PRESET;
     }
 
-    std::vector<std::string> choices() {
-        std::vector<std::string> out = {NONE_CHOICE, ANNOUNCEMENT_CHOICE};
+    std::vector<std::string> optionIds() {
+        std::vector<std::string> out = {OPTION_NONE, OPTION_ANNOUNCEMENT};
         for (const Preset& item : PRESETS) {
-            out.push_back(item.name);
+            out.push_back(item.id);
         }
-        out.push_back(FILE_CHOICE);
-        out.push_back(URL_CHOICE);
+        out.push_back(OPTION_FILE);
+        out.push_back(OPTION_URL);
         return out;
     }
 
-    std::string choice() {
+    std::string currentOptionId() {
         switch (source()) {
-            case SOURCE_NONE: return NONE_CHOICE;
-            case SOURCE_ANNOUNCEMENT: return ANNOUNCEMENT_CHOICE;
-            case SOURCE_FILE: return FILE_CHOICE;
-            case SOURCE_URL: return URL_CHOICE;
-            default: return PRESETS[preset()].name;
+            case SOURCE_NONE: return OPTION_NONE;
+            case SOURCE_ANNOUNCEMENT: return OPTION_ANNOUNCEMENT;
+            case SOURCE_FILE: return OPTION_FILE;
+            case SOURCE_URL: return OPTION_URL;
+            default: return PRESETS[preset()].id;
         }
     }
 
-    void choose(const std::string& name) {
+    std::string optionLabel(const std::string& optionId) {
+        if (optionId == OPTION_NONE) {
+            return "无";
+        }
+        if (optionId == OPTION_ANNOUNCEMENT) {
+            return "公告";
+        }
+        if (optionId == OPTION_FILE) {
+            return "本地文件";
+        }
+        if (optionId == OPTION_URL) {
+            return "自定义网址";
+        }
+        int found = findPreset(optionId);
+        return found >= 0 ? std::string(PRESETS[found].legacyName) : optionId;
+    }
+
+    std::string presetOptionFor(const std::string& storedPreset) {
+        int found = findPreset(storedPreset);
+        return found >= 0 ? std::string(PRESETS[found].id) : storedPreset;
+    }
+
+    std::string storedPresetFor(const std::string& optionId) {
+        int found = findPreset(optionId);
+        return found >= 0 ? std::string(PRESETS[found].legacyName) : optionId;
+    }
+
+    std::string choice() {
+        return optionLabel(currentOptionId());
+    }
+
+    void chooseOption(const std::string& optionId) {
         if (Customization::homepageLocked()) {
             return;
         }
         nlohmann::json& doc = Config::data();
-        if (name == NONE_CHOICE) {
+        if (optionId == OPTION_NONE) {
             doc["homepage"] = "none";
-        } else if (name == ANNOUNCEMENT_CHOICE) {
+        } else if (optionId == OPTION_ANNOUNCEMENT) {
             doc["homepage"] = "announcement";
-        } else if (name == FILE_CHOICE) {
+        } else if (optionId == OPTION_FILE) {
             doc["homepage"] = "file";
-        } else if (name == URL_CHOICE) {
+        } else if (optionId == OPTION_URL) {
             doc["homepage"] = "url";
         } else {
             doc["homepage"] = "preset";
-            doc["homepagePreset"] = name;
+            doc["homepagePreset"] = storedPresetFor(optionId);
         }
         Config::save();
         reload();

@@ -81,6 +81,7 @@ namespace ForgottenMelody {
             std::wstring name;
             uint32_t panel;
             std::wstring group = {};
+            std::string groupKey = {};
         };
 
         // 下载中心's own measures by default, the backing reaching further down over the room its big button took: the
@@ -102,6 +103,9 @@ namespace ForgottenMelody {
                          const Frame& frame = {});
         void showSection(int index);
         void setSubject(const std::wstring& title);
+        void retranslateFrame(const std::wstring& caption, const std::wstring& title,
+                              const std::vector<std::pair<std::wstring, std::wstring>>& sectionLabels,
+                              const std::wstring& doneCaption);
         // Places common actions before the frame's close button.
         void setFooterActions(std::vector<exui::Layout> actions);
         virtual void sectionShown(int) {}

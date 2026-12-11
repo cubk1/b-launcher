@@ -467,7 +467,7 @@ namespace Onboarding {
                 }
                 std::string use = "使用主页组件";
                 if (action("onboarding#useWidgets", use, x, lineY + ROW_GAP, actionWidth(use, 0xf00a), true, 0xf00a)) {
-                    Homepage::choose("无");
+                    Homepage::chooseOption("none");
                     kick(0.45f);
                 }
                 return;

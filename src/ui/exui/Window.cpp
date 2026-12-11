@@ -42,14 +42,18 @@ namespace exui {
             widget.Invalidate();
             widget.ForEachDescendant([](const Widget& child) { child.Invalidate(); });
         }
+
+        std::vector<Window*> liveWindows;
     } // namespace
 
     Window::Window() : m_root(std::make_shared<Panel>()), m_chrome(std::make_shared<Panel>()) {
+        liveWindows.push_back(this);
         m_root->Attach(this);
         m_chrome->Attach(this);
     }
 
     Window::~Window() {
+        liveWindows.erase(std::remove(liveWindows.begin(), liveWindows.end(), this), liveWindows.end());
         OnWindowMessageFilter = nullptr;
         OnDestroying = nullptr;
         OnButtonClicked = nullptr;
@@ -58,6 +62,27 @@ namespace exui {
         CloseWindow(false);
         m_root->Attach(nullptr);
         m_chrome->Attach(nullptr);
+    }
+
+    void Window::NotifyLanguageChanged() {
+        std::vector<std::pair<Window*, std::weak_ptr<char>>> snapshot;
+        snapshot.reserve(liveWindows.size());
+        for (Window* window : liveWindows) {
+            if (window != nullptr) {
+                snapshot.emplace_back(window, window->Lifetime());
+            }
+        }
+        for (const auto& [window, alive] : snapshot) {
+            if (alive.expired() || window->m_destroying || !window->m_hwnd) {
+                continue;
+            }
+            window->OnLanguageChanged();
+            if (alive.expired() || window->m_destroying || !window->m_hwnd) {
+                continue;
+            }
+            window->InvalidateBackground();
+            InvalidateTree(*window->m_root);
+        }
     }
 
     bool Window::RegisterWindowClass() {

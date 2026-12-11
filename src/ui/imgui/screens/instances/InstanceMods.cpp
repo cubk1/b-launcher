@@ -234,19 +234,25 @@ namespace InstanceMods {
                                   1.5f);
             }
 
-            std::vector<std::pair<std::string, std::string>> tags;
+            enum class TagKind { Info, Warning, Error };
+            struct RowTag {
+                TagKind kind;
+                std::string label;
+                std::string detail;
+            };
+            std::vector<RowTag> tags;
             if (!mod.info.problem.empty()) {
-                tags.push_back({"无法读取", mod.info.problem});
+                tags.push_back({TagKind::Error, "无法读取", mod.info.problem});
             }
             if (!mod.missing.empty()) {
-                tags.push_back({"缺少前置", "缺少：" + joined(mod.missing)});
+                tags.push_back({TagKind::Warning, "缺少前置", "缺少：" + joined(mod.missing)});
             }
             if (!mod.info.enabled) {
-                tags.push_back({"已禁用", ""});
+                tags.push_back({TagKind::Info, "已禁用", ""});
             }
             float tagsW = 0.0f;
             for (const auto& item : tags) {
-                tagsW += tagWidth(item.first) + 4.0f;
+                tagsW += tagWidth(item.label) + 4.0f;
             }
             const ModManager::Change* change = ModManager::changeFor(key, mod.info.file);
             std::string versionText =
@@ -273,14 +279,14 @@ namespace InstanceMods {
                 x += versionW;
             }
             for (const auto& item : tags) {
-                if (x + tagWidth(item.first) > limit) {
+                if (x + tagWidth(item.label) > limit) {
                     break;
                 }
-                bool problem = item.first == "无法读取";
-                bool missing = item.first == "缺少前置";
+                bool problem = item.kind == TagKind::Error;
+                bool missing = item.kind == TagKind::Warning;
                 uint32_t ink = problem ? UiTheme::danger() : missing ? warningInk() : UiTheme::textSecondary();
                 uint32_t fill = problem || missing ? tint(ink) : UiTheme::surfaceRaised();
-                x += tag(item.first, item.second, x, rowY, fill, ink, blocked) + 4.0f;
+                x += tag(item.label, item.detail, x, rowY, fill, ink, blocked) + 4.0f;
             }
             UiRender::alphaMul = savedAlpha;
 

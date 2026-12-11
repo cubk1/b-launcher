@@ -5,6 +5,12 @@
 #include <climits>
 
 namespace exui {
+    void ListView::SetColumnTitle(int column, std::wstring title) {
+        if (column < 0 || column >= (int) m_columns.size()) return;
+        if (m_columns[column].title == title) return;
+        m_columns[column].title = std::move(title);
+        Invalidate();
+    }
     void ListView::SetColumnWidth(int column, int width) {
         if (column < 0 || column >= (int) m_columns.size()) return;
         width = std::max(0, width);

@@ -274,10 +274,11 @@ namespace ForgottenMelody {
         bool dragging = Drops::hovering();
         auto& drop = Control<exui::Label>(DROP);
         if (dragging) {
-            std::wstring promise = Platform::widen(Drops::promise());
+            Drops::Promise info = Drops::promiseInfo();
+            std::wstring promise = Platform::widen(info.text);
             if (promise != Text(DROP)) {
                 SetText(DROP, promise);
-                drop.SetTextColor(promise.rfind(L"松开", 0) == 0 ? 0xD2000000 : 0x96000000);
+                drop.SetTextColor(info.kind != Drops::PromiseKind::Rejected ? 0xD2000000 : 0x96000000);
             }
         }
         if (drop.IsVisible() != dragging) {
