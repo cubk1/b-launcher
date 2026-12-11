@@ -12,15 +12,15 @@ SwatchWidget::SwatchWidget(std::shared_ptr<ColorValue> color)
       pickY(0.0f),
       ring(false) {}
 
-SwatchWidget& SwatchWidget::swatchAt(float x, float y) {
-    bounds(x, y, 15.0f, 15.0f);
-    hitArea(x - 3, y - 3, 21.0f, 21.0f);
+SwatchWidget& SwatchWidget::swatchAt(float sx, float sy) {
+    bounds(sx, sy, 15.0f, 15.0f);
+    hitArea(sx - 3, sy - 3, 21.0f, 21.0f);
     return *this;
 }
 
-SwatchWidget& SwatchWidget::picker(float x, float y) {
-    pickX = x;
-    pickY = y;
+SwatchWidget& SwatchWidget::picker(float px, float py) {
+    pickX = px;
+    pickY = py;
     return *this;
 }
 

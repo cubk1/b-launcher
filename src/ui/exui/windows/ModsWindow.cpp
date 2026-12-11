@@ -212,8 +212,8 @@ namespace ForgottenMelody {
                     case ORIGINAL: ModNames::setOriginal(Checked(ORIGINAL)); break;
                     case WIKI:
                         if (auto chosen = selected(); chosen.size() == 1) {
-                            auto id = ModManager::wikiId(*chosen[0]);
-                            if (id > 0) Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(id) + ".html");
+                            auto wiki = ModManager::wikiId(*chosen[0]);
+                            if (wiki > 0) Platform::openUrl("https://www.mcmod.cn/class/" + std::to_string(wiki) + ".html");
                         }
                         break;
                     case VERSIONS:
@@ -289,7 +289,7 @@ namespace ForgottenMelody {
                 std::vector<ModManager::Issue> issues = !busy && !ModManager::changes(key).empty() ? ModManager::check(key) : std::vector<ModManager::Issue>();
                 const auto& changes = ModManager::changes(key);
                 const auto& progress = ModManager::progress(key);
-                bool shown = !changes.empty() || busy || progress.phase == ModManager::Phase::Failed;
+                bool showPanel = !changes.empty() || busy || progress.phase == ModManager::Phase::Failed;
                 Rows rows;
                 std::vector<std::string> ids;
                 pending.clear();
@@ -329,7 +329,7 @@ namespace ForgottenMelody {
                 FindControl(ADD_DEPENDENCY)->SetEnabled(!busy && chosen && !chosen->missing.empty() && !adding);
                 UpdateText(ADD_DEPENDENCY, adding ? L"正在添加…" : L"添加前置");
                 FindControl(DISCARD)->SetEnabled(!busy);
-                bool checking = shown && !busy && ModManager::checking(key);
+                bool checking = showPanel && !busy && ModManager::checking(key);
                 bool game = Game::state(key) != Game::State::Idle;
                 FindControl(APPLY)->SetEnabled(!busy && !checking && !game && !changes.empty() && errors == 0);
                 bool cancellable = progress.phase == ModManager::Phase::Downloading || progress.phase == ModManager::Phase::Verifying;
@@ -346,7 +346,7 @@ namespace ForgottenMelody {
                 bar.SetIndeterminate(busy && !known);
                 int position = known ? (int) (std::clamp(progress.fraction, 0.0f, 1.0f) * 1000) : 0;
                 if (bar.GetPosition() != position) bar.SetPosition(position);
-                layout(shown, busy);
+                layout(showPanel, busy);
             }
 
             void changeAction(uint32_t id) {

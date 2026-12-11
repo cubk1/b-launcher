@@ -1,6 +1,7 @@
 #include "app/system/CustomDownload.h"
 #include "app/system/AsyncTasks.h"
 #include "app/system/Notices.h"
+#include "app/system/Platform.h"
 #include "app/system/Transfers.h"
 
 #include <core/base/cancellation.hpp>
@@ -109,6 +110,42 @@ namespace CustomDownload {
             name.pop_back();
         }
         return blb::fs::safe_filename(name) ? name : std::string("download");
+    }
+
+    Prepared prepare(const std::string& url, const std::string& folder, const std::string& name) {
+        Prepared out;
+        if (!Platform::webUrl(url)) {
+            out.error = "下载地址需要以 http:// 或 https:// 开头";
+            return out;
+        }
+        if (folder.empty()) {
+            out.error = "请选择保存文件夹";
+            return out;
+        }
+        std::string filename = name.empty() ? nameOf(url) : name;
+        if (!blb::fs::safe_filename(filename)) {
+            out.error = "文件名无效，含有不能使用的字符";
+            return out;
+        }
+        std::error_code error;
+        std::filesystem::path target =
+                std::filesystem::absolute(blb::path_from_utf8(folder) / blb::path_from_utf8(filename), error);
+        bool exists = !error && std::filesystem::exists(target, error);
+        if (error) {
+            out.error = "无法检查目标文件";
+            return out;
+        }
+        if (exists) {
+            bool directory = std::filesystem::is_directory(target, error);
+            if (directory || error) {
+                out.error = "目标路径无法写入文件，请更换文件名或目录";
+                return out;
+            }
+        }
+        out.ok = true;
+        out.exists = exists;
+        out.target = std::move(target);
+        return out;
     }
 
     void start(const std::string& url, const std::filesystem::path& target) {

@@ -1,11 +1,9 @@
 #pragma once
 #include "ui/exui/Widget.h"
 #include "ui/exui/widgets/ScrollBar.h"
-#include "ui/exui/widgets/ImageList.h"
 #include <functional>
 #include <string>
 #include <vector>
-#include <commctrl.h>
 
 namespace exui {
     struct ListColumn {
@@ -23,13 +21,7 @@ namespace exui {
         ~ListView() override;
         void InsertColumn(std::wstring title, int width);
         void SetColumnWidth(int column, int width);
-        int InsertRow(const std::vector<std::wstring>& cellTexts = {}, const std::vector<int>& images = {});
-        void SetImageList(std::shared_ptr<ImageList> images) {
-            m_images = std::move(images);
-            Invalidate();
-        }
-        void SetCellImage(int row, int column, int imageIndex);
-        int GetCellImage(int row, int column) const;
+        int InsertRow(const std::vector<std::wstring>& cellTexts = {});
         void SetCellText(int rowIndex, int colIndex, std::wstring text);
         std::wstring GetCellText(int rowIndex, int colIndex) const;
         void ClearRows();
@@ -107,8 +99,6 @@ namespace exui {
         bool SelectRows(int row, bool control, bool shift, bool keepSelected = false);
         std::vector<ListColumn> m_columns;
         std::vector<std::vector<std::wstring>> m_rows;
-        std::vector<std::vector<int>> m_rowImages;
-        std::shared_ptr<ImageList> m_images;
         std::vector<uint8_t> m_rowStates; // 1 = selected
         bool m_singleSelection = true;
         int m_anchorRow = -1; // start of a Shift range

@@ -445,15 +445,7 @@ namespace LogWindow {
         }
 
         std::string withCommas(uint64_t value) {
-            std::string digits = std::to_string(value);
-            std::string out;
-            for (size_t i = 0; i < digits.size(); i++) {
-                if (i > 0 && (digits.size() - i) % 3 == 0) {
-                    out += ',';
-                }
-                out += digits[i];
-            }
-            return out;
+            return LogViewModel::withCommas(value);
         }
 
         bool before(const Point& a, const Point& b) {
@@ -620,27 +612,17 @@ namespace LogWindow {
         }
 
         void exportAll() {
-            std::string name = GameLog::title().empty() ? std::string("game")
-                                                        : b_launcher_base::fs::filter_filename(GameLog::title());
-            if (!b_launcher_base::fs::safe_filename(name)) {
-                name = "game";
-            }
-            std::optional<std::filesystem::path> target =
-                    Platform::pickSaveFile(Platform::userDirectory() / b_launcher_base::path_from_utf8(name + ".log"),
+            std::optional<std::filesystem::path> target = Platform::pickSaveFile(
+                    Platform::userDirectory() / b_launcher_base::path_from_utf8(GameLog::suggestedFilename()),
 #if defined(_WIN32)
-                                           L"导出游戏日志", window.hwnd);
+                    L"导出游戏日志", window.hwnd);
 #else
-                                           L"导出游戏日志", window.window);
+                    L"导出游戏日志", window.window);
 #endif
             if (!target) {
                 return;
             }
-            std::ofstream out(*target, std::ios::binary | std::ios::trunc);
-            for (const GameLog::Line& entry : GameLog::lines()) {
-                out << entry.text << '\n';
-            }
-            out.close();
-            if (out) {
+            if (GameLog::exportTo(*target)) {
                 Notifications::add(Notifications::DONE, "已导出日志到 " + Platform::display(*target), 3000);
             } else {
                 Notifications::add(Notifications::FAILED, "无法写入 " + Platform::display(*target), 4000);
@@ -701,8 +683,8 @@ namespace LogWindow {
 
         std::vector<std::pair<float, float>> tabSpans;
 
-        uint32_t liveColor(Game::State state) {
-            if (state == Game::State::Preparing) {
+        uint32_t liveColor(Game::State sessionState) {
+            if (sessionState == Game::State::Preparing) {
                 return UiTheme::accent();
             }
             return UiTheme::success();
@@ -720,13 +702,13 @@ namespace LogWindow {
                     break;
                 }
                 float tabW = std::min(each, limit - x);
-                Game::State state = Game::State::Idle;
+                Game::State sessionState = Game::State::Idle;
                 for (const Game::Session& session : sessions) {
-                    if (session.log == tab.id && state != Game::State::Preparing) {
-                        state = session.state;
+                    if (session.log == tab.id && sessionState != Game::State::Preparing) {
+                        sessionState = session.state;
                     }
                 }
-                bool live = state != Game::State::Idle;
+                bool live = sessionState != Game::State::Idle;
                 bool active = tab.id == GameLog::shown();
                 bool over = NewUi::hit(x, top, tabW, tabH);
                 std::string id = "log#tab#" + std::to_string(tab.id);
@@ -737,7 +719,7 @@ namespace LogWindow {
                 }
                 float textX = x + 10.0f;
                 if (live) {
-                    UiRender::circle(textX + 3.0f, top + tabH * 0.5f, 3.0f, liveColor(state));
+                    UiRender::circle(textX + 3.0f, top + tabH * 0.5f, 3.0f, liveColor(sessionState));
                     textX += 12.0f;
                 }
                 float closeRoom = live ? 0.0f : 20.0f;
@@ -1184,8 +1166,8 @@ namespace LogWindow {
                         } else {
                             float top = UiRender::snapLayout(rowY);
                             float bottom = UiRender::snapLayout(rowY + ROW_H);
-                            float from = UiRender::snapLayout(x0);
-                            UiRender::rect(from, top, UiRender::snapLayout(x1) - from, bottom - top, ink);
+                            float leftX = UiRender::snapLayout(x0);
+                            UiRender::rect(leftX, top, UiRender::snapLayout(x1) - leftX, bottom - top, ink);
                         }
                     }
                 };
@@ -1324,10 +1306,10 @@ namespace LogWindow {
                 right -= w + 14.0f;
             }
             if (!following && !rows.empty()) {
-                std::string text = "回到底部";
-                float w = Page::buttonWidth(text, 0xf063);
-                if (Page::button("log#bottom", text, right - w, y + (STATUS_H - Page::FIELD_H) * 0.5f, w, false, false,
-                                 0xf063)) {
+                std::string buttonLabel = "回到底部";
+                float w = Page::buttonWidth(buttonLabel, 0xf063);
+                if (Page::button("log#bottom", buttonLabel, right - w, y + (STATUS_H - Page::FIELD_H) * 0.5f, w, false,
+                                 false, 0xf063)) {
                     following = true;
                 }
             }

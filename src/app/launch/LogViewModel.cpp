@@ -243,4 +243,17 @@ namespace LogViewModel {
         }
         return {glyphs[(size_t) first].start, glyphs[(size_t) last].end};
     }
+
+    std::string withCommas(uint64_t value) {
+        std::string digits = std::to_string(value);
+        std::string out;
+        out.reserve(digits.size() + digits.size() / 3);
+        for (size_t i = 0; i < digits.size(); i++) {
+            if (i > 0 && (digits.size() - i) % 3 == 0) {
+                out += ',';
+            }
+            out += digits[i];
+        }
+        return out;
+    }
 }

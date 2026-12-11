@@ -16,5 +16,4 @@ namespace ScreenshotViewer {
     void open(const std::string& key, const std::filesystem::path& path);
     void openWeb(std::vector<Picture> pictures, int index);
     void close();
-    bool isOpen();
 }

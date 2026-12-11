@@ -75,39 +75,6 @@ bool Overlay::shownAt(float x, float y) const {
     return shown && x >= shownX && x <= shownX + shownW && y >= shownY && y <= shownY + shownH;
 }
 
-bool SubOverlay::isOpen() {
-    return !NewUi::subOwner.empty();
-}
-
-void SubOverlay::release() {
-    NewUi::subInlinePicker.clear();
-    NewUi::subOwner.clear();
-    NewUi::subParent.clear();
-}
-
-void SubOverlay::draw() {
-    NewUi::subLayer();
-}
-
-bool SubOverlay::stepBack() {
-    if (NewUi::subOwner.empty() || NewUi::subParent.empty()) {
-        return false;
-    }
-    NewUi::subInlinePicker.erase(NewUi::subOwner);
-    NewUi::subOwner = NewUi::subParent;
-    NewUi::subAnchorX = NewUi::subParentX;
-    NewUi::subAnchorY = NewUi::subParentY;
-    NewUi::subParent.clear();
-    return true;
-}
-
-bool SubOverlay::scroll(double amount) {
-    if (NewUi::hoveredSlider != nullptr) {
-        NewUi::hoveredSlider->nudge(amount);
-    }
-    return true;
-}
-
 bool MenuOverlay::isOpen() {
     return !NewUi::menuOwner.empty();
 }

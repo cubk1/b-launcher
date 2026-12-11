@@ -7,8 +7,7 @@
 #include "../panel/UiTheme.h"
 #include "../panel/UiWidgets.h"
 #include "../theme/ThemeStyle.h"
-#include "../screens/theme/ThemeEffects.h"
-#include "../screens/theme/ThemePaint.h"
+#include "../theme/ThemeHooks.h"
 
 #include <algorithm>
 
@@ -66,8 +65,8 @@ void NavItemWidget::paint() {
         UiSound::request(UiSound::TICK);
     }
     float r = UiState::motion(id + "#r", active ? 1.0f : (isHovered ? 0.48f : 0.0f), 16.0f);
-    ThemePaint::selectedFill(ThemePaintSpec::NAV_ACTIVE, id, x + indent, y, w - indent, h, 8.0f, active, isHovered, r);
-    ThemeEffects::button(id, "nav", x + indent, y, w - indent, h, 8.0f, 0xF, UiTheme::textPrimary(), isHovered);
+    ThemeHooks::selectedFill(ThemePaintSpec::NAV_ACTIVE, id, x + indent, y, w - indent, h, 8.0f, active, isHovered, r);
+    ThemeHooks::buttonEffect(id, "nav", x + indent, y, w - indent, h, 8.0f, 0xF, UiTheme::textPrimary(), isHovered);
     bool bare = !ThemeStyle::icons() && fold < 0.5f;
     float labelX = bare ? 12.0f : 31.0f;
     if (texture != 0) {

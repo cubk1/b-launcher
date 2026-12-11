@@ -68,9 +68,7 @@ namespace Multiplayer {
     const std::vector<LanWorlds::World>& worlds();
     int worldsSerial();
     void watchWorlds();
-    int picked();
     void pick(int port);
-    int typed();
     void type(int port);
 
     void host();

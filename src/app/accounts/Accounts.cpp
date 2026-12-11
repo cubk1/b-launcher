@@ -1,4 +1,5 @@
 #include "app/accounts/Accounts.h"
+#include "app/accounts/Avatars.h"
 #include "app/system/Customization.h"
 #include "app/accounts/LittleSkin.h"
 #include "app/accounts/Looks.h"
@@ -14,8 +15,6 @@
 #include <core/base/hash.hpp>
 #include <core/base/strings.hpp>
 #include <core/network/http_client.hpp>
-
-#include "stb_image.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -43,8 +42,6 @@ namespace Accounts {
         using Continuation = AsyncTasks::Continuation;
 
         constexpr std::chrono::minutes LOGIN_TIMEOUT{10};
-        constexpr int FACE_SCALE = 8;
-        constexpr int FACE_SIZE = 8 * FACE_SCALE;
 
         AsyncTasks tasks;
 
@@ -273,69 +270,35 @@ namespace Accounts {
             return cache / "skins" / (hash + ".png");
         }
 
-        std::shared_ptr<std::vector<unsigned char>> faceOf(const std::string& skin) {
-            int w = 0;
-            int h = 0;
-            int channels = 0;
-            unsigned char* pixels =
-                    stbi_load_from_memory((const stbi_uc*) skin.data(), (int) skin.size(), &w, &h, &channels, 4);
-            if (pixels == nullptr) {
-                return nullptr;
-            }
-            if (w < 64 || h < 32) {
-                stbi_image_free(pixels);
-                return nullptr;
-            }
-            auto rgba = std::make_shared<std::vector<unsigned char>>((size_t) FACE_SIZE * FACE_SIZE * 4);
-            for (int y = 0; y < 8; y++) {
-                for (int x = 0; x < 8; x++) {
-                    const unsigned char* face = pixels + ((size_t) (8 + y) * w + 8 + x) * 4;
-                    const unsigned char* hat = pixels + ((size_t) (8 + y) * w + 40 + x) * 4;
-                    float cover = hat[3] / 255.0f;
-                    unsigned char color[4];
-                    for (int k = 0; k < 3; k++) {
-                        color[k] = (unsigned char) (face[k] * (1.0f - cover) + hat[k] * cover + 0.5f);
-                    }
-                    color[3] = 255;
-                    for (int dy = 0; dy < FACE_SCALE; dy++) {
-                        for (int dx = 0; dx < FACE_SCALE; dx++) {
-                            std::copy(color, color + 4,
-                                      rgba->data() +
-                                              ((size_t) (y * FACE_SCALE + dy) * FACE_SIZE + x * FACE_SCALE + dx) * 4);
-                        }
-                    }
-                }
-            }
-            stbi_image_free(pixels);
-            return rgba;
+        std::shared_ptr<const Pixels> faceOf(const std::string& skin) {
+            std::shared_ptr<const Pixels> decoded = Pixels::decode(skin.data(), skin.size());
+            return decoded != nullptr ? Avatars::extractFace(*decoded) : nullptr;
         }
 
         void fetchFace(const std::string& url) {
             tasks.run(
                     [url](blb::cancellation_token token) -> Continuation {
                         std::filesystem::path file = skinFile(url);
-                        std::shared_ptr<std::vector<unsigned char>> rgba;
+                        std::shared_ptr<const Pixels> face;
                         if (!file.empty()) {
                             if (auto cached = blb::fs::read_file(file)) {
-                                rgba = faceOf(*cached);
+                                face = faceOf(*cached);
                             }
                         }
-                        if (rgba == nullptr) {
+                        if (face == nullptr) {
                             auto data = blb::net::http_get(url, token);
                             if (!data) {
                                 return nullptr;
                             }
-                            rgba = faceOf(*data);
-                            if (rgba == nullptr) {
+                            face = faceOf(*data);
+                            if (face == nullptr) {
                                 return nullptr;
                             }
                             if (!file.empty() && blb::fs::create_directories(file.parent_path())) {
                                 (void) blb::fs::write_file_atomic(file, *data);
                             }
                         }
-                        return [url, rgba] {
-                            faces[url].pixels = std::make_shared<const Pixels>(Pixels{FACE_SIZE, FACE_SIZE, *rgba});
-                        };
+                        return [url, face] { faces[url].pixels = face; };
                     },
                     nullptr);
         }
@@ -1130,6 +1093,29 @@ namespace Accounts {
             fetchFace(account.skin_url);
         }
         return entry.pixels;
+    }
+
+    std::string formatUuid(const std::string& uuid) {
+        return blb::auth::format_uuid(uuid);
+    }
+
+    std::string stripUuid(const std::string& uuid) {
+        return blb::auth::strip_uuid(uuid);
+    }
+
+    std::string standardOfflineUuid(const std::string& name) {
+        return blb::auth::format_uuid(blb::auth::offline_uuid(name));
+    }
+
+    std::string pclOfflineUuid(const std::string& name) {
+        return blb::auth::format_uuid(blb::auth::pcl_offline_uuid(name));
+    }
+
+    std::string randomOfflineUuid() {
+        std::string hex = blb::random_bytes_hex(16);
+        hex[12] = '4';
+        hex[16] = "89ab"[std::stoi(hex.substr(16, 1), nullptr, 16) % 4];
+        return blb::auth::format_uuid(hex);
     }
 
     std::shared_ptr<blb::auth::microsoft_authenticator> authenticator(const blb::auth::account& account) {

@@ -2,6 +2,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +30,36 @@ json_text (const nlohmann::json &node, std::string_view key,
   if (it == node.end () || !it->is_string ())
     return std::string (fallback);
   return it->get<std::string> ();
+}
+
+inline std::int64_t
+json_int (const nlohmann::json &node, std::string_view key,
+          std::int64_t fallback = 0)
+{
+  if (!node.is_object ())
+    return fallback;
+  auto it = node.find (key);
+  if (it == node.end ())
+    return fallback;
+  if (it->is_number_unsigned ())
+    {
+      auto value = it->get<std::uint64_t> ();
+      return value <= static_cast<std::uint64_t> (
+                          std::numeric_limits<std::int64_t>::max ())
+                 ? static_cast<std::int64_t> (value)
+                 : fallback;
+    }
+  if (it->is_number_integer ())
+    return it->get<std::int64_t> ();
+  if (it->is_number_float ())
+    {
+      double value = it->get<double> ();
+      double lower = static_cast<double> (
+          std::numeric_limits<std::int64_t>::min ());
+      if (std::isfinite (value) && value >= lower && value < -lower)
+        return static_cast<std::int64_t> (value);
+    }
+  return fallback;
 }
 
 inline std::vector<std::string>

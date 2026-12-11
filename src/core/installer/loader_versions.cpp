@@ -1,7 +1,6 @@
 #include <core/base/format.hpp>
 #include <core/base/json.hpp>
 #include <core/base/fs.hpp>
-#include <core/base/log.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/download_plan.hpp>
 #include <core/network/http_client.hpp>
@@ -15,8 +14,6 @@ namespace b_launcher_base::install
 
 namespace
 {
-
-constexpr log::logger s_log ("loader");
 
 bool
 unstable_name (std::string_view version)
@@ -391,16 +388,6 @@ result<std::string>
 fetch_text (const loader_context &ctx, std::string_view url)
 {
   return net::http_get (ctx.mirror ().resolve (url), ctx.token);
-}
-
-result<json>
-fetch_json (const loader_context &ctx, std::string_view url)
-{
-  BLB_TRY_ASSIGN (auto body, fetch_text (ctx, url));
-  auto doc = json::parse (body, nullptr, false);
-  if (doc.is_discarded ())
-    return make_error (errc::parse, sformat ("invalid json from {}", url));
-  return doc;
 }
 
 std::vector<std::string>

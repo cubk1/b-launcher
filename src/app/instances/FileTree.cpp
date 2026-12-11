@@ -53,14 +53,6 @@ namespace FileTree {
         listed.clear();
     }
 
-    const std::filesystem::path& Tree::root() const {
-        return base;
-    }
-
-    const std::string& Tree::instance() const {
-        return id;
-    }
-
     const std::vector<Node>& Tree::children(const std::string& path) {
         auto found = listed.find(path);
         if (found != listed.end()) {

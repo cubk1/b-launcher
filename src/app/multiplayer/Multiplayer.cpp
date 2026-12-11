@@ -854,16 +854,8 @@ namespace Multiplayer {
         scanner = std::thread(scanLoop);
     }
 
-    int picked() {
-        return pickedPort;
-    }
-
     void pick(int port) {
         pickedPort = port;
-    }
-
-    int typed() {
-        return typedPort;
     }
 
     void type(int port) {

@@ -526,11 +526,11 @@ namespace ForgottenMelody {
                         {STATUS, ControlKind::Label, {225, 510, 540, 26}},
                         {ACTION, ControlKind::Button, {779, 509, 90, 28}, L"安装"},
                 };
-                std::vector<Section> sections = {{L"新建实例", NEW_PANEL}};
+                std::vector<Section> navSections = {{L"新建实例", NEW_PANEL}};
                 for (const KindInfo& info : KINDS) {
-                    sections.push_back({info.label, info.panel});
+                    navSections.push_back({info.label, info.panel});
                 }
-                if (!createFrame(parent, L"下载中心", L"", sections)) {
+                if (!createFrame(parent, L"下载中心", L"", navSections)) {
                     return false;
                 }
                 AddControl(BROWSE, std::make_shared<exui::Panel>(210, 75, 675, 470));
@@ -939,9 +939,9 @@ namespace ForgottenMelody {
                 int x = 15;
                 FindControl(VERSION)->SetBounds(x, 44, 120, 28);
                 x += 126;
-                bool loaders = hasLoaders();
-                FindControl(LOADER)->SetVisible(loaders);
-                if (loaders) {
+                bool showLoaders = hasLoaders();
+                FindControl(LOADER)->SetVisible(showLoaders);
+                if (showLoaders) {
                     fillLoaders(LOADER, query.loaders.size() == 1 ? query.loaders.front() : std::string());
                     FindControl(LOADER)->SetBounds(x, 44, 120, 28);
                     x += 126;
@@ -1074,9 +1074,9 @@ namespace ForgottenMelody {
                     if (games.empty() && !version->gameVersions.empty()) {
                         games = version->gameVersions.back() + (version->gameVersions.size() > 1 ? " 等" : "");
                     }
-                    std::string loaders;
+                    std::string loaderNames;
                     for (const std::string& tag : version->loaders) {
-                        loaders += (loaders.empty() ? "" : "、") + Modrinth::label(tag);
+                        loaderNames += (loaderNames.empty() ? "" : "、") + Modrinth::label(tag);
                     }
                     std::wstring state;
                     switch (ProjectInstaller::state(version->id)) {
@@ -1089,7 +1089,7 @@ namespace ForgottenMelody {
                         default: break;
                     }
                     rows.push_back({Platform::widen(ProjectBrowser::shortName(*version, prefix, project.title)),
-                                    versionTypeLabel(version->type), Platform::widen(games), Platform::widen(loaders),
+                                    versionTypeLabel(version->type), Platform::widen(games), Platform::widen(loaderNames),
                                     Platform::widen(version->published.substr(0, 10)), state});
                     keys.push_back(version->id);
                 }
@@ -1251,12 +1251,12 @@ namespace ForgottenMelody {
 
                 std::vector<std::wstring> places;
                 placeKeys.clear();
-                const Instances::Source* target = targetSource();
+                const Instances::Source* dest = targetSource();
                 int selected = -1;
-                for (const Instances::Source& source : Instances::sources()) {
-                    places.push_back(Platform::widen(source.label));
-                    placeKeys.push_back(source.key);
-                    selected = target != nullptr && source.key == target->key ? (int) placeKeys.size() - 1 : selected;
+                for (const Instances::Source& entry : Instances::sources()) {
+                    places.push_back(Platform::widen(entry.label));
+                    placeKeys.push_back(entry.key);
+                    selected = dest != nullptr && entry.key == dest->key ? (int) placeKeys.size() - 1 : selected;
                 }
                 UpdateOptions(PLACE, places, selected);
                 bool choosePlace = Instances::soleSource() == nullptr;
@@ -1284,10 +1284,10 @@ namespace ForgottenMelody {
                     loaders.refresh(true);
                 }
                 for (int i = 0; i < 4; i++) {
-                    bool shown = i < (int) info.size();
-                    FindControl(INFO + 2 * i)->SetVisible(shown);
-                    FindControl(INFO + 2 * i + 1)->SetVisible(shown);
-                    if (shown) {
+                    bool visible = i < (int) info.size();
+                    FindControl(INFO + 2 * i)->SetVisible(visible);
+                    FindControl(INFO + 2 * i + 1)->SetVisible(visible);
+                    if (visible) {
                         UpdateText(INFO + 2 * i, info[i].first);
                         UpdateText(INFO + 2 * i + 1, info[i].second);
                     }
@@ -1298,19 +1298,19 @@ namespace ForgottenMelody {
                     SetText(NAME, generated);
                 }
                 nameShown = generated;
-                std::string problem = target == nullptr ? std::string("没有可用的游戏目录")
-                        : multimc                       ? Instances::checkId(target->key, trimmed(Text(NAME)))
-                                                        : Instances::checkInstallId(target->key, trimmed(Text(NAME)));
+                std::string problem = dest == nullptr ? std::string("没有可用的游戏目录")
+                        : multimc                     ? Instances::checkId(dest->key, trimmed(Text(NAME)))
+                                                      : Instances::checkInstallId(dest->key, trimmed(Text(NAME)));
                 UpdateText(SETUP_STATUS, Platform::widen(problem));
                 FindControl(INSTALL)->SetEnabled(problem.empty());
             }
 
             void install() {
-                const Instances::Source* target = targetSource();
-                if (target == nullptr || Installer::running()) {
+                const Instances::Source* dest = targetSource();
+                if (dest == nullptr || Installer::running()) {
                     return;
                 }
-                std::string key = target->key;
+                std::string key = dest->key;
                 std::string name = trimmed(Text(NAME));
                 if (modpack) {
                     Installer::startModpack(key, modpack->pack, name);

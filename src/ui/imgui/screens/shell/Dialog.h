@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace Dialog {
 
@@ -14,4 +16,5 @@ namespace Dialog {
     bool isOpen(const std::string& id);
     bool active();
     void closeAbove();
+    std::vector<std::string> wrapText(const std::string& text, float width, size_t limit);
 }

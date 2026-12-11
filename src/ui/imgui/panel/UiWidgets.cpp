@@ -1,7 +1,7 @@
 #include "UiWidgets.h"
 #include "UiRender.h"
 #include "UiTheme.h"
-#include "../screens/theme/ThemePaint.h"
+#include "../theme/ThemeHooks.h"
 #include "UiFont.h"
 #include "UiState.h"
 #include "UiCommon.h"
@@ -51,7 +51,7 @@ namespace UiWidgets {
 
     void card(float x, float y, float w, float h, const std::string& title) {
         UiRender::text(title, x + 12, y - 18, UiTheme::textFaint(), UiFont::MEDIUM, TEXT_CAPTION);
-        ThemePaint::fill(ThemePaintSpec::CARD, x, y, w, h, 14.0f, 0xF, UiTheme::surface());
+        ThemeHooks::fill(ThemePaintSpec::CARD, x, y, w, h, 14.0f, 0xF, UiTheme::surface());
         UiRender::outline(x, y, w, h, 14.0f, UiTheme::border(UiTheme::outlineSoft()));
     }
 
@@ -227,7 +227,7 @@ namespace UiWidgets {
         if (region == ThemePaintSpec::REGION_COUNT) {
             UiRender::roundRect(x, y, w, h, radius, fill, cornerMask);
         } else {
-            ThemePaint::fill(region, x, y, w, h, radius, cornerMask, fill);
+            ThemeHooks::fill(region, x, y, w, h, radius, cornerMask, fill);
         }
         UiRender::outline(x, y, w, h, radius, UiTheme::border(UiTheme::panelOutline()), cornerMask, 0.5f);
     }
@@ -236,22 +236,6 @@ namespace UiWidgets {
         float hover = UiState::motion(id + "#menurow", hovered ? 1.0f : 0.0f, 22.0f);
         if (hover > 0.001f) {
             UiRender::roundRect(x + 6, y + 2, w - 12, h - 4, 10.0f, UiTheme::overlay(Ui::round(14 * hover)));
-        }
-    }
-
-    void subPanel(float x, float y, float w, float h) {
-        UiRender::shadow(x, y, w, h, 12.0f, 14.0f, 5.0f, UiTheme::shadow());
-        overlayPanel(x, y, w, h, 12.0f, UiTheme::surface(), 0xF, ThemePaintSpec::MENU);
-    }
-
-    void subGroup(float x, float y, float w, float h) {
-        UiRender::outline(x, y, w, h, 12.0f, UiTheme::border(UiTheme::groupOutline()));
-    }
-
-    void subRowHover(const std::string& id, float x, float y, float w, float h, bool hovered) {
-        float hover = UiState::motion(id + "#subrow", hovered ? 1.0f : 0.0f, 20.0f);
-        if (hover > 0.001f) {
-            UiRender::roundRect(x + 4, y, w - 8, h, 8.0f, UiTheme::overlay(Ui::round(14 * hover)));
         }
     }
 

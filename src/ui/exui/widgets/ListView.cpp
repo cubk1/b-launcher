@@ -36,18 +36,13 @@ namespace exui {
         m_columns.push_back({std::move(title), std::max(0, width)});
         for (auto& row : m_rows)
             row.resize(m_columns.size());
-        for (auto& row : m_rowImages)
-            row.resize(m_columns.size(), -1);
         Layout();
         Invalidate();
     }
-    int ListView::InsertRow(const std::vector<std::wstring>& values, const std::vector<int>& images) {
+    int ListView::InsertRow(const std::vector<std::wstring>& values) {
         auto row = values;
         row.resize(m_columns.size());
         m_rows.push_back(std::move(row));
-        auto icons = images;
-        icons.resize(m_columns.size(), -1);
-        m_rowImages.push_back(std::move(icons));
         m_rowStates.push_back(0);
         Layout();
         Invalidate();
@@ -58,16 +53,6 @@ namespace exui {
         m_rows[row][col] = std::move(value);
         Invalidate();
     }
-    void ListView::SetCellImage(int row, int column, int index) {
-        if (row < 0 || row >= GetRowCount() || column < 0 || column >= int(m_columns.size())) return;
-        m_rowImages[row][column] = index;
-        Invalidate();
-    }
-    int ListView::GetCellImage(int row, int column) const {
-        return row >= 0 && row < GetRowCount() && column >= 0 && column < int(m_columns.size())
-                ? m_rowImages[row][column]
-                : -1;
-    }
     std::wstring ListView::GetCellText(int row, int col) const {
         if (row < 0 || row >= GetRowCount() || col < 0 || col >= static_cast<int>(m_columns.size())) return {};
         return m_rows[row][col];
@@ -76,7 +61,6 @@ namespace exui {
         OnMouseCancel();
         SetTooltipText(L"");
         m_rows.clear();
-        m_rowImages.clear();
         m_rowStates.clear();
         m_selectedRow = m_hoveredRow = m_anchorRow = -1;
         // Back to the top left; the columns stay.
@@ -134,8 +118,7 @@ namespace exui {
         Bitmap b(1, 1, PixelFormat32bppPARGB);
         Graphics g(&b);
         auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        // Tall enough for the text and the row images.
-        return std::max(static_cast<int>(font->GetHeight(&g) + 3), m_images ? m_images->GetSize().Height : 0) + 2;
+        return static_cast<int>(font->GetHeight(&g) + 3) + 2;
     }
     void ListView::SetRowColors(ARGB hover, ARGB selected, ARGB hoverText, ARGB selectedText) {
         m_hoverColor = hover;
@@ -266,16 +249,6 @@ namespace exui {
                 const auto width = m_columns[col].width;
                 RectF text(static_cast<float>(x + 2), static_cast<float>(y), static_cast<float>(std::max(0, width - 4)),
                            static_cast<float>(rowHeight));
-                if (m_images && m_rowImages[row][col] >= 0) {
-                    auto icon = m_images->GetImage(m_rowImages[row][col]);
-                    if (icon) {
-                        const float iw = float(icon->GetWidth()), ih = float(icon->GetHeight());
-                        RectF box(float(x + 1), float(y + int((rowHeight - ih) / 2)), iw, ih);
-                        text.X += iw + 2;
-                        text.Width -= iw + 2;
-                        g.DrawImage(icon.get(), box, 0, 0, iw, ih, UnitPixel);
-                    }
-                }
                 g.DrawString(m_rows[row][col].c_str(), -1, font.get(), text, &format, &brush);
                 x += width;
             }

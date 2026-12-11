@@ -479,8 +479,7 @@ namespace JavaDownloads {
             gzclose(file);
             return failure;
         }
-#endif
-
+#else
         std::string extract(const std::filesystem::path& archive, const Package& package,
                             const std::filesystem::path& target, Job& job, blb::cancellation_token token) {
             auto zip = blb::zip_reader::open(archive);
@@ -552,6 +551,7 @@ namespace JavaDownloads {
             }
             return failure;
         }
+#endif
 
         std::filesystem::path homeOf(const Package& package) {
             std::filesystem::path home = root() / blb::path_from_utf8(package.folder);

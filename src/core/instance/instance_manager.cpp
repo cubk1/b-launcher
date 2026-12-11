@@ -484,7 +484,11 @@ instance_manager::duplicate (std::string_view from, std::string_view to,
                   && iequals (text, source_json_name))
               || (!source_jar_name.empty ()
                   && iequals (text, source_jar_name))
-              || text == "natives" || text == "launch.args" || entry.is_link)
+              || iequals (text, "natives")
+              || (text.size () >= 8
+                  && iequals (std::string_view (text).substr (0, 8),
+                              "natives-"))
+              || iequals (text, "launch.args") || entry.is_link)
             continue;
           auto name = path_from_utf8 (text);
           if (entry.is_directory)

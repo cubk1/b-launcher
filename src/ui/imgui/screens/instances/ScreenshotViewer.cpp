@@ -570,7 +570,7 @@ namespace ScreenshotViewer {
             return;
         }
         int at = (int) std::distance(list.entries.begin(), found);
-        UiOverlays::addLayerBefore(&layer, UiOverlays::sub);
+        UiOverlays::addLayerBefore(&layer, UiOverlays::menu);
         NewUi::closeAllOverlays();
         UiInput::blur();
         UiOverlays::openOn(nullptr, &layer);
@@ -587,7 +587,7 @@ namespace ScreenshotViewer {
         if (pictures.empty()) {
             return;
         }
-        UiOverlays::addLayerBefore(&layer, UiOverlays::sub);
+        UiOverlays::addLayerBefore(&layer, UiOverlays::menu);
         NewUi::closeAllOverlays();
         UiInput::blur();
         UiOverlays::openOn(nullptr, &layer);
@@ -607,9 +607,5 @@ namespace ScreenshotViewer {
             closing = true;
             pressing = false;
         }
-    }
-
-    bool isOpen() {
-        return layer.active;
     }
 }

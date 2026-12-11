@@ -27,6 +27,7 @@ namespace {
 
     struct alignas(16) Header {
         size_t size;
+        unsigned char padding[16 - sizeof(size_t)];
     };
 
     ThemeScript::State* stateOf(duk_context* ctx) {

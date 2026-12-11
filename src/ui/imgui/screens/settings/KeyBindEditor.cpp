@@ -661,7 +661,7 @@ namespace KeyBindEditor {
                 return;
             }
             if (!popover.active) {
-                UiOverlays::addLayerBefore(&popover, UiOverlays::sub);
+                UiOverlays::addLayerBefore(&popover, UiOverlays::menu);
                 UiOverlays::openOn(nullptr, &popover);
                 UiState::remove(OPEN_MOTION);
                 UiState::remove(HEIGHT_MOTION);

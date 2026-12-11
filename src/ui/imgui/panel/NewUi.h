@@ -1,12 +1,10 @@
 #pragma once
 
-#include "../value/Setting.h"
 #include "../value/Values.h"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -41,8 +39,6 @@ namespace NewUi {
     extern float focusFieldY;
     extern float focusFieldW;
     extern float focusFieldH;
-    extern std::set<std::string> subInlinePicker;
-    extern long long subOpenedFrame;
     extern bool drawingOverlay;
     extern bool drawingDialog;
     extern bool wheelTaken;
@@ -69,8 +65,6 @@ namespace NewUi {
     extern std::string popupSource;
     extern std::shared_ptr<Choice> popupChoice;
     extern std::shared_ptr<NumberValue> sliderEditValue;
-    extern std::vector<int> windowOrder;
-    extern int drawingWindow;
     extern float popupAnchorX;
     extern float popupAnchorY;
     extern float popupWidth;
@@ -78,16 +72,9 @@ namespace NewUi {
     extern float popupScrollSmooth;
     extern int popupDragFrom;
     extern float popupDragGrab;
-    extern std::string subOwner;
-    extern std::string subParent;
-    extern std::unordered_map<std::string, SettingsPagePtr> subPages;
-    extern float subParentX;
-    extern float subParentY;
     extern std::shared_ptr<NumberValue> hoveredSlider;
     extern std::shared_ptr<ColorValue> hoveredColor;
     extern std::string hoveredColorChannel;
-    extern std::shared_ptr<KeyValue> bindingKey;
-    extern std::shared_ptr<ShortcutValue> recordingShortcut;
     extern std::string textEditing;
     extern std::shared_ptr<TextValue> textEditValue;
     extern std::string scrollDragOwner;
@@ -115,13 +102,6 @@ namespace NewUi {
     extern float popupRectY;
     extern float popupRectW;
     extern float popupRectH;
-    extern float subPanelRight;
-    extern float subPanelTop;
-    extern float subPanelX;
-    extern float subPanelY;
-    extern float subPanelW;
-    extern float subPanelH;
-    extern bool subPanelDismiss;
     extern bool aboveActive;
     extern float aboveX;
     extern float aboveY;
@@ -132,10 +112,6 @@ namespace NewUi {
     extern float nextAboveY;
     extern float nextAboveW;
     extern float nextAboveH;
-    extern float subAnchorX;
-    extern float subAnchorY;
-    extern std::string subChildOwner;
-    extern bool subPanelDrawing;
     extern std::string pickerOwner;
     extern std::shared_ptr<ColorValue> pickerColor;
     extern float pickerX;
@@ -174,13 +150,6 @@ namespace NewUi {
     extern float docHoverY;
     extern float docHoverTime;
 
-    struct Window {
-        int id;
-        std::function<bool()> open;
-        std::function<bool(float x, float y)> contains;
-        std::function<void()> draw;
-    };
-
     struct Hooks {
         std::function<void(const std::string& id)> commitInput;
         std::function<bool(const std::string& id)> releaseInput;
@@ -190,7 +159,6 @@ namespace NewUi {
     };
 
     extern Hooks hooks;
-    extern std::vector<Window> windows;
 
     extern bool overlaysEnabled;
 
@@ -222,14 +190,7 @@ namespace NewUi {
     void endFrame();
     void render(const std::function<void()>& content);
 
-    std::vector<int>& windowList();
-    bool windowOpen(int id);
-    bool windowContains(int id, float x, float y);
-    int windowAt(float x, float y);
-    void bringWindowToFront(int id);
-    void sendWindowBack(int id);
     bool hit(float x, float y, float w, float h);
-    bool windowBlocks();
     bool rawHit(float x, float y, float w, float h);
     bool overlayCoversMouse();
     void markAbove(float x, float y, float w, float h);
@@ -266,19 +227,6 @@ namespace NewUi {
     void popupLayer();
     void popupRow(const std::string& option, float rx, float ry, float rowW, float textIndent, float checkColumn,
                   float hover, bool grip);
-
-    void openSettings(const SettingsPagePtr& page, float anchorX, float anchorY);
-    void openSettingsPicker(const SettingsPagePtr& page, float anchorX, float anchorY);
-    SettingsPagePtr settingsPage(const std::string& id);
-    SettingPtr firstColorChild(const std::string& owner);
-    SettingList subChildren(const std::string& owner);
-    std::string subTitle(const std::string& owner);
-    void toggleSubPanel(const std::string& owner, float anchorX, float anchorY);
-    void subLayer();
-    void subLayerPanels();
-    void subPanelBody(float open);
-    void subRow(const SettingPtr& setting, float x, float y, float w, float h);
-    void subRowBody(const SettingPtr& setting, float x, float y, float w, float h);
 
     void beginColorEdit(const std::shared_ptr<ColorValue>& color, int cell, const std::string& value);
     void cancelColorEdit();

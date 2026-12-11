@@ -45,7 +45,6 @@ namespace Customization {
 
         struct State {
             bool active = false;
-            std::filesystem::path origin;
             std::unique_ptr<blb::zip_reader> zip;
             std::vector<std::string> names;
             std::vector<std::string> problems;
@@ -279,7 +278,7 @@ namespace Customization {
             state.updatesDisabled = updates != doc.end() && updates->is_boolean() && !updates->get<bool>();
         }
 
-        bool adopt(blb::zip_reader zip, const std::filesystem::path& origin) {
+        bool adopt(blb::zip_reader zip) {
             auto config = zip.read("customize.json");
             if (!config) {
                 state.problems.push_back("定制包里没有 customize.json");
@@ -299,7 +298,6 @@ namespace Customization {
                 }
             }
             state.zip = std::make_unique<blb::zip_reader>(std::move(zip));
-            state.origin = origin;
             state.active = true;
             parse(doc);
             return true;
@@ -311,7 +309,7 @@ namespace Customization {
                 state.problems.push_back("无法打开定制包");
                 return false;
             }
-            return adopt(std::move(*zip), file);
+            return adopt(std::move(*zip));
         }
 
         bool openAppended(const std::filesystem::path& exe) {
@@ -322,7 +320,7 @@ namespace Customization {
                 return false;
             }
             if (auto zip = blb::zip_reader::open(exe)) {
-                return adopt(std::move(*zip), exe);
+                return adopt(std::move(*zip));
             }
             std::optional<std::string> bytes = appended(exe, offset, length);
             if (!bytes) {
@@ -333,7 +331,7 @@ namespace Customization {
                 state.problems.push_back("无法打开定制包");
                 return false;
             }
-            return adopt(std::move(*zip), exe);
+            return adopt(std::move(*zip));
         }
 
         std::filesystem::path besideFile(const std::filesystem::path& exe) {
@@ -535,6 +533,66 @@ namespace Customization {
             return true;
         }
 #endif
+
+        bool copyProgram(const std::filesystem::path& output, const std::string& ico, std::string& error) {
+            std::filesystem::path exe = selfPath();
+            std::error_code ec;
+            std::uint64_t size = (std::uint64_t) std::filesystem::file_size(exe, ec);
+            if (ec) {
+                error = "无法读取启动器程序";
+                return false;
+            }
+            std::uint64_t offset = 0;
+            std::uint64_t length = 0;
+            if (trailerOf(exe, offset, length, nullptr)) {
+                size = offset;
+            }
+            {
+                std::ifstream in(exe, std::ios::binary);
+                std::ofstream out(output, std::ios::binary | std::ios::trunc);
+                if (!in || !out || !copyBytes(in, out, size, nullptr)) {
+                    error = "无法写入 " + blb::path_to_utf8(output);
+                    return false;
+                }
+            }
+#if defined(_WIN32)
+            if (!ico.empty() && !upxPacked(exe) && !replaceIcon(output, ico, error)) {
+                return false;
+            }
+#else
+            (void) ico;
+            (void) blb::fs::set_executable(output);
+#endif
+            return true;
+        }
+
+        int makePack(const std::filesystem::path& source, const std::filesystem::path& output, std::string& error) {
+            std::filesystem::path pack;
+            bool temporary = false;
+            if (!collect(source, pack, temporary, error)) {
+                return 1;
+            }
+            std::string ico;
+            if (auto zip = blb::zip_reader::open(pack)) {
+                auto config = zip->read("customize.json");
+                nlohmann::json doc = config ? nlohmann::json::parse(*config, nullptr, false, true) : nlohmann::json();
+                auto branding = doc.is_object() ? doc.find("branding") : doc.end();
+                if (doc.is_object() && branding != doc.end() && branding->is_object()) {
+                    std::string iconPath = text(*branding, "icon");
+                    if (!iconPath.empty() && blb::fs::safe_relative(iconPath)) {
+                        if (auto data = zip->read(iconPath)) {
+                            ico = std::move(*data);
+                        }
+                    }
+                }
+            }
+            bool ok = writeProgram(pack, output, ico, error);
+            if (temporary) {
+                std::error_code ec;
+                std::filesystem::remove(pack, ec);
+            }
+            return ok ? 0 : 1;
+        }
     }
 
     void load() {
@@ -692,10 +750,6 @@ namespace Customization {
         return state.version;
     }
 
-    const std::filesystem::path& origin() {
-        return state.origin;
-    }
-
     std::optional<std::string> read(const std::string& path) {
         if (!state.active || !blb::fs::safe_relative(path)) {
             return std::nullopt;
@@ -724,14 +778,6 @@ namespace Customization {
         return out;
     }
 
-    const std::vector<std::string>& problems() {
-        return state.problems;
-    }
-
-    std::string theme() {
-        return state.theme;
-    }
-
     bool themeLocked() {
         return state.active && state.themeLocked && !state.theme.empty();
     }
@@ -744,24 +790,8 @@ namespace Customization {
         return state.brandTitle;
     }
 
-    std::string logo() {
-        return state.logo;
-    }
-
-    std::string icon() {
-        return state.icon;
-    }
-
     std::string iconImage() {
         return state.iconImage;
-    }
-
-    std::string homepageType() {
-        return state.homepageType;
-    }
-
-    std::string homepageValue() {
-        return state.homepageValue;
     }
 
     bool homepageLocked() {
@@ -834,23 +864,6 @@ namespace Customization {
         return state.active && state.featuresLocked;
     }
 
-    bool preset(const std::string& key, nlohmann::json& value) {
-        auto found = state.settings.find(key);
-        if (found == state.settings.end()) {
-            return false;
-        }
-        value = found->second.value;
-        return true;
-    }
-
-    bool locked(const std::string& key) {
-        if (!state.active) {
-            return false;
-        }
-        auto found = state.settings.find(key);
-        return found != state.settings.end() && found->second.locked;
-    }
-
     void enforceLocked(nlohmann::json& doc) {
         if (!state.active || !doc.is_object()) {
             return;
@@ -877,38 +890,6 @@ namespace Customization {
 #else
         return "";
 #endif
-    }
-
-    bool copyProgram(const std::filesystem::path& output, const std::string& ico, std::string& error) {
-        std::filesystem::path exe = selfPath();
-        std::error_code ec;
-        std::uint64_t size = (std::uint64_t) std::filesystem::file_size(exe, ec);
-        if (ec) {
-            error = "无法读取启动器程序";
-            return false;
-        }
-        std::uint64_t offset = 0;
-        std::uint64_t length = 0;
-        if (trailerOf(exe, offset, length, nullptr)) {
-            size = offset;
-        }
-        {
-            std::ifstream in(exe, std::ios::binary);
-            std::ofstream out(output, std::ios::binary | std::ios::trunc);
-            if (!in || !out || !copyBytes(in, out, size, nullptr)) {
-                error = "无法写入 " + blb::path_to_utf8(output);
-                return false;
-            }
-        }
-#if defined(_WIN32)
-        if (!ico.empty() && !upxPacked(exe) && !replaceIcon(output, ico, error)) {
-            return false;
-        }
-#else
-        (void) ico;
-        (void) blb::fs::set_executable(output);
-#endif
-        return true;
     }
 
     bool writeProgram(const std::filesystem::path& pack, const std::filesystem::path& output, const std::string& ico,
@@ -1023,33 +1004,5 @@ namespace Customization {
         }
         return ok;
 #endif
-    }
-
-    int makePack(const std::filesystem::path& source, const std::filesystem::path& output, std::string& error) {
-        std::filesystem::path pack;
-        bool temporary = false;
-        if (!collect(source, pack, temporary, error)) {
-            return 1;
-        }
-        std::string ico;
-        if (auto zip = blb::zip_reader::open(pack)) {
-            auto config = zip->read("customize.json");
-            nlohmann::json doc = config ? nlohmann::json::parse(*config, nullptr, false, true) : nlohmann::json();
-            auto branding = doc.is_object() ? doc.find("branding") : doc.end();
-            if (doc.is_object() && branding != doc.end() && branding->is_object()) {
-                std::string iconPath = text(*branding, "icon");
-                if (!iconPath.empty() && blb::fs::safe_relative(iconPath)) {
-                    if (auto data = zip->read(iconPath)) {
-                        ico = std::move(*data);
-                    }
-                }
-            }
-        }
-        bool ok = writeProgram(pack, output, ico, error);
-        if (temporary) {
-            std::error_code ec;
-            std::filesystem::remove(pack, ec);
-        }
-        return ok ? 0 : 1;
     }
 }

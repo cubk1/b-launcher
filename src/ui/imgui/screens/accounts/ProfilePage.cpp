@@ -25,9 +25,6 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/TextFieldWidget.h"
 
-#include <core/auth/offline.hpp>
-#include <core/base/strings.hpp>
-
 #include <algorithm>
 #include <filesystem>
 #include <functional>
@@ -627,13 +624,6 @@ namespace ProfilePage {
             return y + Page::ROW_H;
         }
 
-        std::string randomUuid() {
-            std::string hex = blb::random_bytes_hex(16);
-            hex[12] = '4';
-            hex[16] = "89ab"[std::stoi(hex.substr(16, 1), nullptr, 16) % 4];
-            return blb::auth::format_uuid(hex);
-        }
-
         void moved(const std::string& updated, const std::string& message) {
             key = updated;
             Avatars::refresh(key);
@@ -646,7 +636,7 @@ namespace ProfilePage {
             y += Page::CAPTION_H;
             Page::card(y, 3);
 
-            currentValue("当前 UUID", blb::auth::format_uuid(account.uuid), y);
+            currentValue("当前 UUID", Accounts::formatUuid(account.uuid), y);
             y += Page::ROW_H;
 
             Page::label("新 UUID", y);
@@ -661,7 +651,7 @@ namespace ProfilePage {
                     .block(blocked);
             field.paint();
             std::string now = Ui::trim(liveUuid());
-            bool usable = !now.empty() && blb::auth::strip_uuid(now) != account.uuid;
+            bool usable = !now.empty() && Accounts::stripUuid(now) != account.uuid;
             bool apply = Page::button("accounts#profile#uuid#apply", action, actionX, y + Page::FIELD_Y, actionW, false,
                                       blocked || !usable);
             y += Page::ROW_H;
@@ -669,9 +659,9 @@ namespace ProfilePage {
             Page::label("生成 UUID", y);
             std::string name = account.name;
             std::vector<std::pair<std::string, std::function<std::string()>>> ways = {
-                    {"标准", [name] { return blb::auth::format_uuid(blb::auth::offline_uuid(name)); }},
-                    {"PCL", [name] { return blb::auth::format_uuid(blb::auth::pcl_offline_uuid(name)); }},
-                    {"随机", [] { return randomUuid(); }},
+                    {"标准", [name] { return Accounts::standardOfflineUuid(name); }},
+                    {"PCL", [name] { return Accounts::pclOfflineUuid(name); }},
+                    {"随机", [] { return Accounts::randomOfflineUuid(); }},
             };
             float wayX = Page::controlRight();
             for (size_t i = ways.size(); i-- > 0;) {
@@ -694,7 +684,7 @@ namespace ProfilePage {
                 uuidProblem = Accounts::updateOffline(key, name, now, updated);
                 if (uuidProblem.empty()) {
                     typedUuid.clear();
-                    moved(updated, "UUID 已改为 " + blb::auth::format_uuid(blb::auth::strip_uuid(now)));
+                    moved(updated, "UUID 已改为 " + Accounts::formatUuid(Accounts::stripUuid(now)));
                 }
             }
             return y;

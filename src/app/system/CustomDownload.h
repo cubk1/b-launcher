@@ -18,9 +18,17 @@ namespace CustomDownload {
         std::string error;
     };
 
+    struct Prepared {
+        bool ok = false;
+        bool exists = false;
+        std::filesystem::path target;
+        std::string error;
+    };
+
     const Status& status();
     bool busy();
     std::string nameOf(const std::string& url);
+    Prepared prepare(const std::string& url, const std::string& folder, const std::string& name);
     void start(const std::string& url, const std::filesystem::path& target);
     void cancel();
 

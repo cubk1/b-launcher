@@ -57,8 +57,4 @@ namespace Platform {
             return false;
         return true;
     }
-
-    uint32_t totalMemoryMb() {
-        return memory().totalMb;
-    }
 }

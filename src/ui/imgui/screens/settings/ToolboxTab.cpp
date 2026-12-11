@@ -114,29 +114,13 @@ namespace ToolboxTab {
             urlText = url;
             folderText = folder;
             nameText = name;
-            if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) {
-                Notices::add(Notices::Kind::Failed, "下载地址需要以 http:// 或 https:// 开头", 4000);
+            CustomDownload::Prepared prepared = CustomDownload::prepare(url, folder, name);
+            if (!prepared.ok) {
+                Notices::add(Notices::Kind::Failed, prepared.error, 4000);
                 return;
             }
-            if (folder.empty()) {
-                Notices::add(Notices::Kind::Failed, "请选择保存文件夹", 4000);
-                return;
-            }
-            if (name.empty()) {
-                name = CustomDownload::nameOf(url);
-            }
-            if (!blb::fs::safe_filename(name)) {
-                Notices::add(Notices::Kind::Failed, "文件名无效，含有不能用的字符", 4000);
-                return;
-            }
-            std::filesystem::path target = blb::path_from_utf8(folder) / blb::path_from_utf8(name);
-            std::error_code error;
-            bool exists = std::filesystem::exists(target, error);
-            if (error) {
-                Notices::add(Notices::Kind::Failed, "无法检查目标文件：" + error.message(), 4000);
-                return;
-            }
-            if (exists) {
+            const std::filesystem::path& target = prepared.target;
+            if (prepared.exists) {
                 Dialog::open("settings#tools#overwrite", 480.0f, 164.0f,
                              [url, target](float x, float y, float w, float h) {
                                  UiRender::textY("覆盖已有文件？", x + 20.0f, y + 20.0f, 24.0f,

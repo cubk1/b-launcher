@@ -40,69 +40,8 @@ namespace LoginDialog {
 
         std::optional<LoginCheck::Problem> shown;
 
-        std::vector<std::string> phrases(std::string_view text) {
-            std::vector<std::string> out;
-            size_t from = 0;
-            for (size_t at = 0; at < text.size();) {
-                size_t mark = 0;
-                for (std::string_view stop : {"，", "。", "；"}) {
-                    mark = text.substr(at, stop.size()) == stop ? stop.size() : mark;
-                }
-                at += mark > 0 ? mark : 1;
-                if (mark > 0) {
-                    out.emplace_back(text.substr(from, at - from));
-                    from = at;
-                }
-            }
-            if (from < text.size()) {
-                out.emplace_back(text.substr(from));
-            }
-            return out;
-        }
-
-        bool fits(const std::string& text, float width) {
-            return UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) <= width;
-        }
-
-        std::vector<std::string> fold(std::string_view paragraph, float width) {
-            std::vector<std::string> out;
-            std::string line;
-            for (const std::string& phrase : phrases(paragraph)) {
-                if (fits(line + phrase, width)) {
-                    line += phrase;
-                    continue;
-                }
-                if (!line.empty()) {
-                    out.push_back(std::move(line));
-                    line.clear();
-                }
-                if (fits(phrase, width)) {
-                    line = phrase;
-                    continue;
-                }
-                std::vector<std::string> pieces = UiFont::wrap(phrase, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, width);
-                if (!pieces.empty()) {
-                    out.insert(out.end(), pieces.begin(), pieces.end() - 1);
-                    line = pieces.back();
-                }
-            }
-            if (!line.empty()) {
-                out.push_back(std::move(line));
-            }
-            return out;
-        }
-
         std::vector<std::string> wrapped(const std::string& text, float width, size_t limit) {
-            std::vector<std::string> out;
-            for (std::string_view part : blb::split(text, '\n')) {
-                std::vector<std::string> lines = fold(part, width);
-                out.insert(out.end(), lines.begin(), lines.end());
-            }
-            if (out.size() > limit) {
-                out.resize(limit);
-                out.back() = UiFont::fitEnd(out.back() + "…", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, width);
-            }
-            return out;
+            return Dialog::wrapText(text, width, limit);
         }
 
         float lines(const std::vector<std::string>& list, float x, float top, uint32_t color, bool draw) {

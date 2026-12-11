@@ -102,7 +102,6 @@ std::unique_ptr<loader_job> make_mod_job (loader_request request);
 
 result<std::string> fetch_text (const loader_context &ctx,
                                 std::string_view url);
-result<json> fetch_json (const loader_context &ctx, std::string_view url);
 std::vector<std::string> parse_maven_versions (std::string_view xml);
 std::string join_url (std::string_view base, std::string_view path);
 result<void> download_libraries (loader_context &ctx,

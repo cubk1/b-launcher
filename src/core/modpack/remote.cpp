@@ -24,12 +24,7 @@ constexpr std::string_view curseforge_api = "https://api.curseforge.com";
 std::int64_t
 int_of (const json &node, const char *key, std::int64_t fallback = 0)
 {
-  if (!node.is_object ())
-    return fallback;
-  auto it = node.find (key);
-  if (it == node.end () || !it->is_number ())
-    return fallback;
-  return it->get<std::int64_t> ();
+  return json_int (node, key, fallback);
 }
 
 result<json>

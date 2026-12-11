@@ -19,23 +19,11 @@ namespace RoomApi {
 
         long long number(const nlohmann::json& doc, const char* key) {
             auto it = doc.find(key);
-            if (it == doc.end()) {
-                return 0;
+            if (it != doc.end() && it->is_string()) {
+                auto parsed = blb::parse_int(it->get<std::string>());
+                return parsed && *parsed >= 0 && *parsed <= 10000000000LL ? *parsed : 0;
             }
-            if (it->is_number_integer()) {
-                return it->get<long long>();
-            }
-            if (!it->is_string()) {
-                return 0;
-            }
-            long long value = 0;
-            for (char c : it->get<std::string>()) {
-                if (c < '0' || c > '9' || value > 1000000000) {
-                    return 0;
-                }
-                value = value * 10 + (c - '0');
-            }
-            return value;
+            return blb::json_int(doc, key, 0);
         }
 
         long long parseTime(const std::string& value) {

@@ -15,5 +15,4 @@ namespace MicrosoftClients {
 
     b_launcher_base::auth::microsoft_client client(App app);
     App of(const std::string& clientId);
-    const char* name(App app);
 }

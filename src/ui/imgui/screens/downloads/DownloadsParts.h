@@ -64,7 +64,6 @@ namespace DownloadsParts {
     std::string relativeTime(const std::string& iso);
     std::string shortDate(const std::string& iso);
     std::string gameRange(const std::vector<std::string>& versions, size_t limit);
-    std::string sideLabel(const std::string& side);
     const char* versionTypeLabel(const std::string& type);
     void typeTag(const std::string& type, float x, float centreY, float limit);
     float sectionTitle(const std::string& text, float x, float y, float w);

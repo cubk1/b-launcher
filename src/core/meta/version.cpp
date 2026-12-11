@@ -1,5 +1,6 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/meta/maven.hpp>
 #include <core/meta/version.hpp>
@@ -49,28 +50,13 @@ int_of (const json &node, std::string_view key, std::int64_t fallback)
   auto *value = member (node, key);
   if (!value)
     return fallback;
-  if (value->is_number_unsigned ())
+  if (value->is_string ())
     {
-      auto number = value->get<std::uint64_t> ();
-      return number <= static_cast<std::uint64_t> (
-                           std::numeric_limits<std::int64_t>::max ())
-                 ? static_cast<std::int64_t> (number) : fallback;
-    }
-  if (value->is_number_integer ())
-    return value->get<std::int64_t> ();
-  if (value->is_number_float ())
-    {
-      double number = value->get<double> ();
-      double lower = static_cast<double> (
-          std::numeric_limits<std::int64_t>::min ());
-      if (number >= lower && number < -lower)
-        return static_cast<std::int64_t> (number);
+      if (auto parsed = parse_int (value->get<std::string> ()))
+        return *parsed;
       return fallback;
     }
-  if (value->is_string ())
-    if (auto parsed = parse_int (value->get<std::string> ()))
-      return *parsed;
-  return fallback;
+  return json_int (node, key, fallback);
 }
 
 namespace

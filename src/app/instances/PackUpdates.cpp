@@ -308,8 +308,8 @@ namespace PackUpdates {
         if (relative.ends_with(".disabled")) {
             relative.resize(relative.size() - 9);
         }
-        auto found = cached.files.find(relative);
-        return found == cached.files.end() || (found->second >= 0 && (uint64_t) found->second != size);
+        auto it = cached.files.find(relative);
+        return it == cached.files.end() || (it->second >= 0 && (uint64_t) it->second != size);
     }
 
     const Identification& identification() {

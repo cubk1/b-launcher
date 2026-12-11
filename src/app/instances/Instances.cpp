@@ -1265,14 +1265,6 @@ namespace Instances {
                 return;
             }
             flushSaves();
-            if (pendingSaves.contains(key)) {
-                if (done) {
-                    Removal removal;
-                    removal.reason = "实例设置尚未保存，请稍后再试";
-                    done(removal);
-                }
-                return;
-            }
             blb::instance::instance_manager with = managerFor(from->root);
             std::string id = entry->info.id;
             std::filesystem::path folder = with.layout().version_dir(id);

@@ -37,7 +37,6 @@ namespace Screenshots {
     // permanently deletes now instead of following the configured setting.
     Deletion::Outcome remove(const std::string& instanceKey, const std::filesystem::path& path,
                              bool permanently = false);
-    bool rename(const std::string& instanceKey, const std::filesystem::path& path, const std::string& newName);
 
     void poll();
     void shutdown();

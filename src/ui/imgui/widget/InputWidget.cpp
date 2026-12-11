@@ -27,16 +27,16 @@ InputWidget& InputWidget::trailing(const std::string& text) {
     return *this;
 }
 
-InputWidget& InputWidget::area(float textX, float room, float size, float caretH) {
-    this->textX = textX;
-    this->room = room;
-    this->size = size;
-    this->caretH = caretH;
+InputWidget& InputWidget::area(float areaTextX, float areaRoom, float areaSize, float areaCaretH) {
+    textX = areaTextX;
+    room = areaRoom;
+    size = areaSize;
+    caretH = areaCaretH;
     return *this;
 }
 
-InputWidget& InputWidget::limit(int maxLength) {
-    this->maxLength = maxLength;
+InputWidget& InputWidget::limit(int limitLen) {
+    maxLength = limitLen;
     return *this;
 }
 
@@ -45,13 +45,13 @@ InputWidget& InputWidget::center() {
     return *this;
 }
 
-InputWidget& InputWidget::hint(const std::string& placeholder) {
-    this->placeholder = placeholder;
+InputWidget& InputWidget::hint(const std::string& hintText) {
+    placeholder = hintText;
     return *this;
 }
 
-InputWidget& InputWidget::tint(uint32_t textColor) {
-    this->textColor = textColor;
+InputWidget& InputWidget::tint(uint32_t color) {
+    textColor = color;
     return *this;
 }
 

@@ -935,14 +935,14 @@ namespace AccountsScreen {
             return serverField(PASSWORD_OWNER, &serverPassword, std::string(), nullptr);
         }
 
-        void switchServer(Server picked) {
-            if (picked == server) {
+        void switchServer(Server choice) {
+            if (choice == server) {
                 return;
             }
             if (NewUi::textEditing == ADDRESS_OWNER) {
                 NewUi::cancelTextEdit();
             }
-            server = picked;
+            server = choice;
             loginProblem.clear();
             if (std::optional<Accounts::Credential> saved = Accounts::rememberedLogin(loginType(), loginAddress())) {
                 if (ours(NewUi::textEditing)) {
@@ -953,7 +953,7 @@ namespace AccountsScreen {
             } else {
                 serverPassword.clear();
             }
-            if (picked != Server::LittleSkin && addressTarget()->empty()) {
+            if (choice != Server::LittleSkin && addressTarget()->empty()) {
                 focusNext = ADDRESS_OWNER;
             } else if (serverUser.empty()) {
                 focusNext = USER_OWNER;
@@ -964,7 +964,7 @@ namespace AccountsScreen {
             static std::shared_ptr<ModeBinding> choice;
             if (choice == nullptr) {
                 choice = ModeBinding::mapped<Server>(
-                        SERVER_SOURCE, [] { return server; }, [](Server picked) { switchServer(picked); },
+                        SERVER_SOURCE, [] { return server; }, [](Server chosen) { switchServer(chosen); },
                         {{Server::LittleSkin, "LittleSkin"},
                          {Server::Nide8, "统一通行证"},
                          {Server::Custom, "其他认证服务器"}});
@@ -1186,9 +1186,9 @@ namespace AccountsScreen {
             float h = PROFILE_H;
             float bottom = top + h;
             std::string id = "accounts#login#profile#" + profile.id;
-            bool picked = pickedProfiles.count(profile.id) != 0;
+            bool selected = pickedProfiles.count(profile.id) != 0;
             bool hovered = !working && reachable && NewUi::hit(x, top, w, h);
-            float lit = UiState::motion(id + "#picked", picked ? 1.0f : 0.0f, 16.0f);
+            float lit = UiState::motion(id + "#picked", selected ? 1.0f : 0.0f, 16.0f);
             float hover = UiState::motion(id + "#hover", hovered ? 1.0f : 0.0f, 18.0f);
             UiRender::roundRect(x, top, w, h, 12.0f, UiTheme::surfaceRaised());
             float shine = 22.0f * lit + 8.0f * hover;
@@ -1214,7 +1214,7 @@ namespace AccountsScreen {
             }
             if (!working && reachable && NewUi::click(x, top, w, h)) {
                 UiSound::request(UiSound::TICK);
-                if (picked) {
+                if (selected) {
                     pickedProfiles.erase(profile.id);
                 } else {
                     pickedProfiles.insert(profile.id);
@@ -1225,7 +1225,7 @@ namespace AccountsScreen {
         void profileRow(const blb::auth::yggdrasil_profile& profile, int index, int count, float x, float y, float w,
                         bool working, bool reachable) {
             std::string id = "accounts#login#profile#" + profile.id;
-            bool picked = pickedProfiles.count(profile.id) != 0;
+            bool selected = pickedProfiles.count(profile.id) != 0;
             bool hovered = !working && reachable && NewUi::hit(x, y, w, PROFILE_ROW);
             float hover = UiState::motion(id + "#hover", hovered ? 1.0f : 0.0f, 20.0f);
             if (hover > 0.001f) {
@@ -1243,10 +1243,10 @@ namespace AccountsScreen {
                                               w - 24.0f - PROFILE_ROW_HEAD - 44.0f);
             UiRender::textY(name, x + 24.0f + PROFILE_ROW_HEAD, y, PROFILE_ROW, UiTheme::textPrimary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
-            tickBox(id, x + w - 30.0f, y + (PROFILE_ROW - 16.0f) * 0.5f, picked);
+            tickBox(id, x + w - 30.0f, y + (PROFILE_ROW - 16.0f) * 0.5f, selected);
             if (!working && reachable && NewUi::click(x, y, w, PROFILE_ROW)) {
                 UiSound::request(UiSound::TICK);
-                if (picked) {
+                if (selected) {
                     pickedProfiles.erase(profile.id);
                 } else {
                     pickedProfiles.insert(profile.id);

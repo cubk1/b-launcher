@@ -567,16 +567,6 @@ namespace Game {
         });
     }
 
-    std::string accountOf(const std::string& key) {
-        const Instances::Entry* entry = Instances::find(key);
-        if (entry == nullptr) {
-            return std::string();
-        }
-        const blb::instance::instance_settings& settings = entry->info.settings;
-        const blb::auth::account* account = Accounts::pick(settings.login, settings.auth_server, settings.account);
-        return account != nullptr ? Accounts::keyOf(*account) : std::string();
-    }
-
     void setAccount(const std::string& key, const std::string& accountKey) {
         const Instances::Entry* entry = Instances::find(key);
         if (entry == nullptr || entry->info.settings.account == accountKey) {
@@ -623,15 +613,14 @@ namespace Game {
         const blb::auth::account* chosen = Accounts::current();
         bool substituted = chosen != nullptr && Accounts::keyOf(*chosen) != Accounts::keyOf(*account);
         size_t alongside = sessionsOf(target).size();
-        bool shared = inUse(Accounts::keyOf(*account));
         blb::instance::instance_manager manager(blb::meta::game_layout(source->root), Instances::isolation());
         blb::launch::launch_settings settings = manager.launch_settings_for(entry->info);
         if (!server.empty()) {
             settings.server = server;
         } else if (settings.server.empty() && !Customization::autoJoin().empty() && !Customization::servers().empty() &&
                    Customization::autoJoin() == "choose") {
-            std::string chosen = b_launcher_base::json_text(Config::data(), "packServer");
-            settings.server = chosen.empty() ? Customization::servers().front().address : chosen;
+            std::string packServer = b_launcher_base::json_text(Config::data(), "packServer");
+            settings.server = packServer.empty() ? Customization::servers().front().address : packServer;
         } else if (settings.server.empty() && !Customization::autoJoin().empty() &&
                    Customization::autoJoin() != "choose") {
             settings.server = Customization::autoJoin();

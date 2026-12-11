@@ -201,16 +201,16 @@ namespace Prerequisites {
         }
     }
 
-    void context(const Addons::Version& version, const std::string& instanceKey, std::string& gameVersion,
-                 std::string& loader) {
+    void context(const Addons::Version& version, const std::string& instanceKey, std::string& outGameVersion,
+                 std::string& outLoader) {
         std::string game = DownloadsParts::versionFilter();
         std::string tag = DownloadsParts::loaderFilter();
         if (const Instances::Entry* entry = Instances::find(instanceKey)) {
             game = entry->info.minecraft_version;
             tag = ProjectInstaller::loaderOf(instanceKey);
         }
-        gameVersion = preferred(version.gameVersions, game, true);
-        loader = preferred(version.loaders, tag, false);
+        outGameVersion = preferred(version.gameVersions, game, true);
+        outLoader = preferred(version.loaders, tag, false);
     }
 
     bool installed(const std::string& instanceKey, Addons::Source source, const std::string& projectId,

@@ -129,8 +129,8 @@ std::shared_ptr<ActionMenuItem> ActionMenuItem::make(const std::string& text, in
     return std::make_shared<ActionMenuItem>(text, glyph, std::move(action));
 }
 
-std::shared_ptr<ActionMenuItem> ActionMenuItem::keys(const std::string& text) {
-    shortcut = text;
+std::shared_ptr<ActionMenuItem> ActionMenuItem::keys(const std::string& keysText) {
+    shortcut = keysText;
     return shared_from_this();
 }
 

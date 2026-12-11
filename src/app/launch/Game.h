@@ -39,7 +39,6 @@ namespace Game {
     bool active();
     bool inUse(const std::string& accountKey);
 
-    std::string accountOf(const std::string& key);
     void setAccount(const std::string& key, const std::string& accountKey);
 
     int launch(const std::string& key, bool test = false, const std::string& account = std::string(),

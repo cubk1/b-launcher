@@ -42,9 +42,6 @@ namespace UiWidgets {
     void overlayPanel(float x, float y, float w, float h, float radius, uint32_t fill, int cornerMask,
                       ThemePaintSpec::Region region);
     void menuRowHover(const std::string& id, float x, float y, float w, float h, bool hovered);
-    void subPanel(float x, float y, float w, float h);
-    void subGroup(float x, float y, float w, float h);
-    void subRowHover(const std::string& id, float x, float y, float w, float h, bool hovered);
     void subMode(const std::string& id, float rightX, float y, float h, const std::string& value, bool hovered,
                  bool open, float maxWidth);
     float subModeWidth(const std::string& value);

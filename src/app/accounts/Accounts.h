@@ -49,6 +49,11 @@ namespace Accounts {
     bool storeSealed(const std::string& name, const std::string& data);
     std::string updateOffline(const std::string& key, const std::string& name, const std::string& uuid,
                               std::string& updatedKey);
+    std::string formatUuid(const std::string& uuid);
+    std::string stripUuid(const std::string& uuid);
+    std::string standardOfflineUuid(const std::string& name);
+    std::string pclOfflineUuid(const std::string& name);
+    std::string randomOfflineUuid();
     void rememberLogin(blb::auth::account_type type, const std::string& server, const std::string& username,
                        const std::string& password);
     void forgetLogin(blb::auth::account_type type, const std::string& server);

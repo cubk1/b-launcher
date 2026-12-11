@@ -5,14 +5,12 @@
 
 namespace UiOverlays {
 
-    static SubOverlay subInstance;
     static MenuOverlay menuInstance;
     static PopupOverlay popupInstance;
     static PickerOverlay pickerInstance;
     static SwatchOverlay swatchInstance;
     static FieldMenuOverlay fieldMenuInstance;
 
-    SubOverlay* const sub = &subInstance;
     MenuOverlay* const menu = &menuInstance;
     PopupOverlay* const popup = &popupInstance;
     PickerOverlay* const picker = &pickerInstance;
@@ -30,7 +28,6 @@ namespace UiOverlays {
 
     std::vector<Overlay*>& layers() {
         if (layers_.empty()) {
-            layers_.push_back(sub);
             layers_.push_back(menu);
             layers_.push_back(popup);
             layers_.push_back(picker);

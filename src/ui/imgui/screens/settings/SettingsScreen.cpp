@@ -2164,10 +2164,6 @@ namespace SettingsScreen {
         }
     }
 
-    void showThemes() {
-        sections.go(SECTION_THEMES);
-    }
-
     void showLauncherBuilder() {
         ToolboxTab::openBuilder();
         sections.go(SECTION_TOOLS);

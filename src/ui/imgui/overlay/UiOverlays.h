@@ -6,7 +6,6 @@
 
 namespace UiOverlays {
 
-    extern SubOverlay* const sub;
     extern MenuOverlay* const menu;
     extern PopupOverlay* const popup;
     extern PickerOverlay* const picker;

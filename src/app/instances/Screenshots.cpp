@@ -359,6 +359,7 @@ namespace Screenshots {
     }
 
     Deletion::Outcome remove(const std::string& instanceKey, const std::filesystem::path& path, bool permanently) {
+        (void) instanceKey;
         Deletion::Outcome outcome = permanently ? Deletion::removePermanent(path) : Deletion::removeResource(path);
         if (!outcome.ok) {
             return outcome;
@@ -369,28 +370,6 @@ namespace Screenshots {
                            list.entries.end());
         list.serial = nextSerial++;
         return outcome;
-    }
-
-    bool rename(const std::string& instanceKey, const std::filesystem::path& path, const std::string& newName) {
-        if (!blb::fs::safe_filename(newName)) {
-            Notices::add(Notices::Kind::Failed, "文件名无效", 4000);
-            return false;
-        }
-        std::filesystem::path target = path.parent_path() / blb::path_from_utf8(newName);
-        if (target == path) {
-            return true;
-        }
-        if (blb::fs::stat(target).exists) {
-            Notices::add(Notices::Kind::Failed, "已存在同名文件", 4000);
-            return false;
-        }
-        auto result = blb::fs::rename_file(path, target);
-        if (!result) {
-            Notices::add(Notices::Kind::Failed, "无法重命名：" + result.err().message, 4000);
-            return false;
-        }
-        scan(instanceKey);
-        return true;
     }
 
     void poll() {

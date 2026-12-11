@@ -1,6 +1,5 @@
 #include "RenderUtil.h"
 #include "../panel/UiRender.h"
-#include "../panel/UiKeys.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -22,36 +21,6 @@ namespace RenderUtil {
 
     static ImVec2 whiteUv() {
         return ImGui::GetDrawListSharedData()->TexUvWhitePixel;
-    }
-
-    static void gradient(float x, float y, float w, float h, uint32_t bottomLeft, uint32_t bottomRight,
-                         uint32_t topRight, uint32_t topLeft) {
-        UiRender::flush();
-        ImDrawList* dl = UiRender::drawList();
-        if (dl == nullptr) {
-            return;
-        }
-        ImVec2 uv = whiteUv();
-        dl->PrimReserve(6, 4);
-        unsigned int base = dl->_VtxCurrentIdx;
-        dl->PrimWriteVtx(screen(x, y + h), uv, imColor(bottomLeft));
-        dl->PrimWriteVtx(screen(x + w, y + h), uv, imColor(bottomRight));
-        dl->PrimWriteVtx(screen(x + w, y), uv, imColor(topRight));
-        dl->PrimWriteVtx(screen(x, y), uv, imColor(topLeft));
-        dl->PrimWriteIdx((ImDrawIdx) base);
-        dl->PrimWriteIdx((ImDrawIdx) (base + 1));
-        dl->PrimWriteIdx((ImDrawIdx) (base + 2));
-        dl->PrimWriteIdx((ImDrawIdx) base);
-        dl->PrimWriteIdx((ImDrawIdx) (base + 2));
-        dl->PrimWriteIdx((ImDrawIdx) (base + 3));
-    }
-
-    void gradientH(float x, float y, float w, float h, uint32_t left, uint32_t right) {
-        gradient(x, y, w, h, left, right, right, left);
-    }
-
-    void gradientV(float x, float y, float w, float h, uint32_t top, uint32_t bottom) {
-        gradient(x, y, w, h, bottom, bottom, top, top);
     }
 
     void triangle(float x1, float y1, float x2, float y2, float x3, float y3, uint32_t color) {
@@ -128,96 +97,5 @@ namespace RenderUtil {
                 dl->PrimWriteIdx((ImDrawIdx) (at + k));
             }
         }
-    }
-
-    uint32_t withAlpha(uint32_t color, int alpha) {
-        return (color & 0x00FFFFFFu) | ((uint32_t) alpha << 24);
-    }
-
-    uint32_t fade(uint32_t a, uint32_t b, double t) {
-        int aa = (a >> 24) & 0xFF, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
-        int ba = (b >> 24) & 0xFF, br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
-        int ra = (int) (aa + (ba - aa) * t);
-        int rr = (int) (ar + (br - ar) * t);
-        int rg = (int) (ag + (bg - ag) * t);
-        int rb = (int) (ab + (bb - ab) * t);
-        return ((uint32_t) ra << 24) | ((uint32_t) rr << 16) | ((uint32_t) rg << 8) | (uint32_t) rb;
-    }
-
-    static std::string prettyName(ImGuiKey key) {
-        if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
-            return std::string(1, (char) ('A' + (key - ImGuiKey_A)));
-        }
-        if (key >= ImGuiKey_0 && key <= ImGuiKey_9) {
-            return std::string(1, (char) ('0' + (key - ImGuiKey_0)));
-        }
-        if (key >= ImGuiKey_F1 && key <= ImGuiKey_F24) {
-            return "F" + std::to_string(key - ImGuiKey_F1 + 1);
-        }
-        if (key >= ImGuiKey_Keypad0 && key <= ImGuiKey_Keypad9) {
-            return "NUM " + std::to_string(key - ImGuiKey_Keypad0);
-        }
-        switch (key) {
-            case ImGuiKey_Apostrophe: return "'";
-            case ImGuiKey_Comma: return ",";
-            case ImGuiKey_Minus: return "-";
-            case ImGuiKey_Period: return ".";
-            case ImGuiKey_Slash: return "/";
-            case ImGuiKey_Semicolon: return ";";
-            case ImGuiKey_Equal: return "=";
-            case ImGuiKey_LeftBracket: return "[";
-            case ImGuiKey_Backslash: return "\\";
-            case ImGuiKey_RightBracket: return "]";
-            case ImGuiKey_GraveAccent: return "`";
-            case ImGuiKey_Space: return "SPACE";
-            case ImGuiKey_Enter: return "ENTER";
-            case ImGuiKey_Escape: return "ESCAPE";
-            case ImGuiKey_Tab: return "TAB";
-            case ImGuiKey_Backspace: return "BACKSPACE";
-            case ImGuiKey_Insert: return "INSERT";
-            case ImGuiKey_Delete: return "DELETE";
-            case ImGuiKey_RightArrow: return "RIGHT";
-            case ImGuiKey_LeftArrow: return "LEFT";
-            case ImGuiKey_DownArrow: return "DOWN";
-            case ImGuiKey_UpArrow: return "UP";
-            case ImGuiKey_PageUp: return "PAGE UP";
-            case ImGuiKey_PageDown: return "PAGE DOWN";
-            case ImGuiKey_Home: return "HOME";
-            case ImGuiKey_End: return "END";
-            case ImGuiKey_CapsLock: return "CAPS LOCK";
-            case ImGuiKey_ScrollLock: return "SCROLL LOCK";
-            case ImGuiKey_NumLock: return "NUM LOCK";
-            case ImGuiKey_PrintScreen: return "PRINT SCREEN";
-            case ImGuiKey_Pause: return "PAUSE";
-            case ImGuiKey_KeypadDecimal: return "NUM DECIMAL";
-            case ImGuiKey_KeypadDivide: return "NUM DIVIDE";
-            case ImGuiKey_KeypadMultiply: return "NUM MULTIPLY";
-            case ImGuiKey_KeypadSubtract: return "NUM SUBTRACT";
-            case ImGuiKey_KeypadAdd: return "NUM ADD";
-            case ImGuiKey_KeypadEnter: return "NUM ENTER";
-            case ImGuiKey_KeypadEqual: return "NUM EQUAL";
-            case ImGuiKey_LeftShift: return "LSHIFT";
-            case ImGuiKey_RightShift: return "RSHIFT";
-            case ImGuiKey_LeftCtrl: return "LCTRL";
-            case ImGuiKey_RightCtrl: return "RCTRL";
-            case ImGuiKey_LeftAlt: return "LALT";
-            case ImGuiKey_RightAlt: return "RALT";
-            case ImGuiKey_LeftSuper: return "LSUPER";
-            case ImGuiKey_RightSuper: return "RSUPER";
-            case ImGuiKey_Menu: return "MENU";
-            default: break;
-        }
-        return std::string();
-    }
-
-    std::string keyName(int key) {
-        if (UiKeys::isMouseKey(key)) {
-            return UiKeys::mouseKeyName(key);
-        }
-        if (key <= 0) {
-            return "";
-        }
-        std::string name = prettyName((ImGuiKey) key);
-        return name.empty() ? "K" + std::to_string(key) : name;
     }
 }

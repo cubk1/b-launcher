@@ -597,6 +597,10 @@ namespace Avatars {
         return avatar(account, CUBE);
     }
 
+    std::shared_ptr<const Pixels> extractFace(const Pixels& skin) {
+        return faceOf(skin);
+    }
+
     void refresh(const std::string& key) {
         requested.erase(key);
     }

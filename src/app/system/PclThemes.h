@@ -12,7 +12,6 @@ namespace PclThemes {
         std::string error;
     };
 
-    bool installed();
     const Status& status();
     void unlock();
 }

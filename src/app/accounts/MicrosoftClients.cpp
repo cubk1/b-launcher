@@ -51,8 +51,4 @@ namespace MicrosoftClients {
         }
         return App::Launcher;
     }
-
-    const char* name(App app) {
-        return entry(app).name;
-    }
 }

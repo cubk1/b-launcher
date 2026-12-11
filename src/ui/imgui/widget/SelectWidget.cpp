@@ -12,11 +12,11 @@ SelectWidget::SelectWidget(const std::string& id, std::shared_ptr<Choice> choice
       right(0.0f),
       room(0.0f) {}
 
-SelectWidget& SelectWidget::compactRow(float rowX, float rowY, float rowW, float rowH, float right, float room) {
+SelectWidget& SelectWidget::compactRow(float rowX, float rowY, float rowW, float rowH, float rowRight, float rowRoom) {
     bounds(rowX, rowY, rowW, rowH);
     compact = true;
-    this->right = right;
-    this->room = room;
+    right = rowRight;
+    room = rowRoom;
     return *this;
 }
 

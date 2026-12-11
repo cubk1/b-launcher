@@ -707,8 +707,8 @@ struct MarkdownView::State {
         }
     }
 
-    bool anchorY(const std::vector<Box>& boxes, const std::string& wanted, int index, float& y) {
-        for (const Box& b : boxes) {
+    bool anchorY(const std::vector<Box>& list, const std::string& wanted, int index, float& y) {
+        for (const Box& b : list) {
             if (b.kind == Block::Kind::Heading && b.start >= 0) {
                 bool hit = index >= 0 ? b.start == index
                                       : !wanted.empty() && (b.url == wanted || loose(b.url) == loose(wanted));
@@ -848,11 +848,11 @@ struct MarkdownView::State {
         return box;
     }
 
-    float layoutBlocks(std::vector<Box>& boxes, float x, float y, float w) {
+    float layoutBlocks(std::vector<Box>& list, float x, float y, float w) {
         float cursor = 0.0f;
         float pending = 0.0f;
-        for (size_t i = 0; i < boxes.size(); i++) {
-            Box& b = boxes[i];
+        for (size_t i = 0; i < list.size(); i++) {
+            Box& b = list[i];
             float top = i == 0 ? 0.0f : pending;
             if (b.kind == Block::Kind::Heading && i > 0) {
                 top = std::max(top, b.level <= 2 ? 22.0f : 16.0f);
@@ -1183,8 +1183,8 @@ struct MarkdownView::State {
         }
     }
 
-    void drawBlocks(MarkdownView& view, std::vector<Box>& boxes, Ctx& ctx) {
-        for (Box& b : boxes) {
+    void drawBlocks(MarkdownView& view, std::vector<Box>& list, Ctx& ctx) {
+        for (Box& b : list) {
             float top = ctx.oy + b.y;
             if (top > ctx.clipBottom) {
                 break;

@@ -22,8 +22,6 @@ namespace FileTree {
     public:
         void reset(const std::filesystem::path& root, const std::string& instanceId);
         void refresh();
-        const std::filesystem::path& root() const;
-        const std::string& instance() const;
         const std::vector<Node>& children(const std::string& path);
         bool open(const std::string& path) const;
         void setOpen(const std::string& path, bool open);

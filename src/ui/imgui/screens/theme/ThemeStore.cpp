@@ -180,13 +180,14 @@ namespace ThemeStore {
             return std::nullopt;
         }
         if (embeddedTheme) {
-            std::string prefix = id + "/";
+            std::string embeddedPrefix = id + "/";
             for (unsigned int i = 0; i < EmbeddedThemes::count; i++) {
                 std::string_view path = EmbeddedThemes::files[i].path;
-                if (path.substr(0, prefix.size()) != prefix) {
+                if (path.substr(0, embeddedPrefix.size()) != embeddedPrefix) {
                     continue;
                 }
-                std::filesystem::path out = target / blb::path_from_utf8(std::string(path.substr(prefix.size())));
+                std::filesystem::path out =
+                        target / blb::path_from_utf8(std::string(path.substr(embeddedPrefix.size())));
                 std::filesystem::create_directories(out.parent_path(), ec);
                 std::ofstream file(out, std::ios::binary);
                 file.write((const char*) EmbeddedThemes::files[i].data, EmbeddedThemes::files[i].size);

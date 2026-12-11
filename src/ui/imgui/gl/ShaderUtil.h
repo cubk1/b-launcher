@@ -106,10 +106,6 @@ namespace ShaderUtil {
                         uint32_t rgba);
     void kawaseBlur(float x, float y, float w, float h, float cornerRadius, float strength, uint32_t tintRgba,
                     int cornerMask, bool recapture);
-    void blur(float x, float y, float w, float h, float cornerRadius, float blurRadius);
-    void blur(float x, float y, float w, float h, float cornerRadius, float blurRadius, uint32_t tintRgba);
-    void blur(float x, float y, float w, float h, float cornerRadius, float blurRadius, uint32_t tintRgba,
-              int cornerMask, float gamma);
     void pickerSurface(float x, float y, float width, float height, float radius, float hue, int mode, float alpha);
     void pickerSurface(float x, float y, float width, float height, float radius, float hue, float sat, float val,
                        int mode, float alpha);
@@ -166,18 +162,11 @@ namespace ShaderUtil {
                    int cornerMask, float gamma);
     void queueBlur(float x, float y, float w, float h, float cornerRadius, float blurRadius, uint32_t tintRgba,
                    int cornerMask, float gamma, bool recapture);
-    void queueBlurCorners(float x, float y, float w, float h, float topLeft, float topRight, float bottomLeft,
-                          float bottomRight, float blurRadius, uint32_t tintRgba, float gamma);
     void flushBlur();
-    void queueBloom(float x, float y, float width, float height, float radius, float spread, float intensity,
-                    uint32_t rgba);
-    void flushBloom();
 
     void invalidateCapture();
     void releaseContext(void* context);
     void shutdown();
-    void outlineRect(float x, float y, float w, float h, float thickness, uint32_t color);
 
     extern std::vector<Prim> blurQueue;
-    extern std::vector<Prim> bloomQueue;
 }

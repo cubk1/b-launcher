@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <thread>
 
 namespace b_launcher_base::auth
 {
@@ -48,38 +47,16 @@ parse_body (const net::http_response &response)
   return doc;
 }
 
-std::int64_t
-int_of (const json &doc, const char *key, std::int64_t fallback)
-{
-  auto it = doc.find (key);
-  if (it == doc.end () || !it->is_number_integer ()
-      || (it->is_number_unsigned ()
-          && it->get<std::uint64_t> ()
-                 > static_cast<std::uint64_t> (
-                       std::numeric_limits<std::int64_t>::max ())))
-    return fallback;
-  return it->get<std::int64_t> ();
-}
-
 result<std::int64_t>
 positive_seconds (const json &doc, const char *key, std::int64_t fallback,
                   std::int64_t maximum
                   = std::numeric_limits<std::int64_t>::max ())
 {
   auto it = doc.find (key);
-  auto value = it == doc.end () ? fallback : int_of (doc, key, 0);
+  auto value = it == doc.end () ? fallback : json_int (doc, key, 0);
   if (value <= 0 || value > maximum)
     return make_error (errc::auth, sformat ("invalid {} in response", key));
   return value;
-}
-
-std::int64_t
-remaining_clock_seconds ()
-{
-  using clock = std::chrono::steady_clock;
-  return std::chrono::duration_cast<std::chrono::seconds> (
-             clock::time_point::max () - clock::now ())
-      .count ();
 }
 
 result<microsoft_token>
@@ -143,7 +120,7 @@ jwt_claim (std::string_view token, const char *claim)
 error
 xsts_error (const json &doc)
 {
-  auto code = int_of (doc, "XErr", 0);
+  auto code = json_int (doc, "XErr", 0);
   switch (code)
     {
     case 2148916233:
@@ -208,82 +185,6 @@ microsoft_authenticator::token_url () const
     return std::string (live_token_url);
   return sformat ("https://login.microsoftonline.com/{}/oauth2/v2.0/token",
                   m_tenant);
-}
-
-result<device_code>
-microsoft_authenticator::request_device_code (cancellation_token token) const
-{
-  if (m_client_id.empty ())
-    return make_error (errc::invalid_argument, "microsoft client id is empty");
-  form fields { { "client_id", m_client_id }, { "scope", m_scope } };
-  BLB_TRY_ASSIGN (
-      auto response,
-      net::http_post_form (sformat ("https://login.microsoftonline.com/{}/"
-                                    "oauth2/v2.0/devicecode",
-                                    m_tenant),
-                           fields, token));
-  BLB_TRY_ASSIGN (auto doc, parse_body (response));
-  if (!response.ok ())
-    return make_error (errc::auth,
-                       sformat ("device code request failed: {}",
-                                json_text (doc, "error_description")));
-  device_code code;
-  code.user_code = json_text (doc, "user_code");
-  code.device_code = json_text (doc, "device_code");
-  code.verification_uri = json_text (doc, "verification_uri");
-  code.message = json_text (doc, "message");
-  auto maximum = remaining_clock_seconds ();
-  BLB_TRY_ASSIGN (auto interval,
-                  positive_seconds (doc, "interval", 5, maximum));
-  BLB_TRY_ASSIGN (auto expires,
-                  positive_seconds (doc, "expires_in", 900, maximum));
-  code.interval = std::chrono::seconds (interval);
-  code.expires_in = std::chrono::seconds (expires);
-  if (code.user_code.empty () || code.device_code.empty ()
-      || code.verification_uri.empty ())
-    return make_error (errc::auth, "invalid device code response");
-  return code;
-}
-
-result<microsoft_token>
-microsoft_authenticator::poll_device_code (const device_code &code,
-                                           cancellation_token token) const
-{
-  using clock = std::chrono::steady_clock;
-  auto now = clock::now ();
-  auto maximum = std::chrono::duration_cast<std::chrono::seconds> (
-      clock::time_point::max () - now);
-  if (code.device_code.empty () || code.interval.count () <= 0
-      || code.expires_in.count () <= 0 || code.expires_in > maximum)
-    return make_error (errc::auth, "invalid device code lifetime");
-  auto deadline = now + code.expires_in;
-  auto interval = std::min (code.interval, code.expires_in);
-  auto url = token_url ();
-  while ((now = clock::now ()) < deadline)
-    {
-      auto wait = std::min (
-          std::chrono::duration_cast<clock::duration> (interval),
-          deadline - now);
-      if (token.wait_for (std::chrono::ceil<std::chrono::milliseconds> (wait)))
-        return make_error (errc::cancelled, "login cancelled");
-      if (clock::now () >= deadline)
-        break;
-      form fields {
-        { "grant_type", "urn:ietf:params:oauth:grant-type:device_code" },
-        { "client_id", m_client_id },
-        { "device_code", code.device_code },
-      };
-      BLB_TRY_ASSIGN (auto response, net::http_post_form (url, fields, token));
-      auto result = token_from (response);
-      if (result)
-        return result;
-      if (result.err ().code != errc::auth_pending)
-        return result;
-      if (result.err ().message == "slow_down")
-        interval += std::min (std::chrono::seconds (5),
-                              code.expires_in - interval);
-    }
-  return make_error (errc::auth_expired, "device code expired");
 }
 
 std::string
@@ -409,18 +310,6 @@ microsoft_authenticator::login (const microsoft_token &ms,
   if (out.access_token.empty ())
     return make_error (errc::auth, "no minecraft access token");
   return fetch_profile (std::move (out), token);
-}
-
-result<account>
-microsoft_authenticator::login_device_flow (
-    const std::function<void (const device_code &)> &show,
-    cancellation_token token) const
-{
-  BLB_TRY_ASSIGN (auto code, request_device_code (token));
-  if (show)
-    show (code);
-  BLB_TRY_ASSIGN (auto ms, poll_device_code (code, token));
-  return login (ms, token);
 }
 
 result<account>

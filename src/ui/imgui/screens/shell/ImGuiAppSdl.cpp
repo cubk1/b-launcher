@@ -676,7 +676,6 @@ namespace ImGuiApp {
         window.makeCurrent();
         LogWindow::shutdown();
         UiSound::shutdown();
-        UiImages::shutdown();
         Homepage::shutdown();
         Background::shutdown();
         ThemeAssets::shutdown();

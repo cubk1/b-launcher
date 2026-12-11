@@ -211,19 +211,6 @@ namespace DownloadsParts {
         return out;
     }
 
-    std::string sideLabel(const std::string& side) {
-        if (side == "required") {
-            return "必需";
-        }
-        if (side == "optional") {
-            return "可选";
-        }
-        if (side == "unsupported") {
-            return "不支持";
-        }
-        return "未知";
-    }
-
     const char* versionTypeLabel(const std::string& type) {
         if (type == "beta") {
             return "测试版";

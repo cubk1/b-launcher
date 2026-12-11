@@ -607,9 +607,9 @@ namespace DownloadsScreen {
                         }
                         return std::string(sorts->front().label);
                     },
-                    [sorts](const std::string& picked) {
+                    [sorts](const std::string& sortLabel) {
                         for (const SortOption& option : *sorts) {
-                            if (picked == option.label) {
+                            if (sortLabel == option.label) {
                                 query.sort = option.sort;
                             }
                         }
@@ -701,22 +701,22 @@ namespace DownloadsScreen {
 
             std::string label() override {
                 std::vector<std::string> options = sourceOptions();
-                std::vector<std::string> picked;
+                std::vector<std::string> selected;
                 for (const std::string& option : options) {
                     if (contains(chosenNames(), option)) {
-                        picked.push_back(option);
+                        selected.push_back(option);
                     }
                 }
-                if (picked.empty()) {
+                if (selected.empty()) {
                     return "未选来源";
                 }
                 if (options.size() == 1) {
                     return options.front();
                 }
-                if (picked.size() == options.size()) {
+                if (selected.size() == options.size()) {
                     return "全部来源";
                 }
-                return picked.size() == 1 ? picked.front() : std::to_string(picked.size()) + " 个来源";
+                return selected.size() == 1 ? selected.front() : std::to_string(selected.size()) + " 个来源";
             }
         };
 
@@ -749,7 +749,6 @@ namespace DownloadsScreen {
             float rowY = y + FILTER_PAD;
             bool loaders = hasLoaders();
             constexpr float PREFERRED_CELL = 200.0f;
-            constexpr float LEAST_CELL = 132.0f;
             constexpr float LEAST_NAME = 140.0f;
             float counterW = UiFont::width("共 99999 个", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + GAP;
             float sortW = Page::FIELD_H;
@@ -1700,20 +1699,20 @@ namespace DownloadsScreen {
             }
         }
 
-        std::string targetName(const std::string& target) {
-            if (target == "mcmod") {
+        std::string targetName(const std::string& id) {
+            if (id == "mcmod") {
                 return "MC百科";
             }
-            if (target == "modrinth") {
+            if (id == "modrinth") {
                 return "Modrinth";
             }
-            if (target == "curseforge") {
+            if (id == "curseforge") {
                 return "CurseForge";
             }
-            if (target == "modrinth+curseforge") {
+            if (id == "modrinth+curseforge") {
                 return "Modrinth 和 CurseForge";
             }
-            return target;
+            return id;
         }
 
         void searchProgress(const Aggregate::Results& results, float top) {

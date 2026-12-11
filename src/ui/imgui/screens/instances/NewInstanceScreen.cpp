@@ -32,7 +32,6 @@
 
 #include <core/instance/loader_editor.hpp>
 #include <core/base/strings.hpp>
-#include <core/modpack/mods.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -793,20 +792,7 @@ namespace NewInstanceScreen {
                              5000);
                 return;
             }
-            const std::string& fabric = chosen.at(loader_type::fabric);
-            std::string problem;
-            for (const std::string& range : requirements.required) {
-                if (!blb::modpack::version_in_range(fabric, range)) {
-                    problem = "需要 Fabric Loader " + range;
-                    break;
-                }
-            }
-            for (const std::string& range : requirements.incompatible) {
-                if (blb::modpack::version_in_range(fabric, range)) {
-                    problem = "不兼容 Fabric Loader " + range;
-                    break;
-                }
-            }
+            std::string problem = Catalog::fabricApiProblem(requirements, chosen.at(loader_type::fabric));
             if (!problem.empty()) {
                 Notices::add(Notices::Kind::Info,
                              "未自动选择 Fabric API " + latest->version + "：" + problem +

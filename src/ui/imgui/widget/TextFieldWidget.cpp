@@ -32,16 +32,16 @@ TextFieldWidget& TextFieldWidget::lead(float left) {
     return *this;
 }
 
-TextFieldWidget& TextFieldWidget::radius(float value) {
-    corner = value;
+TextFieldWidget& TextFieldWidget::radius(float cornerRadius) {
+    corner = cornerRadius;
     return *this;
 }
 
-TextFieldWidget& TextFieldWidget::box(float x, float y, float w, float h) {
-    boxX = x;
-    boxY = y;
-    boxW = w;
-    boxH = h;
+TextFieldWidget& TextFieldWidget::box(float bx, float by, float bw, float bh) {
+    boxX = bx;
+    boxY = by;
+    boxW = bw;
+    boxH = bh;
     return *this;
 }
 

@@ -14,28 +14,28 @@ Widget::Widget(const std::string& id)
       blocked(false),
       pressStarted(false) {}
 
-Widget& Widget::bounds(float x, float y, float w, float h) {
-    this->x = x;
-    this->y = y;
-    this->w = w;
-    this->h = h;
-    hitX = x;
-    hitY = y;
-    hitW = w;
-    hitH = h;
+Widget& Widget::bounds(float bx, float by, float bw, float bh) {
+    x = bx;
+    y = by;
+    w = bw;
+    h = bh;
+    hitX = bx;
+    hitY = by;
+    hitW = bw;
+    hitH = bh;
     return *this;
 }
 
-Widget& Widget::hitArea(float x, float y, float w, float h) {
-    hitX = x;
-    hitY = y;
-    hitW = w;
-    hitH = h;
+Widget& Widget::hitArea(float hx, float hy, float hw, float hh) {
+    hitX = hx;
+    hitY = hy;
+    hitW = hw;
+    hitH = hh;
     return *this;
 }
 
-Widget& Widget::block(bool blocked) {
-    this->blocked = blocked;
+Widget& Widget::block(bool isBlocked) {
+    blocked = isBlocked;
     return *this;
 }
 

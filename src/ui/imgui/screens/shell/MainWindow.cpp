@@ -1488,8 +1488,7 @@ namespace MainWindow {
     }
 
     static void featureShortcut() {
-        if (!ImGui::IsKeyPressed(ImGuiKey_F12, false) || NewUi::bindingKey != nullptr ||
-            NewUi::recordingShortcut != nullptr || !Features::anyHidden()) {
+        if (!ImGui::IsKeyPressed(ImGuiKey_F12, false) || !Features::anyHidden()) {
             return;
         }
         Features::toggleReveal();

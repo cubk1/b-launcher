@@ -268,25 +268,25 @@ namespace ServerBuilds {
             if (!result) {
                 return token.is_cancelled() ? std::string() : result.err().message;
             }
-            std::vector<std::string> files =
+            std::vector<std::string> picked =
                     blb::modpack::collect_picked_files(job.gameDirectory, job.options.picks, job.id);
             std::error_code ec;
-            for (size_t i = 0; i < files.size(); i++) {
+            for (size_t i = 0; i < picked.size(); i++) {
                 if (token.is_cancelled()) {
                     return {};
                 }
                 if (i % 16 == 0) {
-                    say("正在复制文件 " + std::to_string(i) + "/" + std::to_string(files.size()));
+                    say("正在复制文件 " + std::to_string(i) + "/" + std::to_string(picked.size()));
                 }
-                std::filesystem::path to = job.target / blb::path_from_utf8(files[i]);
+                std::filesystem::path to = job.target / blb::path_from_utf8(picked[i]);
                 std::filesystem::create_directories(to.parent_path(), ec);
-                std::filesystem::copy_file(job.gameDirectory / blb::path_from_utf8(files[i]), to,
+                std::filesystem::copy_file(job.gameDirectory / blb::path_from_utf8(picked[i]), to,
                                            std::filesystem::copy_options::overwrite_existing, ec);
                 if (ec) {
-                    return "无法复制 " + files[i];
+                    return "无法复制 " + picked[i];
                 }
                 copied(to);
-                Transfers::fraction(transfer, (float) (i + 1) / (float) files.size());
+                Transfers::fraction(transfer, (float) (i + 1) / (float) picked.size());
             }
             if (!job.options.world.empty() && blb::fs::safe_component(job.options.world)) {
                 say("正在复制世界");

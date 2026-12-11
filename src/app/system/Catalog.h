@@ -46,6 +46,7 @@ namespace Catalog {
     // Fabric Loader constraints from the API and its embedded mods.
     const FabricApiRequirements& fabricApiRequirements(const blb::install::loader_version& version,
                                                        bool retryFailed = false);
+    std::string fabricApiProblem(const FabricApiRequirements& requirements, const std::string& fabricVersion);
 
     struct JavaList {
         Status status = Status::Loading;

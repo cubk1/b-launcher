@@ -67,6 +67,11 @@ include(cmake/dependencies.cmake)
 include(cmake/embed.cmake)
 
 file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp)
+if (WIN32)
+    list(FILTER CORE_SOURCES EXCLUDE REGEX "/src/core/base/fs_posix\\.cpp$")
+else ()
+    list(FILTER CORE_SOURCES EXCLUDE REGEX "/src/core/base/fs_win\\.cpp$")
+endif ()
 add_library(core STATIC ${CORE_SOURCES})
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(core PUBLIC ${BLB_CURL_TARGET} ${BLB_MINIZIP_TARGET} ZLIB::ZLIB reproc nlohmann_json::nlohmann_json blb_simdjson)
@@ -81,17 +86,20 @@ if (MSVC)
     set_source_files_properties(
             src/core/base/hash.cpp
             src/core/base/sha1_x86.cpp
-            src/core/base/fs.cpp
+            src/core/base/fs_path.cpp
+            src/core/base/fs_win.cpp
             src/core/base/thread_pool.cpp
             src/core/network/download_client.cpp
             src/core/installer/integrity.cpp
             src/core/meta/asset_index.cpp
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:/O2>)
 else ()
+    target_compile_options(core PRIVATE -Wall -Wextra)
     set_source_files_properties(
             src/core/base/hash.cpp
             src/core/base/sha1_x86.cpp
-            src/core/base/fs.cpp
+            src/core/base/fs_path.cpp
+            src/core/base/fs_posix.cpp
             src/core/base/thread_pool.cpp
             src/core/network/download_client.cpp
             src/core/installer/integrity.cpp
@@ -99,7 +107,7 @@ else ()
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:-O2>)
 endif ()
 if (MSVC)
-    add_compile_options(/utf-8 /W3 /permissive- /Zc:__cplusplus $<$<COMPILE_LANGUAGE:C,CXX>:/MP>)
+    add_compile_options(/utf-8 /permissive- /Zc:__cplusplus $<$<COMPILE_LANGUAGE:C,CXX>:/MP>)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif ()
 
@@ -128,9 +136,15 @@ else ()
             ${FREETYPE_DIR}/src/sfnt/sfnt.c
             ${FREETYPE_DIR}/src/smooth/smooth.c
             ${FREETYPE_DIR}/src/truetype/truetype.c)
-    target_include_directories(freetype PUBLIC ${FREETYPE_DIR}/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freetype-config)
+    target_include_directories(freetype SYSTEM PUBLIC ${FREETYPE_DIR}/include)
+    target_include_directories(freetype PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freetype-config)
     target_compile_definitions(freetype PRIVATE FT2_BUILD_LIBRARY FT_CONFIG_OPTION_SUBPIXEL_RENDERING
             "FT_CONFIG_MODULES_H=<b-launcher-ftmodule.h>" _CRT_NONSTDC_NO_WARNINGS)
+    if (MSVC)
+        target_compile_options(freetype PRIVATE /w)
+    else ()
+        target_compile_options(freetype PRIVATE -w)
+    endif ()
     set(BLB_FREETYPE_TARGET freetype)
 endif ()
 
@@ -148,8 +162,13 @@ add_library(imgui STATIC
         ${IMGUI_DIR}/misc/freetype/imgui_freetype.cpp
         ${IMGUI_PLATFORM_SOURCES}
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
-target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+target_include_directories(imgui SYSTEM PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT IMGUI_ENABLE_FREETYPE)
+if (MSVC)
+    target_compile_options(imgui PRIVATE /w)
+else ()
+    target_compile_options(imgui PRIVATE -w)
+endif ()
 target_link_libraries(imgui PUBLIC ${BLB_FREETYPE_TARGET})
 if (NOT WIN32)
     target_link_libraries(imgui PUBLIC ${BLB_SDL3_TARGET})
@@ -191,10 +210,16 @@ else ()
 endif ()
 add_library(ui STATIC ${UI_SOURCES})
 target_include_directories(ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui/fonts)
-target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(ui SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 target_link_libraries(ui PUBLIC imgui)
+if (MSVC)
+    target_compile_options(ui PRIVATE /W4)
+else ()
+    target_compile_options(ui PRIVATE -Wall -Wextra)
+endif ()
 if (WIN32)
-    target_link_libraries(ui PUBLIC winhttp opengl32 shell32 winmm)
+    target_link_libraries(ui PUBLIC opengl32 shell32 winmm)
 else ()
     target_link_libraries(ui PUBLIC ${BLB_SDL3_TARGET})
     if (BLB_SYSTEM_LIBS AND NOT APPLE)
@@ -243,10 +268,15 @@ embed_tree(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp HEADE
         NAMESPACE EmbeddedThemes ROOT assets/themes)
 
 add_library(qrcodegen STATIC third_party/qrcodegen/qrcodegen.c)
-target_include_directories(qrcodegen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/qrcodegen)
+target_include_directories(qrcodegen SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/qrcodegen)
+if (MSVC)
+    target_compile_options(qrcodegen PRIVATE /w)
+else ()
+    target_compile_options(qrcodegen PRIVATE -w)
+endif ()
 
 add_library(duktape STATIC third_party/duktape/duktape.c)
-target_include_directories(duktape PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/duktape)
+target_include_directories(duktape SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/duktape)
 if (MSVC)
     target_compile_options(duktape PRIVATE /w)
 else ()
@@ -270,7 +300,7 @@ if (WIN32)
     add_library(exui STATIC ${EXUI_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSkins.cpp)
     target_include_directories(exui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(exui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-    target_link_libraries(exui PUBLIC gdiplus msimg32 dwmapi uxtheme shlwapi shcore comctl32 imm32 comdlg32 ole32 oleaut32 uuid)
+    target_link_libraries(exui PUBLIC gdiplus msimg32 dwmapi uxtheme shcore imm32 ole32)
     if (MSVC)
         target_compile_options(exui PRIVATE /W4)
     endif ()
@@ -279,6 +309,9 @@ if (WIN32)
         add_executable(exui_gallery src/ui/exui/gallery/Gallery.cpp)
         target_compile_definitions(exui_gallery PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
         target_link_libraries(exui_gallery PRIVATE exui)
+        if (MSVC)
+            target_compile_options(exui_gallery PRIVATE /W4)
+        endif ()
     endif ()
 endif ()
 
@@ -305,8 +338,14 @@ endif ()
 add_executable(b-launcher WIN32 src/main.cpp ${APP_SOURCES} ${APP_RESOURCES}
         ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedIcons.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSounds.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp)
-target_include_directories(b-launcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanosvg)
+target_include_directories(b-launcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(b-launcher SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanosvg)
 target_compile_definitions(b-launcher PRIVATE B_LAUNCHER_VERSION="${PROJECT_VERSION}")
+if (MSVC)
+    target_compile_options(b-launcher PRIVATE /W4)
+else ()
+    target_compile_options(b-launcher PRIVATE -Wall -Wextra)
+endif ()
 # Every build writes generated/GitCommit.h again, but only when the hash changes.
 find_package(Git QUIET)
 add_custom_target(git_commit
@@ -333,14 +372,14 @@ set(ZEROTIER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/libzt)
 if (WIN32)
     target_link_libraries(b-launcher PRIVATE iphlpapi)
     if (EXISTS ${ZEROTIER_DIR}/zt.lib AND EXISTS ${ZEROTIER_DIR}/ZeroTierSockets.h)
-        target_include_directories(b-launcher PRIVATE ${ZEROTIER_DIR})
+        target_include_directories(b-launcher SYSTEM PRIVATE ${ZEROTIER_DIR})
         target_link_libraries(b-launcher PRIVATE ${ZEROTIER_DIR}/zt.lib shlwapi advapi32)
         target_compile_definitions(b-launcher PRIVATE BLB_ZEROTIER)
     else ()
         message(STATUS "No ZeroTier library in ${ZEROTIER_DIR}: multiplayer is left out")
     endif ()
 elseif (TARGET zt-static)
-    target_include_directories(b-launcher PRIVATE ${libzt_SOURCE_DIR}/include)
+    target_include_directories(b-launcher SYSTEM PRIVATE ${libzt_SOURCE_DIR}/include)
     target_link_libraries(b-launcher PRIVATE zt-static)
     target_compile_definitions(b-launcher PRIVATE BLB_ZEROTIER)
 endif ()

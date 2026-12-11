@@ -1,7 +1,6 @@
 #include "UiRender.h"
 #include "UiState.h"
 #include "UiFont.h"
-#include "UiImages.h"
 #include "UiCommon.h"
 #include "../gl/ShaderUtil.h"
 #include "../gl/RenderUtil.h"
@@ -62,15 +61,15 @@ namespace UiRender {
         ImGuiIO& io = ImGui::GetIO();
         int width = (int) (io.DisplaySize.x * io.DisplayFramebufferScale.x);
         int height = (int) (io.DisplaySize.y * io.DisplayFramebufferScale.y);
-        int scaleFactor = 1;
+        int factor = 1;
         int k = guiScaleOption;
         if (k == 0) {
             k = 1000;
         }
-        while (scaleFactor < k && width / (scaleFactor + 1) >= 320 && height / (scaleFactor + 1) >= 240) {
-            ++scaleFactor;
+        while (factor < k && width / (factor + 1) >= 320 && height / (factor + 1) >= 240) {
+            ++factor;
         }
-        return scaleFactor;
+        return factor;
     }
 
     float unit() {
@@ -92,7 +91,7 @@ namespace UiRender {
         float physicalHeight = io.DisplaySize.y * io.DisplayFramebufferScale.y;
         float scale = (float) std::max(1, guiScale());
         float fit = std::min(physicalWidth / (shellWidth * 1.12f), physicalHeight / (shellHeight * 1.12f));
-        float target = clamp(fit, 0.75f, 2.0f);
+        float desired = clamp(fit, 0.75f, 2.0f);
         if (!scaleMode.empty() && scaleMode != "Auto") {
             int percent = 100;
             std::string configuredScale = scaleMode;
@@ -100,9 +99,9 @@ namespace UiRender {
             Ui::parseInt(configuredScale, percent);
             float configured = percent / 100.0f;
             float maxFit = std::min(physicalWidth / shellWidth, physicalHeight / shellHeight);
-            target = std::min(configured, maxFit);
+            desired = std::min(configured, maxFit);
         }
-        return target / scale;
+        return desired / scale;
     }
 
     float pixelScale() {
@@ -246,13 +245,13 @@ namespace UiRender {
                                   fadeEnd, true);
     }
 
-    void shadow(float x, float y, float w, float h, float radius, float spread, float offsetY, uint32_t rgba) {
+    void shadow(float x, float y, float w, float h, float radius, float spread, float dropY, uint32_t rgba) {
         uint32_t color = applyAlpha(rgba);
         if (((color >> 24) & 0xFF) == 0) {
             return;
         }
         ShaderUtil::roundRectShadow(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius),
-                                    transformW(spread), transformW(offsetY), color);
+                                    transformW(spread), transformW(dropY), color);
     }
 
     void circle(float cx, float cy, float radius, uint32_t rgba) {
@@ -332,24 +331,6 @@ namespace UiRender {
                                blurRadius, ((uint32_t) alpha << 24) | 0xFFFFFFu, cornerMask, recapture);
     }
 
-    void gaussianBlur(float x, float y, float w, float h, float radius, float blurRadius) {
-        int alpha = Ui::round(255 * std::max(0.0f, std::min(1.0f, alphaMul)));
-        if (alpha == 0) {
-            return;
-        }
-        ShaderUtil::blur(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius), blurRadius,
-                         ((uint32_t) alpha << 24) | 0xFFFFFFu, 0xF, 6.0f);
-    }
-
-    void queueBlur(float x, float y, float w, float h, float radius, float blurRadius, bool recapture, int cornerMask) {
-        int alpha = Ui::round(255 * std::max(0.0f, std::min(1.0f, alphaMul)));
-        if (alpha == 0) {
-            return;
-        }
-        ShaderUtil::queueBlur(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius),
-                              blurRadius, ((uint32_t) alpha << 24) | 0xFFFFFFu, cornerMask, 6.0f, recapture);
-    }
-
     void bloom(float x, float y, float w, float h, float radius, float spread, float intensity, uint32_t rgba) {
         uint32_t color = applyAlpha(rgba);
         if (((color >> 24) & 0xFF) == 0) {
@@ -357,15 +338,6 @@ namespace UiRender {
         }
         ShaderUtil::roundRectBloom(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius),
                                    transformW(spread), intensity, color);
-    }
-
-    void queueBloom(float x, float y, float w, float h, float radius, float spread, float intensity, uint32_t rgba) {
-        int alpha = Ui::round(((rgba >> 24) & 0xFF) * std::max(0.0f, std::min(1.0f, alphaMul)));
-        if (alpha == 0) {
-            return;
-        }
-        ShaderUtil::queueBloom(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius),
-                               transformW(spread), intensity, ((uint32_t) alpha << 24) | (rgba & 0xFFFFFFu));
     }
 
     void svField(float x, float y, float w, float h, float radius, float hue) {
@@ -401,15 +373,6 @@ namespace UiRender {
         }
         ShaderUtil::roundRect(transformX(x), transformY(y), transformW(w), transformW(h), transformW(radius), a, b,
                               -1.0f, 0xF);
-    }
-
-    void gradientH(float x, float y, float w, float h, uint32_t left, uint32_t right) {
-        uint32_t a = applyAlpha(left);
-        uint32_t b = applyAlpha(right);
-        if (((a >> 24) & 0xFF) == 0 && ((b >> 24) & 0xFF) == 0) {
-            return;
-        }
-        RenderUtil::gradientH(transformX(x), transformY(y), transformW(w), transformW(h), a, b);
     }
 
     void texture(uint32_t location, float x, float y, float w, float h) {
@@ -469,72 +432,6 @@ namespace UiRender {
         ShaderUtil::roundTexture(location, transformX(x), transformY(y), transformW(w), transformW(h),
                                  transformW(radius), cornerMask, alpha, transformW(fadeWidth), fadeRgba, scaleX,
                                  scaleY);
-    }
-
-    void item(const std::string& stack, float x, float y) {
-        item(stack, x, y, 1.0f);
-    }
-
-    void itemSmooth(const std::string& stack, float cx, float cy, float itemScale) {
-        uint32_t tex = UiImages::textureOf(stack);
-        if (tex == 0) {
-            return;
-        }
-        int alpha = Ui::round(std::max(0.0f, std::min(1.0f, alphaMul)) * 255);
-        if (alpha == 0) {
-            return;
-        }
-        float sc = scale() * itemScale;
-        float sx = transformX(cx) - sc * 8;
-        float sy = transformY(cy) - sc * 8;
-        flush();
-        float u = unit();
-        drawList()->AddImage(ImTextureRef((ImTextureID) (intptr_t) tex), ImVec2(sx * u, sy * u),
-                             ImVec2((sx + 16 * sc) * u, (sy + 16 * sc) * u), ImVec2(0, 0), ImVec2(1, 1),
-                             IM_COL32(255, 255, 255, alpha));
-    }
-
-    void itemSilhouette(const std::string& stack, float cx, float cy, float itemScale, uint32_t color, bool flip,
-                        bool shadow) {
-        UiImages::Resolved silhouette{0, 0, 0};
-        if (!UiImages::silhouetteResolver || !UiImages::silhouetteResolver(stack, silhouette) ||
-            silhouette.texture == 0) {
-            return;
-        }
-        float size = scale() * itemScale * 16;
-        float x = transformX(cx) - size / 2;
-        float y = transformY(cy) - size / 2;
-        float u0 = flip ? 1.0f : 0.0f;
-        float u1 = flip ? 0.0f : 1.0f;
-        if (shadow) {
-            float offset = std::max(0.5f, size * 0.06f);
-            ShaderUtil::roundTex(x + offset, y + offset, size, size, 0, silhouette.texture, u0, 0.0f, u1, 1.0f,
-                                 applyAlpha(0xb0000000u));
-        }
-        ShaderUtil::roundTex(x, y, size, size, 0, silhouette.texture, u0, 0.0f, u1, 1.0f, applyAlpha(color));
-    }
-
-    void item(const std::string& stack, float cx, float cy, float itemScale) {
-        uint32_t tex = UiImages::textureOf(stack);
-        if (tex == 0) {
-            return;
-        }
-        float pixel = pixelScale();
-        float raw = scale() * itemScale;
-        float physical = raw * pixel;
-        float snapped = std::max(1.0f, (float) Ui::round(physical));
-        float sc = snapped / pixel;
-        float sx = Ui::round(transformX(cx) * pixel - snapped * 8) / pixel;
-        float sy = Ui::round(transformY(cy) * pixel - snapped * 8) / pixel;
-        int alpha = Ui::round(std::max(0.0f, std::min(1.0f, alphaMul)) * 255);
-        if (alpha == 0) {
-            return;
-        }
-        flush();
-        float u = unit();
-        drawList()->AddImage(ImTextureRef((ImTextureID) (intptr_t) tex), ImVec2(sx * u, sy * u),
-                             ImVec2((sx + 16 * sc) * u, (sy + 16 * sc) * u), ImVec2(0, 0), ImVec2(1, 1),
-                             IM_COL32(255, 255, 255, alpha));
     }
 
     void text(const std::string& value, float x, float y, uint32_t rgba, int family, float size) {
@@ -627,13 +524,13 @@ namespace UiRender {
         return std::min(1.0f / 30.0f, ImGui::GetIO().DeltaTime);
     }
 
-    float approach01(float current, float target, float speed) {
+    float approach01(float current, float goal, float speed) {
         if (!ThemeStyle::animations()) {
-            return target;
+            return goal;
         }
-        float next = lerp(current, target, 1.0f - (float) std::exp(-speed * deltaTime()));
-        if (std::fabs(next - target) < 0.002f) {
-            return target;
+        float next = lerp(current, goal, 1.0f - (float) std::exp(-speed * deltaTime()));
+        if (std::fabs(next - goal) < 0.002f) {
+            return goal;
         }
         UiState::keepAnimating();
         return next;
@@ -644,13 +541,13 @@ namespace UiRender {
         return pixels > 0.0f ? std::round(value * pixels) / pixels : value;
     }
 
-    float approach(float current, float target, float speed) {
+    float approach(float current, float goal, float speed) {
         if (!ThemeStyle::animations()) {
-            return target;
+            return goal;
         }
-        float next = lerp(current, target, 1.0f - (float) std::exp(-speed * deltaTime()));
-        if (std::fabs(next - target) < 0.25f) {
-            return target;
+        float next = lerp(current, goal, 1.0f - (float) std::exp(-speed * deltaTime()));
+        if (std::fabs(next - goal) < 0.25f) {
+            return goal;
         }
         UiState::keepAnimating();
         return next;

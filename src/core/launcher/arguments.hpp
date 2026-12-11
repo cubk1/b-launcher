@@ -2,7 +2,6 @@
 
 #include <core/auth/account.hpp>
 #include <core/base/error.hpp>
-#include <core/installer/integrity.hpp>
 #include <core/java/java_detect.hpp>
 #include <core/meta/game_layout.hpp>
 #include <core/meta/rules.hpp>
@@ -48,7 +47,6 @@ struct launch_settings
   std::string quick_play_world;
   std::string launcher_name = "b-launcher-base";
   std::string launcher_version = "0.7.0";
-  install::verify_mode verify = install::verify_mode::cached_hash;
   bool check_integrity = true;
   bool default_jvm_tuning = true;
   gc_mode gc = gc_mode::tuned_g1;

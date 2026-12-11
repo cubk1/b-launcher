@@ -111,16 +111,10 @@ namespace LittleSkin {
 
         long long number(const nlohmann::json& node, const char* key) {
             auto found = node.find(key);
-            if (found == node.end()) {
-                return 0;
+            if (found != node.end() && found->is_string()) {
+                return blb::parse_int(found->get<std::string>()).value_or(0);
             }
-            if (found->is_number_integer()) {
-                return found->get<long long>();
-            }
-            if (found->is_string()) {
-                return std::atoll(found->get<std::string>().c_str());
-            }
-            return 0;
+            return blb::json_int(node, key, 0);
         }
 
         std::string problemOf(const nlohmann::json& doc, long status) {

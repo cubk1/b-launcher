@@ -586,7 +586,6 @@ namespace ImGuiApp {
         LogWindow::shutdown();
         icons.release();
         UiSound::shutdown();
-        UiImages::shutdown();
         Homepage::shutdown();
         Background::shutdown();
         ThemeAssets::shutdown();

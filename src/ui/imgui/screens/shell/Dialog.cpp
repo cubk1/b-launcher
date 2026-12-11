@@ -3,14 +3,18 @@
 
 #include "ui/imgui/overlay/UiOverlays.h"
 #include "ui/imgui/panel/NewUi.h"
+#include "ui/imgui/panel/UiFont.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/strings.hpp>
+
 #include "imgui.h"
 
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace Dialog {
@@ -150,7 +154,7 @@ namespace Dialog {
     }
 
     void open(const std::string& id, float width, float height, Body body, std::function<void()> closed) {
-        UiOverlays::addLayerBefore(&layer, UiOverlays::sub);
+        UiOverlays::addLayerBefore(&layer, UiOverlays::menu);
         NewUi::closeAllOverlays();
         layer.settle();
         UiOverlays::openOn(nullptr, &layer);
@@ -184,5 +188,61 @@ namespace Dialog {
 
     void closeAbove() {
         UiOverlays::closeAbove(&layer);
+    }
+
+    std::vector<std::string> wrapText(const std::string& text, float width, size_t limit) {
+        auto phrases = [](std::string_view input) {
+            std::vector<std::string> out;
+            size_t from = 0;
+            for (size_t at = 0; at < input.size();) {
+                size_t mark = 0;
+                for (std::string_view stop : {"，", "。", "；"}) {
+                    mark = input.substr(at, stop.size()) == stop ? stop.size() : mark;
+                }
+                at += mark > 0 ? mark : 1;
+                if (mark > 0) {
+                    out.emplace_back(input.substr(from, at - from));
+                    from = at;
+                }
+            }
+            if (from < input.size()) {
+                out.emplace_back(input.substr(from));
+            }
+            return out;
+        };
+        auto fits = [width](const std::string& value) {
+            return UiFont::width(value, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) <= width;
+        };
+        std::vector<std::string> out;
+        for (std::string_view part : b_launcher_base::split(text, '\n')) {
+            std::string line;
+            for (const std::string& phrase : phrases(part)) {
+                if (fits(line + phrase)) {
+                    line += phrase;
+                    continue;
+                }
+                if (!line.empty()) {
+                    out.push_back(std::move(line));
+                    line.clear();
+                }
+                if (fits(phrase)) {
+                    line = phrase;
+                    continue;
+                }
+                std::vector<std::string> pieces = UiFont::wrap(phrase, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, width);
+                if (!pieces.empty()) {
+                    out.insert(out.end(), pieces.begin(), pieces.end() - 1);
+                    line = pieces.back();
+                }
+            }
+            if (!line.empty()) {
+                out.push_back(std::move(line));
+            }
+        }
+        if (out.size() > limit) {
+            out.resize(limit);
+            out.back() = UiFont::fitEnd(out.back() + "…", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, width);
+        }
+        return out;
     }
 }

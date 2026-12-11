@@ -13,6 +13,7 @@
 
 #include <core/base/cancellation.hpp>
 #include <core/meta/game_layout.hpp>
+#include <core/modpack/mods.hpp>
 #include <core/network/mirror_provider.hpp>
 #include <core/network/http_client.hpp>
 
@@ -531,6 +532,20 @@ namespace Catalog {
                     });
         }
         return found->second;
+    }
+
+    std::string fabricApiProblem(const FabricApiRequirements& requirements, const std::string& fabricVersion) {
+        for (const std::string& range : requirements.required) {
+            if (!blb::modpack::version_in_range(fabricVersion, range)) {
+                return "需要 Fabric Loader " + range;
+            }
+        }
+        for (const std::string& range : requirements.incompatible) {
+            if (blb::modpack::version_in_range(fabricVersion, range)) {
+                return "不兼容 Fabric Loader " + range;
+            }
+        }
+        return std::string();
     }
 
     void poll() {

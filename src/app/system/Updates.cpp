@@ -64,9 +64,9 @@ namespace Updates {
             return out;
         }
 
-        bool newer(const std::string& candidate, const std::string& current) {
+        bool newer(const std::string& candidate, const std::string& installed) {
             std::vector<std::string> a = parts(candidate);
-            std::vector<std::string> b = parts(current);
+            std::vector<std::string> b = parts(installed);
             size_t n = std::max(a.size(), b.size());
             a.resize(n, "0");
             b.resize(n, "0");

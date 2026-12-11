@@ -49,15 +49,7 @@ namespace ForgottenMelody {
         }
 
         std::wstring withCommas(uint64_t value) {
-            std::wstring digits = std::to_wstring(value);
-            std::wstring out;
-            for (size_t i = 0; i < digits.size(); i++) {
-                if (i > 0 && (digits.size() - i) % 3 == 0) {
-                    out += L',';
-                }
-                out += digits[i];
-            }
-            return out;
+            return Platform::widen(LogViewModel::withCommas(value));
         }
 
         bool writeClipboard(HWND owner, const std::wstring& text) {
@@ -644,19 +636,14 @@ namespace ForgottenMelody {
             }
 
             void exportLog() {
-                std::string name = GameLog::title().empty() ? std::string("game") : GameLog::title();
                 std::optional<std::filesystem::path> target = Platform::pickSaveFile(
-                        Platform::exeDirectory() / Platform::widen(name + ".log"), L"导出游戏日志", GetHwnd());
+                        Platform::userDirectory() / Platform::widen(GameLog::suggestedFilename()), L"导出游戏日志",
+                        GetHwnd());
                 if (!target) {
                     return;
                 }
-                std::ofstream out(*target, std::ios::binary | std::ios::trunc);
-                for (const GameLog::Line& entry : GameLog::lines()) {
-                    out << entry.text << '\n';
-                }
-                out.close();
                 std::wstring where = Platform::widen(Platform::display(*target));
-                if (out) {
+                if (GameLog::exportTo(*target)) {
                     say(L"已导出日志到 " + where);
                 } else {
                     message(GetHwnd(), L"无法写入 " + where, L"游戏日志");

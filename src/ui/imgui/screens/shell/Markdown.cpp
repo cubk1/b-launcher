@@ -19,8 +19,8 @@ namespace Markdown {
             bool selfClosing = false;
 
             std::string attr(const char* key) const {
-                for (const auto& [name, value] : attrs) {
-                    if (name == key) {
+                for (const auto& [attrName, value] : attrs) {
+                    if (attrName == key) {
                         return value;
                     }
                 }

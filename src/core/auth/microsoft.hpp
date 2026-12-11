@@ -4,24 +4,12 @@
 #include <core/base/cancellation.hpp>
 #include <core/base/error.hpp>
 
-#include <chrono>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <string_view>
 
 namespace b_launcher_base::auth
 {
-
-struct device_code
-{
-  std::string user_code;
-  std::string device_code;
-  std::string verification_uri;
-  std::string message;
-  std::chrono::seconds interval { 5 };
-  std::chrono::seconds expires_in { 900 };
-};
 
 struct microsoft_token
 {
@@ -56,11 +44,6 @@ public:
                                     std::string tenant = "consumers");
   explicit microsoft_authenticator (microsoft_client client);
 
-  result<device_code> request_device_code (cancellation_token token
-                                           = {}) const;
-  result<microsoft_token> poll_device_code (const device_code &code,
-                                            cancellation_token token
-                                            = {}) const;
   std::string authorization_url (std::string_view redirect_uri,
                                  std::string_view state,
                                  const pkce_pair &pkce) const;
@@ -72,9 +55,6 @@ public:
                                          cancellation_token token = {}) const;
   result<account> login (const microsoft_token &ms,
                          cancellation_token token = {}) const;
-  result<account>
-  login_device_flow (const std::function<void (const device_code &)> &show,
-                     cancellation_token token = {}) const;
   result<account> refresh (const account &current,
                            cancellation_token token = {}) const;
 

@@ -35,23 +35,16 @@ namespace Customization {
     bool active();
     const std::string& by();
     const std::string& version();
-    const std::filesystem::path& origin();
     std::optional<std::string> read(const std::string& path);
     bool extract(const std::string& path, const std::filesystem::path& target);
     std::vector<std::string> files(const std::string& prefix);
-    const std::vector<std::string>& problems();
 
-    std::string theme();
     bool themeLocked();
 
     std::string windowTitle();
     std::string brandTitle();
-    std::string logo();
-    std::string icon();
     std::string iconImage();
 
-    std::string homepageType();
-    std::string homepageValue();
     bool homepageLocked();
     std::string announcement();
     const std::vector<Link>& links();
@@ -69,15 +62,11 @@ namespace Customization {
     std::vector<std::string> hiddenFeatures();
     bool featuresLocked();
 
-    bool preset(const std::string& key, nlohmann::json& value);
-    bool locked(const std::string& key);
     void enforceLocked(nlohmann::json& doc);
 
     bool updatesDisabled();
 
-    int makePack(const std::filesystem::path& source, const std::filesystem::path& output, std::string& error);
     const char* programExtension();
-    bool copyProgram(const std::filesystem::path& output, const std::string& ico, std::string& error);
     bool writeProgram(const std::filesystem::path& pack, const std::filesystem::path& output, const std::string& ico,
                       std::string& error);
     bool addProgram(b_launcher_base::zip_writer& zip, const std::string& prefix, const std::string& name,

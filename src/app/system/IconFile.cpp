@@ -159,8 +159,8 @@ namespace IconFile {
             put32(out, offset);
             offset += (uint32_t) images[i].size();
         }
-        for (const std::string& image : images) {
-            out += image;
+        for (const std::string& png : images) {
+            out += png;
         }
         return out;
     }

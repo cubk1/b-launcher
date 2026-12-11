@@ -501,8 +501,7 @@ namespace Compact {
 
     void shortcut() {
         ImGuiIO& io = ImGui::GetIO();
-        if (io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_M, false) &&
-            NewUi::bindingKey == nullptr && NewUi::recordingShortcut == nullptr) {
+        if (io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_M, false)) {
             request(!current);
         }
     }

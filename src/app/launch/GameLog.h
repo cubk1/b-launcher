@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,7 +45,6 @@ namespace GameLog {
     uint64_t first();
     uint64_t end();
     uint64_t generation();
-    size_t count(Level level);
     const std::string& title();
     bool any();
 
@@ -53,4 +53,6 @@ namespace GameLog {
     size_t held();
     uint64_t dropped();
     void clear();
+    std::string suggestedFilename();
+    bool exportTo(const std::filesystem::path& file);
 }

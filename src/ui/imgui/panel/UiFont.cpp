@@ -1165,6 +1165,7 @@ namespace UiFont {
             return;
         }
 #if defined(_WIN32)
+        (void) size;
         UnmapViewOfFile(view);
 #else
         munmap((void*) view, size);
@@ -1180,10 +1181,10 @@ namespace UiFont {
             return face;
         }
         int result = face;
-        FT_Face loaded = nullptr;
-        if (FT_New_Memory_Face(library, data, (FT_Long) size, face, &loaded) == 0) {
+        FT_Face ftFace = nullptr;
+        if (FT_New_Memory_Face(library, data, (FT_Long) size, face, &ftFace) == 0) {
             FT_MM_Var* axes = nullptr;
-            if (FT_HAS_MULTIPLE_MASTERS(loaded) && FT_Get_MM_Var(loaded, &axes) == 0) {
+            if (FT_HAS_MULTIPLE_MASTERS(ftFace) && FT_Get_MM_Var(ftFace, &axes) == 0) {
                 for (FT_UInt axis = 0; axis < axes->num_axis; axis++) {
                     if (axes->axis[axis].tag != FT_MAKE_TAG('w', 'g', 'h', 't')) {
                         continue;
@@ -1199,7 +1200,7 @@ namespace UiFont {
                 }
                 FT_Done_MM_Var(library, axes);
             }
-            FT_Done_Face(loaded);
+            FT_Done_Face(ftFace);
         }
         FT_Done_FreeType(library);
         return result;

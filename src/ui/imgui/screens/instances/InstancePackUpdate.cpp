@@ -648,7 +648,7 @@ namespace InstancePackUpdate {
             }
         }
 
-        void listPane(float x, float top, float bottom, float w, const PackUpdates::Summary& summary,
+        void listPane(float x, float top, float bottom, float w, const PackUpdates::Summary&,
                       const std::string& key, bool blocked) {
             auto found = folderIndex.find(selected);
             if (found == folderIndex.end()) {

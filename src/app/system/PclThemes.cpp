@@ -186,11 +186,6 @@ namespace PclThemes {
         Status current;
     }
 
-    bool installed() {
-        std::string existing = readReg(HKEY_CURRENT_USER, PCL_KEY, "UiLauncherThemeHide2");
-        return !existing.empty();
-    }
-
     const Status& status() {
         return current;
     }

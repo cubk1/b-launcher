@@ -1082,9 +1082,9 @@ namespace ModGraph {
                 version = "缺少";
                 versionInk = UiTheme::danger();
             } else if (node.kind == Kind::Added) {
-                for (const ModManager::Change& item : ModManager::changes(key)) {
-                    if (item.file.empty() && item.projectId == node.projectId) {
-                        version = item.target.number;
+                for (const ModManager::Change& pending : ModManager::changes(key)) {
+                    if (pending.file.empty() && pending.projectId == node.projectId) {
+                        version = pending.target.number;
                     }
                 }
                 versionInk = UiTheme::accentText();
@@ -1361,9 +1361,9 @@ namespace ModGraph {
                     version = change != nullptr ? mod->info.version + " → " + change->target.number : mod->info.version;
                     versionInk = change != nullptr ? UiTheme::accentText() : UiTheme::textMuted();
                 } else {
-                    for (const ModManager::Change& item : ModManager::changes(key)) {
-                        if (item.file.empty() && item.projectId == node.projectId) {
-                            version = "新增 " + item.target.number;
+                    for (const ModManager::Change& added : ModManager::changes(key)) {
+                        if (added.file.empty() && added.projectId == node.projectId) {
+                            version = "新增 " + added.target.number;
                         }
                     }
                     versionInk = UiTheme::accentText();

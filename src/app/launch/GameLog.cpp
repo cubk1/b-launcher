@@ -1,5 +1,7 @@
 #include "app/launch/GameLog.h"
 
+#include <core/base/fs.hpp>
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -41,7 +44,6 @@ namespace GameLog {
             std::vector<Line> waiting;
             uint64_t firstNumber = 0;
             uint64_t droppedCount = 0;
-            size_t counts[LEVEL_COUNT] = {};
             bool paused = false;
             bool live = true;
             std::vector<std::string> secrets;
@@ -335,7 +337,6 @@ namespace GameLog {
 
         void trim(Log& log) {
             while (log.kept.size() + log.waiting.size() > MAX_LINES && !log.kept.empty()) {
-                log.counts[(int) log.kept.front().level]--;
                 log.kept.pop_front();
                 log.firstNumber++;
                 log.droppedCount++;
@@ -349,7 +350,6 @@ namespace GameLog {
 
         void keep(Log& log, std::vector<Line>& lines) {
             for (Line& line : lines) {
-                log.counts[(int) line.level]++;
                 log.kept.push_back(std::move(line));
             }
             lines.clear();
@@ -576,10 +576,6 @@ namespace GameLog {
         return generationNumber;
     }
 
-    size_t count(Level level) {
-        return current != nullptr ? current->counts[(int) level] : 0;
-    }
-
     const std::string& title() {
         return current != nullptr ? current->name : unnamed;
     }
@@ -631,9 +627,26 @@ namespace GameLog {
         log->pendingDropped = 0;
         log->firstNumber = 0;
         log->droppedCount = 0;
-        for (size_t& count : log->counts) {
-            count = 0;
-        }
         generationNumber++;
+    }
+
+    std::string suggestedFilename() {
+        std::string name = title().empty() ? std::string("game") : b_launcher_base::fs::filter_filename(title());
+        if (!b_launcher_base::fs::safe_filename(name)) {
+            name = "game";
+        }
+        return name + ".log";
+    }
+
+    bool exportTo(const std::filesystem::path& file) {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return false;
+        }
+        for (const Line& entry : lines()) {
+            out << entry.text << '\n';
+        }
+        out.close();
+        return (bool) out;
     }
 }

@@ -912,37 +912,16 @@ namespace ForgottenMelody {
 
             void beginDownload() {
                 std::string url = trimmed(Text(URL)), folder = trimmed(Text(FOLDER)), name = trimmed(Text(NAME));
-                if (!blb::iequals(std::string_view(url).substr(0, 7), "http://") &&
-                    !blb::iequals(std::string_view(url).substr(0, 8), "https://")) {
-                    message(GetHwnd(), L"下载地址需要以 http:// 或 https:// 开头。", L"自定义下载");
+                CustomDownload::Prepared prepared = CustomDownload::prepare(url, folder, name);
+                if (!prepared.ok) {
+                    message(GetHwnd(), Platform::widen(prepared.error) + L"。", L"自定义下载");
                     return;
                 }
-                if (folder.empty()) { message(GetHwnd(), L"请选择保存文件夹。", L"自定义下载"); return; }
-                if (name.empty()) name = CustomDownload::nameOf(url);
-                if (!blb::fs::safe_filename(name)) { message(GetHwnd(), L"文件名无效，含有不能使用的字符。", L"自定义下载"); return; }
-                std::error_code error;
-                auto target = std::filesystem::absolute(blb::path_from_utf8(folder) / blb::path_from_utf8(name), error);
-                bool exists = !error && std::filesystem::exists(target, error);
-                if (error) {
-                    std::string sysMsg = error.message();
-                    std::wstring wideMsg;
-                    if (!sysMsg.empty()) {
-                        int n = MultiByteToWideChar(CP_ACP, 0, sysMsg.data(), (int) sysMsg.size(), nullptr, 0);
-                        if (n > 0) {
-                            wideMsg.resize((size_t) n);
-                            MultiByteToWideChar(CP_ACP, 0, sysMsg.data(), (int) sysMsg.size(), wideMsg.data(), n);
-                        }
-                    }
-                    message(GetHwnd(), L"无法检查目标文件：" + wideMsg, L"自定义下载");
-                    return;
-                }
-                if (exists) {
-                    bool directory = std::filesystem::is_directory(target, error);
-                    if (directory || error) { message(GetHwnd(), L"目标路径无法写入文件，请更换文件名或目录。", L"自定义下载"); return; }
-                    if (message(GetHwnd(), L"文件已存在：\n" + target.wstring() + L"\n是否覆盖？原文件将被替换。",
+                if (prepared.exists) {
+                    if (message(GetHwnd(), L"文件已存在：\n" + prepared.target.wstring() + L"\n是否覆盖？原文件将被替换。",
                                 L"覆盖文件", exui::MsgBoxButtons::OkCancel, {L"取消", L"覆盖"}) != 0) return;
                 }
-                if (!CustomDownload::busy()) CustomDownload::start(url, target);
+                if (!CustomDownload::busy()) CustomDownload::start(url, prepared.target);
             }
 
             void layoutJava() {

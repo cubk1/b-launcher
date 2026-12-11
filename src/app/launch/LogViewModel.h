@@ -45,4 +45,5 @@ namespace LogViewModel {
     std::pair<int, int> wordAround(std::string_view text, int column);
     std::vector<int> wrapStarts(std::string_view text, int columns);
     int wrappedRows(std::string_view text, int columns);
+    std::string withCommas(uint64_t value);
 }

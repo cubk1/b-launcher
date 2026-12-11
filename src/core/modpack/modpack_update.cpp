@@ -134,10 +134,7 @@ primary_loaders (const auto &list)
 std::int64_t
 int_of (const json &node, const char *key)
 {
-  auto it = node.find (key);
-  return it != node.end () && it->is_number_integer ()
-             ? it->get<std::int64_t> ()
-             : 0;
+  return json_int (node, key, 0);
 }
 
 struct target

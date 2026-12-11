@@ -29,15 +29,6 @@ public:
     bool shownAt(float x, float y) const;
 };
 
-class SubOverlay final : public Overlay {
-public:
-    bool isOpen() override;
-    void release() override;
-    void draw() override;
-    bool stepBack() override;
-    bool scroll(double amount) override;
-};
-
 class MenuOverlay final : public Overlay {
 public:
     bool isOpen() override;

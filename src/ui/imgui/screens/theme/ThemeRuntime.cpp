@@ -3,6 +3,9 @@
 #include "app/system/Config.h"
 #include "app/system/SystemColors.h"
 #include "ui/imgui/panel/UiTheme.h"
+#include "ui/imgui/screens/theme/ThemeEffects.h"
+#include "ui/imgui/screens/theme/ThemePaint.h"
+#include "ui/imgui/theme/ThemeHooks.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
 #include "ui/imgui/theme/ThemeStyle.h"
 
@@ -80,6 +83,9 @@ namespace ThemeRuntime {
     }
 
     void install(const std::string& id) {
+        ThemeHooks::setFill(ThemePaint::fill);
+        ThemeHooks::setSelectedFill(ThemePaint::selectedFill);
+        ThemeHooks::setButtonEffect(ThemeEffects::button);
         notes.clear();
         pressFailed = false;
         if (!load(id)) {

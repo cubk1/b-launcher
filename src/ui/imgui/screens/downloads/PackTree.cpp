@@ -146,7 +146,7 @@ namespace PackTree {
             }
         }
 
-        void itemRow(const Row& row, const Route& route, float x, float y, float w, bool blocked) {
+        void itemRow(const Row& row, const Route&, float x, float y, float w, bool blocked) {
             const Item& item = *row.item;
             bool usable = item.resolved && !item.projectId.empty();
             bool hovered = !blocked && NewUi::hit(x, y, w, ROW);

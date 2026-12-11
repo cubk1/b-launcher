@@ -281,7 +281,7 @@ namespace RelationGraph {
         };
     }
 
-    bool viewSwitch(const std::string& id, bool graph, float x, float y, bool blocked) {
+    bool viewSwitch(const std::string&, bool graph, float x, float y, bool blocked) {
         constexpr float SEGMENT = 30.0f;
         UiRender::roundRect(x, y, SEGMENT * 2.0f, Page::FIELD_H, 7.0f, UiTheme::surfaceRaised());
         const std::pair<int, const char*> options[] = {{0xf03a, "列表"}, {0xf542, "节点"}};

@@ -18,9 +18,9 @@ SliderWidget& SliderWidget::compactTrack(float trackX, float trackY, float track
     return *this;
 }
 
-SliderWidget& SliderWidget::track(float trackX, float trackY, float trackW, float pillRight) {
+SliderWidget& SliderWidget::track(float trackX, float trackY, float trackW, float pillRightX) {
     bounds(trackX, trackY, trackW, 3.0f);
-    this->pillRight = pillRight;
+    pillRight = pillRightX;
     return *this;
 }
 
