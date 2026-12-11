@@ -177,7 +177,7 @@ namespace ZeroTier {
             timeval limit{ms / 1000, (ms % 1000) * 1000};
             return select(0, write ? nullptr : &ready, write ? &ready : nullptr, &failed, &limit) > 0;
 #else
-            pollfd pfd{socket, write ? POLLOUT : POLLIN, 0};
+            pollfd pfd{socket, static_cast<short>(write ? POLLOUT : POLLIN), 0};
             return ::poll(&pfd, 1, ms) > 0;
 #endif
         }
@@ -380,7 +380,7 @@ namespace ZeroTier {
             }
 #else
             } else if (errno == EINPROGRESS) {
-                pollfd pfd{socket, POLLOUT, 0};
+                pollfd pfd{socket, static_cast<short>(POLLOUT), 0};
                 if (::poll(&pfd, 1, LOCAL_CONNECT_LIMIT) > 0 && (pfd.revents & (POLLERR | POLLNVAL)) == 0) {
                     int error = 0;
                     socklen_t length = sizeof(error);

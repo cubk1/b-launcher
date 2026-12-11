@@ -255,7 +255,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
         pfds.reserve(sockets.size() + clients.size());
         for (unsigned long long s : sockets) {
             if ((SOCKET) s != INVALID_SOCKET) {
-                pfds.push_back(pollfd{(SOCKET) s, POLLIN, 0});
+                pfds.push_back(pollfd{(SOCKET) s, static_cast<short>(POLLIN), 0});
                 listening++;
             }
         }
@@ -263,7 +263,7 @@ blb::result<Redirect::Query> Redirect::wait(const std::string& path, blb::cancel
             return blb::make_error(blb::errc::network, "没有在等待登录");
         }
         for (const auto& client : clients) {
-            short events = client->reply.empty() ? POLLIN : POLLOUT;
+            short events = static_cast<short>(client->reply.empty() ? POLLIN : POLLOUT);
             pfds.push_back(pollfd{client->socket, events, 0});
         }
         auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();

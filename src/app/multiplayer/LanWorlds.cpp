@@ -39,8 +39,11 @@ namespace LanWorlds {
         constexpr std::chrono::milliseconds PING_LIMIT(1500);
         constexpr std::chrono::seconds RECHECK(30);
         constexpr std::chrono::milliseconds ANNOUNCE_EVERY(1500);
+#if defined(_WIN32)
         const char* const LOCAL_BROADCAST = "127.255.255.255";
+#else
         const char* const LAN_MULTICAST = "224.0.2.60";
+#endif
         constexpr u_short ANNOUNCE_PORT = 4445;
 
         struct Known {

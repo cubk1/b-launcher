@@ -20,6 +20,8 @@
 
 #include <core/base/strings.hpp>
 
+#include <algorithm>
+#include <cstdio>
 #include <map>
 #include <set>
 
