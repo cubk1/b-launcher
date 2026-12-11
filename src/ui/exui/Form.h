@@ -49,7 +49,8 @@ namespace exui {
         Widget* FindControl(uint32_t id) const;
         template <class T>
         T& Control(uint32_t id) const {
-            auto* result = dynamic_cast<T*>(FindControl(id));
+            auto* widget = FindControl(id);
+            auto* result = widget ? widget->As<T>() : nullptr;
             if (!result) throw std::out_of_range("exui::Form control id or type");
             return *result;
         }

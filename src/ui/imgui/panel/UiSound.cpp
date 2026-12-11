@@ -1,4 +1,5 @@
 #include "UiSound.h"
+#include "UiGzip.h"
 #include "../theme/ThemeStyle.h"
 
 #if defined(_WIN32)
@@ -145,7 +146,10 @@ namespace UiSound {
         if (kind < 0 || kind >= KIND_COUNT) {
             return;
         }
-        std::vector<unsigned char> data(wav, wav + size);
+        std::vector<unsigned char> data;
+        if (!UiGzip::inflate(wav, size, data)) {
+            data.assign(wav, wav + size);
+        }
         defaults[kind] = scale(data, volume) ? std::move(data) : std::vector<unsigned char>();
         if (!themed[kind]) {
             activate(kind, defaults[kind]);

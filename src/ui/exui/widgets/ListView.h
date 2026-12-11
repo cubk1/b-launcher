@@ -16,6 +16,7 @@ namespace exui {
     // Header and row heights follow the font unless set.
     class ListView : public Widget {
     public:
+        EXUI_WIDGET_TYPE(ListView, Widget)
         ListView();
         ListView(int x, int y, int width, int height);
         ~ListView() override;

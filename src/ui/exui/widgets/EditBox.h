@@ -18,6 +18,7 @@ namespace exui {
     // text, selection and undo history.
     class EditBox : public Widget {
     public:
+        EXUI_WIDGET_TYPE(EditBox, Widget)
         EditBox();
         EditBox(int x, int y, int width, int height, std::wstring initialText = L"", bool passwordMode = false);
         ~EditBox() override;

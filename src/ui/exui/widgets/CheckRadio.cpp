@@ -41,7 +41,7 @@ namespace exui {
         if (m_checked == checked) return;
         if (checked && uncheckSiblings && GetParent())
             for (const auto& sibling : GetParent()->GetChildren())
-                if (auto* radio = dynamic_cast<RadioButton*>(sibling.get()); radio && radio != this)
+                if (auto* radio = sibling->As<RadioButton>(); radio && radio != this)
                     radio->SetChecked(false);
         m_checked = checked;
         Invalidate();

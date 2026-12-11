@@ -1,4 +1,5 @@
 #include "UiFont.h"
+#include "UiGzip.h"
 #include "UiRender.h"
 #include "UiCommon.h"
 #include "../fonts/EmbeddedFonts.h"
@@ -12,6 +13,7 @@
 #endif
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
 #include <cmath>
 #include <cstdio>
@@ -461,8 +463,21 @@ namespace UiFont {
     static ImFont* fromMemory(const unsigned char* data, unsigned int size, const char* name) {
         ImFontConfig config;
         crisp(config, loaderFlags);
-        config.FontDataOwnedByAtlas = false;
         snprintf(config.Name, sizeof(config.Name), "%s", name);
+        std::vector<unsigned char> inflated;
+        if (UiGzip::inflate(data, size, inflated)) {
+            if (inflated.empty() || inflated.size() > (size_t) INT_MAX) {
+                return nullptr;
+            }
+            void* copy = IM_ALLOC(inflated.size());
+            if (copy == nullptr) {
+                return nullptr;
+            }
+            std::memcpy(copy, inflated.data(), inflated.size());
+            config.FontDataOwnedByAtlas = true;
+            return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(copy, (int) inflated.size(), 16.0f, &config);
+        }
+        config.FontDataOwnedByAtlas = false;
         return ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*) data, (int) size, 16.0f, &config);
     }
 

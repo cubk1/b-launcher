@@ -9,6 +9,7 @@ namespace exui {
     // opens in a popup under the box, or above it near the bottom of the screen.
     class ComboBox : public Widget {
     public:
+        EXUI_WIDGET_TYPE(ComboBox, Widget)
         ComboBox();
         ComboBox(int x, int y, int width, int height);
         ~ComboBox() override;

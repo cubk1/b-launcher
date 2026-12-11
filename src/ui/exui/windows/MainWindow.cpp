@@ -138,6 +138,7 @@ namespace ForgottenMelody {
         // the history. Long messages leave room for the count at the end.
         class NoticeLine : public exui::Hyperlink {
         public:
+            EXUI_WIDGET_TYPE(NoticeLine, exui::Hyperlink)
             NoticeLine(int x, int y, int width, int height)
                 : Hyperlink(x, y, width, height, {}, {}, 0xFEFFFFFF) {
                 SetColors(0xFEFFFFFF, 0xFEFFFFFF, 0xFEFFFFFF);

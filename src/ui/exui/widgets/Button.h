@@ -9,6 +9,7 @@ namespace exui {
     // replace the background and foreground (check boxes, image buttons).
     class Button : public Widget {
     public:
+        EXUI_WIDGET_TYPE(Button, Widget)
         Button();
         Button(int x, int y, int width, int height, std::wstring caption, bool visible = true);
         void SetBaseColor(COLORREF color) {

@@ -44,7 +44,6 @@ namespace About {
             {"libcurl", "curl License", "https://curl.se"},
             {"zlib-ng", "zlib License", "https://github.com/zlib-ng/zlib-ng"},
             {"minizip-ng", "zlib License", "https://github.com/zlib-ng/minizip-ng"},
-            {"simdjson", "Apache-2.0", "https://github.com/simdjson/simdjson"},
             {"JSON for Modern C++", "MIT", "https://github.com/nlohmann/json"},
             {"reproc", "MIT", "https://github.com/DaanDeMeyer/reproc"},
             {"stb", "MIT", "https://github.com/nothings/stb"},

@@ -45,9 +45,11 @@ namespace exui {
     }
 
     void Form::SetText(uint32_t id, std::wstring text) {
-        if (auto* edit = dynamic_cast<EditBox*>(FindControl(id)))
+        auto* widget = FindControl(id);
+        if (!widget) return;
+        if (auto* edit = widget->As<EditBox>())
             edit->SetText(std::move(text));
-        else if (auto* widget = FindControl(id))
+        else
             widget->SetCaption(std::move(text));
     }
 
@@ -63,15 +65,19 @@ namespace exui {
     }
 
     bool Form::Checked(uint32_t id) const {
-        if (auto* radio = dynamic_cast<RadioButton*>(FindControl(id))) return radio->IsChecked();
-        if (auto* check = dynamic_cast<CheckBox*>(FindControl(id))) return check->IsChecked();
+        auto* widget = FindControl(id);
+        if (!widget) return false;
+        if (auto* radio = widget->As<RadioButton>()) return radio->IsChecked();
+        if (auto* check = widget->As<CheckBox>()) return check->IsChecked();
         return false;
     }
 
     void Form::SetChecked(uint32_t id, bool checked) {
-        if (auto* radio = dynamic_cast<RadioButton*>(FindControl(id)))
+        auto* widget = FindControl(id);
+        if (!widget) return;
+        if (auto* radio = widget->As<RadioButton>())
             radio->SetChecked(checked);
-        else if (auto* check = dynamic_cast<CheckBox*>(FindControl(id)))
+        else if (auto* check = widget->As<CheckBox>())
             check->SetChecked(checked);
     }
 
@@ -96,8 +102,8 @@ namespace exui {
         widget->SetGlowScale(spec.glowScale);
         widget->SetVisible(spec.visible);
         widget->SetEnabled(spec.enabled);
-        if (auto* label = dynamic_cast<Label*>(widget.get())) label->SetAutoTextColor(spec.autoTextColor);
-        if (auto* link = dynamic_cast<Hyperlink*>(widget.get()))
+        if (auto* label = widget->As<Label>()) label->SetAutoTextColor(spec.autoTextColor);
+        if (auto* link = widget->As<Hyperlink>())
             link->SetColors(spec.textColor, 0xD20060C0, 0xD2800000);
         return &AddControl(spec.id, std::move(widget));
     }
@@ -111,8 +117,8 @@ namespace exui {
         auto notify = [this, id](int index) {
             if (!m_destroyed) OnSelection(id, index);
         };
-        if (auto* combo = dynamic_cast<ComboBox*>(widget.get())) combo->OnSelectionChanged = notify;
-        if (auto* list = dynamic_cast<ListView*>(widget.get())) {
+        if (auto* combo = widget->As<ComboBox>()) combo->OnSelectionChanged = notify;
+        if (auto* list = widget->As<ListView>()) {
             list->SetThemeColor(GetBaseColor());
             list->OnSelectionChanged = notify;
         }

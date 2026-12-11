@@ -1,11 +1,10 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/log.hpp>
 #include <core/base/strings.hpp>
 #include <core/java/java_runtime.hpp>
 #include <core/network/http_client.hpp>
-
-#include <simdjson.h>
 
 namespace b_launcher_base::java
 {
@@ -14,13 +13,6 @@ namespace
 {
 
 constexpr log::logger s_log ("runtime");
-
-std::string
-as_string (simdjson::ondemand::value value)
-{
-  std::string_view text = value.get_string ();
-  return std::string (text);
-}
 
 }
 
@@ -52,120 +44,82 @@ mojang_platform (os_type os, cpu_arch arch)
 result<std::vector<runtime_entry>>
 parse_runtime_index (std::string_view json)
 {
-  try
+  auto doc = nlohmann::json::parse (json, nullptr, false);
+  if (doc.is_discarded () || !doc.is_object ())
+    return make_error (errc::parse, "invalid runtime index");
+  std::vector<runtime_entry> out;
+  for (const auto &[platform_name, platform] : doc.items ())
     {
-      simdjson::ondemand::parser parser;
-      simdjson::padded_string padded (json);
-      auto doc = parser.iterate (padded);
-      std::vector<runtime_entry> out;
-      for (auto platform : doc.get_object ())
+      if (!platform.is_object ())
+        return make_error (errc::parse, "invalid runtime index");
+      for (const auto &[component_name, component] : platform.items ())
         {
-          std::string platform_name (
-              std::string_view (platform.unescaped_key ()));
-          for (auto component : platform.value ().get_object ())
+          if (!component.is_array ())
+            return make_error (errc::parse, "invalid runtime index");
+          for (const auto &item : component)
             {
-              std::string component_name (
-                  std::string_view (component.unescaped_key ()));
-              for (auto item : component.value ().get_array ())
+              if (!item.is_object ())
+                return make_error (errc::parse, "invalid runtime index");
+              runtime_entry entry;
+              entry.platform = platform_name;
+              entry.component = component_name;
+              if (auto m = item.find ("manifest");
+                  m != item.end () && m->is_object ())
                 {
-                  runtime_entry entry;
-                  entry.platform = platform_name;
-                  entry.component = component_name;
-                  for (auto field : item.get_object ())
-                    {
-                      std::string_view key = field.unescaped_key ();
-                      if (key == "manifest")
-                        for (auto m : field.value ().get_object ())
-                          {
-                            std::string_view mk = m.unescaped_key ();
-                            if (mk == "url")
-                              entry.manifest_url = as_string (m.value ());
-                            else if (mk == "sha1")
-                              entry.manifest_sha1 = as_string (m.value ());
-                            else if (mk == "size")
-                              entry.manifest_size = m.value ().get_int64 ();
-                          }
-                      else if (key == "version")
-                        for (auto v : field.value ().get_object ())
-                          {
-                            std::string_view vk = v.unescaped_key ();
-                            if (vk == "name")
-                              entry.version = as_string (v.value ());
-                            else if (vk == "released")
-                              entry.released = as_string (v.value ());
-                          }
-                    }
-                  out.push_back (std::move (entry));
+                  entry.manifest_url = json_text (*m, "url");
+                  entry.manifest_sha1 = json_text (*m, "sha1");
+                  entry.manifest_size = json_int (*m, "size", 0);
                 }
+              if (auto v = item.find ("version");
+                  v != item.end () && v->is_object ())
+                {
+                  entry.version = json_text (*v, "name");
+                  entry.released = json_text (*v, "released");
+                }
+              out.push_back (std::move (entry));
             }
         }
-      return out;
     }
-  catch (const simdjson::simdjson_error &e)
-    {
-      return make_error (errc::parse,
-                         sformat ("invalid runtime index: {}", e.what ()));
-    }
+  return out;
 }
 
 result<std::vector<runtime_file>>
 parse_runtime_manifest (std::string_view json)
 {
-  try
+  auto doc = nlohmann::json::parse (json, nullptr, false);
+  if (doc.is_discarded () || !doc.is_object ())
+    return make_error (errc::parse, "invalid runtime manifest");
+  auto files = doc.find ("files");
+  if (files == doc.end () || !files->is_object ())
+    return make_error (errc::parse, "invalid runtime manifest");
+  std::vector<runtime_file> out;
+  out.reserve (files->size ());
+  for (const auto &[path, value] : files->items ())
     {
-      simdjson::ondemand::parser parser;
-      simdjson::padded_string padded (json);
-      auto doc = parser.iterate (padded);
-      std::vector<runtime_file> out;
-      simdjson::ondemand::object files = doc["files"].get_object ();
-      for (auto entry : files)
-        {
-          runtime_file file;
-          file.path = std::string (std::string_view (entry.unescaped_key ()));
-          if (!fs::safe_relative (file.path))
-            return make_error (errc::parse, "invalid runtime file path");
-          for (auto field : entry.value ().get_object ())
-            {
-              std::string_view key = field.unescaped_key ();
-              if (key == "type")
-                {
-                  std::string_view type = field.value ().get_string ();
-                  file.type = type == "directory"
-                                  ? runtime_file_type::directory
-                              : type == "link" ? runtime_file_type::link
-                                               : runtime_file_type::file;
-                }
-              else if (key == "executable")
-                file.executable = field.value ().get_bool ();
-              else if (key == "target")
-                file.target = as_string (field.value ());
-              else if (key == "downloads")
-                for (auto kind : field.value ().get_object ())
-                  {
-                    std::string_view kind_name = kind.unescaped_key ();
-                    if (kind_name != "raw")
-                      continue;
-                    for (auto raw : kind.value ().get_object ())
-                      {
-                        std::string_view rk = raw.unescaped_key ();
-                        if (rk == "url")
-                          file.url = as_string (raw.value ());
-                        else if (rk == "sha1")
-                          file.sha1 = as_string (raw.value ());
-                        else if (rk == "size")
-                          file.size = raw.value ().get_int64 ();
-                      }
-                  }
-            }
-          out.push_back (std::move (file));
-        }
-      return out;
+      if (!fs::safe_relative (path))
+        return make_error (errc::parse, "invalid runtime file path");
+      if (!value.is_object ())
+        return make_error (errc::parse, "invalid runtime manifest");
+      runtime_file file;
+      file.path = path;
+      std::string type = json_text (value, "type");
+      file.type = type == "directory" ? runtime_file_type::directory
+                  : type == "link"    ? runtime_file_type::link
+                                      : runtime_file_type::file;
+      file.executable = json_bool (value, "executable");
+      file.target = json_text (value, "target");
+      if (auto downloads = value.find ("downloads");
+          downloads != value.end () && downloads->is_object ())
+        if (auto raw = downloads->find ("raw");
+            raw != downloads->end () && raw->is_object ())
+          {
+            file.url = json_text (*raw, "url");
+            file.sha1 = json_text (*raw, "sha1");
+            file.size = json_int (*raw, "size", 0);
+          }
+      out.push_back (std::move (file));
     }
-  catch (const simdjson::simdjson_error &e)
-    {
-      return make_error (errc::parse,
-                         sformat ("invalid runtime manifest: {}", e.what ()));
-    }
+  return out;
 }
 
 result<std::vector<runtime_entry>>

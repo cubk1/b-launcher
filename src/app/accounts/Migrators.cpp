@@ -27,7 +27,7 @@
 #include <cstring>
 #include <filesystem>
 #include <optional>
-#include <regex>
+#include <string_view>
 
 namespace Migrators {
 
@@ -80,6 +80,25 @@ namespace Migrators {
             return value;
         }
 
+        bool isMsaCredentialKey(std::string_view key) {
+            constexpr std::string_view prefix = "Xal.";
+            constexpr std::string_view middle = ".Production.Msa.";
+            if (!key.starts_with(prefix)) {
+                return false;
+            }
+            size_t pos = prefix.size();
+            size_t digits = 0;
+            while (pos < key.size() && key[pos] >= '0' && key[pos] <= '9') {
+                ++pos;
+                ++digits;
+            }
+            if (digits == 0 || key.substr(pos, middle.size()) != middle) {
+                return false;
+            }
+            std::string_view tail = key.substr(pos + middle.size());
+            return !tail.empty() && tail.find_first_of("\r\n") == std::string_view::npos;
+        }
+
         void officialLauncher(const std::filesystem::path& file, const std::string& launcher, std::vector<Found>& out) {
             std::optional<std::string> data = readFile(file);
             std::optional<std::string> plain = data ? unprotect(*data) : std::nullopt;
@@ -91,7 +110,6 @@ namespace Migrators {
             if (doc.is_discarded() || !doc.is_object() || credentials == doc.end() || !credentials->is_object()) {
                 return;
             }
-            static const std::regex msaName(R"(^Xal\.\d+\.Production\.Msa\..+$)");
             for (const auto& [name, credential] : credentials->items()) {
                 if (name.empty() ||
                     !std::all_of(name.begin(), name.end(), [](char c) { return c >= '0' && c <= '9'; }) ||
@@ -99,7 +117,7 @@ namespace Migrators {
                     continue;
                 }
                 for (const auto& [key, value] : credential.items()) {
-                    if (!value.is_string() || !std::regex_match(key, msaName)) {
+                    if (!value.is_string() || !isMsaCredentialKey(key)) {
                         continue;
                     }
                     json token = json::parse(value.get<std::string>(), nullptr, false);

@@ -6,6 +6,7 @@ namespace exui {
     // A rounded (or square) bar, filled from the left or the bottom; no text.
     class ProgressBar : public Widget {
     public:
+        EXUI_WIDGET_TYPE(ProgressBar, Widget)
         ProgressBar() = default;
         ProgressBar(int x, int y, int width, int height);
         void SetRange(int minimum, int maximum);

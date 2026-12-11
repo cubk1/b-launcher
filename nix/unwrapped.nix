@@ -13,7 +13,6 @@
   minizip-ng,
   reproc,
   nlohmann_json,
-  simdjson,
   sdl3,
   libdecor,
   writeShellScriptBin,
@@ -80,7 +79,6 @@ stdenv.mkDerivation (finalAttrs: {
     minizip-ng
     reproc
     nlohmann_json
-    simdjson
     finalAttrs.passthru.sdl3'
     freetype
   ]

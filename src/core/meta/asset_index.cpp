@@ -1,9 +1,8 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/meta/asset_index.hpp>
-
-#include <simdjson.h>
 
 namespace b_launcher_base::meta
 {
@@ -11,63 +10,45 @@ namespace b_launcher_base::meta
 result<asset_index>
 parse_asset_index (std::string_view json)
 {
-  try
+  auto doc = nlohmann::json::parse (json, nullptr, false);
+  if (doc.is_discarded () || !doc.is_object ())
+    return make_error (errc::parse, "invalid asset index");
+  asset_index index;
+  index.is_virtual = json_bool (doc, "virtual");
+  index.map_to_resources = json_bool (doc, "map_to_resources");
+  if (auto objects = doc.find ("objects"); objects != doc.end ())
     {
-      simdjson::ondemand::parser parser;
-      simdjson::padded_string padded (json);
-      auto doc = parser.iterate (padded);
-      asset_index index;
-      for (auto field : doc.get_object ())
+      if (!objects->is_object ())
+        return make_error (errc::parse, "invalid asset index");
+      index.objects.reserve (objects->size ());
+      for (const auto &[name, body] : objects->items ())
         {
-          std::string_view key = field.unescaped_key ();
-          if (key == "virtual")
-            index.is_virtual = field.value ().get_bool ();
-          else if (key == "map_to_resources")
-            index.map_to_resources = field.value ().get_bool ();
-          else if (key == "objects")
-            {
-              simdjson::ondemand::object objects
-                  = field.value ().get_object ();
-              for (auto entry : objects)
-                {
-                  asset_object object;
-                  object.name = std::string (
-                      std::string_view (entry.unescaped_key ()));
-                  simdjson::ondemand::object body
-                      = entry.value ().get_object ();
-                  bool has_hash = false;
-                  for (auto item : body)
-                    {
-                      std::string_view item_key = item.unescaped_key ();
-                      if (item_key == "hash")
-                        {
-                          std::string_view hash = item.value ().get_string ();
-                          has_hash = from_hex (hash, object.hash);
-                        }
-                      else if (item_key == "size")
-                        object.size = item.value ().get_uint64 ();
-                    }
-                  if (!has_hash)
-                    return make_error (
-                        errc::parse,
-                        sformat ("asset '{}' has no hash", object.name));
-                  index.objects.push_back (std::move (object));
-                }
-            }
-        }
-      if (index.is_virtual || index.map_to_resources)
-        for (const auto &object : index.objects)
-          if (!fs::safe_relative (object.name))
+          if (!body.is_object ())
+            return make_error (errc::parse, "invalid asset index");
+          asset_object object;
+          object.name = name;
+          std::string hash = json_text (body, "hash");
+          if (hash.empty () || !from_hex (hash, object.hash))
             return make_error (
-                errc::parse,
-                sformat ("invalid asset path '{}'", object.name));
-      return index;
+                errc::parse, sformat ("asset '{}' has no hash", object.name));
+          if (auto size = body.find ("size"); size != body.end ())
+            {
+              if (size->is_number_unsigned ())
+                object.size = size->get<std::uint64_t> ();
+              else if (size->is_number_integer ()
+                       && size->get<std::int64_t> () >= 0)
+                object.size
+                    = static_cast<std::uint64_t> (size->get<std::int64_t> ());
+            }
+          index.objects.push_back (std::move (object));
+        }
     }
-  catch (const simdjson::simdjson_error &e)
-    {
-      return make_error (errc::parse,
-                         sformat ("invalid asset index: {}", e.what ()));
-    }
+  if (index.is_virtual || index.map_to_resources)
+    for (const auto &object : index.objects)
+      if (!fs::safe_relative (object.name))
+        return make_error (errc::parse,
+                           sformat ("invalid asset path '{}'", object.name));
+  return index;
 }
 
 std::string

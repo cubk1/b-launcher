@@ -8,6 +8,7 @@ namespace exui {
     // radio buttons that share its parent.
     class RadioButton : public Button {
     public:
+        EXUI_WIDGET_TYPE(RadioButton, Button)
         RadioButton() = default;
         RadioButton(int x, int y, int width, int height, std::wstring caption);
         void SetChecked(bool checked, bool uncheckSiblings = false);
@@ -32,6 +33,7 @@ namespace exui {
 
     class CheckBox : public Button {
     public:
+        EXUI_WIDGET_TYPE(CheckBox, Button)
         CheckBox() = default;
         CheckBox(int x, int y, int width, int height, std::wstring caption);
         void SetChecked(bool checked);

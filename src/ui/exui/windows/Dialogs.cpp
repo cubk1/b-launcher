@@ -258,7 +258,8 @@ namespace ForgottenMelody {
     }
 
     void SectionedForm::listSections(int current) {
-        auto* names = dynamic_cast<exui::ListView*>(FindControl(SECTIONS));
+        auto* widget = FindControl(SECTIONS);
+        auto* names = widget ? widget->As<exui::ListView>() : nullptr;
         if (names == nullptr || current < 0 || current >= (int) sections.size()) {
             return;
         }

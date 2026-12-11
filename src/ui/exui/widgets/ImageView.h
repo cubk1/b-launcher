@@ -8,6 +8,7 @@ namespace exui {
     // when no image is available, for empty/loading/error states.
     class ImageView : public Widget {
     public:
+        EXUI_WIDGET_TYPE(ImageView, Widget)
         void SetImage(std::unique_ptr<Gdiplus::Bitmap> image, bool resetView = true);
         void ResetView();
         void OnPaint(Gdiplus::Graphics& graphics) override;

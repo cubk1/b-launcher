@@ -1,3 +1,4 @@
+import gzip
 import io
 import os
 import re
@@ -8,6 +9,12 @@ from fontTools.ttLib import TTFont
 
 TEXT_FONT = ("textFont", "assets/fonts/SSTRg.TTF")
 ICON_FONT = ("iconFont", "assets/fonts/fa-solid-900.ttf")
+TEXT_RANGES = [
+    (0x0020, 0x007E),  # Basic Latin
+    (0x00A0, 0x00FF),  # Latin-1 Supplement
+    (0x2000, 0x206F),  # General Punctuation
+    (0x20A0, 0x27BF),  # Currency, Letterlike, Arrows, Math, Symbols
+]
 EXTRA_ICONS = []
 ICON_FOLDERS = ["src/app", "src/ui/imgui"]
 PER_LINE = 32
@@ -28,7 +35,14 @@ def used_icons(root):
     return sorted(code for code in found if 0xE000 <= code <= 0xF8FF)
 
 
-def cut(path, unicodes):
+def text_unicodes():
+    codes = []
+    for start, end in TEXT_RANGES:
+        codes.extend(range(start, end + 1))
+    return codes
+
+
+def cut(path, unicodes, compress):
     options = subset.Options()
     options.hinting = False
     options.drop_tables += UNUSED_TABLES
@@ -43,15 +57,18 @@ def cut(path, unicodes):
     subsetter.subset(font)
     out = io.BytesIO()
     font.save(out)
-    return out.getvalue()
+    data = out.getvalue()
+    return gzip.compress(data, compresslevel=9, mtime=0) if compress else data
 
 
 def main():
+    args = [arg for arg in sys.argv[1:] if arg != "--no-compress"]
+    compress = "--no-compress" not in sys.argv[1:]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    output = sys.argv[1]
+    output = args[0]
     fonts = [
-        (TEXT_FONT[0], cut(os.path.join(root, TEXT_FONT[1]), None)),
-        (ICON_FONT[0], cut(os.path.join(root, ICON_FONT[1]), used_icons(root))),
+        (TEXT_FONT[0], cut(os.path.join(root, TEXT_FONT[1]), text_unicodes(), compress)),
+        (ICON_FONT[0], cut(os.path.join(root, ICON_FONT[1]), used_icons(root), compress)),
     ]
     lines = ['#include "EmbeddedFonts.h"', "", "namespace EmbeddedFonts {", ""]
     for symbol, data in fonts:
@@ -72,8 +89,8 @@ def main():
         with open(output, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         print("wrote", output)
-    if len(sys.argv) > 2:
-        with open(sys.argv[2], "w") as handle:
+    if len(args) > 1:
+        with open(args[1], "w") as handle:
             handle.write("")
 
 

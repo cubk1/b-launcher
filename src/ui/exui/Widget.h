@@ -10,6 +10,17 @@ namespace exui {
     // How the window reports a completed click: OnButtonClicked, OnHyperlinkClicked or nothing.
     enum class ActivationKind { None, Button, Hyperlink };
 
+    template <class T>
+    inline const void* WidgetTypeTag() noexcept {
+        static constexpr char tag = 0;
+        return &tag;
+    }
+
+#define EXUI_WIDGET_TYPE(Self, Base)                                             \
+    bool IsInstanceOf(const void* tag) const noexcept override {                 \
+        return tag == ::exui::WidgetTypeTag<Self>() || Base::IsInstanceOf(tag);  \
+    }
+
     // A node of a window's widget tree. Parents own their children. Bounds are
     // relative to the parent, in logical (96-DPI) pixels; a widget paints and
     // gets mouse coordinates in its own space and is clipped to its ancestors.
@@ -19,6 +30,18 @@ namespace exui {
         virtual ~Widget();
         Widget(const Widget&) = delete;
         Widget& operator=(const Widget&) = delete;
+
+        virtual bool IsInstanceOf(const void* tag) const noexcept {
+            return tag == WidgetTypeTag<Widget>();
+        }
+        template <class T>
+        T* As() noexcept {
+            return IsInstanceOf(WidgetTypeTag<T>()) ? static_cast<T*>(this) : nullptr;
+        }
+        template <class T>
+        const T* As() const noexcept {
+            return IsInstanceOf(WidgetTypeTag<T>()) ? static_cast<const T*>(this) : nullptr;
+        }
 
         // Tree
         Widget* GetParent() const noexcept {
@@ -263,6 +286,7 @@ namespace exui {
     // An invisible widget that only groups and clips its children.
     class Panel : public Widget {
     public:
+        EXUI_WIDGET_TYPE(Panel, Widget)
         Panel() {
             m_paints = false;
         }

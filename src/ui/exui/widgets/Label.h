@@ -18,6 +18,7 @@ namespace exui {
     // Text, optionally on a background and with a border; transparent by default.
     class Label : public Widget {
     public:
+        EXUI_WIDGET_TYPE(Label, Widget)
         Label() = default;
         Label(int x, int y, int width, int height, std::wstring caption, Gdiplus::ARGB textColor = 0xD2000000);
         void SetAlignment(Gdiplus::StringAlignment horizontal, Gdiplus::StringAlignment vertical);
@@ -51,6 +52,7 @@ namespace exui {
     // pointer, dark red once visited.
     class Hyperlink : public Label {
     public:
+        EXUI_WIDGET_TYPE(Hyperlink, Label)
         Hyperlink();
         Hyperlink(int x, int y, int width, int height, std::wstring caption, std::wstring targetUrl = L"",
                   Gdiplus::ARGB normalColor = 0xD2000000);

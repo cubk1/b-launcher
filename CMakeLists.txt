@@ -16,13 +16,14 @@ endif ()
 
 if (MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    foreach (language C CXX)
-        set(CMAKE_${language}_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
-        set(CMAKE_${language}_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
-    endforeach ()
+    string(REGEX REPLACE "(^| )/GR($| )" " " CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    set(CMAKE_C_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
+    set(CMAKE_C_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
+    set(CMAKE_CXX_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /DNDEBUG")
+    set(CMAKE_CXX_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /DNDEBUG")
     foreach (kind EXE SHARED MODULE)
-        set(CMAKE_${kind}_LINKER_FLAGS_RELEASE "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF")
-        set(CMAKE_${kind}_LINKER_FLAGS_MINSIZEREL "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF")
+        set(CMAKE_${kind}_LINKER_FLAGS_RELEASE "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF=10")
+        set(CMAKE_${kind}_LINKER_FLAGS_MINSIZEREL "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF=10")
     endforeach ()
     set(CMAKE_STATIC_LINKER_FLAGS_RELEASE "/LTCG")
     set(CMAKE_STATIC_LINKER_FLAGS_MINSIZEREL "/LTCG")
@@ -50,6 +51,15 @@ else ()
     endforeach ()
 endif ()
 
+function(blb_disable_rtti target)
+    if (MSVC)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/GR->)
+        target_compile_definitions(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:_HAS_STATIC_RTTI=0>)
+    else ()
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:-fno-rtti>)
+    endif ()
+endfunction()
+
 # Distribution packages (e.g. nixpkgs) turn this on to link the shared libraries of the system.
 # The Nix dev shell sets the BLB_SYSTEM_LIBS environment variable to ON.
 if (DEFINED ENV{BLB_SYSTEM_LIBS})
@@ -57,7 +67,7 @@ if (DEFINED ENV{BLB_SYSTEM_LIBS})
 else ()
     set(BLB_SYSTEM_LIBS_DEFAULT OFF)
 endif ()
-option(BLB_SYSTEM_LIBS "Use system zlib, curl, minizip-ng, reproc, nlohmann_json, simdjson, SDL3, FreeType and fontconfig"
+option(BLB_SYSTEM_LIBS "Use system zlib, curl, minizip-ng, reproc, nlohmann_json, SDL3, FreeType and fontconfig"
         ${BLB_SYSTEM_LIBS_DEFAULT})
 # Package managers update the launcher themselves, so they turn this off.
 option(BLB_UPDATE_CHECK "Check for new launcher versions" ON)
@@ -73,8 +83,9 @@ else ()
     list(FILTER CORE_SOURCES EXCLUDE REGEX "/src/core/base/fs_win\\.cpp$")
 endif ()
 add_library(core STATIC ${CORE_SOURCES})
+blb_disable_rtti(core)
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(core PUBLIC ${BLB_CURL_TARGET} ${BLB_MINIZIP_TARGET} ZLIB::ZLIB reproc nlohmann_json::nlohmann_json blb_simdjson)
+target_link_libraries(core PUBLIC ${BLB_CURL_TARGET} ${BLB_MINIZIP_TARGET} ZLIB::ZLIB reproc nlohmann_json::nlohmann_json)
 if (WIN32)
     target_compile_definitions(core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x0A00)
     target_link_libraries(core PUBLIC ws2_32 dnsapi)
@@ -86,28 +97,12 @@ if (MSVC)
     set_source_files_properties(
             src/core/base/hash.cpp
             src/core/base/sha1_x86.cpp
-            src/core/base/fs_path.cpp
-            src/core/base/fs_win.cpp
-            src/core/base/thread_pool.cpp
-            src/core/network/download_client.cpp
-            src/core/network/download_transfer.cpp
-            src/core/network/download_split.cpp
-            src/core/installer/integrity.cpp
-            src/core/meta/asset_index.cpp
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:/O2>)
 else ()
     target_compile_options(core PRIVATE -Wall -Wextra)
     set_source_files_properties(
             src/core/base/hash.cpp
             src/core/base/sha1_x86.cpp
-            src/core/base/fs_path.cpp
-            src/core/base/fs_posix.cpp
-            src/core/base/thread_pool.cpp
-            src/core/network/download_client.cpp
-            src/core/network/download_transfer.cpp
-            src/core/network/download_split.cpp
-            src/core/installer/integrity.cpp
-            src/core/meta/asset_index.cpp
             PROPERTIES COMPILE_OPTIONS $<$<CONFIG:Release>:-O2>)
 endif ()
 if (MSVC)
@@ -166,6 +161,7 @@ add_library(imgui STATIC
         ${IMGUI_DIR}/misc/freetype/imgui_freetype.cpp
         ${IMGUI_PLATFORM_SOURCES}
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
+blb_disable_rtti(imgui)
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT IMGUI_ENABLE_FREETYPE)
 if (MSVC)
@@ -176,6 +172,25 @@ endif ()
 target_link_libraries(imgui PUBLIC ${BLB_FREETYPE_TARGET})
 if (NOT WIN32)
     target_link_libraries(imgui PUBLIC ${BLB_SDL3_TARGET})
+endif ()
+
+if (WIN32)
+    find_program(UPX_EXECUTABLE upx)
+endif ()
+# Skip pre-compressing embedded fonts/sounds with GZip when Windows MinSizeRel will
+# pack the whole executable with UPX LZMA (avoids double-compression overhead).
+set(BLB_COMPRESS_EMBEDDED ON)
+if (WIN32 AND UPX_EXECUTABLE)
+    if (CMAKE_BUILD_TYPE STREQUAL "MinSizeRel" OR CMAKE_CONFIGURATION_TYPES STREQUAL "MinSizeRel")
+        set(BLB_COMPRESS_EMBEDDED OFF)
+    endif ()
+endif ()
+if (BLB_COMPRESS_EMBEDDED)
+    set(BLB_EMBED_COMPRESS_ARG COMPRESS)
+    set(BLB_FONT_COMPRESS_ARG "")
+else ()
+    set(BLB_EMBED_COMPRESS_ARG "")
+    set(BLB_FONT_COMPRESS_ARG "--no-compress")
 endif ()
 
 file(GLOB_RECURSE UI_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui/*.cpp)
@@ -199,24 +214,30 @@ if (FONT_PYTHON)
             ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui/*.h)
     add_custom_command(OUTPUT ${GENERATED_FONTS_STAMP}
             BYPRODUCTS ${GENERATED_FONTS}
-            COMMAND ${FONT_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_fonts.py ${GENERATED_FONTS} ${GENERATED_FONTS_STAMP}
+            COMMAND ${FONT_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_fonts.py ${GENERATED_FONTS} ${GENERATED_FONTS_STAMP} ${BLB_FONT_COMPRESS_ARG}
             DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_fonts.py ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/SSTRg.TTF
                     ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/fa-solid-900.ttf ${ICON_SOURCES}
             COMMENT "Cutting the built-in fonts down to what is used"
             VERBATIM)
     list(APPEND UI_SOURCES ${GENERATED_FONTS} ${GENERATED_FONTS_STAMP})
 else ()
-    message(STATUS "No Python with fontTools (pip install fonttools): the built-in fonts are compiled in whole")
-    embed_files(OUTPUT ${GENERATED_FONTS} HEADER EmbeddedFonts.h NAMESPACE EmbeddedFonts FILES
+    if (BLB_COMPRESS_EMBEDDED)
+        message(STATUS "No Python with fontTools (pip install fonttools): the built-in fonts are gzip-compressed without subsetting")
+    else ()
+        message(STATUS "No Python with fontTools (pip install fonttools): the built-in fonts are compiled in whole")
+    endif ()
+    embed_files(${BLB_EMBED_COMPRESS_ARG} OUTPUT ${GENERATED_FONTS} HEADER EmbeddedFonts.h NAMESPACE EmbeddedFonts FILES
             textFont assets/fonts/SSTRg.TTF
             iconFont assets/fonts/fa-solid-900.ttf)
     list(APPEND UI_SOURCES ${GENERATED_FONTS})
 endif ()
 add_library(ui STATIC ${UI_SOURCES})
+blb_disable_rtti(ui)
 target_include_directories(ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/imgui/fonts)
 target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(ui SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 target_link_libraries(ui PUBLIC imgui)
+target_link_libraries(ui PRIVATE ZLIB::ZLIB)
 if (MSVC)
     target_compile_options(ui PRIVATE /W4)
 else ()
@@ -258,7 +279,7 @@ embed_files(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedIcons.cpp HEADE
         defaultSkin assets/images/default-skin.png
         backgroundSidebar assets/images/background-sidebar.jpg
         backgroundPanel assets/images/background-panel.jpg)
-embed_files(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSounds.cpp HEADER ui/imgui/screens/shell/EmbeddedSounds.h NAMESPACE EmbeddedSounds FILES
+embed_files(${BLB_EMBED_COMPRESS_ARG} OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSounds.cpp HEADER ui/imgui/screens/shell/EmbeddedSounds.h NAMESPACE EmbeddedSounds FILES
         press assets/sounds/press.wav
         tick assets/sounds/tick.wav
         release assets/sounds/release.wav
@@ -302,6 +323,7 @@ if (WIN32)
     file(GLOB_RECURSE EXUI_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/exui/*.cpp)
     list(FILTER EXUI_SOURCES EXCLUDE REGEX "/src/ui/exui/(gallery|windows)/")
     add_library(exui STATIC ${EXUI_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSkins.cpp)
+    blb_disable_rtti(exui)
     target_include_directories(exui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(exui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
     target_link_libraries(exui PUBLIC gdiplus msimg32 dwmapi uxtheme shcore imm32 ole32)
@@ -311,6 +333,7 @@ if (WIN32)
     option(BLB_EXUI_GALLERY "Build exui_gallery, which renders the EXUI widgets and windows to PNG files" OFF)
     if (BLB_EXUI_GALLERY)
         add_executable(exui_gallery src/ui/exui/gallery/Gallery.cpp)
+        blb_disable_rtti(exui_gallery)
         target_compile_definitions(exui_gallery PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
         target_link_libraries(exui_gallery PRIVATE exui)
         if (MSVC)
@@ -342,6 +365,7 @@ endif ()
 add_executable(b-launcher WIN32 src/main.cpp ${APP_SOURCES} ${APP_RESOURCES}
         ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedIcons.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSounds.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp)
+blb_disable_rtti(b-launcher)
 target_include_directories(b-launcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(b-launcher SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanosvg)
 target_compile_definitions(b-launcher PRIVATE B_LAUNCHER_VERSION="${PROJECT_VERSION}")
@@ -408,7 +432,6 @@ if (UNIX AND NOT APPLE)
             RENAME b-launcher.svg)
 endif ()
 if (WIN32)
-    find_program(UPX_EXECUTABLE upx)
     add_custom_command(TARGET b-launcher POST_BUILD
             COMMAND ${CMAKE_COMMAND} -DCONFIG=$<CONFIG> -DUPX=${UPX_EXECUTABLE} -DFILE=$<TARGET_FILE:b-launcher>
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/upx.cmake
