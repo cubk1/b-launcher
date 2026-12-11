@@ -270,7 +270,10 @@ namespace ForgottenMelody {
                 if (id == RESCAN) {
                     Accounts::rescan();
                 } else if (id == TAKE) {
-                    Accounts::import((size_t) Control<exui::ListView>(FOUND).GetSelectedRow());
+                    int row = Control<exui::ListView>(FOUND).GetSelectedRow();
+                    if (row >= 0 && row < (int) Accounts::found().size()) {
+                        Accounts::import((size_t) row);
+                    }
                 }
                 refresh();
             }

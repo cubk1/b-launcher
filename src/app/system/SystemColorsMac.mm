@@ -23,8 +23,10 @@ namespace SystemColors {
             if (appearance != nil) {
                 NSAppearanceName name =
                         [appearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
-                state.darkKnown = true;
-                state.dark = [name isEqualToString:NSAppearanceNameDarkAqua];
+                if (name != nil) {
+                    state.darkKnown = true;
+                    state.dark = [name isEqualToString:NSAppearanceNameDarkAqua];
+                }
             }
         }
         return state;

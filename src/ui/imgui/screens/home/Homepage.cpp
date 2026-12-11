@@ -54,6 +54,7 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -122,7 +123,6 @@ namespace Homepage {
         };
 
         struct Modal {
-            bool open = false;
             std::string title;
             std::string text;
             std::string confirm;
@@ -138,7 +138,7 @@ namespace Homepage {
         double reloadAt = -1.0;
         std::map<std::string, std::string> variables;
         bool variablesLoaded = false;
-        Modal modal;
+        std::deque<Modal> modals;
 
         void perform(const std::vector<XamlView::Action>& actions);
 
@@ -457,11 +457,10 @@ namespace Homepage {
 
         void showModal(const std::string& title, const std::string& text, const std::string& confirm,
                        std::function<void()> action) {
-            modal.open = true;
-            modal.title = title;
-            modal.text = text;
-            modal.confirm = confirm;
-            modal.action = std::move(action);
+            if (modals.size() >= 16) {
+                return;
+            }
+            modals.push_back(Modal{title, text, confirm, std::move(action)});
         }
 
         void launch(const std::string& data) {
@@ -495,15 +494,20 @@ namespace Homepage {
             size_t bar = data.find('|');
             std::string address = Ui::trim(data.substr(0, bar));
             std::string name = bar == std::string::npos ? std::string() : Ui::trim(data.substr(bar + 1));
+            if (address.empty()) {
+                return;
+            }
+            if (!Platform::webUrl(address)) {
+                notify("不支持的下载链接", true);
+                return;
+            }
             if (name.empty()) {
                 std::string path = address.substr(0, address.find('?'));
                 size_t slash = path.find_last_of('/');
                 name = slash == std::string::npos ? path : path.substr(slash + 1);
             }
-            if (address.empty()) {
-                return;
-            }
-            if (name.empty()) {
+            name = blb::fs::filter_filename(name);
+            if (!blb::fs::safe_filename(name)) {
                 name = "download";
             }
             std::optional<std::filesystem::path> target =
@@ -536,7 +540,7 @@ namespace Homepage {
                       [path, args] {
 #if defined(_WIN32)
                           std::wstring file = blb::path_from_utf8(path).wstring();
-                          std::wstring parameters = blb::path_from_utf8(args).wstring();
+                          std::wstring parameters = Platform::widen(args);
                           ShellExecuteW(nullptr, L"open", file.c_str(),
                                         parameters.empty() ? nullptr : parameters.c_str(), nullptr, SW_SHOWNORMAL);
 #else
@@ -622,6 +626,10 @@ namespace Homepage {
         }
 
         void drawModal(bool blocked) {
+            if (modals.empty()) {
+                return;
+            }
+            const Modal& modal = modals.front();
             MainWindow::Rect panel = MainWindow::panel();
             float panelW = panel.w;
             UiRender::roundRect(panel.x, panel.y, panelW, panel.h, 14.0f, UiTheme::modalScrim(), 1 | 4);
@@ -657,14 +665,14 @@ namespace Homepage {
             float by = y + h - 18.0f - Page::FIELD_H;
             float right = x + w - 20.0f;
             bool close = false;
+            std::function<void()> pendingAction;
             if (modal.action) {
                 float confirmW = std::max(72.0f, Page::buttonWidth(modal.confirm));
                 float cancelW = std::max(72.0f, Page::buttonWidth("取消"));
                 if (Page::button("homepage#modal#confirm", modal.confirm, right - confirmW, by, confirmW, true,
                                  blocked)) {
-                    std::function<void()> action = modal.action;
+                    pendingAction = modal.action;
                     close = true;
-                    action();
                 }
                 if (Page::button("homepage#modal#cancel", "取消", right - confirmW - 8.0f - cancelW, by, cancelW, false,
                                  blocked)) {
@@ -680,7 +688,10 @@ namespace Homepage {
                 close = true;
             }
             if (close) {
-                modal = Modal();
+                modals.pop_front();
+                if (pendingAction) {
+                    pendingAction();
+                }
             }
         }
 
@@ -736,6 +747,9 @@ namespace Homepage {
     }
 
     void choose(const std::string& name) {
+        if (Customization::homepageLocked()) {
+            return;
+        }
         nlohmann::json& doc = Config::data();
         if (name == NONE_CHOICE) {
             doc["homepage"] = "none";
@@ -758,7 +772,7 @@ namespace Homepage {
     }
 
     void setUrl(const std::string& value) {
-        if (value == url()) {
+        if (Customization::homepageLocked() || value == url()) {
             return;
         }
         Config::data()["homepageUrl"] = value;
@@ -773,6 +787,9 @@ namespace Homepage {
     }
 
     void setFile(const std::string& value) {
+        if (Customization::homepageLocked()) {
+            return;
+        }
         Config::data()["homepageFile"] = value;
         Config::save();
         reload();
@@ -785,7 +802,7 @@ namespace Homepage {
         }
         WebImages::retryFailed();
         views.resize(std::min<size_t>(views.size(), 1));
-        modal = Modal();
+        modals.clear();
         loadHome();
     }
 
@@ -818,7 +835,7 @@ namespace Homepage {
             float panelLeft = panel.x;
             float panelRight = panel.x + panel.w;
             float cx = (panelLeft + panelRight) * 0.5f;
-            bool covered = blocked || modal.open;
+            bool covered = blocked || !modals.empty();
             if (!announcement) {
                 float columnW = HomeWidgets::width(left, right);
                 float listH = HomeWidgets::height(columnW);
@@ -853,7 +870,7 @@ namespace Homepage {
                     columnTop = y;
                     columnBottom = y + listH;
                 }
-                if (modal.open) {
+                if (!modals.empty()) {
                     drawModal(blocked);
                 }
                 return;
@@ -865,7 +882,7 @@ namespace Homepage {
         if (views.empty()) {
             return;
         }
-        bool covered = blocked || modal.open;
+        bool covered = blocked || !modals.empty();
         View& view = *views.back();
         float contentTop = top + TOP_GAP;
         if (views.size() > 1) {
@@ -918,7 +935,7 @@ namespace Homepage {
                 }
             }
         }
-        if (modal.open) {
+        if (!modals.empty()) {
             drawModal(blocked);
         }
     }

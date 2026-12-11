@@ -77,6 +77,22 @@ namespace {
         explicit ModalFrameGuard(bool& active) : active(active) { active = true; }
         ~ModalFrameGuard() { active = false; }
     };
+
+    int queryWindowDpi(HWND hwnd, HDC dc) {
+        using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+        static const GetDpiForWindowFn getDpiForWindow = []() -> GetDpiForWindowFn {
+            HMODULE user32 = GetModuleHandleW(L"user32.dll");
+            return user32 != nullptr ? (GetDpiForWindowFn) GetProcAddress(user32, "GetDpiForWindow") : nullptr;
+        }();
+        if (getDpiForWindow != nullptr && hwnd != nullptr) {
+            UINT value = getDpiForWindow(hwnd);
+            if (value > 0) {
+                return (int) value;
+            }
+        }
+        int value = dc != nullptr ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+        return value > 0 ? value : 96;
+    }
 }
 
 BorderlessWindow::BorderlessWindow() = default;
@@ -117,6 +133,7 @@ bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int cl
     if (hwnd == nullptr) {
         return false;
     }
+    currentDpi = queryWindowDpi(hwnd, nullptr);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
     if (bigIcon != nullptr || smallIcon != nullptr) {
         setIcons(bigIcon, smallIcon);
@@ -232,7 +249,10 @@ void BorderlessWindow::applyRegion() {
         return;
     }
     int radius = cornerRadius();
-    SetWindowRgn(hwnd, CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2), TRUE);
+    HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+    if (region != nullptr && !SetWindowRgn(hwnd, region, TRUE)) {
+        DeleteObject(region);
+    }
 }
 
 void BorderlessWindow::setMinimumSize(int clientWidth, int clientHeight) {
@@ -319,8 +339,10 @@ bool BorderlessWindow::alphaPixels() const {
 }
 
 int BorderlessWindow::dpi() const {
-    int value = deviceContext != nullptr ? GetDeviceCaps(deviceContext, LOGPIXELSX) : 96;
-    return value > 0 ? value : 96;
+    if (currentDpi > 0) {
+        return currentDpi;
+    }
+    return queryWindowDpi(hwnd, deviceContext);
 }
 
 int BorderlessWindow::cornerRadius() const {
@@ -830,7 +852,7 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             if (resizable && !IsZoomed(hwnd)) {
                 RECT client;
                 GetClientRect(hwnd, &client);
-                const int edge = 6;
+                const int edge = std::max(6, MulDiv(6, dpi(), 96));
                 bool left = point.x < edge;
                 bool right = point.x >= client.right - edge;
                 bool top = point.y < edge;
@@ -845,6 +867,20 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (bottom) return HTBOTTOM;
             }
             return isDragArea && isDragArea(point.x, point.y) ? HTCAPTION : HTCLIENT;
+        }
+        case WM_DPICHANGED: {
+            int nextDpi = HIWORD(wParam);
+            if (nextDpi > 0) {
+                currentDpi = nextDpi;
+            }
+            if (const RECT* suggested = reinterpret_cast<const RECT*>(lParam); suggested != nullptr) {
+                SetWindowPos(hwnd, nullptr, suggested->left, suggested->top,
+                             suggested->right - suggested->left, suggested->bottom - suggested->top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            applyRegion();
+            syncShadow(nullptr, false);
+            return 0;
         }
         case WM_SIZE:
             if (resizable && wParam != SIZE_MINIMIZED) {

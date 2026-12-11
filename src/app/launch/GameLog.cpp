@@ -106,8 +106,13 @@ namespace GameLog {
             std::wstring buffer(wide, L'\0');
             MultiByteToWideChar(CP_ACP, 0, text.data(), (int) text.size(), buffer.data(), wide);
             int size = WideCharToMultiByte(CP_UTF8, 0, buffer.data(), wide, nullptr, 0, nullptr, nullptr);
+            if (size <= 0) {
+                return std::string(text);
+            }
             std::string out(size, '\0');
-            WideCharToMultiByte(CP_UTF8, 0, buffer.data(), wide, out.data(), size, nullptr, nullptr);
+            if (WideCharToMultiByte(CP_UTF8, 0, buffer.data(), wide, out.data(), size, nullptr, nullptr) <= 0) {
+                return std::string(text);
+            }
             return out;
 #else
             return std::string(text);
@@ -216,17 +221,57 @@ namespace GameLog {
             return end == std::string::npos ? std::string() : event.substr(at, end - at);
         }
 
+        bool eventClosed(std::string_view text) {
+            size_t pos = 0;
+            while (pos < text.size()) {
+                size_t cd = text.find("<![CDATA[", pos);
+                size_t close = text.find("</log4j:Event>", pos);
+                if (close == std::string_view::npos) {
+                    return false;
+                }
+                if (cd != std::string_view::npos && cd < close) {
+                    size_t endCd = text.find("]]>", cd + 9);
+                    if (endCd == std::string_view::npos) {
+                        return false;
+                    }
+                    pos = endCd + 3;
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
         std::string cdata(const std::string& event, const char* tag) {
-            size_t at = event.find(std::string("<") + tag);
-            if (at == std::string::npos) {
-                return {};
+            std::string openTag = std::string("<") + tag;
+            std::string closeTag = std::string("</") + tag + ">";
+            size_t pos = 0;
+            while (pos < event.size()) {
+                size_t cd = event.find("<![CDATA[", pos);
+                size_t at = event.find(openTag, pos);
+                if (at == std::string::npos) {
+                    return {};
+                }
+                if (cd != std::string::npos && cd < at) {
+                    size_t endCd = event.find("]]>", cd + 9);
+                    if (endCd == std::string::npos) {
+                        return {};
+                    }
+                    pos = endCd + 3;
+                    continue;
+                }
+                size_t open = event.find("<![CDATA[", at);
+                size_t tagEnd = event.find(closeTag, at);
+                if (open == std::string::npos || (tagEnd != std::string::npos && open > tagEnd)) {
+                    return {};
+                }
+                size_t close = event.find("]]>", open + 9);
+                if (close == std::string::npos) {
+                    return {};
+                }
+                return event.substr(open + 9, close - open - 9);
             }
-            size_t open = event.find("<![CDATA[", at);
-            size_t close = open == std::string::npos ? std::string::npos : event.find("]]>", open);
-            if (open == std::string::npos || close == std::string::npos) {
-                return {};
-            }
-            return event.substr(open + 9, close - open - 9);
+            return {};
         }
 
         Level levelNamed(const std::string& name) {
@@ -361,7 +406,7 @@ namespace GameLog {
         if (event.open) {
             event.text.append(line.data(), line.size());
             event.text += '\n';
-            if (line.find("</log4j:Event>") != std::string_view::npos) {
+            if (line.find("</log4j:Event>") != std::string_view::npos && eventClosed(event.text)) {
                 event.open = false;
                 GameLog::event(*log, event.text, stream);
             } else if (event.text.size() > (4u << 20)) {

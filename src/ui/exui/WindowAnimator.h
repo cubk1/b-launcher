@@ -28,7 +28,8 @@ namespace exui {
     // Timing and message pumping stay with the window.
     class WindowAnimator {
     public:
-        static WindowAnimationFrame Frame(WindowAnimationKind kind, bool closing, int index, int width, int height);
+        static WindowAnimationFrame Frame(WindowAnimationKind kind, bool closing, int index, int width, int height,
+                                          float scale = 1.f);
         static bool IsReveal(WindowAnimationKind kind) noexcept {
             return int(kind) >= 3 && int(kind) <= 6;
         }
@@ -56,7 +57,7 @@ namespace exui {
         int FrameIndex() const noexcept {
             return m_frame;
         }
-        WindowAnimationFrame CurrentFrame(int width, int height) const;
+        WindowAnimationFrame CurrentFrame(int width, int height, float scale = 1.f) const;
 
         // Before an opening window is shown, a cleared surface is presented so the
         // fully drawn window never flashes ahead of the effect.
@@ -84,14 +85,14 @@ namespace exui {
         }
         enum class Step { None, Advanced, Finished };
         // Moves to the next frame once its delay has passed; never catches up.
-        Step Advance(uint64_t now, int width, int height);
+        Step Advance(uint64_t now, int width, int height, float scale = 1.f);
         // Schedules the frame produced by the last Advance, unless something reset it.
         void ScheduleAdvanced(uint64_t now);
 
         // Blur region for the next reveal-closing frame, if one is due.
-        std::optional<RECT> PendingBlurRegion(int width, int height) const;
+        std::optional<RECT> PendingBlurRegion(int width, int height, float scale = 1.f) const;
         // Composes the current frame. Returns null when there is nothing to compose.
-        const Surface* Compose(int width, int height);
+        const Surface* Compose(int width, int height, float scale = 1.f);
 
     private:
         enum class Phase { Idle, Opening, Closing };

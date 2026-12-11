@@ -209,6 +209,17 @@ namespace UiSound {
 #endif
     }
 
+    void shutdown() {
+#if defined(_WIN32)
+        PlaySoundW(nullptr, nullptr, 0);
+#else
+        if (stream != nullptr) {
+            SDL_DestroyAudioStream(stream);
+            stream = nullptr;
+        }
+#endif
+    }
+
     Kind forLabel(const std::string& label) {
         if (has(label, {"取消", "删除", "关闭", "清除", "清空", "移除", "退出", "结束", "停止"})) {
             return RELEASE;

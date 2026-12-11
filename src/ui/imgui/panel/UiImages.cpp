@@ -34,6 +34,7 @@ namespace UiImages {
     struct Image {
         Resolved resolved{0, 16, 16};
         std::vector<Frame> frames;
+        bool owned = false;
     };
     static std::unordered_map<std::string, Image> images;
     static std::deque<std::string> queue;
@@ -151,9 +152,29 @@ namespace UiImages {
         }
         worker.request_stop();
         if (worker.joinable()) worker.join();
+        if (UiGL::DeleteTextures != nullptr) {
+            for (const auto& [source, image] : images) {
+                if (!image.owned) {
+                    continue;
+                }
+                if (!image.frames.empty()) {
+                    for (const Frame& frame : image.frames) {
+                        if (frame.texture != 0) {
+                            GLuint id = frame.texture;
+                            UiGL::DeleteTextures(1, &id);
+                        }
+                    }
+                } else if (image.resolved.texture != 0) {
+                    GLuint id = image.resolved.texture;
+                    UiGL::DeleteTextures(1, &id);
+                }
+            }
+        }
+        images.clear();
         std::lock_guard<std::mutex> guard(lock);
         for (const auto& [source, data] : pending) kinds[source] = KIND_FAILED;
         pending.clear();
+        kinds.clear();
     }
 
     static void fetchOne(const std::string& source, std::stop_token stop) {
@@ -233,6 +254,7 @@ namespace UiImages {
             return;
         }
         images[source].resolved = {id, width, height};
+        images[source].owned = true;
         setKind(source, KIND_TEXTURE);
         promoted = true;
     }
@@ -276,6 +298,7 @@ namespace UiImages {
         Image& image = images[source];
         image.resolved = {frames.front().texture, width, height};
         image.frames = std::move(frames);
+        image.owned = true;
         setKind(source, KIND_TEXTURE);
         promoted = true;
         return true;

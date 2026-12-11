@@ -4,7 +4,9 @@
 
 #include <dlfcn.h>
 
+#include <atomic>
 #include <chrono>
+#include <thread>
 
 namespace SystemColors {
 
@@ -58,27 +60,30 @@ namespace SystemColors {
         }
 
         Bus& bus() {
-            static Bus loaded = [] {
-                Bus out;
+            static Bus* loaded = [] {
+                auto* out = new Bus();
                 void* library = dlopen("libdbus-1.so.3", RTLD_NOW | RTLD_LOCAL);
                 if (library == nullptr) {
                     return out;
                 }
-                out.ready = bind(library, out.errorInit, "dbus_error_init") &&
-                        bind(library, out.errorFree, "dbus_error_free") && bind(library, out.busGet, "dbus_bus_get") &&
-                        bind(library, out.connectionUnref, "dbus_connection_unref") &&
-                        bind(library, out.newCall, "dbus_message_new_method_call") &&
-                        bind(library, out.appendArgs, "dbus_message_append_args") &&
-                        bind(library, out.sendBlock, "dbus_connection_send_with_reply_and_block") &&
-                        bind(library, out.iterInit, "dbus_message_iter_init") &&
-                        bind(library, out.argType, "dbus_message_iter_get_arg_type") &&
-                        bind(library, out.recurse, "dbus_message_iter_recurse") &&
-                        bind(library, out.basic, "dbus_message_iter_get_basic") &&
-                        bind(library, out.next, "dbus_message_iter_next") &&
-                        bind(library, out.messageUnref, "dbus_message_unref");
+                out->ready = bind(library, out->errorInit, "dbus_error_init") &&
+                        bind(library, out->errorFree, "dbus_error_free") && bind(library, out->busGet, "dbus_bus_get") &&
+                        bind(library, out->connectionUnref, "dbus_connection_unref") &&
+                        bind(library, out->newCall, "dbus_message_new_method_call") &&
+                        bind(library, out->appendArgs, "dbus_message_append_args") &&
+                        bind(library, out->sendBlock, "dbus_connection_send_with_reply_and_block") &&
+                        bind(library, out->iterInit, "dbus_message_iter_init") &&
+                        bind(library, out->argType, "dbus_message_iter_get_arg_type") &&
+                        bind(library, out->recurse, "dbus_message_iter_recurse") &&
+                        bind(library, out->basic, "dbus_message_iter_get_basic") &&
+                        bind(library, out->next, "dbus_message_iter_next") &&
+                        bind(library, out->messageUnref, "dbus_message_unref");
+                if (!out->ready) {
+                    dlclose(library);
+                }
                 return out;
             }();
-            return loaded;
+            return *loaded;
         }
 
         bool accentOf(Bus& b, void* reply, uint32_t& argb) {
@@ -156,9 +161,23 @@ namespace SystemColors {
             return found;
         }
 
-        bool accentKnown = false;
-        uint32_t accent = 0;
-        std::chrono::steady_clock::time_point nextQuery;
+        struct AccentCache {
+            std::atomic<bool> known{false};
+            std::atomic<uint32_t> color{0};
+            std::atomic<bool> querying{false};
+            std::atomic<int64_t> nextMs{0};
+        };
+
+        AccentCache& cache() {
+            static AccentCache* instance = new AccentCache();
+            return *instance;
+        }
+
+        int64_t steadyMs() {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+        }
     }
 
     State read() {
@@ -168,17 +187,24 @@ namespace SystemColors {
             state.darkKnown = true;
             state.dark = theme == SDL_SYSTEM_THEME_DARK;
         }
-        auto now = std::chrono::steady_clock::now();
-        if (now >= nextQuery) {
-            uint32_t value = 0;
-            accentKnown = readAccent(value);
-            if (accentKnown) {
-                accent = value;
-            }
-            nextQuery = now + (accentKnown ? INTERVAL : BACKOFF);
+        AccentCache& c = cache();
+        int64_t now = steadyMs();
+        if (now >= c.nextMs.load(std::memory_order_acquire) && !c.querying.exchange(true, std::memory_order_acq_rel)) {
+            std::thread([] {
+                uint32_t value = 0;
+                bool ok = readAccent(value);
+                AccentCache& c = cache();
+                if (ok) {
+                    c.color.store(value, std::memory_order_release);
+                }
+                c.known.store(ok, std::memory_order_release);
+                auto delay = std::chrono::duration_cast<std::chrono::milliseconds>(ok ? INTERVAL : BACKOFF).count();
+                c.nextMs.store(steadyMs() + delay, std::memory_order_release);
+                c.querying.store(false, std::memory_order_release);
+            }).detach();
         }
-        state.accentKnown = accentKnown;
-        state.accent = accent;
+        state.accentKnown = c.known.load(std::memory_order_acquire);
+        state.accent = c.color.load(std::memory_order_acquire);
         return state;
     }
 }

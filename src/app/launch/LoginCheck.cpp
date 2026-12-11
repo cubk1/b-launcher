@@ -33,11 +33,23 @@ namespace LoginCheck {
             return urls;
         }
 
-        Reach probe(const std::vector<std::string>& urls) {
+        Reach probe(const std::vector<std::string>& urls, blb::cancellation_token token) {
             bool online = false;
             bool login = false;
-            std::thread reaches([&online] { online = Connectivity::internet(); });
-            std::thread answers([&login, &urls] { login = Connectivity::answers(urls); });
+            std::thread reaches([&online, token] {
+                try {
+                    online = Connectivity::internet(std::chrono::seconds(3), token);
+                } catch (...) {
+                    online = false;
+                }
+            });
+            std::thread answers([&login, &urls, token] {
+                try {
+                    login = Connectivity::answers(urls, std::chrono::seconds(3), token);
+                } catch (...) {
+                    login = false;
+                }
+            });
             reaches.join();
             answers.join();
             if (!online) {
@@ -78,7 +90,10 @@ namespace LoginCheck {
                 [urls, problem](blb::cancellation_token token) -> AsyncTasks::Continuation {
                     Reach reach = Reach::LoginServer;
                     if (!token.is_cancelled()) {
-                        reach = probe(urls);
+                        reach = probe(urls, token);
+                    }
+                    if (token.is_cancelled()) {
+                        return nullptr;
                     }
                     return [problem, reach] {
                         Problem next = problem;

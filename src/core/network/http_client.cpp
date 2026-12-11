@@ -291,9 +291,9 @@ http_post_form (std::string_view url,
 
 bool
 tcp_reachable (std::string_view host, unsigned short port,
-               std::chrono::milliseconds timeout)
+               std::chrono::milliseconds timeout, cancellation_token token)
 {
-  if (host.empty () || port == 0)
+  if (host.empty () || port == 0 || token.is_cancelled ())
     return false;
   detail::ensure_curl ();
   auto settings = get_network_settings ();
@@ -302,12 +302,18 @@ tcp_reachable (std::string_view host, unsigned short port,
   CURL *easy = lease.get ();
   if (!easy)
     return false;
-  auto url = sformat ("http://{}:{}/", host, port);
+  bool bracket = host.find (':') != std::string_view::npos
+                 && !host.starts_with ('[');
+  auto url = bracket ? sformat ("http://[{}]:{}/", host, port)
+                     : sformat ("http://{}:{}/", host, port);
   detail::apply_common_options (easy, settings, proxy);
   curl_easy_setopt (easy, CURLOPT_URL, url.c_str ());
   curl_easy_setopt (easy, CURLOPT_CONNECT_ONLY, 1L);
   curl_easy_setopt (easy, CURLOPT_TIMEOUT_MS,
                     static_cast<long> (timeout.count ()));
+  curl_easy_setopt (easy, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt (easy, CURLOPT_XFERINFOFUNCTION, check_cancel);
+  curl_easy_setopt (easy, CURLOPT_XFERINFODATA, &token);
   auto code = curl_easy_perform (easy);
   s_log.debug ("connect to {}:{}: {}", host, port,
                code == CURLE_OK ? "reached" : curl_easy_strerror (code));

@@ -292,6 +292,8 @@ private:
         if (!literal && c == '\\')
           {
             ++m_pos;
+            if (at_end ())
+              return fail ("unterminated string");
             char e = peek ();
             ++m_pos;
             switch (e)
@@ -321,10 +323,16 @@ private:
               case 'U':
                 {
                   std::size_t digits = e == 'u' ? 4 : 8;
+                  if (m_pos + digits > m_text.size ())
+                    return fail ("invalid unicode escape");
                   std::uint32_t code = 0;
                   auto hex = m_text.substr (m_pos, digits);
-                  std::from_chars (hex.data (), hex.data () + hex.size (),
-                                   code, 16);
+                  auto [ptr, ec] = std::from_chars (
+                      hex.data (), hex.data () + hex.size (), code, 16);
+                  if (ec != std::errc () || ptr != hex.data () + hex.size ()
+                      || code > 0x10FFFFu
+                      || (code >= 0xD800u && code <= 0xDFFFu))
+                    return fail ("invalid unicode escape");
                   m_pos += digits;
                   append_utf8 (out, code);
                   break;
@@ -353,6 +361,14 @@ private:
   result<json>
   parse_array ()
   {
+    if (m_depth >= max_depth)
+      return fail ("nesting too deep");
+    ++m_depth;
+    struct pop_depth
+    {
+      int &depth;
+      ~pop_depth () { --depth; }
+    } guard { m_depth };
     ++m_pos;
     json out = json::array ();
     for (;;)
@@ -385,6 +401,14 @@ private:
   result<json>
   parse_inline_table ()
   {
+    if (m_depth >= max_depth)
+      return fail ("nesting too deep");
+    ++m_depth;
+    struct pop_depth
+    {
+      int &depth;
+      ~pop_depth () { --depth; }
+    } guard { m_depth };
     ++m_pos;
     json out = json::object ();
     for (;;)
@@ -489,8 +513,10 @@ private:
     return json (token);
   }
 
+  static constexpr int max_depth = 64;
   std::string_view m_text;
   std::size_t m_pos = 0;
+  int m_depth = 0;
 };
 
 }

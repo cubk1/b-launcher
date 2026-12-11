@@ -2042,8 +2042,11 @@ void main() {
         Uniform1f(s["u_opacity"], r[17]);
         const char* names[4] = {"u_texture0", "u_texture1", "u_texture2", "u_texture3"};
         for (int k = 0; k < 4; k++) {
+            uint32_t texId = 0;
+            static_assert(sizeof(texId) == sizeof(textures[k]));
+            std::memcpy(&texId, &textures[k], sizeof(texId));
             ActiveTexture(UGL_TEXTURE4 + k);
-            BindTexture(UGL_TEXTURE_2D, (GLuint) textures[k]);
+            BindTexture(UGL_TEXTURE_2D, (GLuint) texId);
             Uniform1i(s[names[k]], 4 + k);
         }
         float unit = header->unit > 0.0f ? header->unit : 1.0f;
@@ -2624,7 +2627,10 @@ void main() {
             pendingExtra.insert(pendingExtra.end(), {cr(token), cg(token), cb(token), ca(token)});
         }
         for (uint32_t texture : custom.textures) {
-            pendingExtra.push_back((float) texture);
+            float bits = 0.0f;
+            static_assert(sizeof(bits) == sizeof(texture));
+            std::memcpy(&bits, &texture, sizeof(bits));
+            pendingExtra.push_back(bits);
         }
         submit(p);
     }
@@ -2797,6 +2803,78 @@ void main() {
             }
         }
         contextObjects.erase(it);
+    }
+
+    void shutdown() {
+        bool canDelete = UiGL::loaded() && currentContext() != nullptr;
+        auto dropShader = [canDelete](Shader& shader, bool& failed) {
+            if (canDelete && shader.program != 0 && DeleteProgram != nullptr) {
+                DeleteProgram(shader.program);
+            }
+            shader.program = 0;
+            shader.loc.clear();
+            failed = false;
+        };
+        dropShader(blurShader, blurFailed);
+        dropShader(roundRectShader, roundRectFailed);
+        dropShader(roundTextureShader, roundTextureFailed);
+        dropShader(roundTexShader, roundTexFailed);
+        dropShader(roundRingShader, roundRingFailed);
+        dropShader(shadowShader, shadowFailed);
+        dropShader(pickerShader, pickerFailed);
+        dropShader(bloomShader, bloomFailed);
+        if (canDelete && dualDownShader.program != 0 && DeleteProgram != nullptr) {
+            DeleteProgram(dualDownShader.program);
+        }
+        dualDownShader.program = 0;
+        dualDownShader.loc.clear();
+        dropShader(dualUpShader, dualFailed);
+        dropShader(checkShader, checkFailed);
+        dropShader(arcShader, arcFailed);
+        dropShader(iconShader, iconFailed);
+        dropShader(shellShader, shellFailed);
+        dropShader(cornerMaskShader, cornerMaskFailed);
+        dropShader(paintShader, paintFailed);
+        if (canDelete && DeleteTextures != nullptr) {
+            if (captureTextureId != 0) {
+                DeleteTextures(1, &captureTextureId);
+            }
+            for (GLuint& id : dualTextures) {
+                if (id != 0) {
+                    DeleteTextures(1, &id);
+                }
+            }
+            if (shapeTexture != 0) {
+                DeleteTextures(1, &shapeTexture);
+            }
+        }
+        captureTextureId = 0;
+        captureWidth = 0;
+        captureHeight = 0;
+        captureValid = false;
+        captureContext = nullptr;
+        for (int i = 0; i < 6; i++) {
+            dualTextures[i] = 0;
+            dualWidths[i] = 0;
+            dualHeights[i] = 0;
+        }
+        dualGeneration = -1;
+        shapeTexture = 0;
+        for (CustomProgram& program : customPrograms) {
+            if (canDelete) {
+                if (program.shader.program != 0 && DeleteProgram != nullptr) {
+                    DeleteProgram(program.shader.program);
+                }
+                if (program.texture != 0 && DeleteTextures != nullptr) {
+                    DeleteTextures(1, &program.texture);
+                }
+            }
+        }
+        customPrograms.clear();
+        pendingPrims.clear();
+        pendingExtra.clear();
+        blurQueue.clear();
+        bloomQueue.clear();
     }
 
     void outlineRect(float x, float y, float w, float h, float thickness, uint32_t color) {

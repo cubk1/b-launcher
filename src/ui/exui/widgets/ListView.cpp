@@ -210,10 +210,14 @@ namespace exui {
         format.SetLineAlignment(StringAlignmentCenter);
         if (m_headerVisible && m_totalWidth > 0 && GetHeaderHeight() > 0) {
             // The header scrolls with the columns; titles are centered on the whole font height.
-            Bitmap header(m_contentWidth, GetHeaderHeight(), PixelFormat32bppPARGB);
+            const float scale = GetWindow() ? std::max(1.f, GetWindow()->GetScale()) : 1.f;
+            const int physW = std::max(1, int(std::lround(m_contentWidth * scale)));
+            const int physH = std::max(1, int(std::lround(GetHeaderHeight() * scale)));
+            Bitmap header(physW, physH, PixelFormat32bppPARGB);
             {
                 Graphics paint(&header);
                 paint.Clear(Color(0));
+                if (scale != 1.f) paint.ScaleTransform(scale, scale);
                 paint.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
                 const float h = float(GetHeaderHeight());
                 FillGradient(paint, RectF(0, 0, float(m_contentWidth), h), 0xCCFFFFFF, 0x99FFFFFF);
@@ -239,7 +243,8 @@ namespace exui {
             }
             const auto clip = g.Save();
             g.SetClip(headerClip, CombineModeIntersect);
-            g.DrawImage(&header, 2 - m_scrollX, 2);
+            g.DrawImage(&header, RectF(float(2 - m_scrollX), 2.f, float(m_contentWidth), float(GetHeaderHeight())), 0,
+                        0, float(physW), float(physH), UnitPixel);
             g.Restore(clip);
         }
         const auto rowsClip = g.Save();

@@ -1315,9 +1315,10 @@ namespace Markdown {
                                 if (closer.empty() && blank(lines[i])) {
                                     break;
                                 }
-                                raw += lines[i] + "\n";
+                                const std::string& currentLine = lines[i];
+                                raw += currentLine + "\n";
                                 i++;
-                                if (!closer.empty() && lower(raw).find(closer) != std::string::npos) {
+                                if (!closer.empty() && lower(currentLine).find(closer) != std::string::npos) {
                                     break;
                                 }
                             }
@@ -1956,10 +1957,20 @@ namespace Markdown {
                 state.html |= style;
             }
 
-            std::vector<Node> scan(std::string_view text, InlineState& state) {
+            static constexpr int MAX_INLINE_DEPTH = 32;
+
+            std::vector<Node> scan(std::string_view text, InlineState& state, int depth = 0) {
                 std::vector<Node> nodes;
+                if (depth >= MAX_INLINE_DEPTH) {
+                    std::string plainText(text);
+                    pushText(nodes, plainText, state);
+                    return nodes;
+                }
                 std::string buffer;
                 size_t i = 0;
+                bool noGt = false;
+                bool noCommentEnd = false;
+                bool noBacktick = false;
                 while (i < text.size()) {
                     char c = text[i];
                     if (c == '\\' && i + 1 < text.size()) {
@@ -1984,16 +1995,23 @@ namespace Markdown {
                         }
                         size_t close = i + run;
                         bool found = false;
-                        while ((close = text.find('`', close)) != std::string_view::npos) {
-                            size_t other = 0;
-                            while (close + other < text.size() && text[close + other] == '`') {
-                                other++;
+                        if (!noBacktick) {
+                            bool sawAnyBacktick = false;
+                            while ((close = text.find('`', close)) != std::string_view::npos) {
+                                sawAnyBacktick = true;
+                                size_t other = 0;
+                                while (close + other < text.size() && text[close + other] == '`') {
+                                    other++;
+                                }
+                                if (other == run) {
+                                    found = true;
+                                    break;
+                                }
+                                close += other;
                             }
-                            if (other == run) {
-                                found = true;
-                                break;
+                            if (!sawAnyBacktick) {
+                                noBacktick = true;
                             }
-                            close += other;
                         }
                         if (!found) {
                             buffer.append(run, '`');
@@ -2070,7 +2088,7 @@ namespace Markdown {
                                     node.span.kind = Span::Kind::Image;
                                     node.span.src = url;
                                     InlineState inner;
-                                    std::vector<Span> alt = resolve(scan(label, inner));
+                                    std::vector<Span> alt = resolve(scan(label, inner, depth + 1));
                                     node.span.text = plain(alt);
                                     node.span.style = state.html;
                                     node.span.link = state.htmlLink >= 0 ? state.htmlLink : state.link;
@@ -2080,7 +2098,7 @@ namespace Markdown {
                                     inner.htmlStack.clear();
                                     inner.link = out.link(url);
                                     inner.htmlLink = -1;
-                                    for (Span& span : resolve(scan(label, inner))) {
+                                    for (Span& span : resolve(scan(label, inner, depth + 1))) {
                                         Node node;
                                         node.span = std::move(span);
                                         if (node.span.link < 0) {
@@ -2098,35 +2116,50 @@ namespace Markdown {
                         continue;
                     }
                     if (c == '<') {
-                        size_t close = text.find('>', i);
-                        if (close != std::string_view::npos) {
-                            std::string_view inside = text.substr(i + 1, close - i - 1);
-                            bool auto_ = inside.find(' ') == std::string_view::npos &&
-                                    (inside.rfind("http://", 0) == 0 || inside.rfind("https://", 0) == 0 ||
-                                     inside.rfind("mailto:", 0) == 0);
-                            if (auto_) {
-                                pushText(nodes, buffer, state);
-                                Node node;
-                                node.span.text = std::string(inside);
-                                node.span.style = state.html;
-                                node.span.link = out.link(std::string(inside));
-                                nodes.push_back(std::move(node));
-                                i = close + 1;
-                                continue;
+                        if (!noGt) {
+                            size_t close = text.find('>', i);
+                            if (close == std::string_view::npos) {
+                                noGt = true;
+                            } else {
+                                std::string_view inside = text.substr(i + 1, close - i - 1);
+                                bool auto_ = inside.find(' ') == std::string_view::npos &&
+                                        (inside.rfind("http://", 0) == 0 || inside.rfind("https://", 0) == 0 ||
+                                         inside.rfind("mailto:", 0) == 0);
+                                if (auto_) {
+                                    pushText(nodes, buffer, state);
+                                    Node node;
+                                    node.span.text = std::string(inside);
+                                    node.span.style = state.html;
+                                    node.span.link = out.link(std::string(inside));
+                                    nodes.push_back(std::move(node));
+                                    i = close + 1;
+                                    continue;
+                                }
                             }
                         }
                         if (text.compare(i, 4, "<!--") == 0) {
+                            if (noCommentEnd) {
+                                i = text.size();
+                                continue;
+                            }
                             size_t end = text.find("-->", i + 4);
-                            i = end == std::string_view::npos ? text.size() : end + 3;
+                            if (end == std::string_view::npos) {
+                                noCommentEnd = true;
+                                i = text.size();
+                            } else {
+                                i = end + 3;
+                            }
                             continue;
                         }
-                        Tag tag;
-                        size_t end = 0;
-                        if (readTag(text, i, tag, end)) {
-                            pushText(nodes, buffer, state);
-                            inlineHtml(tag, nodes, state);
-                            i = end;
-                            continue;
+                        if (!noGt) {
+                            Tag tag;
+                            size_t end = 0;
+                            if (readTag(text, i, tag, end)) {
+                                pushText(nodes, buffer, state);
+                                inlineHtml(tag, nodes, state);
+                                i = end;
+                                continue;
+                            }
                         }
                     }
                     if (c == '&') {

@@ -23,7 +23,8 @@ namespace exui {
 
         // The window itself or one it owns, directly or through other owned windows.
         bool OwnedBy(HWND hwnd, HWND owner) {
-            for (; hwnd; hwnd = GetWindow(hwnd, GW_OWNER))
+            if (!hwnd) return false;
+            for (hwnd = GetAncestor(hwnd, GA_ROOT); hwnd; hwnd = GetWindow(hwnd, GW_OWNER))
                 if (hwnd == owner) return true;
             return false;
         }
@@ -290,7 +291,9 @@ namespace exui {
                 return;
             }
             const bool input = (message.message >= WM_KEYFIRST && message.message <= WM_KEYLAST) ||
-                    (message.message >= WM_MOUSEFIRST && message.message <= WM_MOUSELAST);
+                    (message.message >= WM_MOUSEFIRST && message.message <= WM_MOUSELAST) ||
+                    (message.message >= WM_NCMOUSEMOVE && message.message <= WM_NCXBUTTONDBLCLK) ||
+                    message.message == WM_CLOSE || message.message == WM_SYSCOMMAND;
             if (filterExternalInput && input && !OwnedBy(message.hwnd, target) && !InIndependent(message.hwnd))
                 continue;
             TranslateMessage(&message);
@@ -312,6 +315,7 @@ namespace exui {
         if (!window) return DefWindowProcW(hwnd, msg, wp, lp);
         if (msg == WM_NCDESTROY) {
             window->m_destroying = true;
+            window->HideTooltip();
             window->m_widgetTimers.clear(); // the timers die with the HWND
             window->StopAnimations();
             window->CancelCapture();

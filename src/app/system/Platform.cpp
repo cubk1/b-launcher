@@ -17,7 +17,14 @@ namespace Platform {
 
     std::filesystem::path userDirectory() {
         std::filesystem::path exe = exeDirectory();
-#if !defined(_WIN32)
+#if defined(__APPLE__)
+        if (exe == "/Applications" || access(exe.c_str(), W_OK) != 0) {
+            std::filesystem::path home = b_launcher_base::home_directory();
+            if (!home.empty()) {
+                return home;
+            }
+        }
+#elif !defined(_WIN32)
         if (access(exe.c_str(), W_OK) != 0) {
             std::filesystem::path home = b_launcher_base::home_directory();
             if (!home.empty()) {

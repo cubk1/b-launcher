@@ -155,10 +155,11 @@ namespace exui {
         m_items = std::move(items);
     }
 
-    // Text width plus 50, measured in 12px 宋体.
+    // Text width plus 50, measured in 12px menu font.
     Size Menu::Measure() const {
         HDC dc = GetDC(nullptr);
-        HFONT font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, L"宋体");
+        const wchar_t* face = DefaultFontFamily().empty() ? L"宋体" : DefaultFontFamily().c_str();
+        HFONT font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, face);
         const auto previous = SelectObject(dc, font);
         int w = 50, h = 16;
         for (const auto& item : m_items) {
@@ -176,15 +177,29 @@ namespace exui {
     void Menu::Paint(Graphics& g, int width, int highlighted) const {
         const auto saved = g.Save();
         const auto size = Measure();
+        Matrix transform;
+        g.GetTransform(&transform);
+        REAL elements[6] = {};
+        transform.GetElements(elements);
+        const float scale = std::max(1.f, elements[0]);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        Bitmap background(width, size.Height, PixelFormat32bppPARGB);
+        const int bgW = std::max(1, int(std::lround(width * scale)));
+        const int bgH = std::max(1, int(std::lround(size.Height * scale)));
+        Bitmap background(bgW, bgH, PixelFormat32bppPARGB);
         {
             Graphics frame(&background);
+            if (scale != 1.f) frame.ScaleTransform(scale, scale);
             PaintMenuBackground(frame, width, size.Height);
         }
-        g.DrawImage(&background, 0, 0);
-        Font font(L"宋体", 12, FontStyleRegular, UnitPixel);
+        g.DrawImage(&background, RectF(0, 0, float(width), float(size.Height)), 0, 0, float(bgW), float(bgH),
+                    UnitPixel);
+        FontFamily preferred(L"宋体");
+        FontFamily fallback(DefaultFontFamily().c_str());
+        const FontFamily* family = preferred.GetLastStatus() == Ok
+                ? &preferred
+                : (fallback.GetLastStatus() == Ok ? &fallback : FontFamily::GenericSansSerif());
+        Font font(family, 12, FontStyleRegular, UnitPixel);
         auto* check = SkinBitmap(Skin::MenuCheckmark);
         int y = 8;
         for (int i = 0; i < int(m_items.size()); ++i) {
@@ -202,10 +217,12 @@ namespace exui {
                     DrawBorder(g, r, 0xC33086C6);
                 }
                 // The whole item is drawn first so that a disabled one fades evenly.
-                Bitmap ink(width, h, PixelFormat32bppPARGB);
+                const int inkH = std::max(1, int(std::lround(h * scale)));
+                Bitmap ink(bgW, inkH, PixelFormat32bppPARGB);
                 {
                     Graphics ig(&ink);
                     ig.Clear(Color(0));
+                    if (scale != 1.f) ig.ScaleTransform(scale, scale);
                     ig.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
                     DrawItemText(ig, item.text, font,
                                  {r.X + 30, float(int((22 - font.GetHeight(&g)) / 2)), r.Width - 30, r.Height},
@@ -224,7 +241,7 @@ namespace exui {
         int top = 8;
         for (int i = 0; i < int(m_items.size()); ++i) {
             const int h = m_items[i].separator ? 3 : 22;
-            if (y >= top && y < top + h) return m_items[i].enabled ? i : -1;
+            if (y >= top && y < top + h) return Selectable(m_items[i]) ? i : -1;
             top += h;
         }
         return -1;

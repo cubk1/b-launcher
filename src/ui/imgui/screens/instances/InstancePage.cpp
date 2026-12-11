@@ -279,7 +279,7 @@ namespace InstancePage {
             }
             std::filesystem::path game = entry->gameDirectory.lexically_normal();
             std::filesystem::path version = entry->info.directory.lexically_normal();
-            return blb::iequals(blb::path_to_utf8(game / ""), blb::path_to_utf8(version / ""));
+            return blb::fs::path_key(game / "") == blb::fs::path_key(version / "");
         }
 
         std::string owner(const std::string& id, const char* field) {

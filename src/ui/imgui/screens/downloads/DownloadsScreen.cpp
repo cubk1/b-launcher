@@ -1134,13 +1134,17 @@ namespace DownloadsScreen {
         }
 
         void switchKind(Kind kind) {
-            routes.clear();
-            views.go(VIEW_RESULTS);
             if (side == Side::Catalog && query.kind == kind) {
+                routes.clear();
+                views.go(VIEW_RESULTS);
                 return;
             }
             stopEditing();
-            keep(kindTabs[(int) query.kind]);
+            if (side == Side::Catalog) {
+                keep(kindTabs[(int) query.kind]);
+            }
+            routes.clear();
+            views.go(VIEW_RESULTS);
             side = Side::Catalog;
             sourceViews.go(CATALOG_PAGE);
             auto saved = kindTabs.find((int) kind);
@@ -1202,7 +1206,9 @@ namespace DownloadsScreen {
 
         void enterJava() {
             stopEditing();
-            keep(kindTabs[(int) query.kind]);
+            if (side == Side::Catalog) {
+                keep(kindTabs[(int) query.kind]);
+            }
             side = Side::Java;
             routes.clear();
             views.go(VIEW_RESULTS);
@@ -1211,7 +1217,9 @@ namespace DownloadsScreen {
 
         void enterThemes() {
             stopEditing();
-            keep(kindTabs[(int) query.kind]);
+            if (side == Side::Catalog) {
+                keep(kindTabs[(int) query.kind]);
+            }
             side = Side::Themes;
             routes.clear();
             views.go(VIEW_RESULTS);

@@ -179,7 +179,6 @@ install_server (const meta::version &resolved,
   if (!options.client_root.empty ())
     install.import_sources.push_back (options.client_root);
   install.assets = false;
-  game_installer installer (meta::game_layout (target), install);
   auto temp = std::filesystem::temp_directory_path ()
               / ("blb-server-" + random_bytes_hex (6));
   BLB_TRY (fs::create_directories (temp));
@@ -194,6 +193,7 @@ install_server (const meta::version &resolved,
       std::filesystem::remove_all (cache, ec);
     }
   } remove { temp, meta::game_layout (target).cache () };
+  game_installer installer (meta::game_layout (target), install);
 
   meta::version vanilla = resolved;
   if (!vanilla.downloads.contains ("server"))

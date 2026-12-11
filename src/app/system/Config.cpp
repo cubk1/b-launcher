@@ -1,4 +1,5 @@
 #include "app/system/Config.h"
+#include "app/system/Customization.h"
 #include "app/system/Platform.h"
 
 #include <optional>
@@ -41,7 +42,9 @@ namespace Config {
         if (frozen) {
             return false;
         }
-        return Platform::storeValue(VALUE, data().dump(), true);
+        nlohmann::json& current = data();
+        Customization::enforceLocked(current);
+        return Platform::storeValue(VALUE, current.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace), true);
     }
 
     bool reset() {
@@ -50,7 +53,8 @@ namespace Config {
         if (auto folders = previous.find("gameFolders"); folders != previous.end()) {
             defaults["gameFolders"] = *folders;
         }
-        if (!Platform::storeValue(VALUE, defaults.dump(), true)) {
+        if (!Platform::storeValue(VALUE, defaults.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace),
+                                  true)) {
             return false;
         }
         doc = std::move(defaults);

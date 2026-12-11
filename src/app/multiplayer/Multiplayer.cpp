@@ -445,6 +445,9 @@ namespace Multiplayer {
             if (Failure problem = enter(session, token); !problem.title.empty()) {
                 return problem;
             }
+            if (token.is_cancelled()) {
+                return Failure();
+            }
             if (!ZeroTier::serve(GAME_PORT, [] { return forward.load(); })) {
                 return failure("无法在虚拟网络上开放端口",
                                "在虚拟网络上监听 " + std::to_string(GAME_PORT) + " 端口失败。\n" + ZeroTier::details());
@@ -492,6 +495,9 @@ namespace Multiplayer {
             update([&session](Shared& s) { s.code = session.code; });
             if (Failure problem = enter(session, token); !problem.title.empty()) {
                 return problem;
+            }
+            if (token.is_cancelled()) {
+                return Failure();
             }
             setStage(Stage::Searching);
             while (session.host.empty()) {
@@ -544,14 +550,24 @@ namespace Multiplayer {
         }
 
         void run(Session session, blb::cancellation_token token) {
-            Failure error = session.role == Role::Host ? hostRoom(session, token) : joinRoom(session, token);
-            ZeroTier::halt();
-            LanWorlds::silence();
-            if (session.role == Role::Host && !session.token.empty() && !session.gone) {
-                RoomApi::close(session.code, session.token, CLOSE_LIMIT);
+            Failure error;
+            try {
+                error = session.role == Role::Host ? hostRoom(session, token) : joinRoom(session, token);
+            } catch (const std::exception& ex) {
+                error = failure("联机异常", ex.what());
+            } catch (...) {
+                error = failure("联机异常", "联机线程出现未预期错误。");
             }
-            if (session.joined) {
-                ZeroTier::leave(session.network);
+            try {
+                ZeroTier::halt();
+                LanWorlds::silence();
+                if (session.role == Role::Host && !session.token.empty() && !session.gone) {
+                    RoomApi::close(session.code, session.token, CLOSE_LIMIT);
+                }
+                if (session.joined) {
+                    ZeroTier::leave(session.network);
+                }
+            } catch (...) {
             }
             bool cancelled = token.is_cancelled();
             bool ended = !cancelled && error.closed;
@@ -595,13 +611,19 @@ namespace Multiplayer {
         void scanLoop() {
             std::unique_lock<std::mutex> guard(scanLock);
             blb::cancellation_token token = scanCancel.token();
-            while (!scanStop && Clock::now() < scanUntil) {
-                guard.unlock();
-                std::vector<LanWorlds::World> found = LanWorlds::scan(token);
-                guard.lock();
-                scanned = std::move(found);
-                scannedFresh = true;
-                scanWake.wait_for(guard, SCAN_EVERY, [] { return scanStop; });
+            try {
+                while (!scanStop && Clock::now() < scanUntil) {
+                    guard.unlock();
+                    std::vector<LanWorlds::World> found = LanWorlds::scan(token);
+                    guard.lock();
+                    scanned = std::move(found);
+                    scannedFresh = true;
+                    scanWake.wait_for(guard, SCAN_EVERY, [] { return scanStop; });
+                }
+            } catch (...) {
+                if (!guard.owns_lock()) {
+                    guard.lock();
+                }
             }
             scanning = false;
         }
@@ -642,14 +664,18 @@ namespace Multiplayer {
             int serial = lookupSerial;
             lookupDone = false;
             lookupWorker = std::thread([code, serial, token = lookupCancel.token()] {
-                bool exists = false;
-                RoomApi::Reply reply = RoomApi::exists(code, exists, token);
                 Lookup out;
                 out.code = code;
                 out.done = true;
-                out.exists = exists;
-                if (!reply.ok && !RoomApi::gone(reply)) {
-                    out.error = RoomApi::describe(reply);
+                try {
+                    bool exists = false;
+                    RoomApi::Reply reply = RoomApi::exists(code, exists, token);
+                    out.exists = exists;
+                    if (!reply.ok && !RoomApi::gone(reply)) {
+                        out.error = RoomApi::describe(reply);
+                    }
+                } catch (...) {
+                    out.error = "查询房间失败";
                 }
                 {
                     std::lock_guard<std::mutex> guard(lookupLock);
@@ -701,7 +727,11 @@ namespace Multiplayer {
         warmAt = Clock::now();
         warmDone = false;
         warmer = std::thread([token = warmCancel.token()] {
-            warmOnline = ZeroTier::start(token) == ZeroTier::Start::Online;
+            try {
+                warmOnline = ZeroTier::start(token) == ZeroTier::Start::Online;
+            } catch (...) {
+                warmOnline = false;
+            }
             warmDone = true;
         });
     }
@@ -750,18 +780,22 @@ namespace Multiplayer {
         }
         serviceShown.checking = true;
         serviceWorker = std::thread([token = serviceCancel.token()] {
-            RoomApi::Service status;
-            RoomApi::Reply reply = RoomApi::service(status, token);
-            if (reply.ok) {
-                ZeroTier::orbit(status.moons);
-            }
             Service out;
             out.known = true;
-            out.reachable = reply.ok;
-            out.maintenance = status.maintenance;
-            out.message = status.message;
-            out.available = status.available;
-            out.total = status.total;
+            try {
+                RoomApi::Service status;
+                RoomApi::Reply reply = RoomApi::service(status, token);
+                if (reply.ok) {
+                    ZeroTier::orbit(status.moons);
+                }
+                out.reachable = reply.ok;
+                out.maintenance = status.maintenance;
+                out.message = status.message;
+                out.available = status.available;
+                out.total = status.total;
+            } catch (...) {
+                out.reachable = false;
+            }
             std::lock_guard<std::mutex> guard(serviceLock);
             serviceFetched = std::move(out);
             serviceFresh = true;

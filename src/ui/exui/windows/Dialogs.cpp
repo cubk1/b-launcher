@@ -146,9 +146,15 @@ namespace ForgottenMelody {
         if (focus != nullptr) {
             window.SetFocusedWidget(focus);
         }
-        modals.push_back(window.GetHwnd());
+        struct ModalScope {
+            explicit ModalScope(HWND hwnd) { modals.push_back(hwnd); }
+            ~ModalScope() {
+                if (!modals.empty()) {
+                    modals.pop_back();
+                }
+            }
+        } scope(window.GetHwnd());
         window.RunModalLoop(true);
-        modals.pop_back();
     }
 
     HWND modalWindow(HWND fallback) {

@@ -1,5 +1,6 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/log.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/process.hpp>
@@ -256,7 +257,7 @@ private:
             = meta::detail::member (m_profile["versionInfo"], "libraries");
             libs && libs->is_array ())
           for (const auto &entry : *libs)
-            if (entry.is_object () && entry.value ("serverreq", false))
+            if (entry.is_object () && json_bool (entry, "serverreq", false))
               server_libraries.insert (
                   meta::detail::string_of (entry, "name"));
       }
@@ -303,21 +304,30 @@ private:
         processors && processors->is_array ())
       for (const auto &entry : *processors)
         {
+          if (!entry.is_object ())
+            continue;
           processor p;
           p.jar = meta::detail::string_of (entry, "jar");
-          if (auto *cp = meta::detail::member (entry, "classpath"))
+          if (auto *cp = meta::detail::member (entry, "classpath");
+              cp && cp->is_array ())
             for (const auto &c : *cp)
-              p.classpath.push_back (c.get<std::string> ());
-          if (auto *args = meta::detail::member (entry, "args"))
+              if (c.is_string ())
+                p.classpath.push_back (c.get<std::string> ());
+          if (auto *args = meta::detail::member (entry, "args");
+              args && args->is_array ())
             for (const auto &a : *args)
-              p.args.push_back (a.get<std::string> ());
+              if (a.is_string ())
+                p.args.push_back (a.get<std::string> ());
           if (auto *outputs = meta::detail::member (entry, "outputs");
               outputs && outputs->is_object ())
             for (auto it = outputs->begin (); it != outputs->end (); ++it)
-              p.outputs.emplace_back (it.key (), it->get<std::string> ());
-          if (auto *sides = meta::detail::member (entry, "sides"))
+              if (it->is_string ())
+                p.outputs.emplace_back (it.key (), it->get<std::string> ());
+          if (auto *sides = meta::detail::member (entry, "sides");
+              sides && sides->is_array ())
             for (const auto &s : *sides)
-              p.sides.push_back (s.get<std::string> ());
+              if (s.is_string ())
+                p.sides.push_back (s.get<std::string> ());
           if (!p.sides.empty ()
               && std::find (p.sides.begin (), p.sides.end (), m_side)
                      == p.sides.end ())

@@ -4,6 +4,8 @@
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
 
+#include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 #include <core/java/java_detect.hpp>
 #include <core/base/win_util.hpp>
@@ -429,7 +431,9 @@ namespace DiskScan {
             SHELLEXECUTEINFOW info = {};
             info.cbSize = sizeof(info);
             info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-            info.hwnd = (HWND) Platform::window;
+            // Do not attach the UAC prompt to the UI thread's HWND from this worker thread,
+            // or shutting down the main window while UAC is visible can deadlock on join().
+            info.hwnd = nullptr;
             info.lpVerb = L"runas";
             info.lpFile = exe;
             info.lpParameters = parameters.c_str();
@@ -442,6 +446,11 @@ namespace DiskScan {
             }
             if (!launched || !process) {
                 return failure == ERROR_CANCELLED ? "已取消管理员授权" : "无法以管理员身份运行搜索";
+            }
+            if (token.is_cancelled()) {
+                SetEvent(cancel.get());
+                WaitForSingleObject(process.get(), 5000);
+                return "已取消";
             }
             stage = 1;
             DWORD waited;
@@ -469,8 +478,9 @@ namespace DiskScan {
                 found.error = "读取搜索结果失败";
                 return found;
             }
-            found.volumes = doc.value("volumes", 0);
-            found.error = doc.value("error", std::string());
+            auto volumesIt = doc.find("volumes");
+            found.volumes = volumesIt != doc.end() && volumesIt->is_number_integer() ? volumesIt->get<int>() : 0;
+            found.error = blb::json_text(doc, "error");
             for (const char* key : {"java", "minecraft"}) {
                 auto list = doc.find(key);
                 if (list == doc.end() || !list->is_array()) {
@@ -527,8 +537,17 @@ namespace DiskScan {
         fraction = 0.0f;
         javaDone = 0;
         javaTotal = 0;
-        std::filesystem::path output = std::filesystem::temp_directory_path() /
-                ("b-launcher-disks-" + std::to_string(GetCurrentProcessId()) + ".json");
+        std::error_code tempEc;
+        std::filesystem::path tempDir = std::filesystem::temp_directory_path(tempEc);
+        if (tempEc || tempDir.empty()) {
+            current.state = State::Failed;
+            current.waiting = false;
+            current.error = "无法访问系统临时目录";
+            Notices::add(Notices::Kind::Failed, "全盘搜索：" + current.error, 4000);
+            return;
+        }
+        std::filesystem::path output =
+                tempDir / ("b-launcher-disks-" + std::to_string(GetCurrentProcessId()) + ".json");
         std::vector<std::filesystem::path> excluded = Catalog::javaScanOptions().excluded;
         std::wstring letters;
         for (const Drive& drive : driveList) {
@@ -672,8 +691,8 @@ namespace DiskScan {
                 return;
             }
             last = now;
-            std::ofstream out(progress, std::ios::trunc);
-            out << value << ' ' << (int) drive;
+            std::string body = std::to_string(value) + " " + std::to_string((int) drive);
+            (void) blb::fs::write_file_atomic(progress, body);
         }, cancelled);
         if (cancelled()) {
             return ERROR_CANCELLED;

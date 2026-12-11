@@ -20,34 +20,44 @@ namespace Connectivity {
 
         constexpr unsigned short DNS_PORT = 53;
 
-        bool answered(const std::string& url, std::chrono::milliseconds timeout) {
+        bool answered(const std::string& url, std::chrono::milliseconds timeout, blb::cancellation_token token) {
+            if (token.is_cancelled()) {
+                return false;
+            }
             blb::net::http_request request;
             request.method = "HEAD";
             request.url = url;
             request.timeout = timeout;
             request.follow_redirects = true;
             request.max_response_size = 4096;
-            auto response = blb::net::http_send(request);
+            auto response = blb::net::http_send(request, token);
             return response.has_value();
         }
     }
 
-    bool answers(const std::string& url, std::chrono::milliseconds timeout) {
-        return !url.empty() && answered(url, timeout);
+    bool answers(const std::string& url, std::chrono::milliseconds timeout, blb::cancellation_token token) {
+        return !url.empty() && answered(url, timeout, token);
     }
 
-    bool answers(const std::vector<std::string>& urls, std::chrono::milliseconds timeout) {
+    bool answers(const std::vector<std::string>& urls, std::chrono::milliseconds timeout,
+                 blb::cancellation_token token) {
         for (const std::string& url : urls) {
-            if (answered(url, timeout)) {
+            if (token.is_cancelled()) {
+                return false;
+            }
+            if (answered(url, timeout, token)) {
                 return true;
             }
         }
         return false;
     }
 
-    bool internet(std::chrono::milliseconds timeout) {
+    bool internet(std::chrono::milliseconds timeout, blb::cancellation_token token) {
         for (const std::string& host : internetHosts()) {
-            if (blb::net::tcp_reachable(host, DNS_PORT, timeout)) {
+            if (token.is_cancelled()) {
+                return false;
+            }
+            if (blb::net::tcp_reachable(host, DNS_PORT, timeout, token)) {
                 return true;
             }
         }

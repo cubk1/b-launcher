@@ -64,9 +64,15 @@ native_path (const std::filesystem::path &path, bool extended)
       c = L'\\';
   if ((!extended && text.size () < 240) || text.starts_with (L"\\\\?\\"))
     return text;
+  text = path.lexically_normal ().native ();
+  for (auto &c : text)
+    if (c == L'/')
+      c = L'\\';
+  if (text.starts_with (L"\\\\?\\"))
+    return text;
   if (text.starts_with (L"\\\\"))
     return L"\\\\?\\UNC\\" + text.substr (2);
-  if (text.size () > 2 && text[1] == L':')
+  if (text.size () > 2 && text[1] == L':' && text[2] == L'\\')
     return L"\\\\?\\" + text;
   return text;
 }

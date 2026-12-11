@@ -216,11 +216,14 @@ namespace Modrinth {
             auto files = item.find("files");
             if (files != item.end() && files->is_array()) {
                 for (const json& file : *files) {
+                    if (!file.is_object()) {
+                        continue;
+                    }
                     File f;
                     f.url = blb::json_text(file, "url");
                     f.filename = blb::json_text(file, "filename");
                     f.size = number(file, "size");
-                    f.primary = file.value("primary", false);
+                    f.primary = blb::json_bool(file, "primary", false);
                     auto hashes = file.find("hashes");
                     if (hashes != file.end() && hashes->is_object()) {
                         f.sha1 = blb::json_text(*hashes, "sha1");
@@ -231,6 +234,9 @@ namespace Modrinth {
             auto dependencies = item.find("dependencies");
             if (dependencies != item.end() && dependencies->is_array()) {
                 for (const json& dependency : *dependencies) {
+                    if (!dependency.is_object()) {
+                        continue;
+                    }
                     std::string type = blb::json_text(dependency, "dependency_type");
                     if (type != "required" && type != "optional" && type != "incompatible" && type != "embedded") {
                         continue;
@@ -247,7 +253,9 @@ namespace Modrinth {
             std::vector<Version> out;
             if (doc.is_array()) {
                 for (const json& item : doc) {
-                    out.push_back(parseVersion(item));
+                    if (item.is_object()) {
+                        out.push_back(parseVersion(item));
+                    }
                 }
             }
             std::stable_sort(out.begin(), out.end(),

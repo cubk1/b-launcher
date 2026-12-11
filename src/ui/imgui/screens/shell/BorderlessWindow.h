@@ -106,4 +106,5 @@ private:
     bool regionSuspended = false;
     bool alphaCorners = false;
     int logicalRadius = 8;
+    int currentDpi = 96;
 };

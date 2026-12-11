@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <memory>
 
@@ -22,6 +23,7 @@ namespace Screenshots {
 
         constexpr uint32_t THUMB_SIDE = 320;
         constexpr size_t MAX_CACHED = 192;
+        constexpr int MAX_ACTIVE_THUMBS = 4;
 
         AsyncTasks tasks;
         std::map<std::filesystem::path, List> lists;
@@ -36,6 +38,8 @@ namespace Screenshots {
             bool failed = false;
         };
         std::map<std::string, Thumb> thumbs;
+        std::deque<std::pair<std::string, std::filesystem::path>> thumbQueue;
+        int activeThumbs = 0;
         uint64_t thumbClock = 0;
 
         struct Full {
@@ -181,6 +185,57 @@ namespace Screenshots {
                         };
                     });
         }
+        void pumpThumbs() {
+            while (activeThumbs < MAX_ACTIVE_THUMBS && !thumbQueue.empty()) {
+                auto [key, copied] = std::move(thumbQueue.front());
+                thumbQueue.pop_front();
+                auto it = thumbs.find(key);
+                if (it == thumbs.end() || it->second.pixels || it->second.failed) {
+                    continue;
+                }
+                activeThumbs++;
+                tasks.run(
+                        [key, copied](blb::cancellation_token token) -> Continuation {
+                            auto data = blb::fs::read_file(copied);
+                            if (!data || token.is_cancelled()) {
+                                return [key] {
+                                    activeThumbs = std::max(0, activeThumbs - 1);
+                                    if (auto found = thumbs.find(key); found != thumbs.end()) {
+                                        found->second.failed = true;
+                                    }
+                                    pumpThumbs();
+                                };
+                            }
+                            std::shared_ptr<const Pixels> full = Pixels::decode(data->data(), data->size());
+                            if (!full) {
+                                return [key] {
+                                    activeThumbs = std::max(0, activeThumbs - 1);
+                                    if (auto found = thumbs.find(key); found != thumbs.end()) {
+                                        found->second.failed = true;
+                                    }
+                                    pumpThumbs();
+                                };
+                            }
+                            std::shared_ptr<const Pixels> small = scale(*full, THUMB_SIDE);
+                            return [key, small] {
+                                activeThumbs = std::max(0, activeThumbs - 1);
+                                if (auto found = thumbs.find(key); found != thumbs.end()) {
+                                    found->second.pixels = small;
+                                }
+                                pumpThumbs();
+                            };
+                        },
+                        [key](const std::string&) -> Continuation {
+                            return [key] {
+                                activeThumbs = std::max(0, activeThumbs - 1);
+                                if (auto found = thumbs.find(key); found != thumbs.end()) {
+                                    found->second.failed = true;
+                                }
+                                pumpThumbs();
+                            };
+                        });
+            }
+        }
     }
 
     const List& of(const std::string& instanceKey) {
@@ -213,21 +268,8 @@ namespace Screenshots {
         if (!thumb.requested) {
             thumb.requested = true;
             thumb.modified = modified;
-            std::filesystem::path copied = path;
-            tasks.run(
-                    [key, copied](blb::cancellation_token token) -> Continuation {
-                        auto data = blb::fs::read_file(copied);
-                        if (!data || token.is_cancelled()) {
-                            return [key] { thumbs[key].failed = true; };
-                        }
-                        std::shared_ptr<const Pixels> full = Pixels::decode(data->data(), data->size());
-                        if (!full) {
-                            return [key] { thumbs[key].failed = true; };
-                        }
-                        std::shared_ptr<const Pixels> small = scale(*full, THUMB_SIDE);
-                        return [key, small] { thumbs[key].pixels = small; };
-                    },
-                    [key](const std::string&) -> Continuation { return [key] { thumbs[key].failed = true; }; });
+            thumbQueue.emplace_back(key, path);
+            pumpThumbs();
         }
         return nullptr;
     }
@@ -353,10 +395,13 @@ namespace Screenshots {
 
     void poll() {
         tasks.poll();
+        pumpThumbs();
         trimCache();
     }
 
     void shutdown() {
+        thumbQueue.clear();
+        activeThumbs = 0;
         tasks.stop();
     }
 }

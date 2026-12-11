@@ -418,6 +418,12 @@ struct download_client::impl
   void
   release_easy (CURL *easy)
   {
+    if (!easy)
+      return;
+    curl_easy_setopt (easy, CURLOPT_ERRORBUFFER, nullptr);
+    curl_easy_setopt (easy, CURLOPT_PRIVATE, nullptr);
+    curl_easy_setopt (easy, CURLOPT_WRITEDATA, nullptr);
+    curl_easy_setopt (easy, CURLOPT_HEADERDATA, nullptr);
     idle.push_back (easy);
   }
 
@@ -559,15 +565,19 @@ struct download_client::impl
           auto r = ensure_dir (task.target.parent_path ());
           if (r)
             {
-              auto file = fs::native_file::open (task.target,
-                                                 fs::native_file::mode::write);
+              auto temp = fs::temp_sibling (task.target);
+              auto file
+                  = fs::native_file::open (temp, fs::native_file::mode::write);
               if (file)
                 {
                   r = file->write_all (t->buffer.data (), t->buffer.size ());
+                  auto closed = file->close ();
                   if (r)
-                    r = file->close ();
+                    r = std::move (closed);
+                  if (r)
+                    r = fs::rename_file (temp, task.target);
                   if (!r)
-                    (void)fs::remove_file (task.target);
+                    (void)fs::remove_file (temp);
                 }
               else
                 r = std::move (file).err ();
@@ -644,7 +654,11 @@ struct download_client::impl
     if (task_has_alternatives (*t))
       record (*t, code == CURLE_OK);
     if (detail::host_failure (code, status))
-      detail::note_host (effective_url, false);
+      {
+        detail::note_host (t->url, false);
+        if (redirected)
+          detail::note_host (effective_url, false);
+      }
     else if (code == CURLE_OK)
       {
         detail::note_host (t->url, true);
@@ -925,7 +939,11 @@ struct download_client::impl
     if (task_has_alternatives (*t))
       record (*t, fine);
     if (detail::host_failure (code, status))
-      detail::note_host (effective_url, false);
+      {
+        detail::note_host (t->url, false);
+        if (detail::host_of (effective_url) != detail::host_of (t->url))
+          detail::note_host (effective_url, false);
+      }
     else if (fine)
       detail::note_host (t->url, true);
     if (t->range_ignored)

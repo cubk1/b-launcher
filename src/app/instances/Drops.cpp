@@ -538,13 +538,16 @@ namespace Drops {
     }
 
     void attach(void* window, Handlers next) {
+        detach();
         handlers = std::move(next);
 #if defined(_WIN32)
         target = (HWND) window;
-        HRESULT ole = OleInitialize(nullptr);
-        oleReady = SUCCEEDED(ole);
-        if (oleReady) {
-            RegisterDragDrop(target, &dropTargetObject);
+        if (target != nullptr) {
+            HRESULT ole = OleInitialize(nullptr);
+            oleReady = SUCCEEDED(ole);
+            if (oleReady) {
+                RegisterDragDrop(target, &dropTargetObject);
+            }
         }
 #else
         (void) window;
@@ -555,6 +558,8 @@ namespace Drops {
 #if defined(_WIN32)
         if (target != nullptr && oleReady) {
             RevokeDragDrop(target);
+        }
+        if (oleReady) {
             OleUninitialize();
         }
         oleReady = false;
@@ -675,7 +680,7 @@ namespace Drops {
                                          [](const Item& item) { return item.kind == Kind::Modpack; });
                 if (pack != batch.items.end()) {
                     openModpack(*pack);
-                } else {
+                } else if (!batch.items.empty()) {
                     const auto& problem = batch.items.front().problem;
                     Notices::add(Notices::Kind::Failed, problem.empty() ? "这个文件不是支持的整合包" : problem, 4000);
                 }

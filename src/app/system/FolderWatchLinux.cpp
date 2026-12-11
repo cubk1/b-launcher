@@ -76,7 +76,11 @@ namespace {
             }
             ssize_t got = read(tree.fd, buffer, sizeof(buffer));
             if (got <= 0) {
-                continue;
+                if (got < 0 && (errno == EAGAIN || errno == EINTR)) {
+                    continue;
+                }
+                restartRequired = true;
+                break;
             }
             for (char* at = buffer; at < buffer + got;) {
                 const auto* event = (const inotify_event*) at;
@@ -102,6 +106,7 @@ namespace {
                 if (event->mask & (IN_DELETE_SELF | IN_MOVE_SELF)) {
                     if (watch.relative.empty()) {
                         changed(folders[watch.root], std::wstring(), true);
+                        restartRequired = true;
                     }
                     continue;
                 }

@@ -2,6 +2,7 @@
 #include "ui/imgui/screens/shell/Icons.h"
 #include "app/system/Platform.h"
 
+#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/UiImages.h"
 
 #include <core/base/cancellation.hpp>
@@ -41,6 +42,8 @@ namespace WebImages {
 
     namespace {
         constexpr unsigned MAX_SIDE = 2048;
+        constexpr uint64_t MAX_SOURCE_PIXELS = 16384ull * 16384ull;
+        constexpr size_t MAX_TEXTURES = 128;
         constexpr auto CACHE_AGE = std::chrono::hours(24 * 7);
 
         struct Job {
@@ -63,8 +66,12 @@ namespace WebImages {
             std::string fallback;
             Clock::time_point retryAt;
             std::chrono::seconds retryDelay{1};
+            uint64_t used = 0;
+            bool ownedTexture = false;
         };
         std::map<std::string, CachedImage> images;
+        uint64_t useTick = 0;
+        size_t ownedTextureCount = 0;
         long long generationCount = 0;
         std::mutex lock;
         std::condition_variable wake;
@@ -73,6 +80,39 @@ namespace WebImages {
         std::thread worker;
         bool stopping = false;
         blb::cancellation_source cancel;
+
+        void releaseTexture(CachedImage& cached) {
+            if (cached.ownedTexture && cached.image.texture != 0) {
+                if (UiGL::DeleteTextures != nullptr) {
+                    GLuint id = cached.image.texture;
+                    UiGL::DeleteTextures(1, &id);
+                }
+                if (ownedTextureCount > 0) {
+                    ownedTextureCount--;
+                }
+            }
+            cached.ownedTexture = false;
+            cached.image.texture = 0;
+        }
+
+        void evictTextures() {
+            while (ownedTextureCount > MAX_TEXTURES) {
+                auto victim = images.end();
+                for (auto it = images.begin(); it != images.end(); ++it) {
+                    if (!it->second.ownedTexture || it->second.image.texture == 0) {
+                        continue;
+                    }
+                    if (victim == images.end() || it->second.used < victim->second.used) {
+                        victim = it;
+                    }
+                }
+                if (victim == images.end()) {
+                    break;
+                }
+                releaseTexture(victim->second);
+                images.erase(victim);
+            }
+        }
 
         void failed(CachedImage& cached) {
             cached.image.done = true;
@@ -189,6 +229,9 @@ namespace WebImages {
 
 #if defined(_WIN32)
         bool decode(IWICImagingFactory* factory, const std::string& data, Decoded& out) {
+            if (data.empty() || data.size() > (size_t) UINT32_MAX) {
+                return false;
+            }
             bool ok = false;
             IWICStream* stream = nullptr;
             IWICBitmapDecoder* decoder = nullptr;
@@ -201,22 +244,28 @@ namespace WebImages {
                 SUCCEEDED(stream->InitializeFromMemory((BYTE*) data.data(), (DWORD) data.size())) &&
                 SUCCEEDED(
                         factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-                SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w > 0 && h > 0) {
+                SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w > 0 && h > 0 &&
+                (uint64_t) w * (uint64_t) h <= MAX_SOURCE_PIXELS) {
                 float fit = std::min(1.0f, (float) MAX_SIDE / (float) std::max(w, h));
                 UINT sw = std::max(1u, (UINT) (w * fit + 0.5f));
                 UINT sh = std::max(1u, (UINT) (h * fit + 0.5f));
                 IWICBitmapSource* input = frame;
-                if ((sw != w || sh != h) && SUCCEEDED(factory->CreateBitmapScaler(&scaler)) &&
-                    SUCCEEDED(scaler->Initialize(frame, sw, sh, WICBitmapInterpolationModeHighQualityCubic))) {
-                    input = scaler;
-                } else {
-                    sw = w;
-                    sh = h;
+                bool sizeOk = true;
+                if (sw != w || sh != h) {
+                    if (SUCCEEDED(factory->CreateBitmapScaler(&scaler)) &&
+                        SUCCEEDED(scaler->Initialize(frame, sw, sh, WICBitmapInterpolationModeHighQualityCubic))) {
+                        input = scaler;
+                    } else if ((uint64_t) w * (uint64_t) h <= (uint64_t) MAX_SIDE * MAX_SIDE) {
+                        sw = w;
+                        sh = h;
+                    } else {
+                        sizeOk = false;
+                    }
                 }
-                if (SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+                if (sizeOk && SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
                     SUCCEEDED(converter->Initialize(input, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
                                                     nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
-                    out.rgba.resize((size_t) sw * sh * 4);
+                    out.rgba.resize((size_t) ((uint64_t) sw * (uint64_t) sh * 4));
                     if (SUCCEEDED(converter->CopyPixels(nullptr, sw * 4, (UINT) out.rgba.size(), out.rgba.data()))) {
                         out.width = (int) sw;
                         out.height = (int) sh;
@@ -311,6 +360,7 @@ namespace WebImages {
         std::string key = source + '\x1f' + fallback;
         auto [found, inserted] = images.try_emplace(key);
         CachedImage& cached = found->second;
+        cached.used = ++useTick;
         cached.fallback = fallback;
         Image& image = cached.image;
         if (!inserted) {
@@ -365,7 +415,12 @@ namespace WebImages {
             ready.swap(finished);
         }
         for (Decoded& result : ready) {
-            CachedImage& cached = images[result.key];
+            auto found = images.find(result.key);
+            if (found == images.end()) {
+                continue;
+            }
+            CachedImage& cached = found->second;
+            releaseTexture(cached);
             Image& image = cached.image;
             image.done = true;
             if (result.rgba.empty()) {
@@ -384,11 +439,15 @@ namespace WebImages {
                 if (image.failed) {
                     failed(cached);
                 } else {
+                    cached.ownedTexture = true;
+                    cached.used = ++useTick;
+                    ownedTextureCount++;
                     cached.retryDelay = std::chrono::seconds(1);
                 }
             }
             generationCount++;
         }
+        evictTextures();
     }
 
     void shutdown() {
@@ -396,11 +455,17 @@ namespace WebImages {
             std::lock_guard<std::mutex> guard(lock);
             stopping = true;
             jobs.clear();
+            finished.clear();
         }
         cancel.cancel();
         wake.notify_all();
         if (worker.joinable()) {
             worker.join();
         }
+        for (auto& [key, cached] : images) {
+            releaseTexture(cached);
+        }
+        images.clear();
+        ownedTextureCount = 0;
     }
 }

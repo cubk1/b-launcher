@@ -60,6 +60,7 @@ task_graph::run (cancellation_token token, progress_sink *sink)
   auto child = local.token ();
 
   std::mutex mutex;
+  std::mutex sink_mutex;
   std::condition_variable cv;
   std::vector<std::size_t> ready;
   std::size_t finished = 0;
@@ -67,69 +68,107 @@ task_graph::run (cancellation_token token, progress_sink *sink)
   std::optional<error> failure;
   std::vector<std::thread> threads;
 
+  auto report_stage = [&] (std::string_view name, std::string_view state) {
+    if (!sink)
+      return;
+    std::lock_guard guard (sink_mutex);
+    sink->on_stage (name, state);
+  };
+
   for (std::size_t i = 0; i < count; ++i)
     if (pending[i] == 0)
       ready.push_back (i);
 
   auto launch = [&] (std::size_t id) {
     ++running;
-    threads.emplace_back ([&, id] {
-      auto started = std::chrono::steady_clock::now ();
-      if (sink)
-        sink->on_stage (m_nodes[id].name, "start");
-      auto outcome = [&] () -> result<void> {
-        if (child.is_cancelled ())
-          return make_error (errc::cancelled, "cancelled");
-        try
+    try
+      {
+        threads.emplace_back ([&, id] {
+          auto started = std::chrono::steady_clock::now ();
+          report_stage (m_nodes[id].name, "start");
+          auto outcome = [&] () -> result<void> {
+            if (child.is_cancelled ())
+              return make_error (errc::cancelled, "cancelled");
+            try
+              {
+                return m_nodes[id].fn (child);
+              }
+            catch (const std::exception &e)
+              {
+                return make_error (
+                    errc::unknown,
+                    sformat ("task '{}' failed: {}", m_nodes[id].name,
+                             e.what ()));
+              }
+            catch (...)
+              {
+                return make_error (
+                    errc::unknown,
+                    sformat ("task '{}' failed", m_nodes[id].name));
+              }
+          }();
+          auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (
+                        std::chrono::steady_clock::now () - started)
+                        .count ();
+          s_log.debug ("task '{}' finished in {} ms: {}", m_nodes[id].name, ms,
+                       outcome ? "ok" : outcome.err ().to_string ());
+          report_stage (m_nodes[id].name, outcome ? "done" : "failed");
+          bool should_cancel = false;
           {
-            return m_nodes[id].fn (child);
+            std::lock_guard lock (mutex);
+            --running;
+            ++finished;
+            if (!outcome)
+              {
+                if (!failure || failure->code == errc::cancelled)
+                  failure = std::move (outcome).err ();
+                should_cancel = true;
+              }
+            else
+              for (auto next : dependents[id])
+                if (--pending[next] == 0)
+                  ready.push_back (next);
+            cv.notify_all ();
           }
-        catch (const std::exception &e)
-          {
-            return make_error (
-                errc::unknown,
-                sformat ("task '{}' failed: {}", m_nodes[id].name, e.what ()));
-          }
-        catch (...)
-          {
-            return make_error (errc::unknown,
-                               sformat ("task '{}' failed", m_nodes[id].name));
-          }
-      }();
-      auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (
-                    std::chrono::steady_clock::now () - started)
-                    .count ();
-      s_log.debug ("task '{}' finished in {} ms: {}", m_nodes[id].name, ms,
-                   outcome ? "ok" : outcome.err ().to_string ());
-      if (sink)
-        sink->on_stage (m_nodes[id].name, outcome ? "done" : "failed");
-      std::lock_guard lock (mutex);
-      --running;
-      ++finished;
-      if (!outcome)
-        {
-          if (!failure || failure->code == errc::cancelled)
-            failure = std::move (outcome).err ();
-          local.cancel ();
-        }
-      else
-        for (auto next : dependents[id])
-          if (--pending[next] == 0)
-            ready.push_back (next);
-      cv.notify_all ();
-    });
+          if (should_cancel)
+            local.cancel ();
+        });
+      }
+    catch (const std::exception &e)
+      {
+        --running;
+        if (!failure)
+          failure = make_error (
+              errc::unknown,
+              sformat ("cannot start task '{}': {}", m_nodes[id].name,
+                       e.what ()));
+      }
   };
 
   {
     std::unique_lock lock (mutex);
     for (;;)
       {
+        bool cancel_now = false;
         if (!failure)
           {
             auto batch = std::move (ready);
             ready.clear ();
             for (auto id : batch)
-              launch (id);
+              {
+                launch (id);
+                if (failure)
+                  {
+                    cancel_now = true;
+                    break;
+                  }
+              }
+          }
+        if (cancel_now)
+          {
+            lock.unlock ();
+            local.cancel ();
+            lock.lock ();
           }
         if (running == 0 && (failure || ready.empty ()))
           break;

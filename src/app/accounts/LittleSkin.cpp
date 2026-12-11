@@ -58,6 +58,7 @@ namespace LittleSkin {
         AsyncTasks tasks;
         std::map<std::string, State> states;
         std::map<std::string, Token> tokens;
+        std::map<std::string, uint64_t> generations;
         std::map<std::string, Preview> previews;
         bool tokensLoaded = false;
         std::string authorizingKey;
@@ -292,13 +293,17 @@ namespace LittleSkin {
             state.working = working;
             state.error.clear();
             Session session{token->second};
+            uint64_t gen = generations[key];
             tasks.run(
-                    [key, session, method, path, body, message,
+                    [key, gen, session, method, path, body, message,
                      done](blb::cancellation_token cancel) mutable -> Continuation {
                         nlohmann::json reply;
                         std::string error;
                         bool ok = call(session, method, path, body, reply, error, cancel);
-                        return [key, session, ok, error, message, done] {
+                        return [key, gen, session, ok, error, message, done] {
+                            if (generations[key] != gen) {
+                                return;
+                            }
                             settle(key, session);
                             State& state = states[key];
                             state.working.clear();
@@ -314,8 +319,11 @@ namespace LittleSkin {
                             Notices::add(Notices::Kind::Done, message, 3000);
                         };
                     },
-                    [key](const std::string& error) -> Continuation {
-                        return [key, error] {
+                    [key, gen](const std::string& error) -> Continuation {
+                        return [key, gen, error] {
+                            if (generations[key] != gen) {
+                                return;
+                            }
                             states[key].working.clear();
                             Notices::add(Notices::Kind::Failed, error, 5000);
                         };
@@ -502,12 +510,16 @@ namespace LittleSkin {
         state.error.clear();
         Session session{token->second};
         std::string name = account->name;
+        uint64_t gen = generations[key];
         tasks.run(
-                [key, session, name](blb::cancellation_token cancel) mutable -> Continuation {
+                [key, gen, session, name](blb::cancellation_token cancel) mutable -> Continuation {
                     State loaded;
                     std::string error;
                     bool ok = load(session, name, loaded, error, cancel);
-                    return [key, session, loaded, ok, error] {
+                    return [key, gen, session, loaded, ok, error] {
+                        if (generations[key] != gen) {
+                            return;
+                        }
                         settle(key, session);
                         State& state = states[key];
                         if (ok) {
@@ -520,8 +532,11 @@ namespace LittleSkin {
                         }
                     };
                 },
-                [key](const std::string& error) -> Continuation {
-                    return [key, error] {
+                [key, gen](const std::string& error) -> Continuation {
+                    return [key, gen, error] {
+                        if (generations[key] != gen) {
+                            return;
+                        }
                         State& state = states[key];
                         state.status = Status::Failed;
                         state.error = error;
@@ -565,6 +580,7 @@ namespace LittleSkin {
 
     void signOut(const std::string& key) {
         loadTokens();
+        generations[key]++;
         if (tokens.erase(key) != 0) {
             saveTokens();
         }

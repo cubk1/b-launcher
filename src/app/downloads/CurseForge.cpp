@@ -299,7 +299,7 @@ namespace CurseForge {
                         }
                         std::map<int, std::vector<Category>> byClass;
                         for (const json& item : *data) {
-                            if (!item.is_object() || item.value("isClass", false)) {
+                            if (!item.is_object() || blb::json_bool(item, "isClass", false)) {
                                 continue;
                             }
                             int owner = (int) number(item, "classId");

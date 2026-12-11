@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 
@@ -35,6 +36,7 @@ namespace ThemeCatalog {
         const char* const BASE = "https://b-catalog.cubk.cn/";
         const char* const MARKER = ".catalog.json";
         constexpr std::uint64_t MAX_ENTRY = (std::uint64_t) 64 << 20;
+        constexpr std::uint64_t MAX_TOTAL = (std::uint64_t) 128 << 20;
         const char* const ALLOWED[] = {".json", ".js",  ".png",  ".jpg", ".jpeg", ".ttf",
                                        ".otf",  ".ttc", ".glsl", ".txt", ".wav"};
 
@@ -50,7 +52,44 @@ namespace ThemeCatalog {
         };
 
         std::map<std::string, std::shared_ptr<Job>> working;
+        std::mutex idLocksMutex;
+        std::map<std::string, std::shared_ptr<std::mutex>> idLocks;
         AsyncTasks tasks;
+
+        std::shared_ptr<std::mutex> lockFor(const std::string& id) {
+            std::lock_guard<std::mutex> guard(idLocksMutex);
+            std::shared_ptr<std::mutex>& entry = idLocks[id];
+            if (!entry) {
+                entry = std::make_shared<std::mutex>();
+            }
+            return entry;
+        }
+
+        void swapDirectory(const std::filesystem::path& staging, const std::filesystem::path& target) {
+            std::error_code ec;
+            std::filesystem::path backup;
+            bool hadTarget = std::filesystem::exists(target, ec);
+            if (hadTarget) {
+                backup = target.parent_path() / (".backup-" + blb::random_bytes_hex(6));
+                std::filesystem::rename(target, backup, ec);
+                if (ec) {
+                    std::filesystem::remove_all(staging, ec);
+                    throw std::runtime_error("无法替换主题文件夹");
+                }
+            }
+            std::filesystem::rename(staging, target, ec);
+            if (ec) {
+                if (hadTarget) {
+                    std::error_code restoreEc;
+                    std::filesystem::rename(backup, target, restoreEc);
+                }
+                std::filesystem::remove_all(staging, ec);
+                throw std::runtime_error("无法替换主题文件夹");
+            }
+            if (hadTarget) {
+                std::filesystem::remove_all(backup, ec);
+            }
+        }
 
         std::string absolute(const std::string& path) {
             if (path.rfind("https://", 0) == 0 || path.rfind("http://", 0) == 0) {
@@ -177,11 +216,16 @@ namespace ThemeCatalog {
             std::string prefix = entry.id + "/";
             std::set<std::string> keep;
             std::vector<std::pair<std::string, const blb::modpack::remote_entry*>> changed;
+            uint64_t totalUncompressed = 0;
             for (const blb::modpack::remote_entry& item : zip->entries()) {
                 std::string relative = relativeOf(item.name, prefix);
                 if (relative.empty() || item.size > MAX_ENTRY) {
                     continue;
                 }
+                if (item.size > MAX_TOTAL || totalUncompressed > MAX_TOTAL - item.size) {
+                    return false;
+                }
+                totalUncompressed += item.size;
                 keep.insert(relative);
                 auto local = blb::fs::read_file(target / blb::path_from_utf8(relative));
                 if (local && local->size() == item.size && checksum(*local) == item.crc) {
@@ -289,11 +333,17 @@ namespace ThemeCatalog {
             std::string prefix = entry.id + "/";
             bool hasTheme = false;
             bool broken = false;
+            uint64_t totalUncompressed = 0;
             (void) zip->for_each([&](const blb::zip_entry& item, blb::zip_reader& reader) {
                 std::string relative = relativeOf(item.name, prefix);
                 if (relative.empty() || item.directory || item.size > MAX_ENTRY) {
                     return true;
                 }
+                if (item.size > MAX_TOTAL || totalUncompressed > MAX_TOTAL - item.size) {
+                    broken = true;
+                    return false;
+                }
+                totalUncompressed += item.size;
                 std::filesystem::path out = staging / blb::path_from_utf8(relative);
                 auto data = reader.read_current();
                 if (!blb::fs::is_inside(staging, out) || !data) {
@@ -313,19 +363,22 @@ namespace ThemeCatalog {
                 throw std::runtime_error(token.is_cancelled() ? "已取消" : "主题包内容不完整");
             }
             writeMarker(staging, entry);
-            std::filesystem::remove_all(target, ec);
-            std::filesystem::rename(staging, target, ec);
-            if (ec) {
-                std::filesystem::remove_all(staging, ec);
-                throw std::runtime_error("无法替换主题文件夹");
-            }
+            swapDirectory(staging, target);
         }
 
-        void installOne(const Entry& entry, Job& job) {
+        void installOne(const Entry& entry, Job& job, bool dependency) {
+            std::shared_ptr<std::mutex> guardLock = lockFor(entry.id);
+            std::lock_guard<std::mutex> guard(*guardLock);
+            cancelled(job.cancel.token());
+            if (dependency && !entry.sha256.empty() && markerOf(entry.id) == entry.sha256) {
+                return;
+            }
             std::filesystem::path target = ThemeStore::folder() / entry.id;
             std::error_code ec;
             std::filesystem::create_directories(ThemeStore::folder(), ec);
-            if (std::filesystem::is_directory(target, ec) && patch(entry, target, job)) {
+            // Only use partial range patching when the catalog does not require
+            // whole-archive SHA-256 verification.
+            if (entry.sha256.empty() && std::filesystem::is_directory(target, ec) && patch(entry, target, job)) {
                 writeMarker(target, entry);
                 return;
             }
@@ -457,7 +510,7 @@ namespace ThemeCatalog {
                     for (const Entry& each : order) {
                         job->progress = 0.0f;
                         job->label = order.size() > 1 ? each.name : std::string();
-                        installOne(each, *job);
+                        installOne(each, *job, each.id != id);
                         done.emplace_back(each.id, each.sha256);
                     }
                     return [done, job, id, apply, update, name] {

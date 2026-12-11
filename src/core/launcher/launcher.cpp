@@ -16,6 +16,8 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#else
+#include <sys/stat.h>
 #endif
 
 namespace b_launcher_base::launch
@@ -387,6 +389,9 @@ game_launcher::prepare (const launch_settings &settings,
           = folder
             / path_from_utf8 ("launch-" + random_bytes_hex (4) + ".args");
       BLB_TRY (fs::write_file_atomic (file, argument_file_text (content)));
+#if !defined(_WIN32)
+      ::chmod (file.c_str (), 0600);
+#endif
       out.command.argument_file = file;
     }
   else if (out.java.major < 9)

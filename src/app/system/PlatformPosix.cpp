@@ -108,8 +108,14 @@ namespace Platform {
                 if (detached) {
                     setsid();
                     pid_t inner = fork();
-                    if (inner != 0) {
-                        _exit(inner < 0 ? 127 : 0);
+                    if (inner < 0) {
+                        int err = errno;
+                        ssize_t written = write(report[1], &err, sizeof(err));
+                        (void) written;
+                        _exit(127);
+                    }
+                    if (inner > 0) {
+                        _exit(0);
                     }
                 } else {
                     setpgid(0, 0);
@@ -427,23 +433,27 @@ namespace Platform {
     }
 
     bool setClipboardImage(const Pixels& pixels) {
-        static std::string png;
         std::string encoded = Pixels::encodePng(pixels);
         if (encoded.empty()) {
             return false;
         }
-        png = std::move(encoded);
+        auto* payload = new std::string(std::move(encoded));
         static const char* types[] = {"image/png"};
-        return SDL_SetClipboardData(
-                [](void*, const char* type, size_t* size) -> const void* {
-                    if (type == nullptr || std::strcmp(type, "image/png") != 0) {
-                        *size = 0;
-                        return nullptr;
-                    }
-                    *size = png.size();
-                    return png.data();
-                },
-                nullptr, nullptr, types, 1);
+        if (!SDL_SetClipboardData(
+                    [](void* userdata, const char* type, size_t* size) -> const void* {
+                        auto* data = static_cast<std::string*>(userdata);
+                        if (data == nullptr || type == nullptr || std::strcmp(type, "image/png") != 0) {
+                            *size = 0;
+                            return nullptr;
+                        }
+                        *size = data->size();
+                        return data->data();
+                    },
+                    [](void* userdata) { delete static_cast<std::string*>(userdata); }, payload, types, 1)) {
+            delete payload;
+            return false;
+        }
+        return true;
     }
 
     std::optional<std::filesystem::path> pickFolder(const std::filesystem::path& initial, const wchar_t* title) {

@@ -28,11 +28,21 @@ namespace exui {
             fontFamily = SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0)
                     ? metrics.lfCaptionFont.lfFaceName
                     : L"宋体";
-            // The caption font, except Tahoma; 宋体 again when that is missing too.
+            // The caption font, except Tahoma; fall back to generic sans-serif if unavailable.
             FontFamily fallback(fontFamily.c_str());
-            if (fontFamily == L"Tahoma" || fallback.GetLastStatus() != Ok) fontFamily = L"宋体";
+            if (fontFamily == L"Tahoma" || fallback.GetLastStatus() != Ok) {
+                WCHAR genericName[LF_FACESIZE] = {};
+                if (FontFamily::GenericSansSerif()->GetFamilyName(genericName) == Ok && genericName[0] != L'\0') {
+                    fontFamily = genericName;
+                } else {
+                    fontFamily = L"Segoe UI";
+                }
+            }
         }
-        defaultFont = std::make_unique<Font>(fontFamily.c_str(), 12.0f, FontStyleRegular, UnitPixel);
+        FontFamily resolved(fontFamily.c_str());
+        defaultFont = std::make_unique<Font>(
+                resolved.GetLastStatus() == Ok ? &resolved : FontFamily::GenericSansSerif(), 12.0f, FontStyleRegular,
+                UnitPixel);
         if (defaultFont->GetLastStatus() != Ok || !SkinBitmap(Skin::FrameAtlas) || !Window::RegisterWindowClass()) {
             Shutdown();
             return false;

@@ -21,8 +21,10 @@ namespace Textures {
         void forgetReleased() {
             for (auto it = uploaded.begin(); it != uploaded.end();) {
                 if (it->second.pixels.expired()) {
-                    GLuint texture = it->second.texture;
-                    UiGL::DeleteTextures(1, &texture);
+                    if (it->second.texture != 0 && UiGL::DeleteTextures != nullptr) {
+                        GLuint texture = it->second.texture;
+                        UiGL::DeleteTextures(1, &texture);
+                    }
                     it = uploaded.erase(it);
                 } else {
                     ++it;
@@ -76,5 +78,17 @@ namespace Textures {
         } else {
             UiRender::texture(texture, left, top, drawW, drawH);
         }
+    }
+
+    void shutdown() {
+        if (UiGL::DeleteTextures != nullptr) {
+            for (const auto& [ptr, entry] : uploaded) {
+                if (entry.texture != 0) {
+                    GLuint texture = entry.texture;
+                    UiGL::DeleteTextures(1, &texture);
+                }
+            }
+        }
+        uploaded.clear();
     }
 }

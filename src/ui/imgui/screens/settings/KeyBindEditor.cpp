@@ -94,7 +94,7 @@ namespace KeyBindEditor {
         };
 
         struct State {
-            std::wstring file;
+            std::filesystem::path file;
             int lastFrame = -1;
             int page = 0;
             std::string group;
@@ -1096,18 +1096,14 @@ namespace KeyBindEditor {
             }
         }
 
-        std::wstring normal(const std::filesystem::path& file) {
-            std::wstring text = blb::fs::absolute(file).lexically_normal().wstring();
-            for (wchar_t& c : text) {
-                c = (wchar_t) std::towlower(c);
-            }
-            return text;
+        std::filesystem::path normal(const std::filesystem::path& file) {
+            return blb::fs::path_key(blb::fs::absolute(file));
         }
 
         void openCopy(const std::filesystem::path& file) {
             copyFrom = file;
             copyRows.clear();
-            std::set<std::wstring> seen{normal(file)};
+            std::set<std::filesystem::path> seen{normal(file)};
             for (const Instances::Entry& entry : Instances::list()) {
                 std::filesystem::path target = GameOptions::fileOf(entry);
                 if (!seen.insert(normal(target)).second) {
@@ -1143,7 +1139,7 @@ namespace KeyBindEditor {
         const KeyBinds::Table& table = KeyBinds::table(file);
         bool typing = !NewUi::textEditing.empty() || !UiInput::focused.empty();
         int frame = ImGui::GetFrameCount();
-        std::wstring target = normal(file);
+        std::filesystem::path target = normal(file);
         if (state.file != target || state.lastFrame + 1 < frame) {
             state.capturing.clear();
             state.selected.clear();

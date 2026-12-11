@@ -177,7 +177,11 @@ namespace Platform {
             return false;
         }
         std::filesystem::path target = std::filesystem::absolute(path, error);
-        return !error && SDL_OpenURL(target.c_str());
+        if (error) {
+            return false;
+        }
+        std::string uri = "file://" + trashPath(target.string());
+        return SDL_OpenURL(uri.c_str());
     }
 
     bool openUrl(const std::string& url) {
@@ -250,11 +254,18 @@ namespace Platform {
     bool recycle(const std::filesystem::path& path) {
         std::error_code error;
         std::filesystem::path target = std::filesystem::absolute(path, error).lexically_normal();
+        while (target.has_relative_path() && target.filename().empty()) {
+            target = target.parent_path();
+        }
         struct stat source {};
-        if (error || !target.has_relative_path() || lstat(target.c_str(), &source) != 0) {
+        if (error || !target.has_relative_path() || target.filename().empty() || lstat(target.c_str(), &source) != 0) {
             return false;
         }
         std::filesystem::path home = blb::app_data_directory();
+        if (!home.empty()) {
+            std::filesystem::create_directories(home, error);
+            error.clear();
+        }
         struct stat homeStat {};
         std::filesystem::path trash;
         std::string recorded;

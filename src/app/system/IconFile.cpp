@@ -87,14 +87,22 @@ namespace IconFile {
     }
 
     std::vector<unsigned char> square(const std::vector<unsigned char>& rgba, int width, int height, int size) {
-        if (rgba.size() < (size_t) width * height * 4 || width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || size <= 0 || size > 4096) {
+            return {};
+        }
+        uint64_t needed = (uint64_t) width * (uint64_t) height * 4ull;
+        if (needed / 4ull / (uint64_t) width != (uint64_t) height || rgba.size() < needed) {
             return {};
         }
         return resample(reduced(rgba, width, height), size);
     }
 
     std::string ico(const std::vector<unsigned char>& rgba, int width, int height) {
-        if (rgba.size() < (size_t) width * height * 4 || width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0) {
+            return {};
+        }
+        uint64_t needed = (uint64_t) width * (uint64_t) height * 4ull;
+        if (needed / 4ull / (uint64_t) width != (uint64_t) height || rgba.size() < needed) {
             return {};
         }
         Image image = reduced(rgba, width, height);

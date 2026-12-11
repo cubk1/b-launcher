@@ -62,7 +62,15 @@ namespace ShellLayout {
         if (brand != node.end() && brand->is_object()) {
             auto text = brand->find("text");
             if (text != brand->end() && text->is_string()) {
-                spec.brandText = text->get<std::string>().substr(0, 48);
+                std::string value = text->get<std::string>();
+                if (value.size() > 48) {
+                    size_t cut = 48;
+                    while (cut > 0 && ((unsigned char) value[cut] & 0xC0) == 0x80) {
+                        cut--;
+                    }
+                    value.resize(cut);
+                }
+                spec.brandText = std::move(value);
             }
             auto icon = brand->find("icon");
             if (icon != brand->end() && icon->is_boolean()) {

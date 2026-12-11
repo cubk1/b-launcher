@@ -24,6 +24,22 @@ constexpr std::uint64_t local_slack = 1024;
 constexpr std::uint64_t merge_gap = 256 * 1024;
 constexpr std::uint64_t stream_chunk = 8ull << 20;
 constexpr std::uint64_t small_entry = 16ull << 20;
+constexpr std::uint64_t max_extract_size = 8ull << 30;
+
+bool
+add_u64 (std::uint64_t a, std::uint64_t b, std::uint64_t &out)
+{
+  if (a > UINT64_MAX - b)
+    return false;
+  out = a + b;
+  return true;
+}
+
+std::uint64_t
+sat_add (std::uint64_t a, std::uint64_t b)
+{
+  return a > UINT64_MAX - b ? UINT64_MAX : a + b;
+}
 
 std::mutex s_refused_mutex;
 std::set<std::string> s_refused;
@@ -383,22 +399,34 @@ remote_zip::read (std::string_view name, cancellation_token token)
     return make_error (errc::unsupported, "unsupported zip compression");
   if (entry.compressed > max_part || entry.size > max_part)
     return make_error (errc::size_mismatch, "zip entry too large");
-  std::uint64_t guess = entry.offset + 30 + entry.name.size () + local_slack
-                        + entry.compressed;
+  if (entry.offset > m_size)
+    return make_error (errc::zip, "truncated zip entry");
+  std::uint64_t guess = std::min (
+      m_size,
+      sat_add (entry.offset,
+               sat_add (30 + static_cast<std::uint64_t> (entry.name.size ()),
+                        sat_add (local_slack, entry.compressed))));
   BLB_TRY_ASSIGN (auto head, bytes (entry.offset, guess, token));
   if (head.size () < 30 || head.compare (0, 4, "PK\x03\x04") != 0)
     return make_error (errc::zip, "invalid zip entry header");
   std::uint64_t start
       = 30 + static_cast<std::uint64_t> (u16 (head, 26)) + u16 (head, 28);
   std::string data;
-  if (start + entry.compressed <= head.size ())
+  std::uint64_t data_end = 0;
+  if (!add_u64 (start, entry.compressed, data_end))
+    return make_error (errc::zip, "truncated zip entry");
+  if (data_end <= head.size ())
     data = head.substr (static_cast<std::size_t> (start),
                         static_cast<std::size_t> (entry.compressed));
   else
     {
-      BLB_TRY_ASSIGN (data,
-                      bytes (entry.offset + start,
-                             entry.offset + start + entry.compressed, token));
+      std::uint64_t data_start = 0;
+      std::uint64_t data_stop = 0;
+      if (!add_u64 (entry.offset, start, data_start)
+          || !add_u64 (data_start, entry.compressed, data_stop)
+          || data_stop > m_size)
+        return make_error (errc::zip, "truncated zip entry");
+      BLB_TRY_ASSIGN (data, bytes (data_start, data_stop, token));
     }
   if (data.size () != entry.compressed)
     return make_error (errc::zip, "truncated zip entry");
@@ -430,11 +458,16 @@ remote_zip::prefetch (const std::vector<const remote_entry *> &wanted,
 {
   std::vector<std::pair<std::uint64_t, std::uint64_t>> spans;
   for (const auto *entry : wanted)
-    if (entry != nullptr && entry->compressed <= small_entry)
+    if (entry != nullptr && entry->compressed <= small_entry
+        && entry->offset < m_size)
       spans.emplace_back (
           entry->offset,
-          std::min (m_size, entry->offset + 30 + entry->name.size ()
-                                + local_slack + entry->compressed));
+          std::min (m_size,
+                    sat_add (entry->offset,
+                             sat_add (30 + static_cast<std::uint64_t> (
+                                          entry->name.size ()),
+                                      sat_add (local_slack,
+                                               entry->compressed)))));
   std::sort (spans.begin (), spans.end ());
   std::uint64_t begin = 0;
   std::uint64_t end = 0;
@@ -474,17 +507,24 @@ remote_zip::extract (std::string_view name,
     }
   if (entry.method != 0 && entry.method != 8)
     return make_error (errc::unsupported, "unsupported zip compression");
-  BLB_TRY_ASSIGN (auto head,
-                  bytes (entry.offset,
-                         entry.offset + 30 + entry.name.size () + local_slack,
-                         token));
+  if (entry.size > max_extract_size)
+    return make_error (errc::size_mismatch, "zip entry too large");
+  if (entry.offset > m_size)
+    return make_error (errc::zip, "truncated zip entry");
+  std::uint64_t head_end = std::min (
+      m_size,
+      sat_add (entry.offset,
+               sat_add (30 + static_cast<std::uint64_t> (entry.name.size ()),
+                        local_slack)));
+  BLB_TRY_ASSIGN (auto head, bytes (entry.offset, head_end, token));
   if (head.size () < 30 || head.compare (0, 4, "PK\x03\x04") != 0)
     return make_error (errc::zip, "invalid zip entry header");
-  std::uint64_t pos = entry.offset + 30
-                      + static_cast<std::uint64_t> (u16 (head, 26))
-                      + u16 (head, 28);
-  std::uint64_t stop = pos + entry.compressed;
-  if (stop > m_size)
+  std::uint64_t header_len
+      = 30 + static_cast<std::uint64_t> (u16 (head, 26)) + u16 (head, 28);
+  std::uint64_t pos = 0;
+  std::uint64_t stop = 0;
+  if (!add_u64 (entry.offset, header_len, pos)
+      || !add_u64 (pos, entry.compressed, stop) || stop > m_size)
     return make_error (errc::zip, "truncated zip entry");
   auto temp = fs::temp_sibling (target);
   BLB_TRY_ASSIGN (auto file,
@@ -492,12 +532,19 @@ remote_zip::extract (std::string_view name,
   bool deflated = entry.method == 8;
   z_stream stream {};
   if (deflated && inflateInit2 (&stream, -MAX_WBITS) != Z_OK)
-    return make_error (errc::zip, "inflate init failed");
+    {
+      (void)file.close ();
+      (void)fs::remove_file (temp);
+      return make_error (errc::zip, "inflate init failed");
+    }
   std::vector<char> out (1u << 20);
   uLong crc = crc32 (0L, Z_NULL, 0);
   std::uint64_t produced = 0;
   int code = Z_OK;
   auto emit = [&] (const char *data, std::size_t size) -> result<void> {
+    if (size > entry.size - produced)
+      return make_error (errc::size_mismatch,
+                         "zip entry exceeds declared size");
     crc = crc32 (crc, reinterpret_cast<const Bytef *> (data),
                  static_cast<uInt> (size));
     produced += size;

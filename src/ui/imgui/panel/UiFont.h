@@ -69,6 +69,7 @@ namespace UiFont {
     void init();
     void ensureBaseFonts();
     void compact();
+    void shutdown();
     Slot slot(int family, float size);
     Slot drawSlot(int family, float size);
     float width(const std::string& text, int family, float size);

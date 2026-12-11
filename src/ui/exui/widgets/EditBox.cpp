@@ -505,9 +505,13 @@ namespace exui {
         Focus();
         const DWORD now = GetTickCount();
         const size_t hit = HitCharacter(x, y);
+        const float scale = GetWindow() ? GetWindow()->GetScale() : 1.f;
+        const UINT dpi = UINT(std::lround(96.f * scale));
+        const int dblCx = std::max(2, int(std::lround(GetSystemMetricsForDpi(SM_CXDOUBLECLK, dpi) / scale)));
+        const int dblCy = std::max(2, int(std::lround(GetSystemMetricsForDpi(SM_CYDOUBLECLK, dpi) / scale)));
         const bool triple = m_clickCount == 2 && now - m_lastClickTime <= GetDoubleClickTime() &&
-                std::abs(x - m_lastClickPoint.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
-                std::abs(y - m_lastClickPoint.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+                std::abs(x - m_lastClickPoint.x) <= dblCx &&
+                std::abs(y - m_lastClickPoint.y) <= dblCy;
         if (triple) {
             const auto line = m_buffer.LineOf(hit);
             m_buffer.Select(line.start, line.end);
@@ -755,10 +759,32 @@ namespace exui {
         if (WriteClipboardText(m_buffer.SelectedText())) Commit(m_buffer.Replace({}));
     }
 
+    namespace {
+        std::wstring FilterEditInput(EditInputMode mode, std::wstring_view text) {
+            if (mode != EditInputMode::Digits && mode != EditInputMode::Decimal) {
+                return std::wstring(text);
+            }
+            std::wstring filtered;
+            filtered.reserve(text.size());
+            for (wchar_t ch : text) {
+                if ((ch >= L'0' && ch <= L'9') || (mode == EditInputMode::Decimal && ch == L'.')) {
+                    filtered.push_back(ch);
+                }
+            }
+            return filtered;
+        }
+    } // namespace
+
     void EditBox::PasteFromClipboard() {
         if (!CanEdit()) return;
         const auto text = ReadClipboardText();
-        if (text && !text->empty()) Commit(m_buffer.Replace(*text));
+        if (!text || text->empty()) return;
+        const std::wstring filtered = FilterEditInput(m_characterMode, *text);
+        if (filtered.empty()) {
+            MessageBeep(MB_OK);
+            return;
+        }
+        Commit(m_buffer.Replace(filtered));
     }
 
     bool EditBox::ShowContextMenu(POINT p) {
@@ -804,7 +830,13 @@ namespace exui {
     }
 
     bool EditBox::CommitImeResult(std::wstring_view text) {
-        return !m_passwordMode && CanEdit() && Commit(m_buffer.Replace(text));
+        if (m_passwordMode || !CanEdit()) return false;
+        const std::wstring filtered = FilterEditInput(m_characterMode, text);
+        if (filtered.empty()) {
+            if (!text.empty()) MessageBeep(MB_OK);
+            return false;
+        }
+        return Commit(m_buffer.Replace(filtered));
     }
 
     bool EditBox::OnImeMessage(HWND hwnd, UINT msg, WPARAM, LPARAM lp, LRESULT& result) {
@@ -819,15 +851,17 @@ namespace exui {
         if (msg != WM_IME_COMPOSITION) return false;
         PositionIme();
         if (!(lp & GCS_RESULTSTR)) return false;
+        std::wstring committed;
         if (HIMC context = ImmGetContext(hwnd)) {
             const LONG bytes = ImmGetCompositionStringW(context, GCS_RESULTSTR, nullptr, 0);
             if (bytes > 0 && bytes % sizeof(wchar_t) == 0) {
                 std::wstring text(static_cast<size_t>(bytes) / sizeof(wchar_t), L'\0');
                 if (ImmGetCompositionStringW(context, GCS_RESULTSTR, text.data(), bytes) == bytes)
-                    CommitImeResult(text);
+                    committed = std::move(text);
             }
             ImmReleaseContext(hwnd, context);
         }
+        if (!committed.empty()) CommitImeResult(committed);
         result = 0;
         return true;
     }

@@ -26,8 +26,9 @@ namespace Mods {
         std::set<std::string> again;
         std::map<std::string, std::shared_ptr<const Pixels>> icons;
 
-        void run(std::function<Continuation()> work) {
-            tasks.run([work = std::move(work)](b_launcher_base::cancellation_token) { return work(); }, {});
+        void run(std::function<Continuation()> work, AsyncTasks::Failure failure = {}) {
+            tasks.run([work = std::move(work)](b_launcher_base::cancellation_token) { return work(); },
+                      std::move(failure));
         }
 
         std::string iconKey(const blb::modpack::mod_info& mod) {
@@ -152,6 +153,15 @@ namespace Mods {
                 checkDependencies(list);
                 list.loading = false;
                 list.serial++;
+                if (again.erase(key) != 0) {
+                    scan(key);
+                }
+            };
+        },
+        [key](const std::string&) -> Continuation {
+            return [key]() {
+                scanning.erase(key);
+                lists[key].loading = false;
                 if (again.erase(key) != 0) {
                     scan(key);
                 }

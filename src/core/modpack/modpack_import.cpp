@@ -41,10 +41,30 @@ sanitize_id (std::string_view name)
   return out.empty () ? std::string ("modpack") : out;
 }
 
+bool
+is_reserved_instance_path (std::string_view relative, std::string_view id)
+{
+  auto slash = relative.find ('/');
+  auto first
+      = slash == std::string_view::npos ? relative : relative.substr (0, slash);
+  auto lower = to_lower (first);
+  if (lower == "blb-instance.json" || lower == "blb-modpack.json"
+      || lower == "blb-icon.png" || lower == ".blb-libraries"
+      || lower == ".blb-cache")
+    return true;
+  if (slash == std::string_view::npos && !id.empty ())
+    {
+      auto id_lower = to_lower (id);
+      if (lower == id_lower + ".json" || lower == id_lower + ".jar")
+        return true;
+    }
+  return false;
+}
+
 result<void>
 extract_overrides (const std::filesystem::path &archive,
                    const pack_manifest &manifest,
-                   const std::filesystem::path &game_dir,
+                   const std::filesystem::path &game_dir, std::string_view id,
                    std::map<std::string, owned_file> &owned,
                    cancellation_token token)
 {
@@ -65,7 +85,8 @@ extract_overrides (const std::filesystem::path &archive,
         if (entry.directory || name.ends_with ('/') || !name.starts_with (prefix))
           return true;
         auto relative = name.substr (prefix.size ());
-        if (relative.empty () || !fs::safe_relative (relative))
+        if (relative.empty () || !fs::safe_relative (relative)
+            || is_reserved_instance_path (relative, id))
           return true;
         auto target = game_dir / path_from_utf8 (relative);
         if (auto r = reader.extract_current (target); !r)
@@ -179,7 +200,8 @@ import_modpack (install::game_installer &installer,
             std::vector<install::planned_file> planned;
             for (const auto &f : files)
               {
-                if (f.urls.empty () || !fs::safe_relative (f.path))
+                if (f.urls.empty () || !fs::safe_relative (f.path)
+                    || is_reserved_instance_path (f.path, id))
                   continue;
                 install::planned_file p;
                 p.kind = install::file_kind::other;
@@ -200,8 +222,8 @@ import_modpack (install::game_installer &installer,
           { resolve });
       graph.add ("modpack:overrides",
                  [&] (cancellation_token t) {
-                   return extract_overrides (source, manifest, game_dir, owned,
-                                             t);
+                   return extract_overrides (source, manifest, game_dir, id,
+                                             owned, t);
                  },
                  { download });
     }

@@ -83,6 +83,7 @@ http_post_form (std::string_view url,
 // True when a connection to the host and port could be opened; nothing is sent, so this only
 // proves there is a route. Host may be a bare name or an IP address.
 bool tcp_reachable (std::string_view host, unsigned short port,
-                    std::chrono::milliseconds timeout);
+                    std::chrono::milliseconds timeout,
+                    cancellation_token token = {});
 
 }

@@ -456,12 +456,16 @@ scan_java (const scan_options &options, cancellation_token token)
     }
   std::vector<std::optional<java_installation>> found (unique.size ());
   std::atomic<std::size_t> probed_count { 0 };
+  std::mutex progress_mutex;
   parallel_for (thread_pool::shared (), unique.size (), [&] (std::size_t i) {
     if (token.is_cancelled ())
       return;
     auto probed = probe_java (unique[i].home, options.probe_process, token, options.wrapper);
     if (options.progress)
-      options.progress (++probed_count, unique.size ());
+      {
+        std::lock_guard guard (progress_mutex);
+        options.progress (++probed_count, unique.size ());
+      }
     if (!probed)
       {
         s_log.debug ("skip {}: {}", path_to_utf8 (unique[i].home),

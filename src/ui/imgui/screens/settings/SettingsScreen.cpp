@@ -792,6 +792,9 @@ namespace SettingsScreen {
             auto matches = [&](const char* text) { return text != nullptr && blb::icontains(text, query); };
             std::vector<Hit> hits;
             for (const Tab& tab : TABS) {
+                if (!tabShown(tab.section)) {
+                    continue;
+                }
                 bool whole = matches(tab.label) || (tab.group != GROUP_NONE && matches(GROUPS[tab.group].label));
                 for (const Entry& entry : ENTRIES) {
                     whole = whole ||
@@ -1371,13 +1374,20 @@ namespace SettingsScreen {
         }
 
         void homepageRows(float y, bool blocked) {
+            bool homeLocked = Customization::homepageLocked();
+            bool lockBlocked = blocked || homeLocked;
             Page::label("主页内容", y);
+            float savedAlpha = UiRender::alphaMul;
+            if (homeLocked) {
+                UiRender::alphaMul = savedAlpha * 0.45f;
+            }
             select("settings#homepage",
                    std::make_shared<ModeBinding>(
                            "settings#homepage", [] { return Homepage::choice(); },
                            [](const std::string& value) { Homepage::choose(value); },
                            [] { return Homepage::choices(); }),
-                   y, blocked);
+                   y, lockBlocked);
+            UiRender::alphaMul = savedAlpha;
             y += Page::ROW_H;
             if (Homepage::source() == Homepage::SOURCE_NONE) {
                 Page::label("主页组件", y);
@@ -1413,11 +1423,19 @@ namespace SettingsScreen {
                             "使用服务器地址");
                 }
             } else if (Homepage::source() == Homepage::SOURCE_FILE) {
-                homepageFileRow(y, blocked);
+                if (homeLocked) {
+                    UiRender::alphaMul = savedAlpha * 0.45f;
+                }
+                homepageFileRow(y, lockBlocked);
+                UiRender::alphaMul = savedAlpha;
             } else if (Homepage::source() == Homepage::SOURCE_URL) {
+                if (homeLocked) {
+                    UiRender::alphaMul = savedAlpha * 0.45f;
+                }
                 textRow(
                         "settings#homepageUrl", "联网主页网址", [] { return Homepage::url(); },
-                        [](const std::string& value) { Homepage::setUrl(value); }, y, blocked);
+                        [](const std::string& value) { Homepage::setUrl(value); }, y, lockBlocked);
+                UiRender::alphaMul = savedAlpha;
             }
         }
 
@@ -2129,7 +2147,8 @@ namespace SettingsScreen {
             {
                 Page::ScrollScope scope("settings#collect");
                 for (const Tab& tab : TABS) {
-                    if (tab.section == SECTION_KEYS || tab.section == SECTION_JAVA || tab.section == SECTION_ABOUT) {
+                    if (tab.section == SECTION_KEYS || tab.section == SECTION_JAVA || tab.section == SECTION_ABOUT ||
+                        tab.section == SECTION_THEMES || !tabShown(tab.section)) {
                         continue;
                     }
                     Page::collect(&collectedLabels[tab.section]);

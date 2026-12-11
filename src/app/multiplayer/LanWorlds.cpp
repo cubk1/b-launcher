@@ -40,6 +40,7 @@ namespace LanWorlds {
         constexpr std::chrono::seconds RECHECK(30);
         constexpr std::chrono::milliseconds ANNOUNCE_EVERY(1500);
         const char* const LOCAL_BROADCAST = "127.255.255.255";
+        const char* const LAN_MULTICAST = "224.0.2.60";
         constexpr u_short ANNOUNCE_PORT = 4445;
 
         struct Known {
@@ -267,15 +268,32 @@ namespace LanWorlds {
             local.sin_family = AF_INET;
             local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             // Discovery uses the packet's source as the game server address.
-            // Loopback broadcast reaches all local discovery sockets and keeps
-            // that address compatible with the loopback-only forwarding port.
-            BOOL broadcast = TRUE;
+            // On Windows, loopback broadcast reaches local discovery sockets while
+            // keeping that address compatible with the loopback-only forwarding port.
+            // On Linux/macOS, Minecraft listens on multicast group 224.0.2.60:4445.
             sockaddr_in target{};
             target.sin_family = AF_INET;
             target.sin_port = htons(ANNOUNCE_PORT);
+#if defined(_WIN32)
+            BOOL broadcast = TRUE;
             bool ready = bind(socket, (const sockaddr*) &local, sizeof(local)) == 0 &&
                     setsockopt(socket, SOL_SOCKET, SO_BROADCAST, (const char*) &broadcast, sizeof(broadcast)) == 0 &&
                     inet_pton(AF_INET, LOCAL_BROADCAST, &target.sin_addr) == 1;
+#else
+            int fdFlags = fcntl(socket, F_GETFD, 0);
+            if (fdFlags >= 0) {
+                fcntl(socket, F_SETFD, fdFlags | FD_CLOEXEC);
+            }
+            unsigned char loop = 1;
+            unsigned char ttl = 1;
+            in_addr iface{};
+            iface.s_addr = htonl(INADDR_LOOPBACK);
+            bool ready = bind(socket, (const sockaddr*) &local, sizeof(local)) == 0 &&
+                    setsockopt(socket, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) == 0 &&
+                    setsockopt(socket, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl)) == 0 &&
+                    setsockopt(socket, IPPROTO_IP, IP_MULTICAST_IF, &iface, sizeof(iface)) == 0 &&
+                    inet_pton(AF_INET, LAN_MULTICAST, &target.sin_addr) == 1;
+#endif
             std::unique_lock<std::mutex> guard(announceLock);
             while (ready && announcing) {
                 guard.unlock();

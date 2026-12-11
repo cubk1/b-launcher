@@ -25,19 +25,23 @@ namespace ThemeAssets {
         struct Job {
             std::string source;
             ThemeStore::Source where;
+            uint64_t generation = 0;
         };
 
         struct Result {
             std::string source;
             Pixels pixels;
+            uint64_t generation = 0;
             bool ok = false;
         };
 
         std::map<std::string, Texture> textures;
+        std::map<std::string, uint64_t> generations;
         std::map<std::string, std::string> failures;
         size_t used = 0;
         unsigned seen = 0;
         bool collected = false;
+        uint64_t assetGeneration = 0;
 
         std::mutex lock;
         std::condition_variable wake;
@@ -59,6 +63,7 @@ namespace ThemeAssets {
         Result decode(const Job& job) {
             Result result;
             result.source = job.source;
+            result.generation = job.generation;
             std::optional<std::string> bytes = ThemeStore::contents(job.where);
             if (!bytes) {
                 return result;
@@ -118,8 +123,10 @@ namespace ThemeAssets {
 
         void release(Texture& texture) {
             if (texture.id != 0) {
-                GLuint id = texture.id;
-                UiGL::DeleteTextures(1, &id);
+                if (UiGL::DeleteTextures != nullptr) {
+                    GLuint id = texture.id;
+                    UiGL::DeleteTextures(1, &id);
+                }
                 used -= std::min(used, cost(texture.width, texture.height));
             }
             texture = Texture();
@@ -152,6 +159,7 @@ namespace ThemeAssets {
                 }
                 release(it->second);
                 failures.erase(it->first);
+                generations.erase(it->first);
                 it = textures.erase(it);
             }
             std::lock_guard<std::mutex> guard(lock);
@@ -180,7 +188,9 @@ namespace ThemeAssets {
         }
         {
             std::lock_guard<std::mutex> guard(lock);
-            jobs.push_back({source, *where});
+            uint64_t gen = assetGeneration;
+            generations[source] = gen;
+            jobs.push_back({source, *where, gen});
             if (!worker.joinable()) {
                 stopping = false;
                 worker = std::thread(run);
@@ -201,6 +211,13 @@ namespace ThemeAssets {
             return;
         }
         for (Result& result : finished) {
+            if (result.generation != assetGeneration) {
+                continue;
+            }
+            auto genIt = generations.find(result.source);
+            if (genIt == generations.end() || genIt->second != result.generation) {
+                continue;
+            }
             auto found = textures.find(result.source);
             if (found == textures.end() || found->second.ready || found->second.failed) {
                 continue;
@@ -226,6 +243,7 @@ namespace ThemeAssets {
     }
 
     void shutdown() {
+        assetGeneration++;
         {
             std::lock_guard<std::mutex> guard(lock);
             stopping = true;
@@ -243,12 +261,14 @@ namespace ThemeAssets {
             release(entry.second);
         }
         textures.clear();
+        generations.clear();
         failures.clear();
         used = 0;
         collected = false;
     }
 
     void reset() {
+        assetGeneration++;
         {
             std::lock_guard<std::mutex> guard(lock);
             jobs.clear();
@@ -258,6 +278,7 @@ namespace ThemeAssets {
             release(entry.second);
         }
         textures.clear();
+        generations.clear();
         failures.clear();
         used = 0;
     }

@@ -277,32 +277,36 @@ namespace Platform {
             GetObjectW(parts.hbmColor, sizeof(shape), &shape);
             int w = shape.bmWidth;
             int h = shape.bmHeight;
-            BITMAPINFO info = {};
-            info.bmiHeader.biSize = sizeof(info.bmiHeader);
-            info.bmiHeader.biWidth = w;
-            info.bmiHeader.biHeight = -h;
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            info.bmiHeader.biCompression = BI_RGB;
-            std::vector<unsigned char> color((size_t) w * h * 4);
-            std::vector<unsigned char> mask((size_t) w * h * 4);
-            HDC screen = GetDC(nullptr);
-            bool read =
-                    w > 0 && h > 0 && GetDIBits(screen, parts.hbmColor, 0, h, color.data(), &info, DIB_RGB_COLORS) == h;
-            bool masked = read && parts.hbmMask != nullptr &&
-                    GetDIBits(screen, parts.hbmMask, 0, h, mask.data(), &info, DIB_RGB_COLORS) == h;
-            ReleaseDC(nullptr, screen);
-            if (read && w == size && h == size) {
-                bool alpha = false;
-                for (size_t i = 3; i < color.size(); i += 4) {
-                    alpha = alpha || color[i] != 0;
+            if (w > 0 && h > 0 && w == size && h == size) {
+                BITMAPINFO info = {};
+                info.bmiHeader.biSize = sizeof(info.bmiHeader);
+                info.bmiHeader.biWidth = w;
+                info.bmiHeader.biHeight = -h;
+                info.bmiHeader.biPlanes = 1;
+                info.bmiHeader.biBitCount = 32;
+                info.bmiHeader.biCompression = BI_RGB;
+                std::vector<unsigned char> color((size_t) w * h * 4);
+                std::vector<unsigned char> mask((size_t) w * h * 4);
+                HDC screen = GetDC(nullptr);
+                bool read = screen != nullptr &&
+                        GetDIBits(screen, parts.hbmColor, 0, h, color.data(), &info, DIB_RGB_COLORS) == h;
+                bool masked = read && parts.hbmMask != nullptr &&
+                        GetDIBits(screen, parts.hbmMask, 0, h, mask.data(), &info, DIB_RGB_COLORS) == h;
+                if (screen != nullptr) {
+                    ReleaseDC(nullptr, screen);
                 }
-                rgba.resize(color.size());
-                for (size_t i = 0; i < color.size(); i += 4) {
-                    rgba[i] = color[i + 2];
-                    rgba[i + 1] = color[i + 1];
-                    rgba[i + 2] = color[i];
-                    rgba[i + 3] = alpha ? color[i + 3] : (masked && mask[i] != 0 ? 0 : 255);
+                if (read) {
+                    bool alpha = false;
+                    for (size_t i = 3; i < color.size(); i += 4) {
+                        alpha = alpha || color[i] != 0;
+                    }
+                    rgba.resize(color.size());
+                    for (size_t i = 0; i < color.size(); i += 4) {
+                        rgba[i] = color[i + 2];
+                        rgba[i + 1] = color[i + 1];
+                        rgba[i + 2] = color[i];
+                        rgba[i + 3] = alpha ? color[i + 3] : (masked && mask[i] != 0 ? 0 : 255);
+                    }
                 }
             }
         }
@@ -526,7 +530,8 @@ namespace Platform {
     }
 
     bool setClipboardImage(const Pixels& pixels) {
-        if (pixels.width <= 0 || pixels.height <= 0 || pixels.rgba.empty()) {
+        if (pixels.width <= 0 || pixels.height <= 0 ||
+            pixels.rgba.size() < (size_t) pixels.width * (size_t) pixels.height * 4) {
             return false;
         }
         int w = pixels.width;
@@ -743,12 +748,10 @@ namespace Platform {
             if (!std::filesystem::exists(std::filesystem::symlink_status(path, error))) {
                 continue;
             }
-            if (from.empty()) {
-                result.reason = refusal(path, result.tooLarge);
-                if (!result.reason.empty()) {
-                    result.refused = true;
-                    return result;
-                }
+            result.reason = refusal(path, result.tooLarge);
+            if (!result.reason.empty()) {
+                result.refused = true;
+                return result;
             }
             from += path.wstring();
             from.push_back(L'\0');

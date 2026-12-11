@@ -2,6 +2,7 @@
 #include "app/system/Config.h"
 #include "app/system/Platform.h"
 
+#include <core/base/fs.hpp>
 #include <core/base/json.hpp>
 
 namespace Deletion {
@@ -14,10 +15,9 @@ namespace Deletion {
 
         Outcome permanent(const std::filesystem::path& path) {
             Outcome outcome;
-            std::error_code error;
-            std::filesystem::remove_all(path, error);
-            if (error) {
-                outcome.reason = "永久删除失败：" + error.message();
+            auto removed = blb::fs::remove_all(path);
+            if (!removed) {
+                outcome.reason = "永久删除失败：" + removed.err().message;
                 return outcome;
             }
             outcome.ok = true;

@@ -71,6 +71,7 @@ namespace Customization {
 
     bool preset(const std::string& key, nlohmann::json& value);
     bool locked(const std::string& key);
+    void enforceLocked(nlohmann::json& doc);
 
     bool updatesDisabled();
 

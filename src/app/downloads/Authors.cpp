@@ -131,9 +131,12 @@ namespace Authors {
                         project.hit = CurseForge::hitFrom(item);
                         project.kind = CurseForge::kindOf(number(item, "classId"));
                         project.updated = blb::json_text(item, "dateModified");
-                        if (profile.name.empty() || profile.avatar.empty()) {
+                        if (profile.name.empty() || profile.avatar.empty() || profile.url.empty()) {
                             if (auto authors = item.find("authors"); authors != item.end() && authors->is_array()) {
                                 for (const json& author : *authors) {
+                                    if (!author.is_object()) {
+                                        continue;
+                                    }
                                     if (std::to_string(number(author, "id")) == id) {
                                         if (profile.name.empty()) {
                                             profile.name = blb::json_text(author, "name");
@@ -141,7 +144,9 @@ namespace Authors {
                                         if (profile.avatar.empty()) {
                                             profile.avatar = blb::json_text(author, "avatarUrl");
                                         }
-                                        profile.url = blb::json_text(author, "url");
+                                        if (profile.url.empty()) {
+                                            profile.url = blb::json_text(author, "url");
+                                        }
                                     }
                                 }
                             }

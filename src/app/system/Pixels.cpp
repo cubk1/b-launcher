@@ -117,6 +117,9 @@ std::string Pixels::encodePng(const Pixels& pixels) {
 }
 
 std::shared_ptr<const Pixels> Pixels::decode(const void* data, size_t size) {
+    if (data == nullptr || size == 0 || size > (size_t) INT32_MAX) {
+        return nullptr;
+    }
     int width = 0;
     int height = 0;
     int channels = 0;
@@ -125,10 +128,15 @@ std::shared_ptr<const Pixels> Pixels::decode(const void* data, size_t size) {
     if (decoded == nullptr) {
         return decodeIco((const unsigned char*) data, size);
     }
+    constexpr uint64_t MAX_PIXELS = 16384ull * 16384ull;
+    if (width <= 0 || height <= 0 || (uint64_t) width * (uint64_t) height > MAX_PIXELS) {
+        stbi_image_free(decoded);
+        return nullptr;
+    }
     auto pixels = std::make_shared<Pixels>();
     pixels->width = width;
     pixels->height = height;
-    pixels->rgba.assign(decoded, decoded + (size_t) width * height * 4);
+    pixels->rgba.assign(decoded, decoded + (size_t) ((uint64_t) width * (uint64_t) height * 4));
     stbi_image_free(decoded);
     return pixels;
 }

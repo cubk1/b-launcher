@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -47,6 +48,7 @@ namespace Covers {
         const char* const SNAPSHOT_GROUP = "snapshot";
 
         AsyncTasks tasks;
+        std::mutex syncLock;
         std::map<std::string, std::shared_ptr<const Pixels>> images;
         std::map<std::string, std::shared_ptr<const Pixels>> thumbs;
         std::map<std::string, std::shared_ptr<const Pixels>> recent;
@@ -247,14 +249,27 @@ namespace Covers {
 
         void fill(const std::filesystem::path& dir, const std::set<std::string>& absent,
                   blb::cancellation_token token) {
+            std::lock_guard<std::mutex> guard(syncLock);
             if (!cached(dir)) {
                 unpack(dir, token);
             } else if (!absent.empty() && !checkedRecently(dir / MISSING, absent) && update(dir, absent, token) >= 0) {
-                std::string listed;
+                std::set<std::string> known;
+                if (auto existing = blb::fs::read_file(dir / MISSING)) {
+                    std::istringstream lines(*existing);
+                    for (std::string line; std::getline(lines, line);) {
+                        if (!line.empty() && !present(dir / line)) {
+                            known.insert(line);
+                        }
+                    }
+                }
                 for (const std::string& name : absent) {
                     if (!present(dir / name)) {
-                        listed += name + "\n";
+                        known.insert(name);
                     }
+                }
+                std::string listed;
+                for (const std::string& name : known) {
+                    listed += name + "\n";
                 }
                 (void) blb::fs::write_file_atomic(dir / MISSING, listed);
             }
@@ -584,6 +599,9 @@ namespace Covers {
 
         void refit() {
             std::filesystem::path dir = folder();
+            if (dir.empty()) {
+                return;
+            }
             Found found;
             for (const auto& entry : images) {
                 found.emplace_back(entry.first, dir / fileName(entry.first));
@@ -630,7 +648,12 @@ namespace Covers {
             return found->second;
         }
         if (found == thumbs.end() && !key.empty() && height > 0 && thumbing.insert(id).second) {
-            std::filesystem::path file = folder() / fileName(key);
+            std::filesystem::path dir = folder();
+            if (dir.empty()) {
+                thumbing.erase(id);
+                return nullptr;
+            }
+            std::filesystem::path file = dir / fileName(key);
             bool remote = asked.insert(key).second;
             tasks.run(
                     [key, id, file, height, remote](blb::cancellation_token token) -> Continuation {

@@ -101,6 +101,9 @@ namespace Projects {
             addLink(d, "Discord", blb::json_text(p, "discord_url"), 0xf086);
             if (auto donations = p.find("donation_urls"); donations != p.end() && donations->is_array()) {
                 for (const json& donation : *donations) {
+                    if (!donation.is_object()) {
+                        continue;
+                    }
                     std::string platform = blb::json_text(donation, "platform");
                     addLink(d, platform.empty() || platform == "Other" ? "捐助" : platform,
                             blb::json_text(donation, "url"), 0xf004);
@@ -109,6 +112,9 @@ namespace Projects {
             if (auto gallery = p.find("gallery"); gallery != p.end() && gallery->is_array()) {
                 std::vector<std::pair<long long, Image>> ordered;
                 for (const json& item : *gallery) {
+                    if (!item.is_object()) {
+                        continue;
+                    }
                     Image image;
                     image.thumb = blb::json_text(item, "url");
                     image.full = blb::json_text(item, "raw_url");
@@ -118,7 +124,7 @@ namespace Projects {
                     image.title = blb::json_text(item, "title");
                     image.description = blb::json_text(item, "description");
                     long long order = number(item, "ordering");
-                    if (item.value("featured", false)) {
+                    if (blb::json_bool(item, "featured", false)) {
                         order -= 1000000;
                     }
                     ordered.emplace_back(order, std::move(image));
@@ -302,12 +308,21 @@ namespace Projects {
                         std::vector<Member> list =
                                 modrinthMembers(members ? *members : json(), organization ? *organization : json());
                         return [key, list = std::move(list)]() mutable {
-                            Detail& slot = details[key];
-                            slot.members = std::move(list);
-                            slot.membersLoaded = true;
+                            auto it = details.find(key);
+                            if (it == details.end()) {
+                                return;
+                            }
+                            it->second.members = std::move(list);
+                            it->second.membersLoaded = true;
                         };
                     },
-                    [key](const std::string&) -> Continuation { return [key] { details[key].membersLoaded = true; }; });
+                    [key](const std::string&) -> Continuation {
+                        return [key] {
+                            if (auto it = details.find(key); it != details.end()) {
+                                it->second.membersLoaded = true;
+                            }
+                        };
+                    });
         }
 
         void fetchBriefs(Source source) {

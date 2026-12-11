@@ -54,11 +54,11 @@ namespace JavaDownloads {
             return "linux";
 #endif
         }
+#endif
 
         const char* archName() {
             return blb::current_platform().arch == blb::cpu_arch::arm64 ? "aarch64" : "x86_64";
         }
-#endif
         constexpr float DOWNLOAD_SHARE = 0.85f;
 
         struct Job {
@@ -146,8 +146,8 @@ namespace JavaDownloads {
                 }
                 for (const nlohmann::json& item : *packages) {
 #if defined(_WIN32)
-                    if (!item.is_object() || blb::json_text(item, "os") != "windows" || blb::json_text(item, "arch") != "x86_64" ||
-                        blb::json_text(item, "package_type") != "zip") {
+                    if (!item.is_object() || blb::json_text(item, "os") != "windows" ||
+                        blb::json_text(item, "arch") != archName() || blb::json_text(item, "package_type") != "zip") {
                         continue;
                     }
 #else
@@ -793,7 +793,9 @@ namespace JavaDownloads {
                         // The probe ran in the temporary folder. Use the paths in the installed folder.
                         std::filesystem::path moved = homeOf(package);
                         installed->executable = moved / installed->executable.lexically_relative(home);
-                        installed->gui_executable = moved / installed->gui_executable.lexically_relative(home);
+                        if (!installed->gui_executable.empty()) {
+                            installed->gui_executable = moved / installed->gui_executable.lexically_relative(home);
+                        }
                         installed->home = moved;
                         installed->source = blb::java::java_source::managed;
                     }

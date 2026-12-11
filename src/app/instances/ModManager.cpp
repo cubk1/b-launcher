@@ -791,7 +791,11 @@ namespace ModManager {
             std::filesystem::path staging = folder.parent_path() / (".blb-mod-update-" + blb::random_bytes_hex(4));
             std::filesystem::path fresh = staging / "new";
             std::filesystem::path old = staging / "old";
-            auto cleanup = [&staging] { (void) blb::fs::remove_all(staging); };
+            struct StagingCleanup {
+                std::filesystem::path path;
+                ~StagingCleanup() { (void) blb::fs::remove_all(path); }
+            } cleanupGuard{staging};
+            auto cleanup = [&] { (void) blb::fs::remove_all(staging); };
             if (!blb::fs::create_directories(fresh) || !blb::fs::create_directories(old)) {
                 out.error = "无法创建临时文件夹";
                 cleanup();
@@ -837,7 +841,7 @@ namespace ModManager {
             std::set<std::filesystem::path> replaced;
             for (const Step& step : steps) {
                 if (!step.old.empty()) {
-                    replaced.insert(step.old);
+                    replaced.insert(blb::fs::path_key(step.old));
                 }
                 auto info = blb::modpack::read_mod(fresh / blb::path_from_utf8(step.file.filename));
                 if (!info) {
@@ -852,7 +856,7 @@ namespace ModManager {
             }
             std::vector<blb::modpack::mod_info> after;
             for (const blb::modpack::mod_info& mod : before) {
-                if (replaced.count(mod.file) == 0) {
+                if (replaced.count(blb::fs::path_key(mod.file)) == 0) {
                     after.push_back(mod);
                 }
             }
@@ -878,7 +882,8 @@ namespace ModManager {
                 for (const std::string& suffix : {std::string(), std::string(".disabled")}) {
                     std::filesystem::path existing = folder / blb::path_from_utf8(step.file.filename + suffix);
                     std::error_code error;
-                    if (std::filesystem::exists(existing, error) && replaced.count(existing) == 0) {
+                    if (std::filesystem::exists(existing, error) &&
+                        replaced.count(blb::fs::path_key(existing)) == 0) {
                         out.problems.push_back("模组文件夹里已经有 " + step.file.filename + suffix);
                     }
                 }

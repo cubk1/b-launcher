@@ -224,10 +224,14 @@ namespace exui {
         // The frame is lit while the list is open or the pointer or focus is on the box.
         const bool active = IsDropped() || m_state != WidgetState::Normal;
         if (auto* frame = SkinBitmap(Skin::ComboButtonNormal); frame && GetWidth() > 0 && GetHeight() > 0) {
-            Bitmap nine(GetWidth(), GetHeight(), PixelFormat32bppPARGB);
+            const float scale = GetWindow() ? std::max(1.f, GetWindow()->GetScale()) : 1.f;
+            const int physW = std::max(1, int(std::lround(GetWidth() * scale)));
+            const int physH = std::max(1, int(std::lround(GetHeight() * scale)));
+            Bitmap nine(physW, physH, PixelFormat32bppPARGB);
             {
                 Graphics paint(&nine);
                 paint.Clear(Color(0));
+                if (scale != 1.f) paint.ScaleTransform(scale, scale);
                 DrawNineGrid(paint, frame, FrameSource(active), {0, 0, GetWidth(), GetHeight()}, 5, 5, 5, 3);
             }
             DrawWithOpacity(g, nine, {0, 0, GetWidth(), GetHeight()}, 244);

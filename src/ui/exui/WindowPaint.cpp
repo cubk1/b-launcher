@@ -34,6 +34,14 @@ namespace exui {
                         width, height, UnitPixel, &attributes);
             g.Restore(saved);
         }
+        ARGB Unpremultiply(ARGB pixel) noexcept {
+            const uint32_t a = (pixel >> 24) & 255;
+            if (a == 0 || a == 255) return pixel;
+            const uint32_t r = std::min<uint32_t>(255, (((pixel >> 16) & 255) * 255 + a / 2) / a);
+            const uint32_t g = std::min<uint32_t>(255, (((pixel >> 8) & 255) * 255 + a / 2) / a);
+            const uint32_t b = std::min<uint32_t>(255, ((pixel & 255) * 255 + a / 2) / a);
+            return (a << 24) | (r << 16) | (g << 8) | b;
+        }
     } // namespace
 
     // Base color and skin, before the window alpha is applied.
@@ -164,7 +172,7 @@ namespace exui {
                 const int y = ToPhysical(float(static_cast<int>(rect.Y + rect.Height * fy)));
                 if (x >= 0 && y >= 0 && x < width && y < height &&
                     m_backgroundPixels.size() == static_cast<size_t>(width) * height &&
-                    IsDark(m_backgroundPixels[static_cast<size_t>(y) * width + x]))
+                    IsDark(Unpremultiply(m_backgroundPixels[static_cast<size_t>(y) * width + x])))
                     ++dark;
             }
         return ToArgb(dark > 4 ? 0xFFFFFF : 0, static_cast<uint8_t>(color >> 24));
@@ -216,9 +224,10 @@ namespace exui {
         const Surface* source = &m_canvas;
         if (m_animator.IsActive()) {
             if (m_aeroEnabled && m_cornerRadius != 1)
-                if (const auto region = m_animator.PendingBlurRegion(PhysicalWidth(), PhysicalHeight()))
+                if (const auto region = m_animator.PendingBlurRegion(PhysicalWidth(), PhysicalHeight(), m_scale))
                     ApplyBlurBehind(true, *region, ToPhysical(6));
-            if (const auto* composed = m_animator.Compose(PhysicalWidth(), PhysicalHeight())) source = composed;
+            if (const auto* composed = m_animator.Compose(PhysicalWidth(), PhysicalHeight(), m_scale))
+                source = composed;
         }
         PresentSurface(*source);
     }

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <vector>
 
@@ -99,7 +100,13 @@ namespace UiFont {
 
 #if defined(__APPLE__)
         std::string fontFile(const char* name) {
+            if (name == nullptr) {
+                return {};
+            }
             CFStringRef family = CFStringCreateWithCString(nullptr, name, kCFStringEncodingUTF8);
+            if (family == nullptr) {
+                return {};
+            }
             CTFontRef font = CTFontCreateWithName(family, 16.0, nullptr);
             CFRelease(family);
             std::string file;
@@ -156,6 +163,7 @@ namespace UiFont {
             int (*text)(void*, const char*, int, unsigned char**) = nullptr;
             int (*number)(void*, const char*, int, int*) = nullptr;
             void (*destroy)(void*) = nullptr;
+            void (*destroyConfig)(void*) = nullptr;
 
 #if defined(BLB_FONTCONFIG_LINKED)
             FontConfig() {
@@ -177,7 +185,15 @@ namespace UiFont {
                     return FcPatternGetInteger((FcPattern*) pattern, object, n, value);
                 };
                 destroy = [](void* pattern) { FcPatternDestroy((FcPattern*) pattern); };
+                destroyConfig = [](void* cfg) { FcConfigDestroy((FcConfig*) cfg); };
                 config = FcInitLoadConfigAndFonts();
+            }
+
+            ~FontConfig() {
+                if (config != nullptr && destroyConfig != nullptr) {
+                    destroyConfig(config);
+                    config = nullptr;
+                }
             }
 #else
             void* library = dlopen("libfontconfig.so.1", RTLD_NOW | RTLD_LOCAL);
@@ -194,8 +210,24 @@ namespace UiFont {
                 text = (int (*)(void*, const char*, int, unsigned char**)) dlsym(library, "FcPatternGetString");
                 number = (int (*)(void*, const char*, int, int*)) dlsym(library, "FcPatternGetInteger");
                 destroy = (void (*)(void*)) dlsym(library, "FcPatternDestroy");
+                destroyConfig = (void (*)(void*)) dlsym(library, "FcConfigDestroy");
                 if (init && parse && substitute && defaults && match && text && number && destroy) {
                     config = init();
+                }
+                if (config == nullptr) {
+                    dlclose(library);
+                    library = nullptr;
+                }
+            }
+
+            ~FontConfig() {
+                if (config != nullptr && destroyConfig != nullptr) {
+                    destroyConfig(config);
+                    config = nullptr;
+                }
+                if (library != nullptr) {
+                    dlclose(library);
+                    library = nullptr;
                 }
             }
 #endif
@@ -328,6 +360,7 @@ namespace UiFont {
 
         ImFont* defaultFonts[FAMILY_COUNT] = {};
         std::vector<Loaded> themeFonts;
+        std::vector<std::pair<const unsigned char*, unsigned int>> baseMappings;
         FontSet activeSet;
         FontSet pendingSet;
         bool hasPending = false;
@@ -369,12 +402,43 @@ namespace UiFont {
         return 1.2f;
     }
 
+#if defined(_WIN32)
+    static std::wstring utf8ToWide(const std::string& text) {
+        if (text.empty()) {
+            return {};
+        }
+        int wide = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int) text.size(), nullptr, 0);
+        if (wide <= 0) {
+            return {};
+        }
+        std::wstring out((size_t) wide, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), (int) text.size(), out.data(), wide);
+        return out;
+    }
+
+    static std::string wideToUtf8(const wchar_t* text, int length) {
+        if (text == nullptr || length <= 0) {
+            return {};
+        }
+        int bytes = WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr);
+        if (bytes <= 0) {
+            return {};
+        }
+        std::string out((size_t) bytes, '\0');
+        WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), bytes, nullptr, nullptr);
+        return out;
+    }
+#endif
+
     static std::string windowsFontsDir() {
 #if defined(_WIN32)
-        char buffer[MAX_PATH];
-        UINT length = GetWindowsDirectoryA(buffer, MAX_PATH);
+        wchar_t buffer[MAX_PATH];
+        UINT length = GetWindowsDirectoryW(buffer, MAX_PATH);
         if (length > 0 && length < MAX_PATH) {
-            return std::string(buffer, length) + "\\Fonts\\";
+            std::string dir = wideToUtf8(buffer, (int) length);
+            if (!dir.empty()) {
+                return dir + "\\Fonts\\";
+            }
         }
 #endif
         return "C:\\Windows\\Fonts\\";
@@ -402,9 +466,15 @@ namespace UiFont {
         return ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*) data, (int) size, 16.0f, &config);
     }
 
+    static void unmap(const unsigned char* view, unsigned int size);
+
     static const unsigned char* mapFile(const std::string& path, unsigned int& size) {
 #if defined(_WIN32)
-        HANDLE file = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+        std::wstring wide = utf8ToWide(path);
+        if (wide.empty()) {
+            return nullptr;
+        }
+        HANDLE file = CreateFileW(wide.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) {
             return nullptr;
@@ -421,6 +491,9 @@ namespace UiFont {
         }
         void* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
         CloseHandle(mapping);
+        if (view == nullptr) {
+            return nullptr;
+        }
         size = (unsigned int) length.QuadPart;
         return (const unsigned char*) view;
 #else
@@ -461,9 +534,20 @@ namespace UiFont {
         unsigned int size = 0;
         if (const unsigned char* data = mapFile(path, size)) {
             config.FontDataOwnedByAtlas = false;
-            return ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*) data, (int) size, 16.0f, &config);
+            ImFont* font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF((void*) data, (int) size, 16.0f, &config);
+            if (font != nullptr) {
+                baseMappings.emplace_back(data, size);
+                return font;
+            }
+            unmap(data, size);
+            return nullptr;
         }
-        std::ifstream probe(path, std::ios::binary);
+#if defined(_WIN32)
+        std::filesystem::path fsPath(utf8ToWide(path));
+#else
+        std::filesystem::path fsPath(path);
+#endif
+        std::ifstream probe(fsPath, std::ios::binary);
         if (!probe) {
             return nullptr;
         }
@@ -584,22 +668,23 @@ namespace UiFont {
             size_t size = (size_t) font->Sources[0]->FontDataSize;
             size_t base = 0;
             if (size > 12 && data[0] == 't' && data[1] == 't' && data[2] == 'c' && data[3] == 'f') {
-                unsigned int index = (unsigned int) font->Sources[0]->FontNo & 0xFFFFu;
-                if (16 + index * 4 + 4 <= size) {
-                    base = readU32(data, 12 + index * 4);
+                uint64_t index = (uint64_t) ((unsigned int) font->Sources[0]->FontNo & 0xFFFFu);
+                if (16ull + index * 4ull + 4ull <= size) {
+                    base = (size_t) readU32(data, (size_t) (12ull + index * 4ull));
                 }
             }
-            if (base + 12 <= size) {
+            if (base <= size && size - base >= 12) {
                 unsigned int tables = readU16(data, base + 4);
                 int unitsPerEm = 0;
                 int ascender = 0;
                 int descender = 0;
-                for (unsigned int i = 0; i < tables && base + 12 + i * 16 + 16 <= size; i++) {
-                    size_t record = base + 12 + i * 16;
-                    unsigned int offset = readU32(data, record + 8);
-                    if (std::memcmp(data + record, "head", 4) == 0 && offset + 20 <= size) {
+                size_t available = size - base - 12;
+                for (unsigned int i = 0; i < tables && (uint64_t) i * 16ull + 16ull <= available; i++) {
+                    size_t record = base + 12 + (size_t) i * 16;
+                    size_t offset = (size_t) readU32(data, record + 8);
+                    if (std::memcmp(data + record, "head", 4) == 0 && offset <= size && size - offset >= 20) {
                         unitsPerEm = (int) readU16(data, offset + 18);
-                    } else if (std::memcmp(data + record, "hhea", 4) == 0 && offset + 8 <= size) {
+                    } else if (std::memcmp(data + record, "hhea", 4) == 0 && offset <= size && size - offset >= 8) {
                         ascender = (short) readU16(data, offset + 4);
                         descender = (short) readU16(data, offset + 6);
                     }
@@ -1286,6 +1371,29 @@ namespace UiFont {
         return true;
     }
 
+    void shutdown() {
+        for (Loaded& entry : themeFonts) {
+            unmap(entry.mapped, entry.mappedSize);
+            entry.mapped = nullptr;
+            entry.font = nullptr;
+            entry.data.reset();
+        }
+        themeFonts.clear();
+        for (const auto& [view, size] : baseMappings) {
+            unmap(view, size);
+        }
+        baseMappings.clear();
+        std::fill(std::begin(baseFonts), std::end(baseFonts), nullptr);
+        std::fill(std::begin(defaultFonts), std::end(defaultFonts), nullptr);
+        fallbackCache.clear();
+        emRatios.clear();
+        inks.clear();
+        bakedSizes.clear();
+        fitted.clear();
+        fontScales.clear();
+        loaded = false;
+    }
+
 #if defined(_WIN32)
     static std::string registryFont(HKEY root, const std::string& family) {
         HKEY key = nullptr;
@@ -1307,9 +1415,10 @@ namespace UiFont {
             if (status != ERROR_SUCCESS || type != REG_SZ) {
                 continue;
             }
-            int bytes = WideCharToMultiByte(CP_UTF8, 0, name, (int) nameLength, nullptr, 0, nullptr, nullptr);
-            std::string label((size_t) bytes, '\0');
-            WideCharToMultiByte(CP_UTF8, 0, name, (int) nameLength, label.data(), bytes, nullptr, nullptr);
+            std::string label = wideToUtf8(name, (int) nameLength);
+            if (label.empty()) {
+                continue;
+            }
             size_t paren = label.rfind(" (");
             if (paren != std::string::npos) {
                 label = label.substr(0, paren);
@@ -1320,11 +1429,12 @@ namespace UiFont {
                 size_t split = label.find(" & ", start);
                 std::string part = label.substr(start, split == std::string::npos ? std::string::npos : split - start);
                 if (part == family || part == family + " Regular") {
-                    size_t length = wcsnlen(data, sizeof(data) / sizeof(data[0]));
-                    int size = WideCharToMultiByte(CP_UTF8, 0, data, (int) length, nullptr, 0, nullptr, nullptr);
-                    std::string file((size_t) size, '\0');
-                    WideCharToMultiByte(CP_UTF8, 0, data, (int) length, file.data(), size, nullptr, nullptr);
-                    found = file + "#" + std::to_string(face);
+                    size_t maxChars = std::min((size_t) dataLength / sizeof(wchar_t), sizeof(data) / sizeof(data[0]));
+                    size_t length = wcsnlen(data, maxChars);
+                    std::string file = wideToUtf8(data, (int) length);
+                    if (!file.empty()) {
+                        found = file + "#" + std::to_string(face);
+                    }
                     break;
                 }
                 if (split == std::string::npos) {

@@ -1,6 +1,7 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/json.hpp>
 #include <core/base/log.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
@@ -324,7 +325,7 @@ fill_modrinth (const json &version, const net::mirror_provider &mirror,
     return false;
   const json *chosen = &files->front ();
   for (const auto &file : *files)
-    if (file.is_object () && file.value ("primary", false))
+    if (file.is_object () && json_bool (file, "primary", false))
       chosen = &file;
   auto url = text_of (*chosen, "url");
   if (url.empty ())
@@ -667,6 +668,8 @@ plan_restore (install::game_installer &installer, std::string_view id,
               const curseforge_settings &curseforge, progress_sink *sink,
               cancellation_token token)
 {
+  if (!fs::safe_component (id))
+    return make_error (errc::invalid_argument, "invalid instance id");
   BLB_TRY_ASSIGN (auto info,
                   read_pack_info (installer.layout ().version_dir (id)));
   if (info.origin.project.empty () || info.origin.version.empty ())
@@ -1046,6 +1049,8 @@ bind_pack (install::game_installer &installer, std::string_view id,
            const pack_candidate &candidate,
            const curseforge_settings &curseforge, cancellation_token token)
 {
+  if (!fs::safe_component (id))
+    return make_error (errc::invalid_argument, "invalid instance id");
   BLB_TRY_ASSIGN (auto pack, load_remote_pack (installer, candidate.urls,
                                                candidate.archive_size,
                                                curseforge, token));
@@ -1063,6 +1068,8 @@ record_pack_files (install::game_installer &installer, std::string_view id,
                    const curseforge_settings &curseforge,
                    cancellation_token token)
 {
+  if (!fs::safe_component (id))
+    return make_error (errc::invalid_argument, "invalid instance id");
   BLB_TRY_ASSIGN (auto info,
                   read_pack_info (installer.layout ().version_dir (id)));
   if (info.tracked || info.origin.project.empty ()

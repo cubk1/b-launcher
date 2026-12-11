@@ -27,8 +27,14 @@ namespace {
     }
 
     void scaledIme(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data) {
+        if (backendIme == nullptr) {
+            return;
+        }
         SdlWindow* window = windowOf((SDL_WindowID) (intptr_t) viewport->PlatformHandle);
         float density = window != nullptr ? window->density() : 1.0f;
+        if (density <= 0.0f) {
+            density = 1.0f;
+        }
         ImGuiPlatformImeData scaled = *data;
         scaled.InputPos = ImVec2(data->InputPos.x / density, data->InputPos.y / density);
         scaled.InputLineHeight = data->InputLineHeight / density;
@@ -41,7 +47,7 @@ namespace {
         int x = (int) (area->x * density);
         int y = (int) (area->y * density);
         if (!self->framed && self->resizable && !self->maximized()) {
-            const int edge = 6;
+            const int edge = std::max(6, (int) (6.0f * density + 0.5f));
             bool left = x < edge;
             bool right = x >= self->width - edge;
             bool top = y < edge;
@@ -346,10 +352,17 @@ bool SdlWindow::pumpMessages() {
             continue;
         }
         SDL_Window* target = SDL_GetWindowFromEvent(&event);
-        for (SdlWindow* window : windows) {
-            if (window->window == target) {
-                window->handle(event);
-                break;
+        if (target == nullptr) {
+            for (SdlWindow* window : windows) {
+                SDL_Event copy = event;
+                window->handle(copy);
+            }
+        } else {
+            for (SdlWindow* window : windows) {
+                if (window->window == target) {
+                    window->handle(event);
+                    break;
+                }
             }
         }
     }

@@ -175,6 +175,10 @@ namespace Ui {
                 return (type & C1_DIGIT) != 0;
             }
         }
+#else
+        if (c >= 0xFF10 && c <= 0xFF19) {
+            return true;
+        }
 #endif
         return false;
     }
@@ -187,8 +191,22 @@ namespace Ui {
         if (c < 0x10000) {
             return IsCharAlphaW((wchar_t) c) != 0;
         }
-#endif
         return c >= 0x10000;
+#else
+        if ((c >= 0x00C0 && c <= 0x024F && c != 0x00D7 && c != 0x00F7) ||
+            (c >= 0x0370 && c <= 0x052F) ||
+            (c >= 0x3040 && c <= 0x312F) ||
+            (c >= 0x3400 && c <= 0x4DBF) ||
+            (c >= 0x4E00 && c <= 0x9FFF) ||
+            (c >= 0xAC00 && c <= 0xD7AF) ||
+            (c >= 0xF900 && c <= 0xFAFF) ||
+            (c >= 0xFF21 && c <= 0xFF3A) ||
+            (c >= 0xFF41 && c <= 0xFF5A) ||
+            (c >= 0x20000 && c <= 0x2FFFF)) {
+            return true;
+        }
+        return false;
+#endif
     }
 
     bool isLetterOrDigit(char32_t c) {
@@ -199,7 +217,7 @@ namespace Ui {
 
     long long millis() {
         using namespace std::chrono;
-        return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+        return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
     void rgbToHsb(int r, int g, int b, float* hsbvals) {

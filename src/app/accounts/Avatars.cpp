@@ -506,6 +506,9 @@ namespace Avatars {
             tasks.run(
                     [key, url, fallback, cached](blb::cancellation_token token) -> Continuation {
                         std::optional<Look> seen = url.empty() ? std::nullopt : lookup(url, token);
+                        if (!seen && fallback.empty()) {
+                            return nullptr;
+                        }
                         Look look = seen ? *seen : Look{fallback, std::string(), -1};
                         if (look.skin.empty()) {
                             return [key] {

@@ -34,6 +34,7 @@
 #include "ui/imgui/widget/IconButtonWidget.h"
 #include "ui/imgui/widget/TextFieldWidget.h"
 
+#include <core/base/fs.hpp>
 #include <core/base/strings.hpp>
 
 #include "imgui.h"
@@ -619,7 +620,11 @@ namespace LogWindow {
         }
 
         void exportAll() {
-            std::string name = GameLog::title().empty() ? std::string("game") : GameLog::title();
+            std::string name = GameLog::title().empty() ? std::string("game")
+                                                        : b_launcher_base::fs::filter_filename(GameLog::title());
+            if (!b_launcher_base::fs::safe_filename(name)) {
+                name = "game";
+            }
             std::optional<std::filesystem::path> target =
                     Platform::pickSaveFile(Platform::userDirectory() / b_launcher_base::path_from_utf8(name + ".log"),
 #if defined(_WIN32)
@@ -1671,5 +1676,18 @@ namespace LogWindow {
         window.destroy();
         created = false;
         shown = false;
+        seenGeneration = ~0ull;
+        scanned = 0;
+        rows.clear();
+        starts.clear();
+        visualEnd = 0;
+        folds.clear();
+        unfolded.clear();
+        repeated.clear();
+        repeats.clear();
+        head = NONE;
+        selection = false;
+        selecting = false;
+        search = LogViewModel::Search();
     }
 }

@@ -19,22 +19,29 @@ namespace {
 
     void report(Stream& self, const std::string& path, FSEventStreamEventFlags flags) {
         std::filesystem::path changed = b_launcher_base::path_from_utf8(path).lexically_normal();
+        if (flags & kFSEventStreamEventFlagRootChanged) {
+            self.restartRequired->store(true);
+            for (const auto& [folder, real] : self.folders) {
+                std::filesystem::path rel = real.lexically_relative(changed);
+                if (!rel.empty() && *rel.begin() != "..") {
+                    self.changed(folder, std::wstring(), true);
+                }
+            }
+            return;
+        }
         for (const auto& [folder, real] : self.folders) {
             std::filesystem::path relative = changed.lexically_relative(real);
             std::string text = relative.string();
             if (relative.empty() || *relative.begin() == "..") {
                 continue;
             }
-            if (flags & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)) {
+            if (flags & kFSEventStreamEventFlagMustScanSubDirs) {
                 self.changed(folder, std::wstring(), true);
             } else if (text != ".") {
                 bool moved = (flags &
                               (kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved |
                                kFSEventStreamEventFlagItemRenamed)) != 0;
                 self.changed(folder, Platform::widen(text), moved);
-            }
-            if (flags & kFSEventStreamEventFlagRootChanged) {
-                self.restartRequired->store(true);
             }
         }
     }

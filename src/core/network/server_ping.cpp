@@ -254,6 +254,13 @@ connect_to (const sockaddr *address, socklen_t length, int family,
   connection s (::socket (family, SOCK_STREAM, IPPROTO_TCP));
   if (!s)
     return socket_error ("cannot create socket", last_socket_error ());
+#if defined(SO_NOSIGPIPE)
+  {
+    int nosigpipe = 1;
+    (void)setsockopt (s.get (), SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe,
+                      sizeof (nosigpipe));
+  }
+#endif
   if (!set_nonblocking (s.get ()))
     return socket_error ("cannot configure socket", last_socket_error ());
   if (::connect (s.get (), address, length) != 0)
@@ -411,8 +418,12 @@ lookup_srv (const std::string &host)
 #elif defined(__linux__) || defined(__APPLE__)
   std::string name = "_minecraft._tcp." + host;
   unsigned char answer[4096];
-  int length
-      = res_query (name.c_str (), ns_c_in, ns_t_srv, answer, sizeof (answer));
+  struct __res_state state {};
+  if (res_ninit (&state) != 0)
+    return std::nullopt;
+  int length = res_nquery (&state, name.c_str (), ns_c_in, ns_t_srv, answer,
+                           sizeof (answer));
+  res_nclose (&state);
   ns_msg message;
   if (length <= 0 || length > static_cast<int> (sizeof (answer))
       || ns_initparse (answer, length, &message) != 0)

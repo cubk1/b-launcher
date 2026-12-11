@@ -478,6 +478,7 @@ namespace LauncherBuilder {
             return {};
         }
         std::filesystem::path partial = blb::fs::temp_sibling(job.output);
+        bool wrote = false;
         {
             auto writer = blb::zip_writer::create(partial);
             if (!writer) {
@@ -485,10 +486,11 @@ namespace LauncherBuilder {
             }
             std::string prefix = job.folder.empty() ? std::string() : job.folder + "/";
             std::string name = job.folder.empty() ? std::string("b-launcher") : job.folder;
-            if (!Customization::addProgram(*writer, prefix, name, pack, ico, error) || !writer->close()) {
-                std::filesystem::remove(partial, ec);
-                return error.empty() ? "无法写入 " + blb::path_to_utf8(job.output) : error;
-            }
+            wrote = Customization::addProgram(*writer, prefix, name, pack, ico, error) && writer->close();
+        }
+        if (!wrote) {
+            std::filesystem::remove(partial, ec);
+            return error.empty() ? "无法写入 " + blb::path_to_utf8(job.output) : error;
         }
         if (!blb::fs::rename_file(partial, job.output)) {
             std::filesystem::remove(partial, ec);

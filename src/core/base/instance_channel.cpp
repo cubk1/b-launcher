@@ -82,6 +82,9 @@ instance_channel::forward_or_listen (const std::filesystem::path &directory,
     }
   fcntl (socket, F_SETFD, FD_CLOEXEC);
   fcntl (socket, F_SETFL, O_NONBLOCK);
+  int buf = 65536;
+  (void)setsockopt (socket, SOL_SOCKET, SO_SNDBUF, &buf, sizeof (buf));
+  (void)setsockopt (socket, SOL_SOCKET, SO_RCVBUF, &buf, sizeof (buf));
   for (int attempt = 0; attempt < 100; ++attempt)
     {
       if (flock (lock, LOCK_EX | LOCK_NB) == 0)

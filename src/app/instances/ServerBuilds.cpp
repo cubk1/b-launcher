@@ -9,6 +9,7 @@
 #include "app/system/Transfers.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/json.hpp>
 #include <core/base/progress.hpp>
 #include <core/base/strings.hpp>
 #include <core/installer/server_installer.hpp>
@@ -83,16 +84,20 @@ namespace ServerBuilds {
 
         Options fromJson(const nlohmann::json& doc) {
             Options o;
-            o.java = doc.value("java", o.java);
-            o.javaPath = doc.value("javaPath", o.javaPath);
-            o.memoryMb = doc.value("memory", o.memoryMb);
-            o.jvmArgs = doc.value("jvmArgs", o.jvmArgs);
-            o.port = doc.value("port", o.port);
-            o.onlineMode = doc.value("onlineMode", o.onlineMode);
-            o.maxPlayers = doc.value("maxPlayers", o.maxPlayers);
-            o.motd = doc.value("motd", o.motd);
-            o.world = doc.value("world", o.world);
-            o.picked = doc.value("picked", o.picked);
+            auto intOf = [&](const char* key, int fallback) {
+                auto it = doc.find(key);
+                return it != doc.end() && it->is_number_integer() ? it->get<int>() : fallback;
+            };
+            o.java = blb::json_text(doc, "java", o.java);
+            o.javaPath = blb::json_text(doc, "javaPath", o.javaPath);
+            o.memoryMb = (uint32_t) std::max(0, intOf("memory", (int) o.memoryMb));
+            o.jvmArgs = blb::json_text(doc, "jvmArgs", o.jvmArgs);
+            o.port = intOf("port", o.port);
+            o.onlineMode = blb::json_bool(doc, "onlineMode", o.onlineMode);
+            o.maxPlayers = intOf("maxPlayers", o.maxPlayers);
+            o.motd = blb::json_text(doc, "motd", o.motd);
+            o.world = blb::json_text(doc, "world", o.world);
+            o.picked = blb::json_bool(doc, "picked", o.picked);
             if (auto picks = doc.find("picks"); picks != doc.end() && picks->is_object()) {
                 for (auto it = picks->begin(); it != picks->end(); ++it) {
                     if (it->is_boolean() && blb::fs::safe_relative(it.key())) {
@@ -286,17 +291,33 @@ namespace ServerBuilds {
             if (!job.options.world.empty() && blb::fs::safe_component(job.options.world)) {
                 say("正在复制世界");
                 std::filesystem::path from = job.gameDirectory / "saves" / blb::path_from_utf8(job.options.world);
-                for (std::filesystem::recursive_directory_iterator it(from, ec), end; !ec && it != end;
-                     it.increment(ec)) {
-                    if (!it->is_regular_file(ec) || it->path().filename() == "session.lock") {
+                std::error_code walkEc;
+                for (std::filesystem::recursive_directory_iterator it(from, walkEc), end; !walkEc && it != end;
+                     it.increment(walkEc)) {
+                    if (token.is_cancelled()) {
+                        return {};
+                    }
+                    std::error_code itemEc;
+                    if (!it->is_regular_file(itemEc) || itemEc || it->path().filename() == "session.lock") {
                         continue;
                     }
-                    std::filesystem::path to = job.target / "world" / std::filesystem::relative(it->path(), from, ec);
-                    std::filesystem::create_directories(to.parent_path(), ec);
-                    std::filesystem::copy_file(it->path(), to, std::filesystem::copy_options::overwrite_existing, ec);
+                    std::filesystem::path rel = std::filesystem::relative(it->path(), from, itemEc);
+                    if (itemEc) {
+                        return "无法复制世界 " + job.options.world;
+                    }
+                    std::filesystem::path to = job.target / "world" / rel;
+                    std::filesystem::create_directories(to.parent_path(), itemEc);
+                    if (itemEc) {
+                        return "无法复制世界 " + job.options.world;
+                    }
+                    std::filesystem::copy_file(it->path(), to, std::filesystem::copy_options::overwrite_existing,
+                                               itemEc);
+                    if (itemEc) {
+                        return "无法复制世界 " + job.options.world;
+                    }
                     copied(to);
                 }
-                if (ec) {
+                if (walkEc) {
                     return "无法复制世界 " + job.options.world;
                 }
             }
@@ -557,6 +578,8 @@ namespace ServerBuilds {
                     return [finished] { complete(finished); };
                 },
                 [target, token](const std::string& error) -> AsyncTasks::Continuation {
+                    std::error_code ec;
+                    std::filesystem::remove_all(target, ec);
                     Finished finished{target, error, token.is_cancelled()};
                     return [finished] { complete(finished); };
                 });

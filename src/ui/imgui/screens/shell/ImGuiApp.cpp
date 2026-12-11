@@ -28,11 +28,15 @@
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
+#include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiIme.h"
 #include "ui/imgui/panel/UiFont.h"
 #include "ui/imgui/panel/UiImages.h"
+#include "ui/imgui/panel/UiSound.h"
+#include "ui/imgui/screens/shell/SvgPath.h"
+#include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/panel/Notifications.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiState.h"
@@ -581,6 +585,7 @@ namespace ImGuiApp {
         }
         LogWindow::shutdown();
         icons.release();
+        UiSound::shutdown();
         UiImages::shutdown();
         Homepage::shutdown();
         Background::shutdown();
@@ -589,13 +594,17 @@ namespace ImGuiApp {
         ThemeImport::shutdown();
         ThemeCatalog::shutdown();
         Logo::shutdown();
+        SvgPath::shutdown();
+        Textures::shutdown();
         Services::stop();
         if (window.deviceContext != nullptr && window.glContext != nullptr) {
             wglMakeCurrent(window.deviceContext, window.glContext);
         }
+        ShaderUtil::shutdown();
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
+        UiFont::shutdown();
         window.destroy();
         return 0;
     }

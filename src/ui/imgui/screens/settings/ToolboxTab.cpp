@@ -242,7 +242,8 @@ namespace ToolboxTab {
             if (Page::button("settings#tools#open", openText, openX, rowY + Page::FIELD_Y, openW, false,
                              blocked || liveFolder().empty(), 0xf07c)) {
                 std::filesystem::path folder = blb::path_from_utf8(liveFolder());
-                if (std::filesystem::exists(folder)) {
+                std::error_code ec;
+                if (std::filesystem::is_directory(folder, ec) && !ec) {
                     Platform::open(folder);
                 } else {
                     Notices::add(Notices::Kind::Failed, "文件夹不存在", 3000);

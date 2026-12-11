@@ -35,7 +35,12 @@ namespace PackInstall {
 
         void install(const std::string& name) {
             std::filesystem::path folder = blb::launcher_data_directory() / "customize";
-            std::filesystem::path file = folder / std::filesystem::path(Customization::modpack()).filename();
+            std::filesystem::path packName = blb::path_from_utf8(Customization::modpack()).filename();
+            if (packName.empty()) {
+                Notices::add(Notices::Kind::Failed, "定制包里缺少整合包 " + Customization::modpack(), 5000);
+                return;
+            }
+            std::filesystem::path file = folder / packName;
             if (!Customization::extract(Customization::modpack(), file)) {
                 Notices::add(Notices::Kind::Failed, "定制包里缺少整合包 " + Customization::modpack(), 5000);
                 return;

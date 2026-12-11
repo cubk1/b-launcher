@@ -168,32 +168,32 @@ cache_complete (const std::filesystem::path &directory,
 }
 
 bool
-hex_name (std::wstring_view text, std::size_t length)
+hex_name (std::string_view text, std::size_t length)
 {
   return text.size () == length
-         && std::all_of (text.begin (), text.end (), [] (wchar_t c) {
-              return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f');
+         && std::all_of (text.begin (), text.end (), [] (char c) {
+              return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
             });
 }
 
 bool
-launcher_name (std::wstring_view name, std::wstring_view base)
+launcher_name (std::string_view name, std::string_view base)
 {
   if (name == base)
     return true;
   if (!name.starts_with (base) || name.size () <= base.size ()
-      || name[base.size ()] != L'-')
+      || name[base.size ()] != '-')
     return false;
   auto rest = name.substr (base.size () + 1);
-  if (rest.starts_with (L"gone-"))
+  if (rest.starts_with ("gone-"))
     return hex_name (rest.substr (5), 8);
   if (!hex_name (rest.substr (0, std::min<std::size_t> (12, rest.size ())),
                  12))
     return false;
   auto tail = rest.substr (12);
   return tail.empty ()
-         || (tail.starts_with (L".part-") && hex_name (tail.substr (6), 8))
-         || (tail.starts_with (L"-gone-") && hex_name (tail.substr (6), 8));
+         || (tail.starts_with (".part-") && hex_name (tail.substr (6), 8))
+         || (tail.starts_with ("-gone-") && hex_name (tail.substr (6), 8));
 }
 
 bool
@@ -233,7 +233,7 @@ sweep (const std::filesystem::path &base, const std::filesystem::path &keep)
   auto now = fs::mtime_now ();
   auto stale = static_cast<std::int64_t> (unused_days) * 24 * 3600
                * fs::mtime_ticks_per_second ();
-  auto base_name = base.filename ().wstring ();
+  auto base_name = path_to_utf8 (base.filename ());
   std::vector<std::filesystem::path> found;
   std::error_code error;
   for (std::filesystem::directory_iterator it (base.parent_path (), error),
@@ -242,7 +242,7 @@ sweep (const std::filesystem::path &base, const std::filesystem::path &keep)
     {
       std::error_code kind;
       if (!it->is_directory (kind) || it->path () == keep
-          || !launcher_name (it->path ().filename ().wstring (), base_name))
+          || !launcher_name (path_to_utf8 (it->path ().filename ()), base_name))
         continue;
       found.push_back (it->path ());
     }

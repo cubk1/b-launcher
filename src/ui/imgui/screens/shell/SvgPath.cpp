@@ -37,6 +37,7 @@ namespace SvgPath {
         constexpr int MAX_SIZE = 512;
         constexpr size_t MAX_TEXTURES = 256;
         constexpr size_t MAX_SHAPES = 512;
+        constexpr size_t MAX_ICON_TEXTURES = 128;
         constexpr float TOLERANCE = 0.04f;
 
         struct Raster {
@@ -71,6 +72,12 @@ namespace SvgPath {
             int frame;
         };
         std::vector<RetiredTexture> retiredTextures;
+
+        struct MadeTexture {
+            uint32_t id = 0;
+            uint64_t used = 0;
+        };
+        std::map<std::tuple<std::string, int, uint32_t>, MadeTexture> madeTextures;
 
         bool isSpace(char c) {
             return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
@@ -353,16 +360,29 @@ namespace SvgPath {
     }
 
     uint32_t texture(const std::string& data, int size, uint32_t rgba) {
-        static std::map<std::tuple<std::string, int, uint32_t>, uint32_t> made;
+        collectTextures();
         size = std::clamp(size, 1, MAX_SIZE);
         auto key = std::make_tuple(data, size, rgba);
-        auto found = made.find(key);
-        if (found != made.end()) {
-            return found->second;
+        auto found = madeTextures.find(key);
+        if (found != madeTextures.end()) {
+            found->second.used = ++tick;
+            return found->second.id;
         }
         Shape& shape = lookup(data);
         if (shape.image == nullptr) {
             return 0;
+        }
+        if (madeTextures.size() >= MAX_ICON_TEXTURES) {
+            auto victim = madeTextures.end();
+            for (auto it = madeTextures.begin(); it != madeTextures.end(); ++it) {
+                if (victim == madeTextures.end() || it->second.used < victim->second.used) {
+                    victim = it;
+                }
+            }
+            if (victim != madeTextures.end()) {
+                release(victim->second.id);
+                madeTextures.erase(victim);
+            }
         }
         std::vector<unsigned char> pixels((size_t) size * size * 4, 0);
         rasterize(shape, size, size, size * 4, true, pixels.data());
@@ -373,11 +393,51 @@ namespace SvgPath {
             pixels[i + 2] = (unsigned char) (rgba & 0xFF);
             pixels[i + 3] = (unsigned char) (pixels[i + 3] * alpha / 255);
         }
-        uint32_t texture = UiImages::upload(pixels.data(), size, size);
-        if (texture != 0) {
-            made[key] = texture;
+        uint32_t tex = UiImages::upload(pixels.data(), size, size);
+        if (tex != 0) {
+            madeTextures[key] = MadeTexture{tex, ++tick};
         }
-        return texture;
+        return tex;
+    }
+
+    void shutdown() {
+        bool canDelete = UiGL::DeleteTextures != nullptr;
+        for (auto& [key, shape] : shapes) {
+            if (canDelete) {
+                for (Raster& raster : shape.rasters) {
+                    if (raster.texture != 0) {
+                        GLuint id = raster.texture;
+                        UiGL::DeleteTextures(1, &id);
+                    }
+                }
+            }
+            if (shape.image != nullptr) {
+                nsvgDelete(shape.image);
+                shape.image = nullptr;
+            }
+        }
+        shapes.clear();
+        textureCount = 0;
+        if (canDelete) {
+            for (const auto& [key, item] : madeTextures) {
+                if (item.id != 0) {
+                    GLuint id = item.id;
+                    UiGL::DeleteTextures(1, &id);
+                }
+            }
+            for (const RetiredTexture& item : retiredTextures) {
+                if (item.id != 0) {
+                    GLuint id = item.id;
+                    UiGL::DeleteTextures(1, &id);
+                }
+            }
+        }
+        madeTextures.clear();
+        retiredTextures.clear();
+        if (rasterizer != nullptr) {
+            nsvgDeleteRasterizer(rasterizer);
+            rasterizer = nullptr;
+        }
     }
 
     void draw(const std::string& data, float x, float y, float w, float h, uint32_t rgba, bool uniform) {

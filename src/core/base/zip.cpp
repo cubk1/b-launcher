@@ -318,9 +318,13 @@ zip_writer::add_buffer (std::string_view name, std::string_view data)
       auto chunk = std::min<std::size_t> (data.size () - offset, 1 << 20);
       auto rc = mz_zip_writer_entry_write (m_handle, data.data () + offset,
                                            static_cast<std::int32_t> (chunk));
-      if (rc < 0)
-        return zip_error (sformat ("cannot write '{}'", name), rc);
-      offset += chunk;
+      if (rc <= 0)
+        {
+          (void)mz_zip_writer_entry_close (m_handle);
+          return zip_error (sformat ("cannot write '{}'", name),
+                            rc < 0 ? rc : MZ_WRITE_ERROR);
+        }
+      offset += static_cast<std::size_t> (rc);
     }
   auto rc = mz_zip_writer_entry_close (m_handle);
   if (rc != MZ_OK)
@@ -340,13 +344,29 @@ zip_writer::add_file (std::string_view name,
   std::string buffer (1 << 20, '\0');
   for (;;)
     {
-      BLB_TRY_ASSIGN (auto n, file.read (buffer.data (), buffer.size ()));
+      auto rd = file.read (buffer.data (), buffer.size ());
+      if (!rd)
+        {
+          (void)mz_zip_writer_entry_close (m_handle);
+          return std::move (rd).err ();
+        }
+      auto n = *rd;
       if (n == 0)
         break;
-      auto rc = mz_zip_writer_entry_write (m_handle, buffer.data (),
-                                           static_cast<std::int32_t> (n));
-      if (rc < 0)
-        return zip_error (sformat ("cannot write '{}'", name), rc);
+      std::size_t written = 0;
+      while (written < n)
+        {
+          auto rc = mz_zip_writer_entry_write (
+              m_handle, buffer.data () + written,
+              static_cast<std::int32_t> (n - written));
+          if (rc <= 0)
+            {
+              (void)mz_zip_writer_entry_close (m_handle);
+              return zip_error (sformat ("cannot write '{}'", name),
+                                rc < 0 ? rc : MZ_WRITE_ERROR);
+            }
+          written += static_cast<std::size_t> (rc);
+        }
     }
   auto rc = mz_zip_writer_entry_close (m_handle);
   if (rc != MZ_OK)

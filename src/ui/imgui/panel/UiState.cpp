@@ -3,6 +3,7 @@
 #include "../theme/ThemeStyle.h"
 
 #include <cmath>
+#include <cstdint>
 
 namespace UiState {
 
@@ -10,10 +11,29 @@ namespace UiState {
 
     namespace {
         bool moving = false;
+        uint64_t frameCount = 0;
+        std::unordered_map<std::string, uint64_t> motionTouched;
+        constexpr size_t PRUNE_THRESHOLD = 2048;
+        constexpr uint64_t PRUNE_INTERVAL = 300;
+        constexpr uint64_t STALE_FRAMES = 600;
     }
 
     void beginFrame() {
         moving = false;
+        frameCount++;
+        if (motionMap.size() > PRUNE_THRESHOLD && frameCount % PRUNE_INTERVAL == 0) {
+            for (auto it = motionMap.begin(); it != motionMap.end();) {
+                auto touched = motionTouched.find(it->first);
+                if (touched == motionTouched.end() || frameCount - touched->second > STALE_FRAMES) {
+                    if (touched != motionTouched.end()) {
+                        motionTouched.erase(touched);
+                    }
+                    it = motionMap.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
     }
 
     void keepAnimating() {
@@ -38,6 +58,7 @@ namespace UiState {
         if (still) {
             return target;
         }
+        motionTouched[id] = frameCount;
         if (!ThemeStyle::animations()) {
             motionMap[id] = target;
             return target;
@@ -58,6 +79,7 @@ namespace UiState {
         if (still) {
             return target;
         }
+        motionTouched[id] = frameCount;
         if (!ThemeStyle::animations()) {
             motionMap[id] = target;
             return target;
@@ -71,7 +93,11 @@ namespace UiState {
 
     float getOrDefault(const std::string& id, float fallback) {
         auto it = motionMap.find(id);
-        return it == motionMap.end() ? fallback : it->second;
+        if (it == motionMap.end()) {
+            return fallback;
+        }
+        motionTouched[id] = frameCount;
+        return it->second;
     }
 
     bool contains(const std::string& id) {
@@ -80,9 +106,11 @@ namespace UiState {
 
     void remove(const std::string& id) {
         motionMap.erase(id);
+        motionTouched.erase(id);
     }
 
     void put(const std::string& id, float value) {
         motionMap[id] = value;
+        motionTouched[id] = frameCount;
     }
 }

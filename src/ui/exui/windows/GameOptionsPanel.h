@@ -17,11 +17,17 @@ namespace ForgottenMelody {
         void OnPaint(Gdiplus::Graphics&) override;
 
     private:
-        std::array<exui::Label*, 5> labels{};
-        std::array<exui::Slider*, 4> sliders{};
-        std::array<exui::Label*, 4> values{};
-        exui::ComboBox* scale;
-        exui::Label* status;
+        struct SliderRow {
+            GameOptions::Option option;
+            std::string unit;
+            exui::Label* label = nullptr;
+            exui::Slider* slider = nullptr;
+            exui::Label* value = nullptr;
+        };
+        std::vector<SliderRow> sliderRows;
+        exui::Label* scaleLabel = nullptr;
+        exui::ComboBox* scale = nullptr;
+        exui::Label* status = nullptr;
         std::vector<int> scales;
         std::filesystem::path file;
         std::wstring error;

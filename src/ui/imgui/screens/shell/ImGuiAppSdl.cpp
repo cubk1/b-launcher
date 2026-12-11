@@ -28,11 +28,15 @@
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
+#include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiFont.h"
 #include "ui/imgui/panel/UiImages.h"
 #include "ui/imgui/panel/UiInput.h"
+#include "ui/imgui/panel/UiSound.h"
+#include "ui/imgui/screens/shell/SvgPath.h"
+#include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/panel/Notifications.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiState.h"
@@ -671,6 +675,7 @@ namespace ImGuiApp {
 
         window.makeCurrent();
         LogWindow::shutdown();
+        UiSound::shutdown();
         UiImages::shutdown();
         Homepage::shutdown();
         Background::shutdown();
@@ -679,9 +684,14 @@ namespace ImGuiApp {
         ThemeImport::shutdown();
         ThemeCatalog::shutdown();
         Logo::shutdown();
+        SvgPath::shutdown();
+        Textures::shutdown();
         Services::stop();
+        window.makeCurrent();
+        ShaderUtil::shutdown();
         window.shutdownImGui();
         ImGui::DestroyContext();
+        UiFont::shutdown();
         window.destroy();
         SDL_Quit();
         return 0;

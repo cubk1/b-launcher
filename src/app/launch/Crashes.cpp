@@ -115,6 +115,9 @@ namespace Crashes {
                 return {};
             }
             std::streamoff size = in.tellg();
+            if (size <= 0) {
+                return {};
+            }
             std::streamoff from = size > (std::streamoff) limit ? size - (std::streamoff) limit : 0;
             in.seekg(from);
             std::string out((size_t) (size - from), '\0');

@@ -253,7 +253,7 @@ namespace ServerList {
             if (!bytes || bytes->empty()) {
                 return nullptr;
             }
-            return Pixels::decode(bytes->data(), bytes->size());
+            return Pixels::decodePng(bytes->data(), bytes->size(), 256);
         }
 
         std::vector<std::filesystem::path> files() {

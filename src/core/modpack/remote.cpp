@@ -285,6 +285,79 @@ curseforge_fingerprint (std::string_view data)
   return h;
 }
 
+result<std::uint32_t>
+curseforge_fingerprint_file (const std::filesystem::path &path)
+{
+  auto is_ws = [] (char c) {
+    return c == 9 || c == 10 || c == 13 || c == 32;
+  };
+  std::uint64_t length = 0;
+  std::string buf (65536, '\0');
+  {
+    BLB_TRY_ASSIGN (auto file,
+                    fs::native_file::open (path, fs::native_file::mode::read));
+    for (;;)
+      {
+        BLB_TRY_ASSIGN (auto n, file.read (buf.data (), buf.size ()));
+        if (n == 0)
+          break;
+        for (std::size_t i = 0; i < n; ++i)
+          if (!is_ws (buf[i]))
+            ++length;
+      }
+  }
+  constexpr std::uint32_t m = 0x5bd1e995;
+  std::uint32_t h = 1 ^ static_cast<std::uint32_t> (length);
+  std::uint8_t tail[4] {};
+  std::size_t tail_len = 0;
+  BLB_TRY_ASSIGN (auto file,
+                  fs::native_file::open (path, fs::native_file::mode::read));
+  for (;;)
+    {
+      BLB_TRY_ASSIGN (auto n, file.read (buf.data (), buf.size ()));
+      if (n == 0)
+        break;
+      for (std::size_t i = 0; i < n; ++i)
+        {
+          if (is_ws (buf[i]))
+            continue;
+          tail[tail_len++] = static_cast<std::uint8_t> (buf[i]);
+          if (tail_len == 4)
+            {
+              std::uint32_t k
+                  = tail[0] | (static_cast<std::uint32_t> (tail[1]) << 8)
+                    | (static_cast<std::uint32_t> (tail[2]) << 16)
+                    | (static_cast<std::uint32_t> (tail[3]) << 24);
+              k *= m;
+              k ^= k >> 24;
+              k *= m;
+              h *= m;
+              h ^= k;
+              tail_len = 0;
+            }
+        }
+    }
+  switch (tail_len)
+    {
+    case 3:
+      h ^= static_cast<std::uint32_t> (tail[2]) << 16;
+      [[fallthrough]];
+    case 2:
+      h ^= static_cast<std::uint32_t> (tail[1]) << 8;
+      [[fallthrough]];
+    case 1:
+      h ^= tail[0];
+      h *= m;
+      break;
+    default:
+      break;
+    }
+  h ^= h >> 13;
+  h *= m;
+  h ^= h >> 15;
+  return h;
+}
+
 result<void>
 resolve_curseforge (std::vector<pack_file> &files,
                     const curseforge_settings &settings,
@@ -343,6 +416,8 @@ resolve_curseforge (std::vector<pack_file> &files,
         default:
           break;
         }
+      if (!fs::safe_component (remote.file_name))
+        return make_error (errc::parse, "invalid curseforge file name");
       f.path = folder + "/" + remote.file_name;
       f.urls = curseforge_urls (remote.url);
       f.sha1 = remote.sha1;
@@ -367,15 +442,21 @@ lookup_modrinth (std::span<const std::string> sha1s,
                                                { { "hashes", hashes },
                                                  { "algorithm", "sha1" } },
                                                token));
+      if (!doc.is_object ())
+        continue;
       for (auto it = doc.begin (); it != doc.end (); ++it)
         {
+          if (!it->is_object ())
+            continue;
           auto files = it->find ("files");
           if (files == it->end () || !files->is_array ())
             continue;
           for (const auto &f : *files)
             {
+              if (!f.is_object ())
+                continue;
               auto hashes_node = f.find ("hashes");
-              if (hashes_node == f.end ()
+              if (hashes_node == f.end () || !hashes_node->is_object ()
                   || to_lower (json_text (*hashes_node, "sha1")) != it.key ())
                 continue;
               remote_file file;

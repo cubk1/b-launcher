@@ -511,15 +511,23 @@ namespace Customization {
                     return false;
                 }
                 WORD id = (WORD) (200 + i);
-                UpdateResourceW(update, MAKEINTRESOURCEW(3), MAKEINTRESOURCEW(id), group.language,
-                                (LPVOID) (ico.data() + entry.offset), entry.size);
+                if (!UpdateResourceW(update, MAKEINTRESOURCEW(3), MAKEINTRESOURCEW(id), group.language,
+                                     (LPVOID) (ico.data() + entry.offset), entry.size)) {
+                    EndUpdateResourceW(update, TRUE);
+                    error = "无法修改程序图标";
+                    return false;
+                }
                 GroupEntry out = {entry.width,  entry.height, entry.colors, entry.reserved,
                                   entry.planes, entry.bits,   entry.size,   id};
                 std::memcpy(directory.data() + 6 + i * sizeof(GroupEntry), &out, sizeof(out));
             }
             LPCWSTR name = group.text.empty() ? MAKEINTRESOURCEW(group.id) : group.text.c_str();
-            UpdateResourceW(update, MAKEINTRESOURCEW(14), name, group.language, directory.data(),
-                            (DWORD) directory.size());
+            if (!UpdateResourceW(update, MAKEINTRESOURCEW(14), name, group.language, directory.data(),
+                                 (DWORD) directory.size())) {
+                EndUpdateResourceW(update, TRUE);
+                error = "无法修改程序图标";
+                return false;
+            }
             if (!EndUpdateResourceW(update, FALSE)) {
                 error = "无法修改程序图标";
                 return false;
@@ -576,13 +584,13 @@ namespace Customization {
                 return {};
             }
             std::filesystem::create_directories(folder, ec);
-            std::filesystem::path file = folder / target;
+            std::filesystem::path file = folder / blb::path_from_utf8(target);
             std::ofstream out(file, std::ios::binary | std::ios::trunc);
             out.write(data->data(), (std::streamsize) data->size());
             return out ? blb::path_to_utf8(file) : std::string();
         };
         if (!state.logo.empty()) {
-            std::string ext = std::filesystem::path(state.logo).extension().string();
+            std::string ext = blb::path_to_utf8(blb::path_from_utf8(state.logo).extension());
             std::string file = extract(state.logo, "logo" + ext);
             if (!file.empty()) {
                 put("logoPath", file, false);
@@ -836,8 +844,25 @@ namespace Customization {
     }
 
     bool locked(const std::string& key) {
+        if (!state.active) {
+            return false;
+        }
         auto found = state.settings.find(key);
         return found != state.settings.end() && found->second.locked;
+    }
+
+    void enforceLocked(nlohmann::json& doc) {
+        if (!state.active || !doc.is_object()) {
+            return;
+        }
+        for (const auto& [key, setting] : state.settings) {
+            if (setting.locked) {
+                doc[key] = setting.value;
+            }
+        }
+        if (state.themeLocked && !state.theme.empty()) {
+            doc["theme"] = state.theme;
+        }
     }
 
     bool updatesDisabled() {

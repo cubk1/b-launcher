@@ -67,15 +67,15 @@ namespace Platform {
         if (!std::filesystem::exists(path, error)) {
             return false;
         }
-        return spawnDetached({"/usr/bin/open", path.string()});
+        return spawnDetached({"/usr/bin/open", "--", path.string()});
     }
 
     bool openUrl(const std::string& url) {
-        return webUrl(url) && spawnDetached({"/usr/bin/open", url});
+        return webUrl(url) && spawnDetached({"/usr/bin/open", "--", url});
     }
 
     void reveal(const std::filesystem::path& path) {
-        spawnDetached({"/usr/bin/open", "-R", path.string()});
+        spawnDetached({"/usr/bin/open", "-R", "--", path.string()});
     }
 
     std::string createShortcut(const Shortcut&) {
@@ -94,13 +94,15 @@ namespace Platform {
         vm_statistics64_data_t stats = {};
         mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
         vm_size_t page = 0;
-        if (host_page_size(mach_host_self(), &page) == KERN_SUCCESS &&
-            host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t) &stats, &count) == KERN_SUCCESS) {
+        mach_port_t host = mach_host_self();
+        if (host_page_size(host, &page) == KERN_SUCCESS &&
+            host_statistics64(host, HOST_VM_INFO64, (host_info64_t) &stats, &count) == KERN_SUCCESS) {
             uint64_t pages = (uint64_t) stats.free_count + stats.inactive_count + stats.purgeable_count;
             out.availableMb = (uint32_t) (pages * page / (1024ull * 1024ull));
         } else {
             out.availableMb = out.totalMb / 2;
         }
+        mach_port_deallocate(mach_task_self(), host);
         return out;
     }
 }

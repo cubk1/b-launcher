@@ -38,6 +38,7 @@ namespace ZeroTier {
         constexpr int FIRST_DATA_LIMIT = 20000;
         constexpr int LOCAL_CONNECT_LIMIT = 3000;
         constexpr int STALL_LIMIT = 100;
+        constexpr size_t MAX_LINKS = 64;
 
         struct Link {
             int remote = -1;
@@ -101,11 +102,23 @@ namespace ZeroTier {
             return port >= 1024 && port <= 65535 ? port : 0;
         }
 
+        void setCloseOnExec(SOCKET socket) {
+#if !defined(_WIN32)
+            int flags = fcntl(socket, F_GETFD, 0);
+            if (flags >= 0) {
+                fcntl(socket, F_SETFD, flags | FD_CLOEXEC);
+            }
+#else
+            (void) socket;
+#endif
+        }
+
         bool portFree(int port) {
             SOCKET probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
             if (probe == INVALID_SOCKET) {
                 return false;
             }
+            setCloseOnExec(probe);
             sockaddr_in address{};
             address.sin_family = AF_INET;
             address.sin_port = htons((u_short) port);
@@ -311,8 +324,27 @@ namespace ZeroTier {
 
         template <typename Run>
         void spawn(std::unique_ptr<Link> link, Run run) {
+            reap(false);
+            {
+                std::lock_guard<std::mutex> guard(linksLock);
+                if (halting.load() || linked.size() >= MAX_LINKS) {
+                    finish(*link);
+                    return;
+                }
+            }
             Link* raw = link.get();
-            raw->thread = std::thread([raw, run] { run(*raw); });
+            try {
+                raw->thread = std::thread([raw, run] {
+                    try {
+                        run(*raw);
+                    } catch (...) {
+                        finish(*raw);
+                    }
+                });
+            } catch (...) {
+                finish(*link);
+                return;
+            }
             std::lock_guard<std::mutex> guard(linksLock);
             linked.push_back(std::move(link));
         }
@@ -322,6 +354,7 @@ namespace ZeroTier {
             if (socket == INVALID_SOCKET) {
                 return socket;
             }
+            setCloseOnExec(socket);
             setNonBlocking(socket);
             sockaddr_in target{};
             target.sin_family = AF_INET;
@@ -436,7 +469,7 @@ namespace ZeroTier {
                 std::optional<std::string> saved = Platform::loadValue(IDENTITY);
                 char key[ZTS_ID_STR_BUF_LEN] = {};
                 bool restored = false;
-                if (saved && !saved->empty() && saved->size() < sizeof(key)) {
+                if (saved && !saved->empty() && saved->size() <= sizeof(key)) {
                     std::memcpy(key, saved->data(), saved->size());
                     restored = zts_id_pair_is_valid(key, sizeof(key)) == 1 &&
                             zts_init_from_memory(key, sizeof(key)) == ZTS_ERR_OK;
@@ -604,6 +637,10 @@ namespace ZeroTier {
 #if defined(_WIN32)
         BOOL exclusive = TRUE;
         setsockopt(listener, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*) &exclusive, sizeof(exclusive));
+#else
+        setCloseOnExec(listener);
+        int reuse = 1;
+        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
         sockaddr_in local{};
         local.sin_family = AF_INET;
@@ -635,6 +672,7 @@ namespace ZeroTier {
                 if (client == INVALID_SOCKET) {
                     continue;
                 }
+                setCloseOnExec(client);
                 setNonBlocking(client);
                 setNoDelay(client);
                 auto link = std::make_unique<Link>();
@@ -660,6 +698,10 @@ namespace ZeroTier {
 
     void stop() {
         halt();
+        {
+            std::lock_guard<std::mutex> guard(moonsLock);
+            orbitedMoons.clear();
+        }
         std::lock_guard<std::mutex> guard(startLock);
         if (started) {
             zts_node_stop();

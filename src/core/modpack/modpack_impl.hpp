@@ -63,6 +63,8 @@ result<pack_candidate> describe_origin (install::game_installer &installer,
 
 bool glob_match (std::string_view pattern, std::string_view path);
 std::uint32_t curseforge_fingerprint (std::string_view data);
+result<std::uint32_t>
+curseforge_fingerprint_file (const std::filesystem::path &path);
 result<void> resolve_curseforge (std::vector<pack_file> &files,
                                  const curseforge_settings &settings,
                                  const net::mirror_provider &mirror,

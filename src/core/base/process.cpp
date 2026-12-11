@@ -279,17 +279,46 @@ struct process::impl
     line_splitter err;
     std::uint8_t buffer[16384];
     int streams = capture ? REPROC_EVENT_OUT | REPROC_EVENT_ERR : 0;
+    bool child_exited = false;
+    std::chrono::steady_clock::time_point grace_deadline {};
     while (streams)
       {
-        reproc_event_source source { handle, streams, 0 };
-        if (reproc_poll (&source, 1, REPROC_INFINITE) <= 0)
+        int interests = streams | (child_exited ? 0 : REPROC_EVENT_EXIT);
+        int timeout_ms = REPROC_INFINITE;
+        if (child_exited)
+          {
+            auto now = std::chrono::steady_clock::now ();
+            if (now >= grace_deadline)
+              break;
+            timeout_ms = static_cast<int> (
+                std::chrono::duration_cast<std::chrono::milliseconds> (
+                    grace_deadline - now)
+                    .count ());
+            if (timeout_ms <= 0)
+              break;
+          }
+        reproc_event_source source { handle, interests, 0 };
+        int polled = reproc_poll (&source, 1, timeout_ms);
+        if (polled < 0)
           break;
+        if (polled == 0)
+          {
+            if (child_exited)
+              break;
+            continue;
+          }
         if ((source.events & REPROC_EVENT_OUT)
             && !consume (REPROC_STREAM_OUT, out, buffer, sizeof (buffer)))
           streams &= ~REPROC_EVENT_OUT;
         if ((source.events & REPROC_EVENT_ERR)
             && !consume (REPROC_STREAM_ERR, err, buffer, sizeof (buffer)))
           streams &= ~REPROC_EVENT_ERR;
+        if (!child_exited && (source.events & REPROC_EVENT_EXIT))
+          {
+            child_exited = true;
+            grace_deadline
+                = std::chrono::steady_clock::now () + std::chrono::seconds (2);
+          }
       }
     finish (out, output_stream::out);
     finish (err, output_stream::err);

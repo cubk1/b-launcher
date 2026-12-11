@@ -11,6 +11,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <fstream>
 #include <sys/utsname.h>
 #include <unistd.h>
 #if defined(__APPLE__)
@@ -162,6 +163,29 @@ available_memory ()
   memory.dwLength = sizeof (memory);
   if (GlobalMemoryStatusEx (&memory))
     return memory.ullAvailPhys;
+  return 0;
+#elif defined(__linux__)
+  {
+    std::ifstream in ("/proc/meminfo");
+    std::string line;
+    while (std::getline (in, line))
+      {
+        if (line.starts_with ("MemAvailable:"))
+          {
+            auto value = trim (std::string_view (line).substr (13));
+            auto space = value.find_first_of (" \t");
+            if (auto kb = parse_int (value.substr (0, space));
+                kb && *kb > 0)
+              return static_cast<std::uint64_t> (*kb) * 1024ull;
+            break;
+          }
+      }
+  }
+  auto pages = sysconf (_SC_AVPHYS_PAGES);
+  auto page_size = sysconf (_SC_PAGESIZE);
+  if (pages > 0 && page_size > 0)
+    return static_cast<std::uint64_t> (pages)
+           * static_cast<std::uint64_t> (page_size);
   return 0;
 #elif defined(_SC_AVPHYS_PAGES)
   auto pages = sysconf (_SC_AVPHYS_PAGES);

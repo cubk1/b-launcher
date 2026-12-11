@@ -38,7 +38,11 @@ mojang_platform (os_type os, cpu_arch arch)
     case os_type::osx:
       return arch == cpu_arch::arm64 ? "mac-os-arm64" : "mac-os";
     case os_type::linux:
-      return arch == cpu_arch::x86 ? "linux-i386" : "linux";
+      if (arch == cpu_arch::x86)
+        return "linux-i386";
+      if (arch == cpu_arch::arm64)
+        return "linux-arm64";
+      return "linux";
     case os_type::unknown:
       break;
     }

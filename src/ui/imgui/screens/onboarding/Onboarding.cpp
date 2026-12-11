@@ -601,6 +601,7 @@ namespace Onboarding {
                 outro = false;
                 leaving = true;
                 leaveAt = now;
+                UiState::keepAnimating();
                 return;
             }
             splash(w, h, elapsed);

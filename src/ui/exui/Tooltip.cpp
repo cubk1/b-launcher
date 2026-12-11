@@ -29,15 +29,17 @@ namespace exui {
             if (!theme) theme = OpenThemeDataForDpi(nullptr, L"TOOLTIP", dpi);
             HDC screen = GetDC(nullptr);
             const auto old = SelectObject(screen, font ? font : GetStockObject(DEFAULT_GUI_FONT));
-            RECT extent{0, 0, 1024, 0};
+            const LONG maxTextW = std::max<LONG>(1, MulDiv(1024, int(dpi), 96));
+            RECT extent{0, 0, maxTextW, 0};
             constexpr DWORD flags = DT_WORDBREAK | DT_NOPREFIX;
             if (!theme ||
                 FAILED(GetThemeTextExtent(theme, screen, TTP_STANDARD, TTSS_NORMAL, text.c_str(), -1, flags, &extent,
                                           &extent))) {
-                extent = {0, 0, 1024, 0};
+                extent = {0, 0, maxTextW, 0};
                 DrawTextW(screen, text.c_str(), -1, &extent, flags | DT_CALCRECT);
             }
-            MARGINS margin{3, 3, 3, 3};
+            const int pad = std::max(1, MulDiv(3, int(dpi), 96));
+            MARGINS margin{pad, pad, pad, pad};
             if (theme) GetThemeMargins(theme, screen, TTP_STANDARD, TTSS_NORMAL, TMT_CONTENTMARGINS, nullptr, &margin);
             const int width = std::max(1L, extent.right - extent.left) + margin.cxLeftWidth + margin.cxRightWidth;
             const int height = std::max(1L, extent.bottom - extent.top) + margin.cyTopHeight + margin.cyBottomHeight;
@@ -94,7 +96,8 @@ namespace exui {
         void Show(HWND owner) {
             // The owner's scale, which may be set explicitly rather than follow the monitor.
             const auto* window = Window::FromHandle(owner);
-            Paint(UINT(std::lround(96 * (window ? window->GetScale() : 1.f))));
+            const UINT dpi = UINT(std::lround(96 * (window ? window->GetScale() : 1.f)));
+            Paint(dpi);
             if (!surface.GetBitmap()) return;
             WNDCLASSEXW cls{sizeof(cls)};
             cls.lpfnWndProc = Procedure;
@@ -104,7 +107,8 @@ namespace exui {
             if (!RegisterClassExW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
             POINT p{};
             GetCursorPos(&p);
-            p.y += GetSystemMetrics(SM_CYCURSOR) / 2;
+            const int cursorH = GetSystemMetricsForDpi(SM_CYCURSOR, dpi);
+            p.y += (cursorH > 0 ? cursorH : MulDiv(32, int(dpi), 96)) / 2;
             MONITORINFO monitor{sizeof(monitor)};
             if (GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &monitor)) {
                 p.x = std::max(monitor.rcWork.left, std::min(p.x, monitor.rcWork.right - surface.Width()));

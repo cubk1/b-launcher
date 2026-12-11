@@ -153,15 +153,15 @@ namespace ThemeImport {
                     result.error = "压缩包里有不安全的路径";
                     return result;
                 }
+                if (entry.size > MAX_TOTAL || total > MAX_TOTAL - entry.size) {
+                    result.error = "解压后超过 64 MB";
+                    return result;
+                }
                 total += entry.size;
                 files.push_back(entry);
             }
             if (files.size() > MAX_FILES) {
                 result.error = "压缩包里的文件超过 512 个";
-                return result;
-            }
-            if (total > MAX_TOTAL) {
-                result.error = "解压后超过 64 MB";
                 return result;
             }
             std::vector<std::string> prefixes = roots(files);
@@ -244,13 +244,27 @@ namespace ThemeImport {
         void install(const Staged& theme, bool replace, bool deferReload = false) {
             std::error_code ec;
             std::filesystem::path target = ThemeStore::folder() / theme.id;
-            if (replace) {
-                std::filesystem::remove_all(target, ec);
+            std::filesystem::path backup;
+            bool hadTarget = replace && std::filesystem::exists(target, ec);
+            if (hadTarget) {
+                backup = ThemeStore::folder() / (".backup-" + blb::random_bytes_hex(6));
+                std::filesystem::rename(target, backup, ec);
+                if (ec) {
+                    Notices::add(Notices::Kind::Failed, "无法导入主题 " + theme.name, 4000);
+                    return;
+                }
             }
             std::filesystem::rename(staging / theme.id, target, ec);
             if (ec) {
+                if (hadTarget) {
+                    std::error_code restoreEc;
+                    std::filesystem::rename(backup, target, restoreEc);
+                }
                 Notices::add(Notices::Kind::Failed, "无法导入主题 " + theme.name, 4000);
                 return;
+            }
+            if (hadTarget) {
+                std::filesystem::remove_all(backup, ec);
             }
             refreshed(replace && ThemeRuntime::current() == theme.id, deferReload);
             Notices::add(Notices::Kind::Done, "已导入主题 " + theme.name, 3000);

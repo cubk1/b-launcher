@@ -119,7 +119,7 @@ namespace ModNames {
                     list[english] = json::array({name.zh, name.id, name.checked});
                 }
             }
-            return json{{"names", list}}.dump();
+            return json{{"names", list}}.dump(-1, ' ', false, json::error_handler_t::replace);
         }
 
         void write(const std::filesystem::path& file, const std::string& text) {
@@ -217,7 +217,7 @@ namespace ModNames {
             tasks.run(
                     [batch, forget](blb::cancellation_token token) -> Continuation {
                         json body = {{"names", batch}};
-                        auto doc = call("/v1/names", body.dump(), token);
+                        auto doc = call("/v1/names", body.dump(-1, ' ', false, json::error_handler_t::replace), token);
                         auto items = doc ? doc->find("items") : json::iterator();
                         if (!doc || items == doc->end() || !items->is_array() || items->size() != batch.size()) {
                             return forget;

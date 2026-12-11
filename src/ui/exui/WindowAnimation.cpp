@@ -53,7 +53,7 @@ namespace exui {
         m_root->ForEachDescendant(step);
         if (m_animator.IsActive()) {
             const bool closing = IsClosing();
-            switch (m_animator.Advance(now, PhysicalWidth(), PhysicalHeight())) {
+            switch (m_animator.Advance(now, PhysicalWidth(), PhysicalHeight(), m_scale)) {
                 case WindowAnimator::Step::Finished:
                     if (closing) {
                         CloseWindow(false);
@@ -153,7 +153,7 @@ namespace exui {
         if (!(closing && WindowAnimator::IsReveal(m_animator.ClosingKind()))) ApplyAero(false);
         HideTooltip();
         HideAnimationChildren();
-        const int delay = m_animator.CurrentFrame(PhysicalWidth(), PhysicalHeight()).delayMs;
+        const int delay = m_animator.CurrentFrame(PhysicalWidth(), PhysicalHeight(), m_scale).delayMs;
         Present();
         m_animator.SetNextFrameTime(AnimationTime() + delay);
         StartAnimationTimer();

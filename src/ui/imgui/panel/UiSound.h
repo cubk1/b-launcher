@@ -15,5 +15,6 @@ namespace UiSound {
     void request(Kind kind);
     void requestDefault();
     void flush();
+    void shutdown();
     Kind forLabel(const std::string& label);
 }

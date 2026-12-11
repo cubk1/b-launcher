@@ -206,16 +206,19 @@ list_cleanroom (std::string_view mc, cancellation_token token)
   std::vector<loader_version> out;
   for (const auto &release : doc)
     {
+      if (!release.is_object ())
+        continue;
       loader_version v;
       v.type = loader_type::cleanroom;
       v.minecraft = "1.12.2";
       v.version = json_text (release, "tag_name");
       v.release_time = json_text (release, "published_at");
-      v.stable = !(release.value ("prerelease", false));
+      v.stable = !json_bool (release, "prerelease", false);
       if (auto assets = release.find ("assets");
           assets != release.end () && assets->is_array ())
         for (const auto &asset : *assets)
-          if (json_text (asset, "name").ends_with ("installer.jar"))
+          if (asset.is_object ()
+              && json_text (asset, "name").ends_with ("installer.jar"))
             v.url = json_text (asset, "browser_download_url");
       if (!v.version.empty () && !v.url.empty ())
         out.push_back (std::move (v));
@@ -233,19 +236,19 @@ list_liteloader (std::string_view mc, const net::mirror_provider &mirror,
                                      "versions.json"),
                      token));
   auto doc = detail::json::parse (body, nullptr, false);
-  if (doc.is_discarded ())
+  if (doc.is_discarded () || !doc.is_object ())
     return make_error (errc::parse, "invalid liteloader list");
   std::vector<loader_version> out;
   auto versions = doc.find ("versions");
-  if (versions == doc.end ())
+  if (versions == doc.end () || !versions->is_object ())
     return out;
   auto entry = versions->find (std::string (mc));
-  if (entry == versions->end ())
+  if (entry == versions->end () || !entry->is_object ())
     return out;
   for (const char *channel : { "artefacts", "snapshots" })
     {
       auto group = entry->find (channel);
-      if (group == entry->end ())
+      if (group == entry->end () || !group->is_object ())
         continue;
       auto artefacts = group->find ("com.mumfrey:liteloader");
       if (artefacts == group->end () || !artefacts->is_object ())
@@ -320,6 +323,8 @@ list_mod (loader_type type, std::string_view mc,
   std::vector<loader_version> out;
   for (const auto &entry : doc)
     {
+      if (!entry.is_object ())
+        continue;
       loader_version v;
       v.type = type;
       v.minecraft = std::string (mc);
@@ -329,7 +334,8 @@ list_mod (loader_type type, std::string_view mc,
       if (auto files = entry.find ("files");
           files != entry.end () && files->is_array ())
         for (const auto &file : *files)
-          if (v.url.empty () || file.value ("primary", false))
+          if (file.is_object ()
+              && (v.url.empty () || json_bool (file, "primary", false)))
             {
               v.url = json_text (file, "url");
               v.extra = file.dump ();

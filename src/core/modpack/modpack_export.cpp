@@ -304,6 +304,8 @@ export_modpack (const install::game_installer &installer,
   hashing.add_total (0, candidates.size ());
   parallel_for (
       thread_pool::shared (), candidates.size (), [&] (std::size_t k) {
+        if (token.is_cancelled ())
+          return;
         auto file = game_directory / path_from_utf8 (files[candidates[k]]);
         if (auto d = digest_file (file))
           {
@@ -312,13 +314,14 @@ export_modpack (const install::game_installer &installer,
                 = to_hex (std::span<const std::uint8_t> (d->sha512));
             digests[k].size = d->size;
           }
-        if (!options.modrinth_only)
-          if (auto data = fs::read_file (file))
-            digests[k].fingerprint = detail::curseforge_fingerprint (*data);
+        if (!options.modrinth_only && !token.is_cancelled ())
+          if (auto fp = detail::curseforge_fingerprint_file (file))
+            digests[k].fingerprint = *fp;
         hashing.item_done ();
         hashing.report ();
       });
   hashing.finish ();
+  BLB_TRY (token.check ());
 
   std::vector<std::string> sha1s;
   for (const auto &d : digests)
@@ -330,6 +333,8 @@ export_modpack (const install::game_installer &installer,
       auto found = detail::lookup_modrinth (sha1s, installer.mirror (), token);
       if (found)
         modrinth = std::move (*found);
+      else if (found.err ().code == errc::cancelled)
+        return std::move (found).err ();
       else
         report.warnings.push_back ("modrinth lookup failed: "
                                    + found.err ().message);
@@ -347,6 +352,8 @@ export_modpack (const install::game_installer &installer,
                                                   installer.mirror (), token);
           if (found)
             curseforge = std::move (*found);
+          else if (found.err ().code == errc::cancelled)
+            return std::move (found).err ();
           else
             report.warnings.push_back ("curseforge lookup failed: "
                                        + found.err ().message);

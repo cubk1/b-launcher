@@ -56,7 +56,7 @@ namespace {
             watch->handle = CreateFileW(folder.c_str(), FILE_LIST_DIRECTORY,
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
-            watch->overlapped.hEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            watch->overlapped.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
             if (watch->handle == INVALID_HANDLE_VALUE || watch->overlapped.hEvent == nullptr ||
                 CreateIoCompletionPort(watch->handle, port, reinterpret_cast<ULONG_PTR>(watch.get()), 0) == nullptr) {
                 restartRequired = true;

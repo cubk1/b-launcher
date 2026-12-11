@@ -290,10 +290,28 @@ namespace NewInstanceScreen {
             return key.find('.') == std::string::npos ? key + ".x" : key;
         }
 
+        uint64_t versionsDigest(const Catalog::Versions& all) {
+            uint64_t h = 14695981039346656037ull;
+            auto mix = [&](std::string_view text) {
+                for (unsigned char c : text) {
+                    h ^= c;
+                    h *= 1099511628211ull;
+                }
+                h ^= 0xFFu;
+                h *= 1099511628211ull;
+            };
+            for (const blb::meta::manifest_version& version : all.list) {
+                mix(version.id);
+                mix(version.type);
+                mix(version.release_time);
+            }
+            return h;
+        }
+
         const std::vector<std::string>& coverKeys(const Catalog::Versions& all) {
             static std::vector<std::string> cached;
             static std::string signature;
-            std::string now = std::to_string((uintptr_t) all.list.data()) + "#" + std::to_string(all.list.size());
+            std::string now = std::to_string(all.list.size()) + "#" + std::to_string(versionsDigest(all));
             if (now == signature) {
                 return cached;
             }
@@ -312,8 +330,8 @@ namespace NewInstanceScreen {
         const std::vector<Major>& majors(const Catalog::Versions& all, const std::string& query) {
             static std::vector<Major> cached;
             static std::string signature;
-            std::string now =
-                    std::to_string((uintptr_t) all.list.data()) + "#" + std::to_string(all.list.size()) + "#" + query;
+            std::string now = std::to_string((uintptr_t) all.list.data()) + "#" + std::to_string(all.list.size()) +
+                    "#" + std::to_string(versionsDigest(all)) + "#" + query;
             for (const std::string& kind : kinds) {
                 now += "#" + kind;
             }

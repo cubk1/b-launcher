@@ -16,21 +16,28 @@
 namespace ForgottenMelody {
     GameOptionsPanel::GameOptionsPanel() {
         m_paints = true;
-        for (size_t i = 0; i < GameOptions::OPTIONS.size(); ++i) {
-            const auto& spec = GameOptions::OPTIONS[i];
-            labels[i] = &Add<exui::Label>(0, 0, 0, 0, Platform::widen(spec.label));
-            if (spec.id == GameOptions::Option::GuiScale) continue;
-            auto* slider = &Add<exui::Slider>(); sliders[i] = slider;
-            slider->SetId((uint32_t) i + 1);
+        uint32_t nextSliderId = 1;
+        for (const auto& spec : GameOptions::OPTIONS) {
+            auto* label = &Add<exui::Label>(0, 0, 0, 0, Platform::widen(spec.label));
+            if (spec.id == GameOptions::Option::GuiScale) {
+                scaleLabel = label;
+                continue;
+            }
+            auto* slider = &Add<exui::Slider>();
+            slider->SetId(nextSliderId++);
             slider->SetRange(spec.low, spec.high);
-            values[i] = &Add<exui::Label>();
-            values[i]->SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
-            slider->OnChanged = [this, i](int value) {
-                values[i]->SetCaption(std::to_wstring(value) + Platform::widen(GameOptions::OPTIONS[i].unit));
+            auto* valueLabel = &Add<exui::Label>();
+            valueLabel->SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
+            size_t rowIndex = sliderRows.size();
+            sliderRows.push_back(SliderRow{spec.id, spec.unit, label, slider, valueLabel});
+            slider->OnChanged = [this, rowIndex](int value) {
+                const SliderRow& row = sliderRows[rowIndex];
+                row.value->SetCaption(std::to_wstring(value) + Platform::widen(row.unit));
             };
             slider->OnCommit = [this, id = spec.id](int value) { Save(id, value); };
         }
-        scale = &Add<exui::ComboBox>(); scale->SetId(5);
+        scale = &Add<exui::ComboBox>();
+        scale->SetId(nextSliderId);
         scale->OnSelectionChanged = [this](int index) {
             if (index >= 0 && index < (int) scales.size()) Save(GameOptions::Option::GuiScale, scales[index]);
         };
@@ -42,7 +49,7 @@ namespace ForgottenMelody {
 
     void GameOptionsPanel::SetFile(std::filesystem::path value) {
         if (file == value) return;
-        for (auto* slider : sliders) slider->CancelInteraction();
+        for (const SliderRow& row : sliderRows) row.slider->CancelInteraction();
         file = std::move(value);
         error.clear();
         Refresh();
@@ -58,13 +65,13 @@ namespace ForgottenMelody {
         bool visible = IsEffectivelyVisible();
         bool running = !file.empty() && GameOptions::inUse(file);
         bool enabled = visible && !file.empty() && !running;
-        for (size_t i = 0; i < sliders.size(); ++i) {
-            auto& slider = *sliders[i];
+        for (const SliderRow& row : sliderRows) {
+            auto& slider = *row.slider;
             if (!enabled) slider.CancelInteraction();
             if (slider.IsEnabled() != enabled) slider.SetEnabled(enabled);
-            if (!slider.IsDragging()) slider.SetPosition(GameOptions::value(file, GameOptions::OPTIONS[i].id));
-            std::wstring text = std::to_wstring(slider.GetPosition()) + Platform::widen(GameOptions::OPTIONS[i].unit);
-            if (values[i]->GetCaption() != text) values[i]->SetCaption(text);
+            if (!slider.IsDragging()) slider.SetPosition(GameOptions::value(file, row.option));
+            std::wstring text = std::to_wstring(slider.GetPosition()) + Platform::widen(row.unit);
+            if (row.value->GetCaption() != text) row.value->SetCaption(text);
         }
         int current = GameOptions::value(file, GameOptions::Option::GuiScale);
         scales = {0, 1, 2, 3, 4, 5, 6};
@@ -86,9 +93,10 @@ namespace ForgottenMelody {
     void GameOptionsPanel::Arrange() {
         using exui::Layout;
         std::vector<Layout> rows;
-        for (size_t i = 0; i < sliders.size(); ++i)
-            rows.push_back(Layout::Row({{*labels[i], 95}, {*sliders[i], 0, 26}, {*values[i], 75}}, 8, 30));
-        rows.push_back(Layout::Row({{*labels.back(), 95}, {*scale, 200}, Layout::Row({})}, 8, 30));
+        for (const SliderRow& row : sliderRows)
+            rows.push_back(Layout::Row({{*row.label, 95}, {*row.slider, 0, 26}, {*row.value, 75}}, 8, 30));
+        if (scaleLabel != nullptr)
+            rows.push_back(Layout::Row({{*scaleLabel, 95}, {*scale, 200}, Layout::Row({})}, 8, 30));
         Layout::Column(std::move(rows), 7).Apply({0, 0, GetWidth(), BASE_HEIGHT});
         status->SetBounds(0, BASE_HEIGHT + 6, GetWidth(), 24);
     }

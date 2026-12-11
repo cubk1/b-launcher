@@ -1891,13 +1891,20 @@ namespace XamlView {
             return colon == std::string::npos ? name : name.substr(colon + 1);
         }
 
-        std::string textOf(const Xaml::Node& node) {
+        constexpr int MAX_BUILD_ELEMENTS = 4096;
+        constexpr int MAX_BUILD_DEPTH = 64;
+        constexpr size_t MAX_TEMPLATE_DEPTH = 32;
+
+        std::string textOf(const Xaml::Node& node, int depth = 0) {
+            if (depth >= MAX_BUILD_DEPTH) {
+                return {};
+            }
             std::string out;
             for (const Xaml::Node& child : node.children) {
                 if (child.isText()) {
                     out += child.text;
                 } else {
-                    out += textOf(child);
+                    out += textOf(child, depth + 1);
                 }
             }
             return out;
@@ -1918,6 +1925,7 @@ namespace XamlView {
         struct Builder {
             std::string prefix;
             int counter = 0;
+            int depth = 0;
             std::vector<Scope> scopes;
             std::string content;
             std::vector<const Xaml::Node*> templates;
@@ -2509,7 +2517,10 @@ namespace XamlView {
             return out;
         }
 
-        const Xaml::Node* findChild(const Xaml::Node& node, const std::string& type) {
+        const Xaml::Node* findChild(const Xaml::Node& node, const std::string& type, int depth = 0) {
+            if (depth >= MAX_BUILD_DEPTH) {
+                return nullptr;
+            }
             for (const Xaml::Node& child : node.children) {
                 if (child.isText()) {
                     continue;
@@ -2517,17 +2528,36 @@ namespace XamlView {
                 if (typeOf(child.name) == type) {
                     return &child;
                 }
-                if (const Xaml::Node* inner = findChild(child, type)) {
+                if (const Xaml::Node* inner = findChild(child, type, depth + 1)) {
                     return inner;
                 }
             }
             return nullptr;
         }
 
+        struct DepthGuard {
+            int& depth;
+            explicit DepthGuard(int& d) : depth(d) { depth++; }
+            ~DepthGuard() { depth--; }
+        };
+
         std::unique_ptr<Element> build(Builder& b, const Xaml::Node& node) {
             if (node.isText() || node.name.find('.') != std::string::npos) {
                 return nullptr;
             }
+            if (b.counter >= MAX_BUILD_ELEMENTS) {
+                if (b.error.empty()) {
+                    b.error = "页面元素数量过多";
+                }
+                return nullptr;
+            }
+            if (b.depth >= MAX_BUILD_DEPTH) {
+                if (b.error.empty()) {
+                    b.error = "页面嵌套层级过深";
+                }
+                return nullptr;
+            }
+            DepthGuard depthGuard(b.depth);
             std::string type = typeOf(node.name);
             if (type == "String" || type == "Style" || type == "ControlTemplate" || type == "DataTemplate" ||
                 type == "SolidColorBrush" || type == "ResourceDictionary" || type == "CustomEvent" ||
@@ -2636,8 +2666,10 @@ namespace XamlView {
                 if (templ != nullptr && typeOf(templ->name) == "ControlTemplate") {
                     if (std::find(b.templates.begin(), b.templates.end(), templ) != b.templates.end()) {
                         b.error = "控件模板存在循环引用";
-                    } else if (b.templates.size() >= 128) {
+                    } else if (b.templates.size() >= MAX_TEMPLATE_DEPTH) {
                         b.error = "控件模板嵌套过深";
+                    } else if (b.counter >= MAX_BUILD_ELEMENTS) {
+                        b.error = "页面元素数量过多";
                     } else {
                         std::string saved = b.content;
                         b.content = content;

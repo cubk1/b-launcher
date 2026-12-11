@@ -218,9 +218,13 @@ namespace ForgottenMelody {
                 g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
                 g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
                 // 微软雅黑 rather than the 宋体 of the window: the descriptions are mostly English.
-                FontFamily family(L"微软雅黑");
-                Font title(&family, 13, FontStyleBold, UnitPixel);
-                Font text(&family, 12, FontStyleRegular, UnitPixel);
+                FontFamily preferred(L"微软雅黑");
+                FontFamily fallback(exui::DefaultFontFamily().c_str());
+                const FontFamily* family = preferred.GetLastStatus() == Ok
+                        ? &preferred
+                        : (fallback.GetLastStatus() == Ok ? &fallback : FontFamily::GenericSansSerif());
+                Font title(family, 13, FontStyleBold, UnitPixel);
+                Font text(family, 12, FontStyleRegular, UnitPixel);
                 Font* body = &text;
                 StringFormat line;
                 line.SetFormatFlags(StringFormatFlagsNoWrap);
@@ -406,9 +410,13 @@ namespace ForgottenMelody {
                     SolidBrush placeholder(Color(0x18000000));
                     g.FillRectangle(&placeholder, iconBox);
                 }
-                FontFamily family(L"微软雅黑");
-                Font big(&family, 16, FontStyleBold, UnitPixel);
-                Font text(&family, 12, FontStyleRegular, UnitPixel);
+                FontFamily preferred(L"微软雅黑");
+                FontFamily fallback(exui::DefaultFontFamily().c_str());
+                const FontFamily* family = preferred.GetLastStatus() == Ok
+                        ? &preferred
+                        : (fallback.GetLastStatus() == Ok ? &fallback : FontFamily::GenericSansSerif());
+                Font big(family, 16, FontStyleBold, UnitPixel);
+                Font text(family, 12, FontStyleRegular, UnitPixel);
                 StringFormat line;
                 line.SetFormatFlags(StringFormatFlagsNoWrap);
                 line.SetTrimming(StringTrimmingEllipsisCharacter);

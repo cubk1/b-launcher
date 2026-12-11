@@ -393,6 +393,14 @@ namespace AccountsScreen {
             }));
         }
 
+        bool canCreateOffline() {
+            if (!Customization::loginAllowed("offline", "")) {
+                return false;
+            }
+            bool offlineOnly = !Customization::logins().empty() && !Customization::loginAllowed("microsoft", "");
+            return hasOnline() || offlineOnly;
+        }
+
         void openAddMenu(float x, float y) {
             NewUi::openMenu(
                     "accounts#add",
@@ -403,12 +411,10 @@ namespace AccountsScreen {
                         }
                         addServerItems(items);
                         if (Customization::loginAllowed("offline", "")) {
-                            bool offlineOnly =
-                                    !Customization::logins().empty() && !Customization::loginAllowed("microsoft", "");
-                            bool allowed = hasOnline() || offlineOnly;
+                            bool allowed = canCreateOffline();
                             items.push_back(ActionMenuItem::make(allowed ? "离线账户" : "离线账户（先登录微软账户）",
                                                                  0xf007, [] { openOffline(); })
-                                                    ->enabledIf([offlineOnly] { return hasOnline() || offlineOnly; }));
+                                                    ->enabledIf([] { return canCreateOffline(); }));
                         }
                         return items;
                     },
@@ -619,20 +625,33 @@ namespace AccountsScreen {
         void loginButtons(const std::string& id, const std::string& microsoft, float cx, float y, bool primary,
                           bool blocked) {
             std::string other = "第三方登录";
+            std::string offline = "添加离线账户";
             bool showMicrosoft = Customization::loginAllowed("microsoft", "");
             bool showOther = Customization::loginAllowed("yggdrasil", "");
+            bool showOffline = !showMicrosoft && canCreateOffline();
             float microsoftW = showMicrosoft ? Page::buttonWidth(microsoft, SIGN_IN_GLYPH) : 0.0f;
             float otherW = showOther ? Page::buttonWidth(other, 0xf0c1) : 0.0f;
-            float gap = showMicrosoft && showOther ? 8.0f : 0.0f;
-            float x = cx - (microsoftW + gap + otherW) * 0.5f;
-            if (showMicrosoft &&
-                Page::button(id + "#microsoft", microsoft, x, y, microsoftW, primary, blocked, SIGN_IN_GLYPH)) {
-                Accounts::startLogin();
+            float offlineW = showOffline ? Page::buttonWidth(offline, 0xf007) : 0.0f;
+            int shown = (showMicrosoft ? 1 : 0) + (showOther ? 1 : 0) + (showOffline ? 1 : 0);
+            float totalW = microsoftW + otherW + offlineW + (shown > 1 ? 8.0f * (shown - 1) : 0.0f);
+            float x = cx - totalW * 0.5f;
+            bool firstPrimary = primary;
+            if (showMicrosoft) {
+                if (Page::button(id + "#microsoft", microsoft, x, y, microsoftW, firstPrimary, blocked, SIGN_IN_GLYPH)) {
+                    Accounts::startLogin();
+                }
+                x += microsoftW + 8.0f;
+                firstPrimary = false;
             }
-            float otherX = x + microsoftW + gap;
-            if (showOther &&
-                Page::button(id + "#third", other, otherX, y, otherW, !showMicrosoft && primary, blocked, 0xf0c1)) {
-                openServerLogin(blb::auth::account_type::yggdrasil, packServer(), std::string());
+            if (showOther) {
+                if (Page::button(id + "#third", other, x, y, otherW, firstPrimary, blocked, 0xf0c1)) {
+                    openServerLogin(blb::auth::account_type::yggdrasil, packServer(), std::string());
+                }
+                x += otherW + 8.0f;
+                firstPrimary = false;
+            }
+            if (showOffline && Page::button(id + "#offline", offline, x, y, offlineW, firstPrimary, blocked, 0xf007)) {
+                openOffline();
             }
         }
 
@@ -1395,7 +1414,7 @@ namespace AccountsScreen {
         }
 
         void offlineBody(float x, float y, float w, float h) {
-            if (!hasOnline()) {
+            if (!canCreateOffline()) {
                 Dialog::close();
                 return;
             }

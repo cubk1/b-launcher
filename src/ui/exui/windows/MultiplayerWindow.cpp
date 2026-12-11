@@ -445,6 +445,10 @@ namespace ForgottenMelody {
     }
 
     void showMultiplayer(HWND parent) {
+        if (multiplayerWindow && multiplayerWindow->IsClosing()) {
+            multiplayerWindow->CloseWindow(false);
+            multiplayerWindow.reset();
+        }
         if (!multiplayerWindow || !IsWindow(multiplayerWindow->GetHwnd())) {
             multiplayerWindow = std::make_shared<MultiplayerWindow>();
             if (!multiplayerWindow->create(parent)) { multiplayerWindow.reset(); return; }

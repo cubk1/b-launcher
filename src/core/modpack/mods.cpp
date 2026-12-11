@@ -166,7 +166,7 @@ predicate_holds (std::string_view version, std::string_view predicate)
     return c > 0;
   if (op == "<")
     return c < 0;
-  if (op == "=")
+  if (op == "=" || op.empty ())
     return c == 0;
   if (op == "~")
     return c >= 0
@@ -180,7 +180,7 @@ predicate_holds (std::string_view version, std::string_view predicate)
         ++index;
       return c >= 0 && compare_padded (version, raised (target, index)) < 0;
     }
-  return c >= 0;
+  return false;
 }
 
 bool

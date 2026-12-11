@@ -175,6 +175,7 @@ namespace ShaderUtil {
 
     void invalidateCapture();
     void releaseContext(void* context);
+    void shutdown();
     void outlineRect(float x, float y, float w, float h, float thickness, uint32_t color);
 
     extern std::vector<Prim> blurQueue;

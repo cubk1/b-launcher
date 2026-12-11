@@ -613,6 +613,8 @@ namespace ForgottenMelody {
                         if (Services::busy()) break;
                         if (!Platform::restart()) {
                             message(GetHwnd(), L"重启失败，请手动重新打开启动器", L"选项");
+                        } else {
+                            CloseWindow(false);
                         }
                         break;
                     case ADD_JAVA:
@@ -921,7 +923,19 @@ namespace ForgottenMelody {
                 std::error_code error;
                 auto target = std::filesystem::absolute(blb::path_from_utf8(folder) / blb::path_from_utf8(name), error);
                 bool exists = !error && std::filesystem::exists(target, error);
-                if (error) { message(GetHwnd(), L"无法检查目标文件：" + Platform::widen(error.message()), L"自定义下载"); return; }
+                if (error) {
+                    std::string sysMsg = error.message();
+                    std::wstring wideMsg;
+                    if (!sysMsg.empty()) {
+                        int n = MultiByteToWideChar(CP_ACP, 0, sysMsg.data(), (int) sysMsg.size(), nullptr, 0);
+                        if (n > 0) {
+                            wideMsg.resize((size_t) n);
+                            MultiByteToWideChar(CP_ACP, 0, sysMsg.data(), (int) sysMsg.size(), wideMsg.data(), n);
+                        }
+                    }
+                    message(GetHwnd(), L"无法检查目标文件：" + wideMsg, L"自定义下载");
+                    return;
+                }
                 if (exists) {
                     bool directory = std::filesystem::is_directory(target, error);
                     if (directory || error) { message(GetHwnd(), L"目标路径无法写入文件，请更换文件名或目录。", L"自定义下载"); return; }
@@ -969,6 +983,7 @@ namespace ForgottenMelody {
                 SetChecked(INHERIT, Instances::inheritVanilla());
 
                 options.clear();
+                selected = 0;
                 for (int i = 0; i < (int) std::size(LANGUAGES); i++) {
                     options.push_back(LANGUAGES[i].label);
                     selected = LANGUAGES[i].language == LaunchDefaults::language() ? i : selected;
@@ -976,6 +991,7 @@ namespace ForgottenMelody {
                 choose(LANGUAGE, options, selected);
 
                 options.clear();
+                selected = 0;
                 for (int i = 0; i < (int) std::size(COLLECTORS); i++) {
                     options.push_back(COLLECTORS[i].label);
                     selected = COLLECTORS[i].mode == LaunchDefaults::gc() ? i : selected;
