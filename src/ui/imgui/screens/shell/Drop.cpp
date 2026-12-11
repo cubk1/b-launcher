@@ -16,6 +16,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -77,7 +79,11 @@ namespace Drop {
             UiState::keepAnimating();
             float savedAlpha = UiRender::alphaMul;
             UiRender::alphaMul = savedAlpha * pinned;
-            ModGraph::preview(key, "添加 " + std::to_string(mods) + " 个模组", ux, uy);
+            ModGraph::preview(key,
+                              I18n::trf(mods == 1 ? I18n::key("ui.shell.drop.add_mods_one")
+                                                  : I18n::key("ui.shell.drop.add_mods"),
+                                        mods),
+                              ux, uy);
             UiRender::alphaMul = savedAlpha;
             return;
         }

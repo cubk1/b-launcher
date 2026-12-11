@@ -20,6 +20,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <qrcodegen.h>
@@ -75,8 +76,8 @@ namespace CrashDialog {
 
         float header(float left, float top, bool draw) {
             if (draw) {
-                UiRender::textY("游戏崩溃了", left, top, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
-                                Page::TITLE_SIZE);
+                UiRender::textY(std::string(I18n::tr("ui.launch.crash.title")), left, top, 24.0f,
+                                UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             }
             return top + 24.0f + SECTION_GAP;
         }
@@ -157,7 +158,8 @@ namespace CrashDialog {
             float textX = left + CODE_BOX + 16.0f;
             float textW = std::max(0.0f, left + inner - textX);
             float y = top + (CODE_BOX - (18.0f + LINE_H + 10.0f + Page::FIELD_H)) * 0.5f;
-            UiRender::textY("日志链接", textX, y, 18.0f, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
+            UiRender::textY(std::string(I18n::tr("ui.launch.crash.log_link")), textX, y, 18.0f, UiTheme::textMuted(),
+                            UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             y += 18.0f;
             if (state == Crashes::Upload::Done) {
                 std::string linkText = UiFont::fitEnd(link, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, textW);
@@ -173,20 +175,22 @@ namespace CrashDialog {
                     Platform::openUrl(link);
                 }
             } else {
-                std::string note = state == Crashes::Upload::Running ? "正在上传到 mclo.gs…" : "无法上传到 mclo.gs";
-                UiRender::textY(note, textX, y, LINE_H, UiTheme::textSecondary(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_CONTROL);
+                std::string note(I18n::tr(state == Crashes::Upload::Running
+                                                  ? I18n::key("ui.launch.crash.uploading_mclogs")
+                                                  : I18n::key("ui.launch.crash.upload_mclogs_failed")));
+                UiRender::textY(UiFont::fitEnd(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, textW), textX, y, LINE_H,
+                                UiTheme::textSecondary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             }
             y += LINE_H + 10.0f;
             if (state == Crashes::Upload::Done) {
-                std::string copy = "复制链接";
+                std::string copy(I18n::tr("ui.launch.crash.copy_link"));
                 if (Page::button("crash#copyLink", copy, textX, y, Page::buttonWidth(copy, 0xf0c5), false, false,
                                  0xf0c5) &&
                     Platform::setClipboardText(link)) {
-                    Notices::add(Notices::Kind::Done, "已复制日志链接", 2000);
+                    Notices::add(Notices::Kind::Done, std::string(I18n::tr("ui.launch.crash.copied_log_link")), 2000);
                 }
             } else if (state == Crashes::Upload::Failed) {
-                std::string retry = "重新上传";
+                std::string retry(I18n::tr("ui.launch.crash.retry_upload"));
                 if (Page::button("crash#retryLink", retry, textX, y, Page::buttonWidth(retry, 0xf2f1), false, false,
                                  0xf2f1)) {
                     Crashes::share(report);
@@ -197,11 +201,13 @@ namespace CrashDialog {
 
         float causes(const Crashes::Report& report, size_t detailLines, float left, float top, float inner, bool draw) {
             if (report.causes.empty()) {
-                return lines({"没有识别出具体原因。"}, left, top, UiTheme::textSecondary(), draw) + SECTION_GAP;
+                return lines(wrapped(std::string(I18n::tr("ui.launch.crash.no_cause")), inner, detailLines), left, top,
+                             UiTheme::textSecondary(), draw) +
+                        SECTION_GAP;
             }
             if (draw) {
-                UiRender::textY("可能的原因", left, top, LABEL_H - 6.0f, UiTheme::textMuted(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_SMALL);
+                UiRender::textY(std::string(I18n::tr("ui.launch.crash.possible_causes")), left, top, LABEL_H - 6.0f,
+                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             }
             top += LABEL_H;
             for (const Crashes::Cause& cause : report.causes) {
@@ -226,10 +232,12 @@ namespace CrashDialog {
         }
 
         std::string askText() {
+            if (Crashes::asking()) {
+                return std::string(I18n::tr("ui.launch.crash.uploading"));
+            }
             std::string chosen = AskAi::chosen();
-            return Crashes::asking() ? std::string("正在上传…")
-                    : chosen.empty() ? std::string("问 AI")
-                                     : "问 " + AskAi::nameOf(chosen);
+            return chosen.empty() ? std::string(I18n::tr("ui.launch.crash.ask_ai"))
+                                  : I18n::trf("ui.launch.crash.ask_service", AskAi::nameOf(chosen));
         }
 
         void askButton(const std::shared_ptr<const Crashes::Report>& report, float x, float top, float w) {
@@ -267,13 +275,14 @@ namespace CrashDialog {
 
         float buttons(const std::shared_ptr<const Crashes::Report>& report, float left, float top, float inner,
                       bool draw) {
-            std::string log = "查看日志";
+            std::string log(I18n::tr("ui.launch.crash.view_log"));
             float logW = Page::buttonWidth(log, 0xf15c);
             float askW = Page::buttonWidth(askText(), 0xf544);
             bool saving = Crashes::saving();
-            std::string save = saving ? "正在导出…" : "导出崩溃信息";
+            std::string save(I18n::tr(saving ? I18n::key("ui.launch.crash.exporting")
+                                             : I18n::key("ui.launch.crash.export_report")));
             float saveW = std::max(116.0f, Page::buttonWidth(save, 0xf56e));
-            std::string close = "关闭";
+            std::string close(I18n::tr("common.close_action"));
             float closeW = std::max(72.0f, Page::buttonWidth(close));
             bool grid = logW + BUTTON_GAP + askW + GROUP_GAP + closeW + BUTTON_GAP + saveW > inner;
             float rightTop = grid ? top + Page::FIELD_H + BUTTON_GAP : top;

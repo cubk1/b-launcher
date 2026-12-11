@@ -10,12 +10,12 @@ namespace UiStyles {
         // the default one. Settings of another interface go under a key of their own.
 #if defined(_WIN32)
         const std::vector<Style> STYLES = {
-                {"default", I18n::trKey("system.ui_style.default").data(), true},
+                {"default", I18n::trKey("common.default_label").data(), true},
                 {"forgotten-melody", I18n::trKey("system.ui_style.forgotten_melody").data(), true},
         };
 #else
         const std::vector<Style> STYLES = {
-                {"default", I18n::trKey("system.ui_style.default").data(), true},
+                {"default", I18n::trKey("common.default_label").data(), true},
         };
 #endif
 

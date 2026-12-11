@@ -3,11 +3,13 @@
 #include "app/system/Customization.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/platform.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/zip.hpp>
 
 #include <cctype>
+#include <cstdint>
 
 #include <nlohmann/json.hpp>
 
@@ -22,6 +24,19 @@ namespace ThemeStore {
     namespace blb = b_launcher_base;
 
     namespace {
+        struct BuiltInTitle {
+            const char* id;
+            I18n::key_id key;
+        };
+
+        constexpr BuiltInTitle BUILT_IN_TITLES[] = {
+                {"plain", I18n::key("ui.theme.builtin.plain")},
+                {"dark", I18n::key("ui.theme.builtin.dark")},
+                {"light", I18n::key("ui.theme.builtin.light")},
+                {"iridium-dark", I18n::key("ui.theme.builtin.iridium_dark")},
+                {"iridium-light", I18n::key("ui.theme.builtin.iridium_light")},
+        };
+
         const char* const ORDER[] = {"plain", "dark", "light", "iridium-dark", "iridium-light"};
         constexpr auto STALE_AFTER = std::chrono::seconds(2);
         constexpr std::uint64_t MAX_ENTRY = (std::uint64_t) 64 << 20;
@@ -29,6 +44,32 @@ namespace ThemeStore {
         std::vector<Entry> list;
         bool scanned = false;
         std::chrono::steady_clock::time_point scannedAt;
+        std::uint64_t namesGeneration = 0;
+
+        std::optional<std::string_view> builtInName(std::string_view id) {
+            for (const BuiltInTitle& item : BUILT_IN_TITLES) {
+                if (id == item.id) {
+                    return I18n::tr(item.key);
+                }
+            }
+            return std::nullopt;
+        }
+
+        void refreshBuiltInNames() {
+            std::uint64_t generation = I18n::generation();
+            if (namesGeneration == generation) {
+                return;
+            }
+            namesGeneration = generation;
+            for (Entry& entry : list) {
+                if (entry.builtIn && !entry.packed) {
+                    if (std::optional<std::string_view> translated = builtInName(entry.id);
+                        translated && !translated->empty()) {
+                        entry.name.assign(translated->data(), translated->size());
+                    }
+                }
+            }
+        }
 
         const EmbeddedThemes::File* embedded(std::string_view path) {
             for (unsigned int i = 0; i < EmbeddedThemes::count; i++) {
@@ -218,7 +259,7 @@ namespace ThemeStore {
         auto text = blb::fs::read_file(target / "theme.json");
         nlohmann::json doc = text ? nlohmann::json::parse(*text, nullptr, false, true) : nlohmann::json();
         if (doc.is_object()) {
-            doc["name"] = name + " 副本";
+            doc["name"] = I18n::trf("ui.theme.store.duplicate_name", name);
             std::ofstream file(target / "theme.json", std::ios::binary | std::ios::trunc);
             file << doc.dump(1);
         }
@@ -309,7 +350,11 @@ namespace ThemeStore {
                 continue;
             }
             const EmbeddedThemes::File& file = EmbeddedThemes::files[i];
-            builtIns.push_back({id, nameOf(std::string((const char*) file.data, file.size), id), true});
+            std::string fallback = nameOf(std::string((const char*) file.data, file.size), id);
+            std::optional<std::string_view> translated = builtInName(id);
+            std::string displayName =
+                    translated && !translated->empty() ? std::string(*translated) : std::move(fallback);
+            builtIns.push_back({id, std::move(displayName), true});
         }
         std::stable_sort(builtIns.begin(), builtIns.end(),
                          [](const Entry& a, const Entry& b) { return rank(a.id) < rank(b.id); });
@@ -377,17 +422,22 @@ namespace ThemeStore {
         list.insert(list.end(), users.begin(), users.end());
         scanned = true;
         scannedAt = std::chrono::steady_clock::now();
+        namesGeneration = I18n::generation();
     }
 
     void rescanIfStale() {
         if (!scanned || std::chrono::steady_clock::now() - scannedAt > STALE_AFTER) {
             rescan();
+        } else {
+            refreshBuiltInNames();
         }
     }
 
     const std::vector<Entry>& entries() {
         if (!scanned) {
             rescan();
+        } else {
+            refreshBuiltInNames();
         }
         return list;
     }

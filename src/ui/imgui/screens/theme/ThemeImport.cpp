@@ -14,6 +14,7 @@
 #include "ui/imgui/screens/theme/ThemeStore.h"
 
 #include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/zip.hpp>
 
@@ -135,12 +136,12 @@ namespace ThemeImport {
             Result result;
             auto reader = blb::zip_reader::open(zip);
             if (!reader) {
-                result.error = "无法打开这个压缩包";
+                result.error = std::string(I18n::tr("ui.theme.import.open_archive_failed"));
                 return result;
             }
             auto entries = reader->entries();
             if (!entries) {
-                result.error = "无法读取这个压缩包";
+                result.error = std::string(I18n::tr("ui.theme.import.read_archive_failed"));
                 return result;
             }
             std::vector<blb::zip_entry> files;
@@ -150,23 +151,23 @@ namespace ThemeImport {
                     continue;
                 }
                 if (!blb::fs::safe_relative(entry.name)) {
-                    result.error = "压缩包里有不安全的路径";
+                    result.error = std::string(I18n::tr("ui.theme.import.unsafe_path"));
                     return result;
                 }
                 if (entry.size > MAX_TOTAL || total > MAX_TOTAL - entry.size) {
-                    result.error = "解压后超过 64 MB";
+                    result.error = std::string(I18n::tr("ui.theme.import.total_too_large"));
                     return result;
                 }
                 total += entry.size;
                 files.push_back(entry);
             }
             if (files.size() > MAX_FILES) {
-                result.error = "压缩包里的文件超过 512 个";
+                result.error = std::string(I18n::tr("ui.theme.import.too_many_files"));
                 return result;
             }
             std::vector<std::string> prefixes = roots(files);
             if (prefixes.empty()) {
-                result.error = "压缩包里没有 theme.json";
+                result.error = std::string(I18n::tr("ui.theme.import.missing_manifest"));
                 return result;
             }
             std::set<std::string> taken;
@@ -188,18 +189,18 @@ namespace ThemeImport {
                     }
                     if ((endsWith(relative, TEXTS, std::size(TEXTS)) && entry.size > MAX_TEXT) ||
                         (endsWith(relative, SOUNDS, std::size(SOUNDS)) && entry.size > MAX_SOUND)) {
-                        result.error = relative + " 超过 1 MB";
+                        result.error = I18n::trf("ui.theme.file_too_large", relative);
                         return result;
                     }
                     std::filesystem::path target = root / blb::path_from_utf8(relative);
                     if (!blb::fs::is_inside(root, target)) {
-                        result.error = "压缩包里有不安全的路径";
+                        result.error = std::string(I18n::tr("ui.theme.import.unsafe_path"));
                         return result;
                     }
                     std::error_code ec;
                     std::filesystem::create_directories(target.parent_path(), ec);
                     if (!reader->extract(entry.name, target)) {
-                        result.error = "无法解压 " + relative;
+                        result.error = I18n::trf("ui.theme.import.extract_file_failed", relative);
                         return result;
                     }
                     if (relative == "theme.json") {
@@ -250,7 +251,7 @@ namespace ThemeImport {
                 backup = ThemeStore::folder() / (".backup-" + blb::random_bytes_hex(6));
                 std::filesystem::rename(target, backup, ec);
                 if (ec) {
-                    Notices::add(Notices::Kind::Failed, "无法导入主题 " + theme.name, 4000);
+                    Notices::add(Notices::Kind::Failed, I18n::trf("ui.theme.import.install_failed", theme.name), 4000);
                     return;
                 }
             }
@@ -260,14 +261,14 @@ namespace ThemeImport {
                     std::error_code restoreEc;
                     std::filesystem::rename(backup, target, restoreEc);
                 }
-                Notices::add(Notices::Kind::Failed, "无法导入主题 " + theme.name, 4000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("ui.theme.import.install_failed", theme.name), 4000);
                 return;
             }
             if (hadTarget) {
                 std::filesystem::remove_all(backup, ec);
             }
             refreshed(replace && ThemeRuntime::current() == theme.id, deferReload);
-            Notices::add(Notices::Kind::Done, "已导入主题 " + theme.name, 3000);
+            Notices::add(Notices::Kind::Done, I18n::trf("ui.theme.import.imported_notice", theme.name), 3000);
         }
 
         void askNext();
@@ -277,14 +278,27 @@ namespace ThemeImport {
                 return;
             }
             const Staged& theme = conflicts.front();
-            UiRender::textY("替换主题", x + 20.0f, y + 16.0f, 24.0f, UiTheme::textPrimary(), UiFont::BOLD,
-                            UiWidgets::TEXT_TITLE);
-            std::string line = UiFont::fitEnd("已经有一个 id 为 " + theme.id + " 的主题，要替换它吗？", UiFont::MEDIUM,
-                                              UiWidgets::TEXT_CONTROL, w - 40.0f);
-            UiRender::textY(line, x + 20.0f, y + 50.0f, 22.0f, UiTheme::textSecondary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(std::string(I18n::tr("ui.theme.import.replace_title")), x + 20.0f, y + 16.0f, 24.0f,
+                            UiTheme::textPrimary(), UiFont::BOLD, UiWidgets::TEXT_TITLE);
+            std::vector<std::string> lines = UiFont::wrap(I18n::trf("ui.theme.import.replace_prompt", theme.id),
+                                                          UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 40.0f);
+            float lineY = y + 50.0f;
             float buttonY = y + h - 20.0f - Page::FIELD_H;
-            if (Page::button("theme#replace#skip", "跳过", x + w - 20.0f - 180.0f, buttonY, 84.0f, false, false)) {
+            for (size_t i = 0; i < lines.size() && i < 2 && lineY + 20.0f <= buttonY; i++) {
+                std::string shown = i == 1 && lines.size() > 2
+                        ? UiFont::fitEnd(lines[i] + "...", UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 40.0f)
+                        : lines[i];
+                UiRender::textY(shown, x + 20.0f, lineY, 20.0f, UiTheme::textSecondary(), UiFont::MEDIUM,
+                                UiWidgets::TEXT_CONTROL);
+                lineY += 20.0f;
+            }
+            std::string skipText(I18n::tr("common.skip"));
+            std::string okText(I18n::tr("ui.theme.import.replace_ok"));
+            float okW = std::max(88.0f, Page::buttonWidth(okText));
+            float skipW = std::max(84.0f, Page::buttonWidth(skipText));
+            float okX = x + w - 20.0f - okW;
+            float skipX = okX - 8.0f - skipW;
+            if (Page::button("theme#replace#skip", skipText, skipX, buttonY, skipW, false, false)) {
                 std::error_code ec;
                 std::filesystem::remove_all(staging / theme.id, ec);
                 conflicts.erase(conflicts.begin());
@@ -292,7 +306,7 @@ namespace ThemeImport {
                 askNext();
                 return;
             }
-            if (Page::button("theme#replace#ok", "替换", x + w - 20.0f - 88.0f, buttonY, 88.0f, true, false)) {
+            if (Page::button("theme#replace#ok", okText, okX, buttonY, okW, true, false)) {
                 Staged chosen = theme;
                 conflicts.erase(conflicts.begin());
                 install(chosen, true, true);
@@ -306,7 +320,7 @@ namespace ThemeImport {
                 clearStaging();
                 return;
             }
-            Dialog::open(REPLACE_DIALOG, 400.0f, 140.0f, replaceBody, [] {
+            Dialog::open(REPLACE_DIALOG, 440.0f, 152.0f, replaceBody, [] {
                 if (!conflicts.empty() && !Dialog::isOpen(REPLACE_DIALOG)) {
                     for (const Staged& left : conflicts) {
                         std::error_code ec;
@@ -378,7 +392,7 @@ namespace ThemeImport {
 
     void start(const std::filesystem::path& zip) {
         if (working) {
-            Notices::add(Notices::Kind::Failed, "正在导入主题，稍后再试", 3000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("ui.theme.import.busy")), 3000);
             return;
         }
         working = true;
@@ -422,7 +436,7 @@ namespace ThemeImport {
             if (!result->error.empty()) {
                 std::error_code ec;
                 std::filesystem::remove_all(result->staging, ec);
-                Notices::add(Notices::Kind::Failed, "导入主题失败：" + result->error, 5000);
+                Notices::add(Notices::Kind::Failed, I18n::trf("ui.theme.import.failed_notice", result->error), 5000);
             } else {
                 clearStaging();
                 staging = result->staging;

@@ -166,7 +166,7 @@ namespace CustomDownload {
         spec.folder = target.parent_path();
         spec.cancel = [] { cancel(); };
         live->transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(live->transfer, std::string(I18n::tr("system.custom_download.connecting")));
+        Transfers::stage(live->transfer, std::string(I18n::tr("common.connecting")));
         std::shared_ptr<Live> progress = live;
         blb::cancellation_token token = cancelling->token();
         tasks.run(

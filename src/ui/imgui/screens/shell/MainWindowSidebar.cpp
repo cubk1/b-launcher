@@ -28,6 +28,7 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -166,9 +167,9 @@ namespace MainWindow {
                 }
                 if (hovered) {
                     if (rail) {
-                        railTip("展开侧栏", x + size + 8.0f, y);
+                        railTip(std::string(I18n::tr("ui.shell.sidebar.expand")), x + size + 8.0f, y);
                     } else {
-                        railTip("收起侧栏", x, y + size + 4.0f);
+                        railTip(std::string(I18n::tr("ui.shell.sidebar.collapse")), x, y + size + 4.0f);
                     }
                 }
                 if (NewUi::click(x, y, size, size)) {
@@ -220,7 +221,7 @@ namespace MainWindow {
                     UiWidgets::icon(Ui::glyph(0xf002), x + w * 0.5f, y + h * 0.5f,
                                     over ? UiTheme::textSecondary() : UiTheme::textFaint(), 11.0f);
                     if (over) {
-                        railTip("搜索实例", x + w + 8.0f, y + 2.0f);
+                        railTip(std::string(I18n::tr("ui.shell.search_instances")), x + w + 8.0f, y + 2.0f);
                     }
                     if (NewUi::click(x, y, w, h)) {
                         UiSound::request(UiSound::TICK);
@@ -244,14 +245,15 @@ namespace MainWindow {
                                   focused ? UiTheme::accent()
                                           : UiRender::mix(UiTheme::border(UiTheme::outlineSoft()),
                                                           UiTheme::border(UiTheme::outline()), ring));
-                std::string shown = hasText ? UiInput::get(SEARCH_ID) : std::string("搜索实例");
+                std::string searchHint(I18n::tr("ui.shell.search_instances"));
+                std::string shown = hasText ? UiInput::get(SEARCH_ID) : searchHint;
                 UiWidgets::iconBeside(Ui::glyph(0xf002), x + ICON_CENTER, shown, UiFont::MEDIUM,
                                       UiWidgets::TEXT_CONTROL, y, h,
                                       focused ? UiTheme::textSecondary() : UiTheme::textFaint(), 11.0f);
                 InputWidget input(SEARCH_ID);
                 input.area(x + LABEL_X, w - LABEL_X - 8.0f - clearRoom, UiWidgets::TEXT_CONTROL, 14.0f)
                         .limit(64)
-                        .hint("搜索实例")
+                        .hint(searchHint)
                         .bounds(x, y, w - clearRoom, h);
                 input.paint();
                 if (hasText) {
@@ -280,7 +282,8 @@ namespace MainWindow {
             }
 
             void folderItems(MenuItems& items) {
-                items.push_back(ActionMenuItem::make("添加游戏目录", 0xf65e, [] { addFolder(); }));
+                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.add_folder")), 0xf65e,
+                                                     [] { addFolder(); }));
                 MenuItems hidden;
                 for (const Instances::Source& source : Instances::sources()) {
                     if (!source.hidden) {
@@ -291,7 +294,9 @@ namespace MainWindow {
                             ActionMenuItem::make(source.label, 0xf06e, [key] { Instances::setHidden(key, false); }));
                 }
                 if (!hidden.empty()) {
-                    items.push_back(ActionMenuItem::make("已隐藏的目录", 0xf070)->nest(hidden));
+                    items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.hidden_folders")),
+                                                         0xf070)
+                                            ->nest(hidden));
                 }
             }
 
@@ -333,23 +338,26 @@ namespace MainWindow {
                                     return items;
                                 }
                                 std::filesystem::path root = found->root;
-                                items.push_back(ActionMenuItem::make("打开文件夹", 0xf07c, [root] {
-                                                    Platform::open(root);
-                                                })->enabled(found->exists));
-                                items.push_back(ActionMenuItem::make("重新读取", 0xf2f1, [] { Instances::refresh(); }));
-                                items.push_back(ActionMenuItem::make("上移", 0xf062, [key] {
-                                    Instances::moveSource(key, -1);
-                                }));
-                                items.push_back(ActionMenuItem::make("下移", 0xf063, [key] {
-                                    Instances::moveSource(key, 1);
-                                }));
-                                items.push_back(ActionMenuItem::make("在侧栏隐藏", 0xf06e,
-                                                                     [key] { Instances::setHidden(key, true); }));
+                                items.push_back(ActionMenuItem::make(
+                                                        std::string(I18n::tr("ui.shell.sidebar.open_folder")), 0xf07c,
+                                                        [root] { Platform::open(root); })
+                                                        ->enabled(found->exists));
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.refresh")),
+                                                                     0xf2f1, [] { Instances::refresh(); }));
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.move_up")),
+                                                                     0xf062,
+                                                                     [key] { Instances::moveSource(key, -1); }));
+                                items.push_back(ActionMenuItem::make(
+                                        std::string(I18n::tr("ui.shell.sidebar.move_down")), 0xf063,
+                                        [key] { Instances::moveSource(key, 1); }));
+                                items.push_back(ActionMenuItem::make(
+                                        std::string(I18n::tr("ui.shell.sidebar.hide_in_sidebar")), 0xf06e,
+                                        [key] { Instances::setHidden(key, true); }));
                                 folderItems(items);
                                 if (found->custom) {
-                                    items.push_back(ActionMenuItem::make("移除", 0xf2ed, [key] {
-                                                        Instances::removeFolder(key);
-                                                    })
+                                    items.push_back(ActionMenuItem::make(
+                                                            std::string(I18n::tr("ui.shell.sidebar.remove")), 0xf2ed,
+                                                            [key] { Instances::removeFolder(key); })
                                                             ->dangerous()
                                                             ->confirmFirst());
                                 }
@@ -451,25 +459,27 @@ namespace MainWindow {
                                     return found != nullptr && found->info.valid &&
                                             Game::state(key) == Game::State::Idle;
                                 };
-                                items.push_back(ActionMenuItem::make("启动", 0xf04b, [key] {
-                                                    LaunchButton::start(key);
-                                                })->enabledIf(idle));
-                                items.push_back(
-                                        ActionMenuItem::make("实例设置", 0xf013, [key] { openVersionSettings(key); }));
-                                items.push_back(ActionMenuItem::make("打开游戏目录", 0xf07c, [key] {
-                                    if (const Instances::Entry* found = Instances::find(key)) {
-                                        Platform::open(found->gameDirectory);
-                                    }
-                                }));
-                                items.push_back(ActionMenuItem::make("置顶", 0xf062, [source, key] {
-                                    moveVersion(source, key, 0);
-                                }));
-                                items.push_back(ActionMenuItem::make("上移", 0xf077, [source, key] {
-                                    moveVersion(source, key, -1);
-                                }));
-                                items.push_back(ActionMenuItem::make("下移", 0xf078, [source, key] {
-                                    moveVersion(source, key, 1);
-                                }));
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.launch")),
+                                                                     0xf04b, [key] { LaunchButton::start(key); })
+                                                        ->enabledIf(idle));
+                                items.push_back(ActionMenuItem::make(
+                                        std::string(I18n::tr("ui.shell.instance.settings")), 0xf013,
+                                        [key] { openVersionSettings(key); }));
+                                items.push_back(ActionMenuItem::make(
+                                        std::string(I18n::tr("ui.shell.instance.open_game_dir")), 0xf07c, [key] {
+                                            if (const Instances::Entry* found = Instances::find(key)) {
+                                                Platform::open(found->gameDirectory);
+                                            }
+                                        }));
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.move_top")),
+                                                                     0xf062,
+                                                                     [source, key] { moveVersion(source, key, 0); }));
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.sidebar.move_up")),
+                                                                     0xf077,
+                                                                     [source, key] { moveVersion(source, key, -1); }));
+                                items.push_back(ActionMenuItem::make(
+                                        std::string(I18n::tr("ui.shell.sidebar.move_down")), 0xf078,
+                                        [source, key] { moveVersion(source, key, 1); }));
                                 return items;
                             },
                             NewUi::mouseX, NewUi::mouseY, 160.0f);
@@ -573,15 +583,19 @@ namespace MainWindow {
 
             void placeholderRow(const Instances::Source& source, float y, bool blocked, bool searching) {
                 float savedAlpha = UiRender::alphaMul;
+                float textRoom = std::max(0.0f, listW - LABEL_X - 6.0f);
                 if (searching && !Instances::loading()) {
                     UiRender::alphaMul = savedAlpha * fading();
-                    UiRender::textY("没有匹配的实例", ITEM_X + LABEL_X, y, ITEM_H, UiTheme::textFaint(),
-                                    UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+                    UiRender::textY(UiFont::fitEnd(std::string(I18n::tr("ui.shell.no_matching_instances")),
+                                                   UiFont::MEDIUM, UiWidgets::TEXT_BODY, textRoom),
+                                    ITEM_X + LABEL_X, y, ITEM_H, UiTheme::textFaint(), UiFont::MEDIUM,
+                                    UiWidgets::TEXT_BODY);
                     UiRender::alphaMul = savedAlpha;
                     return;
                 }
                 if (!source.exists && source.key == "local" && !Instances::loading()) {
-                    NavItemWidget create("nav#create#" + source.key, Ui::glyph(0xf65e), "新建 .minecraft");
+                    NavItemWidget create("nav#create#" + source.key, Ui::glyph(0xf65e),
+                                         std::string(I18n::tr("ui.shell.sidebar.create_minecraft")));
                     create.folded(fold, fullListW).bounds(ITEM_X, y, listW, ITEM_H).block(blocked);
                     create.paint();
                     if (create.pressed) {
@@ -589,14 +603,15 @@ namespace MainWindow {
                     }
                     return;
                 }
-                std::string text =
-                        Instances::loading() ? "正在读取…" : (source.exists ? "没有实例" : "没有找到 .minecraft");
+                std::string text(I18n::tr(Instances::loading() ? I18n::key("ui.shell.sidebar.loading")
+                                          : source.exists      ? I18n::key("ui.shell.sidebar.empty")
+                                                               : I18n::key("ui.shell.sidebar.minecraft_not_found")));
                 if (Instances::loading()) {
                     Page::spinner(ITEM_X + ICON_CENTER, y + ITEM_H * 0.5f, 6.0f, UiTheme::accent());
                 }
                 UiRender::alphaMul = savedAlpha * fading();
-                UiRender::textY(text, ITEM_X + LABEL_X, y, ITEM_H, UiTheme::textFaint(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_BODY);
+                UiRender::textY(UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_BODY, textRoom), ITEM_X + LABEL_X,
+                                y, ITEM_H, UiTheme::textFaint(), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
                 UiRender::alphaMul = savedAlpha;
             }
 
@@ -615,8 +630,8 @@ namespace MainWindow {
                 std::vector<const Destination*> shown = shownDestinations();
                 for (int k = 0; k < (int) shown.size(); k++) {
                     const Destination& to = *shown[(size_t) k];
-                    if (navItem(to.id, to.glyph, to.label, ITEM_X, rowY + k * ITEM_STEP, itemW, to.page, false, 0,
-                                destinationNote(to.page))) {
+                    if (navItem(to.id, to.glyph, std::string(I18n::tr(to.label.key)), ITEM_X, rowY + k * ITEM_STEP,
+                                itemW, to.page, false, 0, destinationNote(to.page))) {
                         arrive(to.page, from);
                     }
                 }
@@ -709,8 +724,10 @@ namespace MainWindow {
                     UiCursor::resizeEW();
                 }
                 if (gripHovered && !resizingSidebar) {
-                    NewUi::tooltipText = "拖动调节宽度，双击恢复默认";
-                    NewUi::tooltipX = sideW + 10.0f;
+                    std::string tip(I18n::tr("ui.shell.sidebar.resize_hint"));
+                    float tipW = UiFont::width(tip, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22.0f;
+                    NewUi::tooltipText = std::move(tip);
+                    NewUi::tooltipX = UiRender::clamp(sideW + 10.0f, 6.0f, std::max(6.0f, NewUi::limitX() - tipW - 6.0f));
                     NewUi::tooltipY = NewUi::mouseY + 18.0f;
                 }
             }

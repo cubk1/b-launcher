@@ -25,7 +25,7 @@ namespace Patches {
     inline constexpr std::array<Option, 3> SKIN_SOURCES = {{
             {"mojang", "Mojang"},
             {"littleskin", "LittleSkin"},
-            {"custom", I18n::trKey("launch.patch.skin_source.custom").data()},
+            {"custom", I18n::trKey("common.custom").data()},
     }};
 
     bool all();

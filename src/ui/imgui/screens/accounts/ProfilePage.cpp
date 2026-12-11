@@ -25,9 +25,12 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/TextFieldWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -76,9 +79,11 @@ namespace ProfilePage {
             }
         }
 
-        std::filesystem::path pickPng(const wchar_t* title) {
+        std::filesystem::path pickPng(I18n::key_id titleKey) {
+            std::wstring title = I18n::trw(titleKey);
+            std::wstring filter = I18n::trw("launch.patch.png_filter");
             std::vector<std::filesystem::path> files =
-                    Platform::pickFiles(Platform::userDirectory(), title, L"PNG 图片", L"*.png");
+                    Platform::pickFiles(Platform::userDirectory(), title.c_str(), filter.c_str(), L"*.png");
             return files.empty() ? std::filesystem::path() : files.front();
         }
 
@@ -213,10 +218,20 @@ namespace ProfilePage {
         }
 
         void pickSkin(const std::string& account) {
-            std::filesystem::path file = pickPng(L"选择皮肤图片");
+            std::filesystem::path file = pickPng(I18n::key("ui.accounts.profile.pick_skin"));
             if (!file.empty()) {
                 Profiles::uploadSkin(account, file);
             }
+        }
+
+        float menuWidthFor(std::initializer_list<I18n::key_id> keys) {
+            float widest = 200.0f;
+            for (I18n::key_id id : keys) {
+                widest = std::max(widest,
+                                  UiFont::width(std::string(I18n::tr(id)), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) +
+                                          60.0f);
+            }
+            return widest;
         }
 
         void skinMenu(float x, float y) {
@@ -225,9 +240,10 @@ namespace ProfilePage {
                     "accounts#profile#skin#menu",
                     [account] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make("上传皮肤", 0xf093, [account] { pickSkin(account); }));
-                        items.push_back(ActionMenuItem::make("恢复默认皮肤", 0xf0e2,
-                                                             [account] { Profiles::resetSkin(account); })
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.upload_skin")),
+                                                             0xf093, [account] { pickSkin(account); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.reset_skin")),
+                                                             0xf0e2, [account] { Profiles::resetSkin(account); })
                                                 ->dangerous()
                                                 ->confirmFirst());
                         return items;
@@ -236,13 +252,16 @@ namespace ProfilePage {
         }
 
         float skinCard(const Profiles::Profile& profile, float y, bool blocked) {
-            Page::caption("皮肤", y);
+            Page::caption(std::string(I18n::tr("ui.accounts.profile.skin")), y);
             y += Page::CAPTION_H;
             Page::card(y, 1);
             bool working = profile.working == "skin";
-            if (Page::navRow("accounts#profile#skin", "更换皮肤", working ? std::string("正在更换…") : std::string(), y,
+            if (Page::navRow("accounts#profile#skin", std::string(I18n::tr("ui.accounts.profile.change_skin")),
+                             working ? std::string(I18n::tr("ui.accounts.profile.changing")) : std::string(), y,
                              blocked || !profile.working.empty(), Page::rowCorners(0, 1), 0xf553)) {
-                skinMenu(Page::controlRight() - 200.0f, y + Page::ROW_H + 4.0f);
+                float menuW = menuWidthFor(
+                        {I18n::key("ui.accounts.profile.upload_skin"), I18n::key("ui.accounts.profile.reset_skin")});
+                skinMenu(Page::controlRight() - menuW, y + Page::ROW_H + 4.0f);
             }
             return y + Page::ROW_H;
         }
@@ -252,24 +271,25 @@ namespace ProfilePage {
         }
 
         float capeCard(const Profiles::Profile& profile, float y, bool blocked) {
-            Page::caption("披风", y);
+            Page::caption(std::string(I18n::tr("ui.accounts.profile.cape")), y);
             y += Page::CAPTION_H;
             if (profile.capes.empty()) {
-                return emptyCard("这个账户还没有披风", y);
+                return emptyCard(std::string(I18n::tr("ui.accounts.profile.no_capes")), y);
             }
             bool busy = !profile.working.empty();
             bool hidden = std::none_of(profile.capes.begin(), profile.capes.end(),
                                        [](const Profiles::Cape& cape) { return cape.active; });
             return grid((int) profile.capes.size() + 1, y, [&](int i, float x, float tileY) {
                 if (i == 0) {
-                    if (tile("accounts#profile#cape#none", "不显示", 0, CAPE_W, true, hidden,
-                             profile.working == "cape:", busy, x, tileY, blocked)) {
+                    if (tile("accounts#profile#cape#none", std::string(I18n::tr("ui.accounts.profile.hide")), 0, CAPE_W,
+                             true, hidden, profile.working == "cape:", busy, x, tileY, blocked)) {
                         Profiles::setCape(key, std::string());
                     }
                     return;
                 }
                 const Profiles::Cape& cape = profile.capes[(size_t) i - 1];
-                if (tile("accounts#profile#cape#" + cape.id, cape.alias.empty() ? std::string("披风") : cape.alias,
+                if (tile("accounts#profile#cape#" + cape.id,
+                         cape.alias.empty() ? std::string(I18n::tr("ui.accounts.profile.cape")) : cape.alias,
                          Textures::of(Profiles::capeFront(cape.url)), CAPE_W, false, cape.active,
                          profile.working == "cape:" + cape.id, busy, x, tileY, blocked)) {
                     Profiles::setCape(key, cape.id);
@@ -282,35 +302,39 @@ namespace ProfilePage {
         }
 
         float optifineCard(const Profiles::Profile& profile, float y, bool blocked) {
-            Page::caption("OptiFine 披风", y);
+            Page::caption(std::string(I18n::tr("ui.accounts.profile.optifine_cape")), y);
             y += Page::CAPTION_H;
             float textX = Page::columnLeft() + 16.0f;
             if (profile.optifine != Profiles::OptiFine::Owned) {
                 Page::card(y, 1);
                 bool checking = profile.optifine == Profiles::OptiFine::Checking;
                 bool failed = profile.optifine == Profiles::OptiFine::Failed;
-                std::string text = checking ? "正在查询…"
-                        : failed            ? "无法查询 OptiFine 披风"
-                                            : "这个账户没有 OptiFine 披风";
-                UiRender::textY(text, textX, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
-                                UiWidgets::TEXT_CONTROL);
+                std::string text(I18n::tr(checking ? I18n::key("ui.accounts.profile.optifine_checking")
+                                          : failed ? I18n::key("ui.accounts.profile.optifine_failed")
+                                                   : I18n::key("ui.accounts.profile.optifine_none")));
+                float rightLimit = Page::controlRight();
                 if (checking) {
                     Page::spinner(Page::controlRight() - 8.0f, y + Page::ROW_H * 0.5f, 7.0f, UiTheme::accent());
+                    rightLimit = Page::controlRight() - 24.0f;
                 } else if (failed) {
-                    std::string retry = "重试";
+                    std::string retry(I18n::tr("common.retry"));
                     float retryW = std::max(64.0f, Page::buttonWidth(retry));
+                    rightLimit = Page::controlRight() - retryW - 12.0f;
                     if (Page::button("accounts#profile#optifine#retry", retry, Page::controlRight() - retryW,
                                      y + Page::FIELD_Y, retryW, false, blocked)) {
                         Profiles::checkOptiFine(key);
                     }
                 } else {
-                    std::string buy = "购买 OptiFine 披风";
+                    std::string buy(I18n::tr("ui.accounts.profile.optifine_buy"));
                     float buyW = Page::buttonWidth(buy, 0xf35d);
+                    rightLimit = Page::controlRight() - buyW - 12.0f;
                     if (Page::button("accounts#profile#optifine#buy", buy, Page::controlRight() - buyW,
                                      y + Page::FIELD_Y, buyW, false, blocked, 0xf35d)) {
                         Platform::openUrl(Profiles::OPTIFINE_DONATE_URL);
                     }
                 }
+                UiRender::textY(fit(text, UiWidgets::TEXT_CONTROL, rightLimit - textX), textX, y, Page::ROW_H,
+                                UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 return y + Page::ROW_H;
             }
             float x = Page::left();
@@ -325,7 +349,7 @@ namespace ProfilePage {
             } else {
                 UiRender::roundRect(imageX, imageY, CAPE_W, CAPE_H, CAPE_RADIUS, UiTheme::surfaceRaised());
             }
-            std::string manage = "管理披风";
+            std::string manage(I18n::tr("ui.accounts.profile.optifine_manage"));
             float manageW = Page::buttonWidth(manage, 0xf35d);
             float manageX = Page::controlRight() - manageW;
             float manageY = y + (OPTIFINE_H - Page::FIELD_H) * 0.5f;
@@ -361,7 +385,8 @@ namespace ProfilePage {
                             typed = Ui::trim(text);
                             renameProblem.clear();
                         },
-                        "新的用户名");
+                        std::string());
+                binding->hintKey(std::string(I18n::trKey("ui.accounts.profile.new_username_hint")));
                 binding->limit = 16;
                 return binding;
             }();
@@ -376,7 +401,8 @@ namespace ProfilePage {
                             typedUuid = Ui::trim(text);
                             uuidProblem.clear();
                         },
-                        "新的 UUID");
+                        std::string());
+                binding->hintKey(std::string(I18n::trKey("ui.accounts.profile.new_uuid")));
                 binding->limit = 36;
                 return binding;
             }();
@@ -389,22 +415,25 @@ namespace ProfilePage {
             std::string text;
             uint32_t color = UiTheme::textMuted();
             if (!profile.renameAllowed) {
-                text = profile.renameAfter.empty() ? std::string("最近改过名，30 天内不能再改")
-                                                   : profile.renameAfter + " 之后才能再改名";
+                text = profile.renameAfter.empty()
+                        ? std::string(I18n::tr("ui.accounts.profile.rename_cooldown_short"))
+                        : I18n::trf("ui.accounts.profile.rename_after", profile.renameAfter);
                 color = warning();
             } else if (!now.empty() && check.name == now) {
                 switch (check.state) {
-                    case Profiles::Check::Checking: text = "正在检查…"; break;
+                    case Profiles::Check::Checking:
+                        text = std::string(I18n::tr("ui.accounts.profile.name_checking"));
+                        break;
                     case Profiles::Check::Available:
-                        text = "可以使用";
+                        text = std::string(I18n::tr("ui.accounts.profile.name_available"));
                         color = success();
                         break;
                     case Profiles::Check::Taken:
-                        text = "这个用户名已经有人用了";
+                        text = std::string(I18n::tr("accounts.profile.name_taken"));
                         color = UiTheme::danger();
                         break;
                     case Profiles::Check::Invalid:
-                        text = "需要 3–16 位，只能用字母、数字和下划线";
+                        text = std::string(I18n::tr("ui.accounts.profile.username_rule"));
                         color = UiTheme::danger();
                         break;
                     case Profiles::Check::Failed:
@@ -417,10 +446,10 @@ namespace ProfilePage {
             note(text, color, y);
         }
 
-        void nameField(float x, float y, bool blocked) {
+        void nameField(float x, float y, float w, bool blocked) {
             TextFieldWidget field(nameValue());
-            field.box(x, y + Page::FIELD_Y, NAME_FIELD_W, Page::FIELD_H)
-                    .bounds(x, y + Page::FIELD_Y, NAME_FIELD_W, Page::FIELD_H)
+            field.box(x, y + Page::FIELD_Y, w, Page::FIELD_H)
+                    .bounds(x, y + Page::FIELD_Y, w, Page::FIELD_H)
                     .block(blocked);
             field.paint();
         }
@@ -433,22 +462,27 @@ namespace ProfilePage {
         }
 
         void nameCard(const Profiles::Profile& profile, float y, bool blocked) {
-            Page::caption("用户名", y);
+            Page::caption(std::string(I18n::tr("ui.accounts.profile.username")), y);
             nameNote(profile, y);
             y += Page::CAPTION_H;
             bool sure = confirming();
             Page::card(y, sure ? 3 : 2);
 
-            currentValue("当前用户名", profile.name, y);
+            currentValue(std::string(I18n::tr("ui.accounts.profile.current_username")), profile.name, y);
             y += Page::ROW_H;
 
-            Page::label("新用户名", y);
-            std::string action = "修改";
+            std::string newLabel(I18n::tr("ui.accounts.profile.new_username"));
+            Page::label(newLabel, y);
+            std::string action(I18n::tr("ui.accounts.profile.change"));
             float actionW = std::max(72.0f, Page::buttonWidth(action));
             float actionX = Page::controlRight() - actionW;
-            float fieldX = actionX - 8.0f - NAME_FIELD_W;
+            float labelRight =
+                    Page::columnLeft() + 16.0f + UiFont::width(newLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) +
+                    16.0f;
+            float fieldW = std::max(80.0f, std::min(NAME_FIELD_W, actionX - 8.0f - labelRight));
+            float fieldX = actionX - 8.0f - fieldW;
             bool working = profile.working == "name";
-            nameField(fieldX, y, blocked || !profile.renameAllowed || working);
+            nameField(fieldX, y, fieldW, blocked || !profile.renameAllowed || working);
             std::string now = Ui::trim(liveName());
             const Profiles::NameCheck& check = Profiles::nameCheck(key);
             bool checking = check.name == now && check.state == Profiles::Check::Checking;
@@ -465,16 +499,20 @@ namespace ProfilePage {
                 return;
             }
 
-            std::string confirm = "确认修改";
-            std::string cancel = "取消";
+            std::string confirm(I18n::tr("ui.accounts.profile.confirm_change"));
+            std::string cancel(I18n::tr("common.cancel"));
             float confirmW = std::max(84.0f, Page::buttonWidth(confirm));
             float cancelW = std::max(64.0f, Page::buttonWidth(cancel));
             float confirmX = Page::controlRight() - confirmW;
             float cancelX = confirmX - 8.0f - cancelW;
-            std::string question = "把用户名从 " + profile.name + " 改为 " + now + "？改名后 30 天内不能再改";
+            std::string question = I18n::trf("ui.accounts.profile.rename_confirm_question", profile.name, now);
             float textX = Page::columnLeft() + 16.0f;
-            UiRender::textY(fit(question, UiWidgets::TEXT_CONTROL, cancelX - 12.0f - textX), textX, y, Page::ROW_H,
-                            warning(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float room = std::max(0.0f, (working ? cancelX - 30.0f : cancelX - 12.0f) - textX);
+            std::string shownQuestion = fit(question, UiWidgets::TEXT_CONTROL, room);
+            UiRender::textY(shownQuestion, textX, y, Page::ROW_H, warning(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            if (!blocked && shownQuestion != question && NewUi::hit(textX, y, room, Page::ROW_H)) {
+                Page::tooltip(question, textX, y, room, Page::ROW_H);
+            }
             if (working) {
                 Page::spinner(cancelX - 18.0f, y + Page::ROW_H * 0.5f, 7.0f, UiTheme::accent());
             }
@@ -490,20 +528,25 @@ namespace ProfilePage {
 
         float renameCard(const std::string& current, bool working, float y, bool blocked,
                          const std::function<void(const std::string&)>& submit) {
-            Page::caption("用户名", y);
+            Page::caption(std::string(I18n::tr("ui.accounts.profile.username")), y);
             note(renameProblem, UiTheme::danger(), y);
             y += Page::CAPTION_H;
             Page::card(y, 2);
 
-            currentValue("当前用户名", current, y);
+            currentValue(std::string(I18n::tr("ui.accounts.profile.current_username")), current, y);
             y += Page::ROW_H;
 
-            Page::label("新用户名", y);
-            std::string action = "修改";
+            std::string newLabel(I18n::tr("ui.accounts.profile.new_username"));
+            Page::label(newLabel, y);
+            std::string action(I18n::tr("ui.accounts.profile.change"));
             float actionW = std::max(72.0f, Page::buttonWidth(action));
             float actionX = Page::controlRight() - actionW;
-            float fieldX = actionX - 8.0f - NAME_FIELD_W;
-            nameField(fieldX, y, blocked || working);
+            float labelRight =
+                    Page::columnLeft() + 16.0f + UiFont::width(newLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) +
+                    (working ? 32.0f : 16.0f);
+            float fieldW = std::max(80.0f, std::min(NAME_FIELD_W, actionX - 8.0f - labelRight));
+            float fieldX = actionX - 8.0f - fieldW;
+            nameField(fieldX, y, fieldW, blocked || working);
             if (working) {
                 Page::spinner(fieldX - 18.0f, y + Page::ROW_H * 0.5f, 7.0f, UiTheme::accent());
             }
@@ -520,7 +563,8 @@ namespace ProfilePage {
 
         bool microsoft(bool covered) {
             const Profiles::Profile& profile = Profiles::of(key);
-            if (Page::iconButton("accounts#profile#reload", 0xf2f1, "重新读取", Page::right() - 28.0f,
+            if (Page::iconButton("accounts#profile#reload", 0xf2f1,
+                                 std::string(I18n::tr("ui.accounts.profile.reload")), Page::right() - 28.0f,
                                  Page::top() - 2.0f,
                                  covered || !profile.working.empty() || profile.status == Profiles::Status::Loading)) {
                 Profiles::reload(key);
@@ -530,7 +574,8 @@ namespace ProfilePage {
                 return true;
             }
             if (profile.status == Profiles::Status::Failed) {
-                if (notice("accounts#profile#retry", profile.error, {"重试"}, -1, covered) == 0) {
+                if (notice("accounts#profile#retry", profile.error, {std::string(I18n::tr("common.retry"))}, -1,
+                           covered) == 0) {
                     Profiles::reload(key);
                 }
                 return true;
@@ -555,7 +600,8 @@ namespace ProfilePage {
         }
 
         void uploadLook(const std::string& account, bool cape) {
-            std::filesystem::path file = pickPng(cape ? L"选择披风图片" : L"选择皮肤图片");
+            std::filesystem::path file =
+                    pickPng(cape ? I18n::key("ui.accounts.profile.pick_cape") : I18n::key("ui.accounts.profile.pick_skin"));
             if (file.empty()) {
                 return;
             }
@@ -566,11 +612,12 @@ namespace ProfilePage {
             }
             Avatars::refresh(account);
             if (cape) {
-                Notices::add(Notices::Kind::Done, "已更换披风", 3000);
+                Notices::add(Notices::Kind::Done, std::string(I18n::tr("accounts.profile.cape_updated")), 3000);
             } else {
                 Notices::add(Notices::Kind::Done,
-                             Looks::of(account).model == Looks::Model::Slim ? "已更换皮肤（纤细模型）"
-                                                                            : "已更换皮肤（经典模型）",
+                             std::string(I18n::tr(Looks::of(account).model == Looks::Model::Slim
+                                                          ? I18n::key("accounts.profile.skin_updated_slim")
+                                                          : I18n::key("accounts.profile.skin_updated_classic"))),
                              3000);
             }
         }
@@ -582,7 +629,10 @@ namespace ProfilePage {
                 Looks::clearSkin(account);
             }
             Avatars::refresh(account);
-            Notices::add(Notices::Kind::Done, cape ? "已移除披风" : "已恢复默认皮肤", 3000);
+            Notices::add(Notices::Kind::Done,
+                         std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.cape_removed")
+                                                   : I18n::key("accounts.profile.skin_reset"))),
+                         3000);
         }
 
         void lookMenu(const std::string& id, bool cape, bool set, float x, float y) {
@@ -591,12 +641,15 @@ namespace ProfilePage {
                     id,
                     [account, cape, set] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make(cape ? "上传披风" : "上传皮肤", 0xf093,
-                                                             [account, cape] { uploadLook(account, cape); }));
+                        items.push_back(ActionMenuItem::make(
+                                std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.upload_cape")
+                                                          : I18n::key("ui.accounts.profile.upload_skin"))),
+                                0xf093, [account, cape] { uploadLook(account, cape); }));
                         if (set) {
-                            items.push_back(ActionMenuItem::make(cape ? "移除披风" : "恢复默认皮肤",
-                                                                 cape ? 0xf2ed : 0xf0e2,
-                                                                 [account, cape] { clearLook(account, cape); })
+                            items.push_back(ActionMenuItem::make(
+                                                    std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.remove_cape")
+                                                                              : I18n::key("ui.accounts.profile.reset_skin"))),
+                                                    cape ? 0xf2ed : 0xf0e2, [account, cape] { clearLook(account, cape); })
                                                     ->dangerous()
                                                     ->confirmFirst());
                         }
@@ -609,17 +662,29 @@ namespace ProfilePage {
             const Looks::Look& look = Looks::of(key);
             bool held = !(cape ? look.cape : look.skin).empty();
             bool set = held || !(cape ? look.capeFile : look.skinFile).empty();
-            Page::caption(cape ? "披风" : "皮肤", y);
+            Page::caption(std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.cape")
+                                                    : I18n::key("ui.accounts.profile.skin"))),
+                          y);
             if (!cape && !Patches::flag("skin.authlib")) {
-                note("需要开启补丁中的自定义皮肤", warning(), y);
+                note(std::string(I18n::tr("ui.accounts.profile.need_skin_patch")), warning(), y);
             }
             y += Page::CAPTION_H;
             Page::card(y, 1);
             std::string id = cape ? "accounts#profile#cape" : "accounts#profile#skin";
-            std::string value = held ? "自定义" : set ? "找不到图片" : cape ? "不显示" : "默认";
-            if (Page::navRow(id, cape ? "更换披风" : "更换皮肤", value, y, blocked, Page::rowCorners(0, 1),
-                             cape ? 0xf024 : 0xf553)) {
-                lookMenu(id + "#menu", cape, set, Page::controlRight() - 200.0f, y + Page::ROW_H + 4.0f);
+            std::string value(I18n::tr(held   ? I18n::key("common.custom")
+                                       : set  ? I18n::key("ui.accounts.profile.image_missing")
+                                       : cape ? I18n::key("ui.accounts.profile.hide")
+                                              : I18n::key("common.default_label")));
+            if (Page::navRow(id,
+                             std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.change_cape")
+                                                       : I18n::key("ui.accounts.profile.change_skin"))),
+                             value, y, blocked, Page::rowCorners(0, 1), cape ? 0xf024 : 0xf553)) {
+                I18n::key_id uploadKey =
+                        cape ? I18n::key("ui.accounts.profile.upload_cape") : I18n::key("ui.accounts.profile.upload_skin");
+                I18n::key_id clearKey =
+                        cape ? I18n::key("ui.accounts.profile.remove_cape") : I18n::key("ui.accounts.profile.reset_skin");
+                float menuW = set ? menuWidthFor({uploadKey, clearKey}) : menuWidthFor({uploadKey});
+                lookMenu(id + "#menu", cape, set, Page::controlRight() - menuW, y + Page::ROW_H + 4.0f);
             }
             return y + Page::ROW_H;
         }
@@ -636,14 +701,18 @@ namespace ProfilePage {
             y += Page::CAPTION_H;
             Page::card(y, 3);
 
-            currentValue("当前 UUID", Accounts::formatUuid(account.uuid), y);
+            currentValue(std::string(I18n::tr("ui.accounts.profile.current_uuid")), Accounts::formatUuid(account.uuid),
+                         y);
             y += Page::ROW_H;
 
-            Page::label("新 UUID", y);
-            std::string action = "修改";
+            std::string newUuidLabel(I18n::tr("ui.accounts.profile.new_uuid"));
+            Page::label(newUuidLabel, y);
+            std::string action(I18n::tr("ui.accounts.profile.change"));
             float actionW = std::max(72.0f, Page::buttonWidth(action));
             float actionX = Page::controlRight() - actionW;
-            float fieldW = std::min(UUID_FIELD_W, actionX - 8.0f - Page::columnLeft() - 100.0f);
+            float labelRoom =
+                    16.0f + UiFont::width(newUuidLabel, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float fieldW = std::max(80.0f, std::min(UUID_FIELD_W, actionX - 8.0f - Page::columnLeft() - labelRoom));
             float fieldX = actionX - 8.0f - fieldW;
             TextFieldWidget field(uuidValue());
             field.box(fieldX, y + Page::FIELD_Y, fieldW, Page::FIELD_H)
@@ -656,12 +725,14 @@ namespace ProfilePage {
                                       blocked || !usable);
             y += Page::ROW_H;
 
-            Page::label("生成 UUID", y);
+            Page::label(std::string(I18n::tr("ui.accounts.profile.generate_uuid")), y);
             std::string name = account.name;
             std::vector<std::pair<std::string, std::function<std::string()>>> ways = {
-                    {"标准", [name] { return Accounts::standardOfflineUuid(name); }},
+                    {std::string(I18n::tr("ui.accounts.profile.uuid_standard")),
+                     [name] { return Accounts::standardOfflineUuid(name); }},
                     {"PCL", [name] { return Accounts::pclOfflineUuid(name); }},
-                    {"随机", [] { return Accounts::randomOfflineUuid(); }},
+                    {std::string(I18n::tr("ui.accounts.profile.uuid_random")),
+                     [] { return Accounts::randomOfflineUuid(); }},
             };
             float wayX = Page::controlRight();
             for (size_t i = ways.size(); i-- > 0;) {
@@ -684,7 +755,8 @@ namespace ProfilePage {
                 uuidProblem = Accounts::updateOffline(key, name, now, updated);
                 if (uuidProblem.empty()) {
                     typedUuid.clear();
-                    moved(updated, "UUID 已改为 " + Accounts::formatUuid(Accounts::stripUuid(now)));
+                    moved(updated, I18n::trf("ui.accounts.profile.uuid_changed",
+                                             Accounts::formatUuid(Accounts::stripUuid(now))));
                 }
             }
             return y;
@@ -704,7 +776,7 @@ namespace ProfilePage {
                     renameProblem = Accounts::updateOffline(key, name, uuid, updated);
                     if (renameProblem.empty()) {
                         typed.clear();
-                        moved(updated, "用户名已改为 " + name);
+                        moved(updated, I18n::trf("accounts.profile.renamed", name));
                     }
                 }) + Page::GAP;
             y = uuidCard(account, y, blocked);
@@ -714,11 +786,15 @@ namespace ProfilePage {
         }
 
         float closetCard(bool cape, const LittleSkin::State& state, float y, bool blocked) {
-            Page::caption(cape ? "披风" : "皮肤", y);
+            Page::caption(std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.cape")
+                                                    : I18n::key("ui.accounts.profile.skin"))),
+                          y);
             y += Page::CAPTION_H;
             const std::vector<LittleSkin::Texture>& items = cape ? state.capes : state.skins;
             if (items.empty()) {
-                return emptyCard(cape ? "衣柜里还没有披风" : "衣柜里还没有皮肤", y);
+                return emptyCard(std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.closet_no_capes")
+                                                           : I18n::key("ui.accounts.profile.closet_no_skins"))),
+                                 y);
             }
             bool busy = !state.working.empty();
             long long worn = cape ? state.cape : state.skin;
@@ -726,8 +802,10 @@ namespace ProfilePage {
             std::string type = cape ? "cape:" : "skin:";
             return grid((int) items.size() + 1, y, [&](int i, float x, float tileY) {
                 if (i == 0) {
-                    if (tile("accounts#profile#" + type + "none", cape ? "不显示" : "默认", 0, imageW, true, worn == 0,
-                             state.working == type + "0", busy, x, tileY, blocked)) {
+                    if (tile("accounts#profile#" + type + "none",
+                             std::string(I18n::tr(cape ? I18n::key("ui.accounts.profile.hide")
+                                                       : I18n::key("common.default_label"))),
+                             0, imageW, true, worn == 0, state.working == type + "0", busy, x, tileY, blocked)) {
                         LittleSkin::wear(key, cape, 0);
                     }
                     return;
@@ -747,13 +825,13 @@ namespace ProfilePage {
             Page::caption("LittleSkin", y);
             y += Page::CAPTION_H;
             Page::card(y, 2);
-            if (Page::navRow("accounts#profile#ls#upload", "上传皮肤或披风", std::string(), y, blocked,
-                             Page::rowCorners(0, 2), 0xf093)) {
+            if (Page::navRow("accounts#profile#ls#upload", std::string(I18n::tr("ui.accounts.profile.ls_upload")),
+                             std::string(), y, blocked, Page::rowCorners(0, 2), 0xf093)) {
                 Platform::openUrl(LittleSkin::uploadUrl());
             }
             y += Page::ROW_H;
-            if (Page::navRow("accounts#profile#ls#signout", "取消授权", std::string(), y, blocked || busy,
-                             Page::rowCorners(1, 2), 0xf2f5)) {
+            if (Page::navRow("accounts#profile#ls#signout", std::string(I18n::tr("ui.accounts.profile.ls_signout")),
+                             std::string(), y, blocked || busy, Page::rowCorners(1, 2), 0xf2f5)) {
                 LittleSkin::signOut(key);
             }
             return y + Page::ROW_H;
@@ -762,27 +840,32 @@ namespace ProfilePage {
         bool littleskin(bool covered) {
             const LittleSkin::State& state = LittleSkin::of(key);
             bool loaded = state.status == LittleSkin::Status::Ready || state.status == LittleSkin::Status::Failed;
-            if (Page::iconButton("accounts#profile#reload", 0xf2f1, "重新读取", Page::right() - 28.0f,
+            if (Page::iconButton("accounts#profile#reload", 0xf2f1,
+                                 std::string(I18n::tr("ui.accounts.profile.reload")), Page::right() - 28.0f,
                                  Page::top() - 2.0f, covered || !loaded || !state.working.empty())) {
                 LittleSkin::reload(key);
             }
             switch (state.status) {
                 case LittleSkin::Status::Loading: centredSpinner(); return true;
                 case LittleSkin::Status::Authorizing:
-                    if (notice("accounts#profile#ls#waiting", "在浏览器中完成授权", {"取消"}, -1, covered) == 0) {
+                    if (notice("accounts#profile#ls#waiting", std::string(I18n::tr("ui.accounts.authorize_in_browser")),
+                               {std::string(I18n::tr("common.cancel"))}, -1, covered) == 0) {
                         LittleSkin::cancel();
                     }
                     return true;
                 case LittleSkin::Status::Unauthorized:
                     if (notice("accounts#profile#ls#grant",
-                               state.error.empty() ? std::string("授权后才能在启动器中管理 LittleSkin 角色")
+                               state.error.empty() ? std::string(I18n::tr("ui.accounts.profile.ls_grant_prompt"))
                                                    : state.error,
-                               {"授权 LittleSkin"}, 0, covered) == 0) {
+                               {std::string(I18n::tr("ui.accounts.profile.ls_authorize"))}, 0, covered) == 0) {
                         LittleSkin::authorize(key);
                     }
                     return true;
                 case LittleSkin::Status::Failed: {
-                    int picked = notice("accounts#profile#ls#failed", state.error, {"重新授权", "重试"}, -1, covered);
+                    int picked = notice("accounts#profile#ls#failed", state.error,
+                                        {std::string(I18n::tr("ui.accounts.profile.ls_reauthorize")),
+                                         std::string(I18n::tr("common.retry"))},
+                                        -1, covered);
                     if (picked == 0) {
                         LittleSkin::signOut(key);
                         LittleSkin::authorize(key);
@@ -840,12 +923,13 @@ namespace ProfilePage {
         if (account == nullptr) {
             return false;
         }
-        if (Page::back("accounts#profile#back", "返回", Page::left() - 6.0f, Page::top() - 2.0f, covered)) {
+        if (Page::back("accounts#profile#back", std::string(I18n::tr("common.back")), Page::left() - 6.0f,
+                       Page::top() - 2.0f, covered)) {
             stopEditing();
             Profiles::forgetName(key);
             return false;
         }
-        Page::title("用户资料", Page::left() + 28.0f, Page::top());
+        Page::title(std::string(I18n::tr("ui.accounts.profile.title")), Page::left() + 28.0f, Page::top());
         if (account->type == blb::auth::account_type::microsoft) {
             return microsoft(covered);
         }
@@ -855,7 +939,8 @@ namespace ProfilePage {
         if (LittleSkin::supports(*account)) {
             return littleskin(covered);
         }
-        notice("accounts#profile#unsupported", "这个认证服务器不支持在启动器中修改资料", {}, -1, covered);
+        notice("accounts#profile#unsupported", std::string(I18n::tr("ui.accounts.profile.unsupported_server")), {}, -1,
+               covered);
         return true;
     }
 }

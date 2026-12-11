@@ -3,6 +3,8 @@
 #include "ui/imgui/screens/shell/Compact.h"
 #include "ui/imgui/panel/UiTheme.h"
 
+#include <core/base/i18n.hpp>
+
 #include <shellapi.h>
 
 #include <algorithm>
@@ -222,9 +224,11 @@ void TrayPanel::menu() {
     if (popup == nullptr) {
         return;
     }
-    AppendMenuW(popup, MF_STRING, OPEN_MAIN, L"打开主窗口");
+    std::wstring openMain = I18n::trw("tray.open_main");
+    std::wstring quit = I18n::trw("tray.quit");
+    AppendMenuW(popup, MF_STRING, OPEN_MAIN, openMain.c_str());
     AppendMenuW(popup, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(popup, MF_STRING, QUIT, L"退出");
+    AppendMenuW(popup, MF_STRING, QUIT, quit.c_str());
     POINT cursor;
     GetCursorPos(&cursor);
     SetForegroundWindow(window.hwnd);

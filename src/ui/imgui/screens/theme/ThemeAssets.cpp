@@ -5,6 +5,8 @@
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
@@ -35,9 +37,11 @@ namespace ThemeAssets {
             bool ok = false;
         };
 
+        enum class Failure { Missing, Unreadable, OverBudget };
+
         std::map<std::string, Texture> textures;
         std::map<std::string, uint64_t> generations;
-        std::map<std::string, std::string> failures;
+        std::map<std::string, Failure> failures;
         size_t used = 0;
         unsigned seen = 0;
         bool collected = false;
@@ -183,7 +187,7 @@ namespace ThemeAssets {
         }
         if (!where) {
             texture.failed = true;
-            failures[source] = "找不到贴图 " + pathOf(source);
+            failures[source] = Failure::Missing;
             return texture;
         }
         {
@@ -225,13 +229,13 @@ namespace ThemeAssets {
             Texture& texture = found->second;
             if (!result.ok) {
                 texture.failed = true;
-                failures[result.source] = "无法读取贴图 " + pathOf(result.source);
+                failures[result.source] = Failure::Unreadable;
                 continue;
             }
             size_t need = cost(result.pixels.width, result.pixels.height);
             if (used + need > BUDGET) {
                 texture.failed = true;
-                failures[result.source] = "贴图超出 128 MB 显存预算 " + pathOf(result.source);
+                failures[result.source] = Failure::OverBudget;
                 continue;
             }
             texture.id = upload(result.pixels);
@@ -285,8 +289,12 @@ namespace ThemeAssets {
 
     std::vector<std::string> problems() {
         std::vector<std::string> out;
-        for (const auto& entry : failures) {
-            out.push_back(entry.second);
+        out.reserve(failures.size());
+        for (const auto& [source, kind] : failures) {
+            I18n::key_id key = kind == Failure::Missing     ? I18n::key("ui.theme.assets.texture_not_found")
+                    : kind == Failure::Unreadable           ? I18n::key("ui.theme.assets.texture_read_failed")
+                                                            : I18n::key("ui.theme.assets.texture_over_budget");
+            out.push_back(I18n::trf(key, pathOf(source)));
         }
         return out;
     }

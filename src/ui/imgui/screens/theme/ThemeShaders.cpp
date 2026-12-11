@@ -9,6 +9,7 @@
 #include "ui/imgui/screens/theme/ThemeRuntime.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <cstdio>
@@ -89,7 +90,7 @@ namespace ThemeShaders {
             Config::data()["themeShaderBlocked"] = true;
             Config::save();
             clearSentinel();
-            Notices::add(Notices::Kind::Failed, "上次运行时自定义着色器没有正常结束，已暂停自定义着色器", 6000);
+            Notices::add(Notices::Kind::Failed, std::string(I18n::tr("ui.theme.shaders.crashed_paused")), 6000);
         }
     }
 
@@ -218,22 +219,22 @@ namespace ThemeShaders {
             state.halfRes = entry.halfRes;
             if (entry.missing) {
                 state.kind = StatusKind::Missing;
-                state.status = "找不到文件";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_missing"));
             } else if (info.failed) {
                 state.kind = StatusKind::CompileFailed;
-                state.status = "编译失败";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_compile_failed"));
             } else if (entry.slow) {
                 state.kind = StatusKind::TooSlow;
-                state.status = "太慢，已停用";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_too_slow"));
             } else if (blocked()) {
                 state.kind = StatusKind::Paused;
-                state.status = "已暂停";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_paused"));
             } else if (entry.halfRes) {
                 state.kind = StatusKind::HalfRes;
-                state.status = "半分辨率";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_half_res"));
             } else {
                 state.kind = StatusKind::Normal;
-                state.status = "正常";
+                state.status = std::string(I18n::tr("ui.theme.shaders.status_normal"));
             }
             out.push_back(std::move(state));
         }
@@ -245,12 +246,12 @@ namespace ThemeShaders {
         for (const LayerState& state : states()) {
             if (state.kind == StatusKind::Missing || state.kind == StatusKind::CompileFailed ||
                 state.kind == StatusKind::TooSlow) {
-                std::string line = state.source + "：" + state.status;
                 if (!state.log.empty()) {
                     std::string first = state.log.substr(0, state.log.find('\n'));
-                    line += "，" + first;
+                    out.push_back(I18n::trf("ui.theme.shaders.problem_detail", state.source, state.status, first));
+                } else {
+                    out.push_back(I18n::trf("common.key_value", state.source, state.status));
                 }
-                out.push_back(line);
             }
         }
         return out;

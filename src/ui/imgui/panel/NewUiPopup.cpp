@@ -13,6 +13,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -328,12 +330,12 @@ namespace NewUi {
             InputWidget input(INPUT_POPUP);
             input.area(fieldX + 26.0f, fieldW - 34.0f, UiWidgets::TEXT_CONTROL, 14.0f)
                     .limit(40)
-                    .hint("搜索")
+                    .hint(std::string(I18n::tr("ui.panel.popup.search")))
                     .bounds(fieldX, fieldY, fieldW, fieldH)
                     .block(!popupOpen);
             input.paint();
             if (count == 0) {
-                std::string none = "没有匹配的选项";
+                std::string none(I18n::tr("ui.panel.popup.no_match"));
                 float noneW = UiFont::width(none, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(none, px + (sizeX - noneW) * 0.5f, py + 4 + searchH, 32.0f, UiTheme::textFaint(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);

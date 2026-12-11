@@ -20,11 +20,14 @@
 #include "ui/imgui/screens/theme/ThemePaint.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -109,13 +112,14 @@ namespace LaunchButton {
             switch (state) {
                 case Game::State::Idle:
                     if (signedOut) {
-                        return "需要先登录";
+                        return std::string(I18n::tr("ui.launch.button.sign_in_first"));
                     }
-                    return name.empty() ? std::string("没有可启动的实例") : "启动 " + name;
-                case Game::State::Preparing: return "取消启动";
+                    return name.empty() ? std::string(I18n::tr("ui.launch.button.no_instance"))
+                                        : I18n::trf("ui.launch.button.launch_instance", name);
+                case Game::State::Preparing: return std::string(I18n::tr("ui.launch.cancel_launch"));
                 case Game::State::Running:
-                    return running > 1 ? "结束 " + name + "（" + std::to_string(running) + " 个在运行）"
-                                       : "结束 " + name;
+                    return running > 1 ? I18n::trf("ui.launch.button.stop_instance_many", name, running)
+                                       : I18n::trf("ui.launch.button.stop_instance", name);
             }
             return std::string();
         }
@@ -134,7 +138,7 @@ namespace LaunchButton {
         void tip(const std::string& text, float right, float y) {
             float tipW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22.0f;
             NewUi::tooltipText = text;
-            NewUi::tooltipX = right - tipW;
+            NewUi::tooltipX = UiRender::clamp(right - tipW, 6.0f, std::max(6.0f, MainWindow::width() - tipW - 6.0f));
             NewUi::tooltipY = y - 34.0f;
         }
 
@@ -149,12 +153,16 @@ namespace LaunchButton {
                                 continue;
                             }
                             int id = session.id;
-                            items.push_back(ActionMenuItem::make("结束 " + session.account, 0xf04d, [id] {
-                                                Game::stop(id);
-                                            })->keys("已运行 " + duration(session.uptime)));
+                            items.push_back(ActionMenuItem::make(
+                                                    I18n::trf("ui.launch.button.stop_instance", session.account), 0xf04d,
+                                                    [id] { Game::stop(id); })
+                                                    ->keys(I18n::trf("ui.launch.button.uptime",
+                                                                     duration(session.uptime))));
                         }
                         items.push_back(
-                                ActionMenuItem::make("全部结束", 0xf00d, [key] { Game::stop(key); })->dangerous());
+                                ActionMenuItem::make(std::string(I18n::tr("ui.launch.button.stop_all")), 0xf00d,
+                                                     [key] { Game::stop(key); })
+                                        ->dangerous());
                         return items;
                     },
                     right - MENU_W, top - 6.0f - count * MENU_ROW - 8.0f, MENU_W);
@@ -190,18 +198,20 @@ namespace LaunchButton {
                             std::shared_ptr<ActionMenuItem> item =
                                     ActionMenuItem::make(account->name, 0xf007,
                                                          [key, accountKey] { Game::launch(key, false, accountKey); })
-                                            ->keys(Game::inUse(accountKey) ? std::string("使用中")
-                                                                           : Accounts::kindOf(*account));
+                                            ->keys(Game::inUse(accountKey)
+                                                           ? std::string(I18n::tr("ui.launch.button.in_use"))
+                                                           : Accounts::kindOf(*account));
                             uint32_t face = Textures::of(Accounts::face(*account));
                             if (face != 0) {
                                 item->image(face, 4.0f);
                             }
                             items.push_back(item);
                         }
-                        items.push_back(ActionMenuItem::make("添加账号", 0xf234, [] {
-                            MainWindow::showAccounts();
-                            AccountsScreen::openAdd();
-                        }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.login.add_account")),
+                                                             0xf234, [] {
+                                                                 MainWindow::showAccounts();
+                                                                 AccountsScreen::openAdd();
+                                                             }));
                         return items;
                     },
                     left, menuY, MENU_W);
@@ -237,7 +247,7 @@ namespace LaunchButton {
             UiRender::pivotX = savedPivotX;
             UiRender::pivotY = savedPivotY;
             if (hovered) {
-                tip("再开一个 " + entry.info.id, right, y);
+                tip(I18n::trf("ui.launch.button.launch_another", entry.info.id), right, y);
             }
             if (shown > 0.99f && NewUi::click(x, y, size, size)) {
                 UiSound::request(UiSound::TICK);
@@ -283,10 +293,16 @@ namespace LaunchButton {
 
     void drawStatus(float right, float bottom) {
         static std::vector<Game::Step> shown;
+        static uint64_t shownLocale = 0;
         std::string key = Instances::selected();
         bool preparing = Game::state(key) == Game::State::Preparing;
+        uint64_t localeGen = I18n::generation();
         if (preparing) {
             shown = Game::steps(key);
+            shownLocale = localeGen;
+        } else if (shownLocale != localeGen) {
+            shown.clear();
+            shownLocale = localeGen;
         }
         float visible = UiState::motion("launch#status", preparing ? 1.0f : 0.0f, 12.0f);
         if (visible < 0.01f || shown.empty()) {
@@ -310,16 +326,34 @@ namespace LaunchButton {
                             (UiTheme::surface() & 0x00FFFFFFu) | ((uint32_t) Ui::round(255.0f * fillAlpha) << 24));
 
         float rowY = y + CARD_PAD;
+        float avail = std::max(0.0f, w - 40.0f - 16.0f);
         for (const Game::Step& step : shown) {
             float cy = rowY + STEP_H * 0.5f;
             marker(step.status, x + 24.0f, cy);
             uint32_t tint = step.status == Game::Step::Status::Running ? UiTheme::textPrimary()
                     : step.status == Game::Step::Status::Waiting       ? UiTheme::textMuted()
                                                                        : UiTheme::textSecondary();
-            UiRender::textY(step.label, x + 40.0f, rowY, STEP_H, tint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            std::string detail;
+            float detailW = 0.0f;
+            float labelRoom = avail;
             if (!step.detail.empty()) {
-                float detailW = UiFont::width(step.detail, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(step.detail, x + w - 16.0f - detailW, rowY, STEP_H, UiTheme::textMuted(),
+                float rawLabelW = UiFont::width(step.label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                float rawDetailW = UiFont::width(step.detail, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                if (rawLabelW + 12.0f + rawDetailW <= avail) {
+                    detail = step.detail;
+                    detailW = rawDetailW;
+                } else {
+                    float reservedLabel = std::min(rawLabelW, avail * 0.45f);
+                    float maxDetailW = std::max(0.0f, avail - reservedLabel - 12.0f);
+                    detail = UiFont::fitEnd(step.detail, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, maxDetailW);
+                    detailW = UiFont::width(detail, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                }
+                labelRoom = std::max(0.0f, avail - detailW - 12.0f);
+            }
+            std::string label = UiFont::fitEnd(step.label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, labelRoom);
+            UiRender::textY(label, x + 40.0f, rowY, STEP_H, tint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            if (!detail.empty()) {
+                UiRender::textY(detail, x + w - 16.0f - detailW, rowY, STEP_H, UiTheme::textMuted(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             }
             rowY += STEP_H;

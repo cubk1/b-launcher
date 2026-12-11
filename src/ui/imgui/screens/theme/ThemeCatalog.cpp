@@ -9,6 +9,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/hash.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 #include <core/base/zip.hpp>
 #include <core/modpack/remote_zip.hpp>
@@ -27,6 +28,7 @@
 #include <mutex>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace ThemeCatalog {
 
@@ -74,7 +76,7 @@ namespace ThemeCatalog {
                 std::filesystem::rename(target, backup, ec);
                 if (ec) {
                     std::filesystem::remove_all(staging, ec);
-                    throw std::runtime_error("无法替换主题文件夹");
+                    throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.replace_folder_failed")));
                 }
             }
             std::filesystem::rename(staging, target, ec);
@@ -84,7 +86,7 @@ namespace ThemeCatalog {
                     std::filesystem::rename(backup, target, restoreEc);
                 }
                 std::filesystem::remove_all(staging, ec);
-                throw std::runtime_error("无法替换主题文件夹");
+                throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.replace_folder_failed")));
             }
             if (hadTarget) {
                 std::filesystem::remove_all(backup, ec);
@@ -107,7 +109,7 @@ namespace ThemeCatalog {
             nlohmann::json doc = nlohmann::json::parse(body, nullptr, false);
             auto themes = doc.is_object() ? doc.find("themes") : doc.end();
             if (!doc.is_object() || themes == doc.end() || !themes->is_array()) {
-                throw std::runtime_error("目录格式不对");
+                throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.invalid_format")));
             }
             std::vector<Entry> out;
             for (const nlohmann::json& item : *themes) {
@@ -165,7 +167,7 @@ namespace ThemeCatalog {
         void writeMarker(const std::filesystem::path& folder, const Entry& entry) {
             nlohmann::json doc = {{"sha256", entry.sha256}, {"version", entry.version}};
             if (!blb::fs::write_file_atomic(folder / MARKER, doc.dump(1))) {
-                throw std::runtime_error("无法写入主题文件夹");
+                throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.write_folder_failed")));
             }
         }
 
@@ -196,19 +198,20 @@ namespace ThemeCatalog {
             return blb::fs::safe_relative(relative) && allowed(relative) ? relative : std::string();
         }
 
-        void stage(Job& job, const std::string& text) {
-            Transfers::stage(job.transfer, job.label.empty() ? text : job.label + "：" + text);
+        void stage(Job& job, std::string_view text) {
+            Transfers::stage(job.transfer,
+                             job.label.empty() ? std::string(text) : I18n::trf("common.key_value", job.label, text));
         }
 
         void cancelled(blb::cancellation_token token) {
             if (token.is_cancelled()) {
-                throw std::runtime_error("已取消");
+                throw std::runtime_error(std::string(I18n::tr("common.cancelled")));
             }
         }
 
         bool patch(const Entry& entry, const std::filesystem::path& target, Job& job) {
             blb::cancellation_token token = job.cancel.token();
-            stage(job, "正在比对文件");
+            stage(job, I18n::tr("ui.theme.catalog.stage_comparing"));
             auto zip = blb::modpack::remote_zip::open({entry.package}, entry.size, token);
             if (!zip) {
                 return false;
@@ -242,7 +245,9 @@ namespace ThemeCatalog {
             }
             uint64_t done = 0;
             std::string part = "download:" + entry.id;
-            stage(job, changed.empty() ? "已是最新" : "正在下载变更");
+            stage(job,
+                  I18n::tr(changed.empty() ? I18n::key("ui.theme.catalog.stage_up_to_date")
+                                           : I18n::key("ui.theme.catalog.stage_downloading_changes")));
             for (size_t i = 0; i < changed.size(); i++) {
                 cancelled(token);
                 auto data = zip->read(changed[i].second->name, token);
@@ -256,7 +261,7 @@ namespace ThemeCatalog {
                 std::error_code ec;
                 std::filesystem::create_directories(out.parent_path(), ec);
                 if (!blb::fs::write_file_atomic(out, *data)) {
-                    throw std::runtime_error("无法写入主题文件夹");
+                    throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.write_folder_failed")));
                 }
                 done += changed[i].second->compressed;
                 job.progress = (float) (i + 1) / (float) changed.size();
@@ -289,7 +294,7 @@ namespace ThemeCatalog {
 
         void full(const Entry& entry, const std::filesystem::path& target, Job& job) {
             blb::cancellation_token token = job.cancel.token();
-            stage(job, "正在下载");
+            stage(job, I18n::tr("common.downloading"));
             std::string part = "download:" + entry.id;
             std::string body;
             blb::net::http_request request;
@@ -317,14 +322,14 @@ namespace ThemeCatalog {
             if (body.empty()) {
                 body = std::move(response->body);
             }
-            stage(job, "正在校验");
+            stage(job, I18n::tr("common.verifying"));
             if (!entry.sha256.empty() && digestOf(body) != entry.sha256) {
-                throw std::runtime_error("主题包校验失败");
+                throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.checksum_failed")));
             }
-            stage(job, "正在解压");
+            stage(job, I18n::tr("common.extracting"));
             auto zip = blb::zip_reader::open_memory(std::move(body));
             if (!zip) {
-                throw std::runtime_error("主题包无法解压");
+                throw std::runtime_error(std::string(I18n::tr("ui.theme.catalog.extract_failed")));
             }
             std::filesystem::path root = ThemeStore::folder();
             std::filesystem::path staging = root / (".catalog-" + blb::random_bytes_hex(6));
@@ -360,7 +365,9 @@ namespace ThemeCatalog {
             });
             if (broken || !hasTheme || token.is_cancelled()) {
                 std::filesystem::remove_all(staging, ec);
-                throw std::runtime_error(token.is_cancelled() ? "已取消" : "主题包内容不完整");
+                throw std::runtime_error(std::string(I18n::tr(
+                        token.is_cancelled() ? I18n::key("common.cancelled")
+                                             : I18n::key("ui.theme.catalog.package_incomplete"))));
             }
             writeMarker(staging, entry);
             swapDirectory(staging, target);
@@ -499,7 +506,7 @@ namespace ThemeCatalog {
         spec.folder = ThemeStore::folder() / id;
         spec.cancel = [job] { job->cancel.cancel(); };
         job->transfer = Transfers::begin(std::move(spec));
-        Transfers::stage(job->transfer, "正在连接");
+        Transfers::stage(job->transfer, std::string(I18n::tr("common.connecting")));
         working[id] = job;
         bool update = local(entry) != Local::Missing;
         std::string name = entry.name;
@@ -526,10 +533,10 @@ namespace ThemeCatalog {
                             ThemeRuntime::reload();
                         }
                         Notices::add(Notices::Kind::Done,
-                                     (update          ? "已更新主题 "
-                                              : apply ? "已应用主题 "
-                                                      : "已下载主题 ") +
-                                             name,
+                                     I18n::trf(update          ? I18n::key("ui.theme.catalog.updated_notice")
+                                                       : apply ? I18n::key("ui.theme.catalog.applied_notice")
+                                                               : I18n::key("ui.theme.catalog.downloaded_notice"),
+                                               name),
                                      3000);
                     };
                 },
@@ -542,7 +549,8 @@ namespace ThemeCatalog {
                         working.erase(id);
                         ThemeStore::rescan();
                         if (!stopped) {
-                            Notices::add(Notices::Kind::Failed, "下载主题失败：" + message, 5000);
+                            Notices::add(Notices::Kind::Failed,
+                                         I18n::trf("ui.theme.catalog.download_failed", message), 5000);
                         }
                     };
                 });

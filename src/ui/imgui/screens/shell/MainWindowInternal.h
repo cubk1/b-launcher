@@ -4,7 +4,10 @@
 #include "ui/imgui/screens/shell/MainWindow.h"
 #include "ui/imgui/screens/shell/ShellLayout.h"
 
+#include <core/base/i18n.hpp>
+
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace MainWindow::detail {
@@ -24,10 +27,25 @@ namespace MainWindow::detail {
     inline constexpr int PAGE_TRANSFERS = 1007;
     inline constexpr int INSTANCE_PAGES = 10000;
 
+    struct DestinationLabel {
+        I18n::key_id key;
+
+        constexpr DestinationLabel(I18n::key_id id) noexcept : key(id) {}
+
+        operator const char*() const noexcept {
+            std::string_view text = I18n::tr(key);
+            return text.empty() ? "" : text.data();
+        }
+
+        operator std::string() const {
+            return std::string(I18n::tr(key));
+        }
+    };
+
     struct Destination {
         const char* id;
         int glyph;
-        const char* label;
+        DestinationLabel label;
         int page;
     };
 

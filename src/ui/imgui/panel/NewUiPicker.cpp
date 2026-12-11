@@ -11,6 +11,8 @@
 #include "../overlay/UiOverlays.h"
 #include "../widget/ColorPickerWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -173,9 +175,12 @@ namespace NewUi {
             return;
         }
         MenuItems items;
-        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 0, "复制", 0xf0c5));
-        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 1, "粘贴", 0xf0ea));
-        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 2, "重置", 0xf0e2));
+        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 0,
+                                                         std::string(I18n::tr("ui.panel.edit.copy")), 0xf0c5));
+        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 1,
+                                                         std::string(I18n::tr("ui.panel.edit.paste")), 0xf0ea));
+        items.push_back(std::make_shared<SwatchMenuItem>(swatchMenuColor, 2,
+                                                         std::string(I18n::tr("ui.panel.picker.reset")), 0xf0e2));
         swatchContextMenu.minWidth = 132.0f;
         swatchContextMenu.fill(items);
         float sizeX = swatchContextMenu.menuWidth();

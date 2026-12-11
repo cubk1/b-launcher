@@ -2,6 +2,8 @@
 
 #include "app/system/Config.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <array>
 
@@ -10,14 +12,14 @@ namespace ShellLayout {
     namespace {
         struct Choice {
             const char* key;
-            const char* label;
+            I18n::key_id label;
         };
 
         constexpr std::array<Choice, 4> CHOICES = {{
-                {"theme", "跟随主题"},
-                {"sidebar", "侧栏"},
-                {"topbar", "顶栏"},
-                {"launch", "启动栏"},
+                {"theme", I18n::key("ui.shell.layout.theme")},
+                {"sidebar", I18n::key("ui.shell.layout.sidebar")},
+                {"topbar", I18n::key("ui.shell.layout.topbar")},
+                {"launch", I18n::key("ui.shell.layout.launch")},
         }};
 
         Spec themeSpec;
@@ -126,15 +128,15 @@ namespace ShellLayout {
         std::string key = stored();
         for (const Choice& entry : CHOICES) {
             if (key == entry.key) {
-                return entry.label;
+                return std::string(I18n::tr(entry.label));
             }
         }
-        return CHOICES[0].label;
+        return std::string(I18n::tr(CHOICES[0].label));
     }
 
     void setChoice(const std::string& label) {
         for (const Choice& entry : CHOICES) {
-            if (label == entry.label) {
+            if (label == entry.key || label == I18n::tr(entry.label)) {
                 Config::data()["themeLayout"] = entry.key;
                 Config::save();
                 return;
@@ -144,8 +146,9 @@ namespace ShellLayout {
 
     std::vector<std::string> choices() {
         std::vector<std::string> labels;
+        labels.reserve(CHOICES.size());
         for (const Choice& entry : CHOICES) {
-            labels.push_back(entry.label);
+            labels.push_back(std::string(I18n::tr(entry.label)));
         }
         return labels;
     }

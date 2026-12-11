@@ -11,6 +11,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/strings.hpp>
 
 #include <algorithm>
@@ -27,7 +28,6 @@ namespace LoginDialog {
 
     namespace {
         const char* const DIALOG = "login";
-        const char* const TITLE = "登录失败";
         constexpr float WIDTH = 520.0f;
         constexpr float PAD = 24.0f;
         constexpr float LINE_H = 20.0f;
@@ -57,29 +57,29 @@ namespace LoginDialog {
         std::string causeOf(const LoginCheck::Problem& problem) {
             switch (problem.reach) {
                 case LoginCheck::Reach::Offline:
-                    return "设备无互联网连接，无法联网登录。";
+                    return std::string(I18n::tr("ui.launch.login.cause_offline"));
                 case LoginCheck::Reach::LoginServer:
-                    return "设备有互联网连接，但无法连接至登录服务器。";
+                    return std::string(I18n::tr("ui.launch.login.cause_server"));
                 case LoginCheck::Reach::Reachable:
                     break;
             }
-            return "已连接至登录服务器，但无法登录。";
+            return std::string(I18n::tr("ui.launch.login.cause_reachable"));
         }
 
         std::string hintsOf(const LoginCheck::Problem& problem) {
             switch (problem.reach) {
                 case LoginCheck::Reach::Offline:
-                    return "请检查您的设备是否正确连接互联网。";
+                    return std::string(I18n::tr("ui.launch.login.hint_offline"));
                 case LoginCheck::Reach::LoginServer:
-                    return "可能是防火墙或代理配置错误、DNS 解析异常、或服务器正在维护。";
+                    return std::string(I18n::tr("ui.launch.login.hint_server"));
                 case LoginCheck::Reach::Reachable:
                     break;
             }
-            return "当前账户可能并未拥有 Minecraft，或服务器临时拒绝了登录请求。";
+            return std::string(I18n::tr("ui.launch.login.hint_reachable"));
         }
 
         std::string offlineNote() {
-            return "你也可以以离线模式继续启动，但无法通过正版验证。";
+            return std::string(I18n::tr("ui.launch.login.offline_note"));
         }
 
         float header(const std::string& title, float left, float top, bool draw) {
@@ -105,9 +105,10 @@ namespace LoginDialog {
                             UiFont::fitEnd(problem.reason, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, textW);
                     UiRender::textY(reason, left, top + (rowH - LINE_H) * 0.5f, LINE_H, UiTheme::textFaint(),
                                     UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                    if (Page::iconButton("login#copy", 0xf0c5, "复制错误详情", left + inner - COPY_SIZE, top, false) &&
+                    if (Page::iconButton("login#copy", 0xf0c5, std::string(I18n::tr("ui.launch.login.copy_error")),
+                                         left + inner - COPY_SIZE, top, false) &&
                         Platform::setClipboardText(problem.reason)) {
-                        Notices::add(Notices::Kind::Done, "已复制错误详情", 2000);
+                        Notices::add(Notices::Kind::Done, std::string(I18n::tr("ui.launch.login.copied_error")), 2000);
                     }
                 }
                 top += rowH;
@@ -121,19 +122,23 @@ namespace LoginDialog {
         }
 
         float buttonWidth() {
-            static const char* const LABELS[] = {"取消启动", "离线启动", "重试"};
+            static constexpr I18n::key_id LABELS[] = {
+                    I18n::key("ui.launch.cancel_launch"),
+                    I18n::key("ui.launch.login.launch_offline"),
+                    I18n::key("common.retry"),
+            };
             float width = 0.0f;
-            for (const char* label : LABELS) {
-                width = std::max(width, Page::buttonWidth(label));
+            for (I18n::key_id label : LABELS) {
+                width = std::max(width, Page::buttonWidth(std::string(I18n::tr(label))));
             }
             return std::max(96.0f, width);
         }
 
         float buttons(const LoginCheck::Problem& problem, float left, float top, float inner, bool draw) {
             bool offlineOnly = problem.reach == LoginCheck::Reach::Offline;
-            std::string cancel = "取消启动";
-            std::string offline = "离线启动";
-            std::string retry = "重试";
+            std::string cancel(I18n::tr("ui.launch.cancel_launch"));
+            std::string offline(I18n::tr("ui.launch.login.launch_offline"));
+            std::string retry(I18n::tr("common.retry"));
             float width = buttonWidth();
             float total = width * (offlineOnly ? 2.0f : 3.0f) + BUTTON_GAP * (offlineOnly ? 1.0f : 2.0f);
             bool grid = total > inner;
@@ -166,7 +171,7 @@ namespace LoginDialog {
         float paint(const LoginCheck::Problem& problem, size_t cap, float x, float y, float w, bool draw) {
             float left = x + PAD;
             float inner = w - 2.0f * PAD;
-            float top = header(TITLE, left, y + PAD, draw);
+            float top = header(std::string(I18n::tr("ui.launch.login.title")), left, y + PAD, draw);
             top = text(problem, cap, left, top, inner, draw);
             return buttons(problem, left, top, inner, draw) + PAD - y;
         }

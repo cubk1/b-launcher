@@ -22,6 +22,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -60,9 +62,6 @@ namespace MultiplayerScreen {
         const char* const PORT_INPUT = "multiplayer#portInput";
         const char* const JOIN_DIALOG = "multiplayer#join";
         const char* const PORT_DIALOG = "multiplayer#port";
-        const char* const ADDRESS_DOC = "在游戏的多人游戏里选直接连接输入这个地址";
-        const char* const PLAY_DOC = "启动当前选中的实例";
-        const char* const WAIT_TEXT = "请在单人世界里对局域网开放";
 
         PageTransition views(VIEW_HOME);
         bool waiting = false;
@@ -166,7 +165,7 @@ namespace MultiplayerScreen {
         }
 
         std::string worldName(const LanWorlds::World& world) {
-            return world.name.empty() ? std::string("局域网世界") : world.name;
+            return world.name.empty() ? std::string(I18n::tr("ui.multiplayer.lan_world_fallback")) : world.name;
         }
 
         void startHosting(int picked, int typed) {
@@ -184,16 +183,17 @@ namespace MultiplayerScreen {
             uint32_t dot = 0;
             uint32_t ink = UiTheme::textMuted();
             if (!service.known) {
-                text = "正在查询服务器状态";
+                text = std::string(I18n::tr("ui.multiplayer.service.checking"));
             } else if (!service.reachable) {
-                text = "联机服务器暂时连不上";
+                text = std::string(I18n::tr("ui.multiplayer.service.unreachable"));
                 dot = UiTheme::danger();
             } else if (service.maintenance) {
-                text = service.message.empty() ? std::string("联机服务器维护中，暂时不能创建房间") : service.message;
+                text = service.message.empty() ? std::string(I18n::tr("ui.multiplayer.service.maintenance"))
+                                               : service.message;
                 dot = UiTheme::danger();
                 ink = UiTheme::danger();
             } else {
-                text = "联机服务器可用性 " + std::to_string(service.available) + "/" + std::to_string(service.total);
+                text = I18n::trf("ui.multiplayer.service.availability", service.available, service.total);
                 dot = service.available > 0 ? onlineColor() : UiTheme::danger();
             }
             float lead = dot != 0 ? 15.0f : 18.0f;
@@ -255,8 +255,17 @@ namespace MultiplayerScreen {
             return false;
         }
 
+        float dialogWidth(const std::string& title, const std::string& text) {
+            float titleW = UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE);
+            float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float needed = std::max(titleW, textW) + 2.0f * DIALOG_PAD;
+            float limit = std::max(DIALOG_W, MainWindow::width() - 48.0f);
+            return std::min(limit, std::max(DIALOG_W, std::ceil(needed)));
+        }
+
         void dialogHeader(const std::string& title, const std::string& text, float x, float y, float w) {
-            UiRender::textY(title, x + DIALOG_PAD, y + 20.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
+            std::string shownTitle = UiFont::fitEnd(title, UiFont::MEDIUM, Page::TITLE_SIZE, w - 2.0f * DIALOG_PAD);
+            UiRender::textY(shownTitle, x + DIALOG_PAD, y + 20.0f, 24.0f, UiTheme::textPrimary(), UiFont::MEDIUM,
                             Page::TITLE_SIZE);
             std::string shown = UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w - 2.0f * DIALOG_PAD);
             UiRender::textY(shown, x + DIALOG_PAD, y + 48.0f, LINE_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -268,7 +277,7 @@ namespace MultiplayerScreen {
             float buttonY = y + h - DIALOG_PAD - Page::FIELD_H;
             float confirmW = std::max(88.0f, Page::buttonWidth(confirm, glyph));
             float confirmX = x + w - DIALOG_PAD - confirmW;
-            const std::string cancel = "取消";
+            const std::string cancel(I18n::tr("common.cancel"));
             float cancelW = std::max(72.0f, Page::buttonWidth(cancel));
             if (Page::button(id + "#cancel", cancel, confirmX - 8.0f - cancelW, buttonY, cancelW, false, false)) {
                 Dialog::close();
@@ -303,7 +312,8 @@ namespace MultiplayerScreen {
         }
 
         void joinBody(float x, float y, float w, float h) {
-            dialogHeader("加入房间", "输入好友发来的 6 位房间号", x, y, w);
+            dialogHeader(std::string(I18n::tr("ui.multiplayer.join_room")),
+                         std::string(I18n::tr("ui.multiplayer.join_hint")), x, y, w);
             std::string code = cleanInput(CODE_INPUT, CODE_LENGTH);
             const Multiplayer::Lookup& lookup = Multiplayer::lookup();
             bool complete = (int) code.size() == CODE_LENGTH;
@@ -315,7 +325,7 @@ namespace MultiplayerScreen {
                 finishJoin(code);
                 return;
             } else if (complete && lookup.done && lookup.error.empty()) {
-                joinNotice = "房间 " + code + " 不存在或已关闭";
+                joinNotice = I18n::trf("ui.multiplayer.room_not_found", code);
                 noticeFor.clear();
                 shakeAt = ImGui::GetTime();
                 Multiplayer::forgetLookup();
@@ -357,7 +367,7 @@ namespace MultiplayerScreen {
             float cx = x + w * 0.5f;
             float noticeY = boxesY + BOX_H + 12.0f;
             if (checking) {
-                const std::string text = "正在查找房间";
+                const std::string text(I18n::tr("multiplayer.stage.finding"));
                 float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 float startX = cx - (textW + 18.0f) * 0.5f;
                 Page::spinner(startX + 5.0f, noticeY + LINE_H * 0.5f, 5.0f, UiTheme::accent());
@@ -369,8 +379,10 @@ namespace MultiplayerScreen {
                 Page::centredText(shown, cx, noticeY, LINE_H, UiTheme::danger(), UiWidgets::TEXT_CONTROL);
             }
 
-            if (dialogButtons("multiplayer#join", retryable ? "重试" : "加入", retryable ? 0xf2f1 : 0xf2f6,
-                              complete && !checking, x, y, w, h)) {
+            if (dialogButtons("multiplayer#join",
+                              std::string(I18n::tr(retryable ? I18n::key("common.retry")
+                                                             : I18n::key("ui.multiplayer.join"))),
+                              retryable ? 0xf2f1 : 0xf2f6, complete && !checking, x, y, w, h)) {
                 Multiplayer::check(code);
             }
         }
@@ -382,7 +394,9 @@ namespace MultiplayerScreen {
             shakeAt = -10.0;
             std::string pasted = Ui::trim(UiInput::clipboard());
             UiInput::set(CODE_INPUT, RoomApi::validCode(pasted) ? pasted : std::string());
-            Dialog::open(JOIN_DIALOG, DIALOG_W, JOIN_H, joinBody, [] {
+            float w = dialogWidth(std::string(I18n::tr("ui.multiplayer.join_room")),
+                                  std::string(I18n::tr("ui.multiplayer.join_hint")));
+            Dialog::open(JOIN_DIALOG, w, JOIN_H, joinBody, [] {
                 blurInput(CODE_INPUT);
                 Multiplayer::forgetLookup();
             });
@@ -390,7 +404,8 @@ namespace MultiplayerScreen {
         }
 
         void portBody(float x, float y, float w, float h) {
-            dialogHeader("手动填写端口", "对局域网开放后，游戏聊天栏会显示这个端口号", x, y, w);
+            dialogHeader(std::string(I18n::tr("ui.multiplayer.manual_port")),
+                         std::string(I18n::tr("ui.multiplayer.port_hint")), x, y, w);
             std::string port = cleanInput(PORT_INPUT, PORT_LENGTH);
             int value = port.empty() ? 0 : std::stoi(port);
             bool valid = value > 0 && value <= 65535;
@@ -404,14 +419,16 @@ namespace MultiplayerScreen {
                               UiRender::mix(UiTheme::border(UiTheme::outlineSoft()), UiTheme::accent(), lit));
             float textX = fieldX + 16.0f;
             if (port.empty() && !focused) {
-                UiRender::textY("例如 51234", textX, fieldY, BOX_H, UiTheme::textFaint(), UiFont::MEDIUM, BOX_TEXT);
+                UiRender::textY(std::string(I18n::tr("ui.multiplayer.port_placeholder")), textX, fieldY, BOX_H,
+                                UiTheme::textFaint(), UiFont::MEDIUM, BOX_TEXT);
             } else {
                 UiRender::textY(port, textX, fieldY, BOX_H, UiTheme::textPrimary(), UiFont::MEDIUM, BOX_TEXT);
             }
             if (focused) {
                 caret(textX + UiFont::width(port, UiFont::MEDIUM, BOX_TEXT) + 1.0f, fieldY + 15.0f, BOX_H - 30.0f);
             }
-            if (dialogButtons("multiplayer#port", "创建房间", 0xf067, valid, x, y, w, h)) {
+            if (dialogButtons("multiplayer#port", std::string(I18n::tr("ui.multiplayer.create_room")), 0xf067, valid, x,
+                              y, w, h)) {
                 blurInput(PORT_INPUT);
                 Dialog::close();
                 startHosting(0, value);
@@ -421,7 +438,9 @@ namespace MultiplayerScreen {
 
         void openPort() {
             UiInput::set(PORT_INPUT, std::string());
-            Dialog::open(PORT_DIALOG, DIALOG_W, PORT_H, portBody, [] { blurInput(PORT_INPUT); });
+            float w = dialogWidth(std::string(I18n::tr("ui.multiplayer.manual_port")),
+                                  std::string(I18n::tr("ui.multiplayer.port_hint")));
+            Dialog::open(PORT_DIALOG, w, PORT_H, portBody, [] { blurInput(PORT_INPUT); });
             UiInput::focus(PORT_INPUT, PORT_LENGTH);
         }
 
@@ -429,27 +448,31 @@ namespace MultiplayerScreen {
             float cx = Page::left() + Page::width() * 0.5f;
             float middle = MainWindow::height() * 0.5f;
             if (!Multiplayer::available()) {
-                Page::centredText("这个版本没有包含联机组件", cx, middle - 12.0f, 24.0f, UiTheme::textMuted(),
-                            UiWidgets::TEXT_BODY);
+                Page::centredText(std::string(I18n::tr("multiplayer.zt.unavailable")), cx, middle - 12.0f, 24.0f,
+                                  UiTheme::textMuted(), UiWidgets::TEXT_BODY);
                 return;
             }
             float cardH = 2 * OPTION_H;
             float total = 24.0f + 22.0f + cardH;
             float y = std::max(Page::top(), middle - total * 0.5f);
-            Page::centredText("联机", cx, y, 24.0f, UiTheme::textPrimary(), Page::TITLE_SIZE);
+            Page::centredText(std::string(I18n::tr("system.features.multiplayer")), cx, y, 24.0f, UiTheme::textPrimary(),
+                              Page::TITLE_SIZE);
             y += 24.0f + 22.0f;
             float x = cx - WELCOME_W * 0.5f;
             Page::listCard(x, y, WELCOME_W, OPTION_H, 2);
             const Multiplayer::Service& service = Multiplayer::service();
             bool hostable = Multiplayer::canHost();
-            std::string note = hostable ? std::string() : service.maintenance ? "维护中" : "暂时不可用";
-            if (optionRow("multiplayer#create", 0xf233, "创建房间", note, x, y, WELCOME_W, OPTION_H, 0, 2, hostable,
-                          blocked)) {
+            std::string note = hostable
+                    ? std::string()
+                    : std::string(I18n::tr(service.maintenance ? I18n::key("ui.multiplayer.service.maintenance_short")
+                                                               : I18n::key("ui.multiplayer.service.unavailable_short")));
+            if (optionRow("multiplayer#create", 0xf233, std::string(I18n::tr("ui.multiplayer.create_room")), note, x, y,
+                          WELCOME_W, OPTION_H, 0, 2, hostable, blocked)) {
                 waiting = true;
                 waitSerial = Multiplayer::worldsSerial();
             }
-            if (optionRow("multiplayer#enter", 0xf2f6, "加入房间", std::string(), x, y + OPTION_H, WELCOME_W, OPTION_H,
-                          1, 2, true, blocked)) {
+            if (optionRow("multiplayer#enter", 0xf2f6, std::string(I18n::tr("ui.multiplayer.join_room")), std::string(),
+                          x, y + OPTION_H, WELCOME_W, OPTION_H, 1, 2, true, blocked)) {
                 openJoin();
             }
             serviceLine(cx, MainWindow::height() - 28.0f - LINE_H, Page::width(), blocked);
@@ -466,7 +489,8 @@ namespace MultiplayerScreen {
                 return;
             }
             float textW = WELCOME_W + 40.0f;
-            float textH = paragraphHeight(WAIT_TEXT, textW);
+            const std::string waitText(I18n::tr("ui.multiplayer.wait_hint"));
+            float textH = paragraphHeight(waitText, textW);
             int rows = (int) worlds.size();
             float listH = rows > 1 ? 18.0f + rows * Page::ROW_H : 0.0f;
             float total = 28.0f + 18.0f + 24.0f + 10.0f + textH + listH + 22.0f + LINE_H + 22.0f + Page::FIELD_H;
@@ -475,9 +499,10 @@ namespace MultiplayerScreen {
             UiRender::circle(cx, y + 14.0f, 14.0f, UiTheme::accentSoft(36));
             UiWidgets::icon(Ui::glyph(0xf6ff), cx, y + 14.0f, UiTheme::accentText(), 12.0f);
             y += 28.0f + 18.0f;
-            Page::centredText("在游戏里对局域网开放", cx, y, 24.0f, UiTheme::textPrimary(), Page::TITLE_SIZE);
+            Page::centredText(std::string(I18n::tr("ui.multiplayer.wait_title")), cx, y, 24.0f, UiTheme::textPrimary(),
+                              Page::TITLE_SIZE);
             y += 24.0f + 10.0f;
-            y += paragraph(WAIT_TEXT, cx - textW * 0.5f, y, textW, UiTheme::textMuted(), true);
+            y += paragraph(waitText, cx - textW * 0.5f, y, textW, UiTheme::textMuted(), true);
 
             if (rows > 1) {
                 y += 18.0f;
@@ -486,8 +511,8 @@ namespace MultiplayerScreen {
                 for (int i = 0; i < rows; i++) {
                     const LanWorlds::World& world = worlds[(size_t) i];
                     if (optionRow("multiplayer#world#" + std::to_string(world.port), 0, worldName(world),
-                                  "端口 " + std::to_string(world.port), x, y + i * Page::ROW_H, WELCOME_W, Page::ROW_H,
-                                  i, rows, hostable, blocked)) {
+                                  I18n::trf("ui.multiplayer.port_label", world.port), x, y + i * Page::ROW_H, WELCOME_W,
+                                  Page::ROW_H, i, rows, hostable, blocked)) {
                         startHosting(world.port, 0);
                         return;
                     }
@@ -497,9 +522,10 @@ namespace MultiplayerScreen {
 
             y += 22.0f;
             if (!hostable) {
-                serviceLine(cx, y, WELCOME_W, blocked);
+                serviceLine(cx, y, Page::width(), blocked);
             } else {
-                std::string status = rows > 1 ? "检测到多个世界，选一个分享" : "正在等待局域网世界";
+                std::string status(I18n::tr(rows > 1 ? I18n::key("ui.multiplayer.multiple_worlds")
+                                                     : I18n::key("ui.multiplayer.waiting_world")));
                 float statusW = UiFont::width(status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 float statusX = cx - (statusW + 18.0f) * 0.5f;
                 if (rows > 1) {
@@ -512,8 +538,8 @@ namespace MultiplayerScreen {
             }
             y += LINE_H + 22.0f;
 
-            const std::string back = "返回";
-            const std::string manual = "手动填写端口";
+            const std::string back(I18n::tr("common.back"));
+            const std::string manual(I18n::tr("ui.multiplayer.manual_port"));
             float backW = std::max(72.0f, Page::buttonWidth(back, 0xf053));
             float manualW = Page::buttonWidth(manual, 0xf11c);
             float buttonsX = cx - (backW + 8.0f + manualW) * 0.5f;
@@ -528,17 +554,20 @@ namespace MultiplayerScreen {
         }
 
         void codeRow(const Multiplayer::State& state, float rowY, bool blocked) {
-            const char* label = "房间号";
+            const std::string label(I18n::tr("ui.multiplayer.room_code"));
             Page::label(label, rowY);
             if (state.code.empty()) {
-                valueText(state.stage == Stage::Failed ? "未创建" : "正在分配", Page::controlRight(), labelRight(label),
-                          rowY, UiTheme::textMuted());
+                valueText(std::string(I18n::tr(state.stage == Stage::Failed
+                                                       ? I18n::key("ui.multiplayer.code_not_created")
+                                                       : I18n::key("ui.multiplayer.code_assigning"))),
+                          Page::controlRight(), labelRight(label), rowY, UiTheme::textMuted());
                 return;
             }
             float copyX = Page::controlRight() - ICON_INSET;
-            if (Page::iconButton("multiplayer#copyCode", 0xf0c5, "复制房间号", copyX, rowY + 6.0f, blocked)) {
+            if (Page::iconButton("multiplayer#copyCode", 0xf0c5, std::string(I18n::tr("ui.multiplayer.copy_code")),
+                                 copyX, rowY + 6.0f, blocked)) {
                 UiInput::setClipboard(state.code);
-                Notifications::add(Notifications::INFO, "已复制房间号", 2500);
+                Notifications::add(Notifications::INFO, std::string(I18n::tr("ui.multiplayer.code_copied")), 2500);
             }
             float w = UiFont::width(state.code, UiFont::MEDIUM, CODE_SIZE);
             UiRender::textY(state.code, copyX - 4.0f - w, rowY, Page::ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
@@ -546,15 +575,18 @@ namespace MultiplayerScreen {
         }
 
         void statusRow(const Multiplayer::State& state, float rowY) {
-            const char* label = "状态";
+            const std::string label(I18n::tr("ui.multiplayer.status"));
             Page::label(label, rowY);
             bool failed = state.stage == Stage::Failed;
             bool ready = state.stage == Stage::Ready;
             std::string text = Multiplayer::stageText();
             bool live = ready && (state.role == Role::Guest || state.published);
             if (live && state.role == Role::Host) {
-                text += state.links > 0 ? "，" + std::to_string(state.links) + " 个连接"
-                                        : std::string("，等待好友加入");
+                text = state.links > 0
+                        ? I18n::trf(state.links == 1 ? I18n::key("ui.multiplayer.status_host_links_one")
+                                                     : I18n::key("ui.multiplayer.status_host_links"),
+                                    text, state.links)
+                        : I18n::trf("ui.multiplayer.status_host_waiting", text);
             }
             float right = Page::controlRight();
             float cy = rowY + Page::ROW_H * 0.5f;
@@ -566,37 +598,42 @@ namespace MultiplayerScreen {
         }
 
         void addressRow(const Multiplayer::State& state, float rowY, bool blocked) {
-            const char* label = "服务器地址";
+            const std::string label(I18n::tr("ui.multiplayer.server_address"));
             Page::label(label, rowY);
             float left = labelRight(label);
             if (state.address.empty()) {
-                valueText("连上房主后显示", Page::controlRight(), left, rowY, UiTheme::textMuted());
+                valueText(std::string(I18n::tr("ui.multiplayer.address_pending")), Page::controlRight(), left, rowY,
+                          UiTheme::textMuted());
             } else {
                 float copyX = Page::controlRight() - ICON_INSET;
-                if (Page::iconButton("multiplayer#copyAddress", 0xf0c5, "复制地址", copyX, rowY + 6.0f, blocked)) {
+                if (Page::iconButton("multiplayer#copyAddress", 0xf0c5,
+                                     std::string(I18n::tr("ui.multiplayer.copy_address")), copyX, rowY + 6.0f,
+                                     blocked)) {
                     UiInput::setClipboard(state.address);
-                    Notifications::add(Notifications::INFO, "已复制服务器地址", 2500);
+                    Notifications::add(Notifications::INFO, std::string(I18n::tr("ui.multiplayer.address_copied")),
+                                       2500);
                 }
                 valueText(state.address, copyX - 4.0f, left, rowY, UiTheme::textPrimary());
             }
-            explain("multiplayer#address#doc", ADDRESS_DOC, rowY, left, blocked);
+            explain("multiplayer#address#doc", std::string(I18n::tr("ui.multiplayer.address_doc")), rowY, left,
+                    blocked);
         }
 
         void playRow(const Multiplayer::State& state, float rowY, bool blocked) {
-            const char* label = "进入游戏";
+            const std::string label(I18n::tr("ui.multiplayer.enter_game"));
             Page::label(label, rowY);
             const Instances::Entry* entry = Instances::find(Instances::selected());
             bool ready = state.stage == Stage::Ready && !state.address.empty() && entry != nullptr;
-            const std::string text = "启动并加入";
+            const std::string text(I18n::tr("ui.multiplayer.launch_and_join"));
             float w = std::max(BUTTON_MIN, Page::buttonWidth(text, 0xf04b));
             float left = labelRight(label);
-            valueText(entry != nullptr ? entry->info.id : std::string("没有选中实例"), Page::controlRight() - w - 12.0f,
-                      left, rowY, UiTheme::textMuted());
+            valueText(entry != nullptr ? entry->info.id : std::string(I18n::tr("ui.multiplayer.no_instance_selected")),
+                      Page::controlRight() - w - 12.0f, left, rowY, UiTheme::textMuted());
             if (dimButton("multiplayer#play", text, Page::controlRight() - w, rowY + Page::FIELD_Y, w, true, ready,
                           blocked, 0xf04b)) {
                 Game::launch(entry->key, false, std::string(), state.address);
             }
-            explain("multiplayer#play#doc", PLAY_DOC, rowY, left, blocked);
+            explain("multiplayer#play#doc", std::string(I18n::tr("ui.multiplayer.play_doc")), rowY, left, blocked);
         }
 
         int roomRows(const Multiplayer::State& state) {
@@ -605,7 +642,9 @@ namespace MultiplayerScreen {
 
         float roomCard(const Multiplayer::State& state, float y, bool blocked) {
             bool hosting = state.role == Role::Host;
-            Page::caption(hosting ? "你的房间" : "加入的房间", y);
+            Page::caption(std::string(I18n::tr(hosting ? I18n::key("ui.multiplayer.your_room")
+                                                       : I18n::key("ui.multiplayer.joined_room"))),
+                          y);
             float rowY = y + Page::CAPTION_H;
             int rows = roomRows(state);
             Page::card(rowY, rows);
@@ -618,21 +657,28 @@ namespace MultiplayerScreen {
             return rowY + rows * Page::ROW_H;
         }
 
-        void memberMenu(const Multiplayer::Member& member, float x, float y) {
+        void memberMenu(const Multiplayer::Member& member, float rightEdge, float y) {
             std::string device = member.device;
+            float menuW = 150.0f;
+            menuW = std::max(menuW, UiFont::width(std::string(I18n::tr("ui.multiplayer.kick_member")), UiFont::MEDIUM,
+                                                  UiWidgets::TEXT_CONTROL) +
+                                            60.0f);
+            menuW = std::max(menuW, UiFont::width(std::string(I18n::tr("ui.multiplayer.ban_member")), UiFont::MEDIUM,
+                                                  UiWidgets::TEXT_CONTROL) +
+                                            60.0f);
             NewUi::openMenu(
                     "multiplayer#member#menu",
                     [device] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make("移出房间", 0xf2f5,
-                                                             [device] { Multiplayer::kick(device, false); }));
-                        items.push_back(
-                                ActionMenuItem::make("封禁", 0xf05e, [device] { Multiplayer::kick(device, true); })
-                                        ->dangerous()
-                                        ->confirmFirst());
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.multiplayer.kick_member")),
+                                                             0xf2f5, [device] { Multiplayer::kick(device, false); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.multiplayer.ban_member")), 0xf05e,
+                                                             [device] { Multiplayer::kick(device, true); })
+                                                ->dangerous()
+                                                ->confirmFirst());
                         return items;
                     },
-                    x, y, 150.0f);
+                    rightEdge - menuW, y, menuW);
         }
 
         void memberRow(const Multiplayer::Member& member, float rowY, bool manage, bool blocked) {
@@ -640,40 +686,46 @@ namespace MultiplayerScreen {
             UiWidgets::icon(Ui::glyph(member.host ? 0xf521 : 0xf108), Page::left() + 24.0f, cy,
                             UiTheme::textSecondary(), 12.0f);
             float x = Page::left() + 44.0f;
-            std::string name = member.name.empty() ? "设备 " + member.device : member.name;
+            std::string name = member.name.empty() ? I18n::trf("multiplayer.device_label", member.device) : member.name;
             name = UiFont::fitEnd(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, Page::width() * 0.45f);
             UiRender::textY(name, x, rowY, Page::ROW_H, member.online ? UiTheme::textPrimary() : UiTheme::textMuted(),
                             UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             x += UiFont::width(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 8.0f;
             if (member.host) {
-                x += Page::tag("房主", x, rowY, UiTheme::accentSoft(40), UiTheme::accentText()) + 4.0f;
+                x += Page::tag(std::string(I18n::tr("ui.multiplayer.tag_host")), x, rowY, UiTheme::accentSoft(40),
+                               UiTheme::accentText()) +
+                        4.0f;
             }
             if (member.self) {
-                x += Page::tag("你", x, rowY, UiTheme::surfaceRaised(), UiTheme::textSecondary()) + 4.0f;
+                x += Page::tag(std::string(I18n::tr("ui.multiplayer.tag_self")), x, rowY, UiTheme::surfaceRaised(),
+                               UiTheme::textSecondary()) +
+                        4.0f;
             }
             float right = Page::controlRight();
             if (manage && !member.self) {
                 float menuX = right - ICON_INSET;
-                if (Page::iconButton("multiplayer#member#" + member.device, 0xf142, "管理成员", menuX, rowY + 6.0f,
-                               blocked)) {
-                    memberMenu(member, menuX - 122.0f, rowY + 34.0f);
+                if (Page::iconButton("multiplayer#member#" + member.device, 0xf142,
+                                     std::string(I18n::tr("ui.multiplayer.manage_member")), menuX, rowY + 6.0f,
+                                     blocked)) {
+                    memberMenu(member, menuX + 28.0f, rowY + 34.0f);
                 }
                 right = menuX - 4.0f;
             }
             if (!member.online) {
-                valueText("离线", right, x + 8.0f, rowY, UiTheme::textMuted());
+                valueText(std::string(I18n::tr("ui.multiplayer.member_offline")), right, x + 8.0f, rowY,
+                          UiTheme::textMuted());
             }
         }
 
         float membersCard(const Multiplayer::State& state, float y, bool blocked) {
             int count = (int) state.members.size();
-            Page::caption("成员（" + std::to_string(count) + "/" + std::to_string(ROOM_LIMIT) + "）", y);
+            Page::caption(I18n::trf("ui.multiplayer.members_caption", count, ROOM_LIMIT), y);
             float rowY = y + Page::CAPTION_H;
             int rows = std::max(1, count);
             bool manage = state.role == Role::Host && state.stage == Stage::Ready;
             Page::card(rowY, rows);
             if (count == 0) {
-                hint("还没有成员", Page::controlRight(), rowY);
+                hint(std::string(I18n::tr("ui.multiplayer.no_members")), Page::controlRight(), rowY);
             }
             for (int i = 0; i < count; i++) {
                 float memberY = rowY + i * Page::ROW_H;
@@ -715,7 +767,7 @@ namespace MultiplayerScreen {
         }
 
         void errorCard(const Multiplayer::State& state, float y, bool blocked) {
-            Page::caption("错误详情", y);
+            Page::caption(std::string(I18n::tr("ui.multiplayer.error_details")), y);
             float top = y + Page::CAPTION_H;
             float h = errorHeight(state);
             Page::card(Page::left(), top, Page::width(), h);
@@ -727,15 +779,15 @@ namespace MultiplayerScreen {
                                    technical ? UiTheme::textMuted() : UiTheme::textSecondary(), false) +
                         6.0f;
             }
-            if (Page::iconButton("multiplayer#copyError", 0xf0c5, "复制错误信息", Page::controlRight() - ICON_INSET,
-                           top + 6.0f, blocked)) {
+            if (Page::iconButton("multiplayer#copyError", 0xf0c5, std::string(I18n::tr("ui.multiplayer.copy_error")),
+                                 Page::controlRight() - ICON_INSET, top + 6.0f, blocked)) {
                 UiInput::setClipboard(state.error + "\n" + state.detail);
-                Notifications::add(Notifications::INFO, "已复制错误信息", 2500);
+                Notifications::add(Notifications::INFO, std::string(I18n::tr("ui.multiplayer.error_copied")), 2500);
             }
         }
 
         void roomView(const Multiplayer::State& state, bool covered) {
-            Page::title("联机", Page::left(), Page::top());
+            Page::title(std::string(I18n::tr("system.features.multiplayer")), Page::left(), Page::top());
             bool hosting = state.role == Role::Host;
             bool failed = state.stage == Stage::Failed;
             bool closing = state.stage == Stage::Closing;
@@ -756,8 +808,8 @@ namespace MultiplayerScreen {
             body.end();
 
             if (failed) {
-                const std::string retry = "重试";
-                const std::string back = "返回";
+                const std::string retry(I18n::tr("common.retry"));
+                const std::string back(I18n::tr("common.back"));
                 float retryW = std::max(BUTTON_MIN, Page::buttonWidth(retry, 0xf2f1));
                 float backW = std::max(BUTTON_MIN, Page::buttonWidth(back, 0xf053));
                 float retryX = Page::right() - retryW;
@@ -772,7 +824,10 @@ namespace MultiplayerScreen {
                 }
                 return;
             }
-            std::string text = closing ? (hosting ? "正在关闭" : "正在退出") : hosting ? "关闭房间" : "退出房间";
+            I18n::key_id textKey = closing
+                    ? (hosting ? I18n::key("ui.multiplayer.closing") : I18n::key("ui.multiplayer.leaving"))
+                    : (hosting ? I18n::key("ui.multiplayer.close_room") : I18n::key("ui.multiplayer.leave_room"));
+            std::string text(I18n::tr(textKey));
             float w = std::max(BUTTON_MIN, Page::buttonWidth(text, 0xf2f5));
             if (Page::button("multiplayer#leave", text, Page::right() - w, buttonTop, w, false, covered || closing,
                              0xf2f5)) {

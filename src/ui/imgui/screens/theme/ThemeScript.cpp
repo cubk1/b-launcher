@@ -6,10 +6,13 @@
 
 #include "duktape.h"
 
+#include <core/base/i18n.hpp>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 struct ThemeScript::State {
     size_t used = 0;
@@ -306,34 +309,46 @@ namespace {
         return 1;
     }
 
-    duk_ret_t describeSafe(duk_context* ctx, void* udata) {
-        auto* out = (std::string*) udata;
+    std::string translatedError(I18n::key_id key, std::string_view fallback) {
+        std::string_view text = I18n::tr(key);
+        return text.empty() ? std::string(fallback) : std::string(text);
+    }
+
+    struct ErrorInfo {
         int line = 0;
+        std::string text;
+    };
+
+    duk_ret_t describeSafe(duk_context* ctx, void* udata) {
+        auto* out = (ErrorInfo*) udata;
         if (duk_is_error(ctx, -1)) {
             duk_get_prop_string(ctx, -1, "lineNumber");
             if (duk_is_number(ctx, -1)) {
-                line = (int) duk_get_number(ctx, -1);
+                out->line = (int) duk_get_number(ctx, -1);
             }
             duk_pop(ctx);
         }
-        std::string text = duk_safe_to_string(ctx, -1);
-        *out = line > 0 ? "第 " + std::to_string(line) + " 行：" + text : text;
+        out->text = duk_safe_to_string(ctx, -1);
         return 0;
     }
 
     std::string describe(duk_context* ctx, ThemeScript::State& state) {
-        std::string out;
+        ErrorInfo info;
         state.limit = HEAP_LIMIT + DIAGNOSTIC_RESERVE;
         state.running = true;
         state.deadline = std::chrono::steady_clock::now() + CALL_LIMIT;
-        duk_int_t rc = duk_safe_call(ctx, describeSafe, &out, 1, 1);
+        duk_int_t rc = duk_safe_call(ctx, describeSafe, &info, 1, 1);
         state.running = false;
         state.limit = HEAP_LIMIT;
         duk_pop(ctx);
-        if (rc != DUK_EXEC_SUCCESS || out.empty()) {
-            return "脚本执行出错";
+        if (rc != DUK_EXEC_SUCCESS || info.text.empty()) {
+            return translatedError(I18n::key("ui.theme.script.execution_error"), "Script execution failed");
         }
-        return out;
+        if (info.line > 0) {
+            std::string formatted = I18n::trf("ui.theme.script.line_error", info.line, info.text);
+            return formatted.empty() ? info.text : formatted;
+        }
+        return info.text;
     }
 
     struct HasQuery {
@@ -386,7 +401,7 @@ bool ThemeScript::ready() const {
 
 bool ThemeScript::load(const std::string& source, const std::string& name, std::string& error) {
     if (context == nullptr) {
-        error = "无法创建脚本环境";
+        error = translatedError(I18n::key("ui.theme.script.init_failed"), "Failed to initialize script environment");
         return false;
     }
     auto* ctx = (duk_context*) context;
@@ -407,7 +422,7 @@ std::optional<nlohmann::json> ThemeScript::call(const char* function, const nloh
                                                 std::string& error) {
     missing = false;
     if (context == nullptr) {
-        error = "无法创建脚本环境";
+        error = translatedError(I18n::key("ui.theme.script.init_failed"), "Failed to initialize script environment");
         return std::nullopt;
     }
     auto* ctx = (duk_context*) context;
@@ -429,7 +444,7 @@ std::optional<nlohmann::json> ThemeScript::call(const char* function, const nloh
     }
     nlohmann::json parsed = nlohmann::json::parse(output, nullptr, false);
     if (parsed.is_discarded()) {
-        error = "脚本返回的内容无法识别";
+        error = translatedError(I18n::key("ui.theme.script.invalid_return"), "Unrecognized script return value");
         return std::nullopt;
     }
     return parsed;

@@ -748,7 +748,7 @@ namespace JavaDownloads {
                     }
                     if (error.empty()) {
                         job->fraction = DOWNLOAD_SHARE;
-                        Transfers::stage(job->transfer, std::string(I18n::tr("launch.java.stage.extracting")));
+                        Transfers::stage(job->transfer, std::string(I18n::tr("common.extracting")));
                         Transfers::fraction(job->transfer, 0.0f);
 #if defined(_WIN32)
                         error = extract(archive, package, temp, *job, token);

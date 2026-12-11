@@ -617,20 +617,23 @@ namespace LogWindow {
         }
 
         void exportAll() {
+            std::wstring dialogTitle = I18n::trw("ui.launch.log.export_dialog_title");
             std::optional<std::filesystem::path> target = Platform::pickSaveFile(
                     Platform::userDirectory() / b_launcher_base::path_from_utf8(GameLog::suggestedFilename()),
 #if defined(_WIN32)
-                    L"导出游戏日志", window.hwnd);
+                    dialogTitle.c_str(), window.hwnd);
 #else
-                    L"导出游戏日志", window.window);
+                    dialogTitle.c_str(), window.window);
 #endif
             if (!target) {
                 return;
             }
             if (GameLog::exportTo(*target)) {
-                Notifications::add(Notifications::DONE, "已导出日志到 " + Platform::display(*target), 3000);
+                Notifications::add(Notifications::DONE,
+                                   I18n::trf("ui.launch.log.exported_to", Platform::display(*target)), 3000);
             } else {
-                Notifications::add(Notifications::FAILED, "无法写入 " + Platform::display(*target), 4000);
+                Notifications::add(Notifications::FAILED,
+                                   I18n::trf("common.write_file_failed", Platform::display(*target)), 4000);
             }
         }
 
@@ -672,7 +675,7 @@ namespace LogWindow {
         void tip(const std::string& text, float x, float y, float w, float h) {
             float tipW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22;
             NewUi::tooltipText = text;
-            NewUi::tooltipX = UiRender::clamp(x + (w - tipW) * 0.5f, 6.0f, width() - tipW - 6.0f);
+            NewUi::tooltipX = UiRender::clamp(x + (w - tipW) * 0.5f, 6.0f, std::max(6.0f, width() - tipW - 6.0f));
             NewUi::tooltipY = y + h + 6.0f;
         }
 
@@ -766,7 +769,7 @@ namespace LogWindow {
             float w = width();
             Logo::draw(PAD + 2.0f, (TITLE_H - 18.0f) * 0.5f, 18.0f);
             float x = PAD + 28.0f;
-            const char* title = "游戏日志";
+            std::string title(I18n::tr("ui.launch.log.title"));
             UiRender::textY(title, x, 0.0f, TITLE_H, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             x += UiFont::width(title, UiFont::MEDIUM, UiWidgets::TEXT_BODY) + 10.0f;
             tabSpans.clear();
@@ -774,8 +777,9 @@ namespace LogWindow {
             if (GameLog::tabs().size() > 1) {
                 tabs(x, end);
             } else if (!GameLog::title().empty()) {
-                UiRender::textY(UiFont::fitEnd(GameLog::title(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, end - x), x,
-                                0.0f, TITLE_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(UiFont::fitEnd(GameLog::title(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                               std::max(0.0f, end - x)),
+                                x, 0.0f, TITLE_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             }
             if (window.framed) {
                 return;
@@ -783,26 +787,32 @@ namespace LogWindow {
             float size = 26.0f;
             float y = (TITLE_H - size) * 0.5f;
             float bx = w - 14.0f - size;
-            if (iconButton("log#close", 0xf00d, "关闭", bx, y, size)) {
+            if (iconButton("log#close", 0xf00d, std::string(I18n::tr("common.close_action")), bx, y, size)) {
                 close();
             }
             bx -= size + 4.0f;
 #if defined(_WIN32)
             bool zoomed = IsZoomed(window.hwnd) != FALSE;
-            if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0, zoomed ? "还原" : "最大化", bx, y, size)) {
+            if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0,
+                           std::string(I18n::tr(zoomed ? I18n::key("ui.launch.log.restore")
+                                                       : I18n::key("ui.launch.log.maximize"))),
+                           bx, y, size)) {
                 ShowWindow(window.hwnd, zoomed ? SW_RESTORE : SW_MAXIMIZE);
             }
             bx -= size + 4.0f;
-            if (iconButton("log#minimize", 0xf068, "最小化", bx, y, size)) {
+            if (iconButton("log#minimize", 0xf068, std::string(I18n::tr("instances.settings.visibility.minimize")), bx, y, size)) {
                 ShowWindow(window.hwnd, SW_MINIMIZE);
             }
 #else
             bool zoomed = window.maximized();
-            if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0, zoomed ? "还原" : "最大化", bx, y, size)) {
+            if (iconButton("log#maximize", zoomed ? 0xf2d2 : 0xf2d0,
+                           std::string(I18n::tr(zoomed ? I18n::key("ui.launch.log.restore")
+                                                       : I18n::key("ui.launch.log.maximize"))),
+                           bx, y, size)) {
                 window.toggleMaximize();
             }
             bx -= size + 4.0f;
-            if (iconButton("log#minimize", 0xf068, "最小化", bx, y, size)) {
+            if (iconButton("log#minimize", 0xf068, std::string(I18n::tr("instances.settings.visibility.minimize")), bx, y, size)) {
                 window.minimize();
             }
 #endif
@@ -832,7 +842,8 @@ namespace LogWindow {
                                 refocus = true;
                             }
                         },
-                        "搜索日志");
+                        "");
+                binding->hintKey("ui.launch.log.search_hint");
                 binding->limit = 200;
                 return binding;
             }();
@@ -883,8 +894,8 @@ namespace LogWindow {
                 UiInput::moveCaret(NewUi::INPUT_TEXT, (int) Ui::length(searchText), false);
             }
             std::string found = search.query().empty() ? std::string()
-                    : search.count() == 0 ? std::string("无匹配")
-                                         : std::to_string(search.index() + 1) + "/" + withCommas(search.count());
+                    : search.count() == 0              ? std::string(I18n::tr("ui.launch.log.no_matches"))
+                                                       : std::to_string(search.index() + 1) + "/" + withCommas(search.count());
             float foundW = found.empty() ? 0.0f : UiFont::width(found, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             TextFieldWidget field(searchValue());
             field.box(x, fieldY, SEARCH_FIELD_W, Page::FIELD_H).bounds(x, fieldY, SEARCH_FIELD_W, Page::FIELD_H);
@@ -907,11 +918,12 @@ namespace LogWindow {
             }
             x += SEARCH_FIELD_W + 6.0f;
             float buttonY = y + (BAR_H - BAR_BUTTON) * 0.5f;
-            if (barButton("log#previous", 0xf077, "上一个（Shift+Enter）", x, buttonY, false)) {
+            if (barButton("log#previous", 0xf077, std::string(I18n::tr("ui.launch.log.previous_match")), x, buttonY,
+                          false)) {
                 step(-1);
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#next", 0xf078, "下一个（Enter）", x, buttonY, false)) {
+            if (barButton("log#next", 0xf078, std::string(I18n::tr("ui.launch.log.next_match")), x, buttonY, false)) {
                 step(1);
             }
             x += BAR_BUTTON + 8.0f;
@@ -930,21 +942,32 @@ namespace LogWindow {
             }
             float y = bar.y + (BAR_H - BAR_BUTTON) * 0.5f;
             bool paused = GameLog::paused();
-            if (barButton("log#search", 0xf002, searchOpen ? "关闭搜索（Esc）" : "搜索（Ctrl+F）", x, y, searchOpen)) {
+            if (barButton("log#search", 0xf002,
+                          std::string(I18n::tr(searchOpen ? I18n::key("ui.launch.log.close_search")
+                                                          : I18n::key("ui.launch.log.search"))),
+                          x, y, searchOpen)) {
                 searchOpen ? closeSearch() : openSearch();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#pause", paused ? 0xf04b : 0xf04c, paused ? "继续" : "暂停", x, y, paused)) {
+            if (barButton("log#pause", paused ? 0xf04b : 0xf04c,
+                          std::string(I18n::tr(paused ? I18n::key("ui.launch.log.resume")
+                                                      : I18n::key("ui.launch.log.pause"))),
+                          x, y, paused)) {
                 GameLog::setPaused(!paused);
                 update();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#repeats", 0xf5fd, mergeRepeats ? "逐条显示重复的日志" : "合并重复的日志", x, y,
-                          mergeRepeats)) {
+            if (barButton("log#repeats", 0xf5fd,
+                          std::string(I18n::tr(mergeRepeats ? I18n::key("ui.launch.log.unmerge_repeats")
+                                                            : I18n::key("ui.launch.log.merge_repeats"))),
+                          x, y, mergeRepeats)) {
                 toggleRepeats();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#wrap", 0xf3be, wrapping ? "关闭自动换行" : "自动换行", x, y, wrapping)) {
+            if (barButton("log#wrap", 0xf3be,
+                          std::string(I18n::tr(wrapping ? I18n::key("ui.launch.log.unwrap")
+                                                        : I18n::key("ui.launch.log.wrap"))),
+                          x, y, wrapping)) {
                 toggleWrap();
             }
             x += BAR_BUTTON + 2.0f;
@@ -952,18 +975,18 @@ namespace LogWindow {
             if (copied) {
                 UiState::keepAnimating();
             }
-            std::string copyHint = copied ? std::string("已复制")
-                    : selection           ? std::string("复制选中的内容（Ctrl+C）")
-                                          : std::string("复制全部");
+            std::string copyHint(I18n::tr(copied ? I18n::key("ui.launch.log.copied")
+                                                 : (selection ? I18n::key("ui.launch.log.copy_selection")
+                                                              : I18n::key("ui.launch.log.copy_all"))));
             if (barButton("log#copy", copied ? 0xf00c : 0xf0c5, copyHint, x, y, copied)) {
                 copySelection();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#export", 0xf56e, "导出", x, y, false)) {
+            if (barButton("log#export", 0xf56e, std::string(I18n::tr("ui.launch.log.export")), x, y, false)) {
                 exportAll();
             }
             x += BAR_BUTTON + 2.0f;
-            if (barButton("log#clear", 0xf2ed, "清空", x, y, false)) {
+            if (barButton("log#clear", 0xf2ed, std::string(I18n::tr("ui.launch.log.clear")), x, y, false)) {
                 GameLog::clear();
                 update();
             }
@@ -1204,8 +1227,14 @@ namespace LogWindow {
                     UiRender::rect(left + 12.5f, y, 1.0f, ROW_H * (float) segments, UiTheme::outlineSoft());
                 }
                 auto repeat = repeated.find(number);
-                std::string repeatText = repeat != repeated.end() ? std::to_string(repeat->second) + " 次" : "";
-                std::string foldText = foldable && !open ? "+" + std::to_string(fold->second) + " 行" : "";
+                std::string repeatText = repeat != repeated.end()
+                        ? I18n::trf("ui.launch.log.repeat_count", repeat->second)
+                        : std::string();
+                std::string foldText = foldable && !open
+                        ? I18n::trf(fold->second == 1 ? I18n::key("ui.launch.log.fold_lines_one")
+                                                      : I18n::key("ui.launch.log.fold_lines"),
+                                    fold->second)
+                        : std::string();
                 float pillsW = pillWidth(repeatText) + pillWidth(foldText) +
                         (!repeatText.empty() && !foldText.empty() ? 4.0f : 0.0f);
                 if (!search.query().empty() && search.contains(entry.text)) {
@@ -1257,9 +1286,12 @@ namespace LogWindow {
             }
             widest = widestShown;
             if (rows.empty()) {
-                const char* empty = GameLog::any() ? "没有日志" : "启动游戏后，这里会显示它的日志";
-                float w = UiFont::width(empty, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
-                UiRender::textY(empty, left + (right - left - w) * 0.5f, viewTop, view, UiTheme::textMuted(),
+                std::string empty(I18n::tr(GameLog::any() ? I18n::key("ui.launch.log.empty")
+                                                          : I18n::key("ui.launch.log.empty_idle")));
+                std::string shownEmpty = UiFont::fitEnd(empty, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                        std::max(0.0f, right - left - 24.0f));
+                float w = UiFont::width(shownEmpty, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(shownEmpty, left + (right - left - w) * 0.5f, viewTop, view, UiTheme::textMuted(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             }
             UiRender::unscissor();
@@ -1276,10 +1308,16 @@ namespace LogWindow {
 
         void statusBar() {
             float y = height() - STATUS_H;
-            std::string text = withCommas(rows.size()) + " 行";
+            std::vector<std::string> parts;
             size_t total = GameLog::lines().size();
             if (rows.size() != total) {
-                text += " / 共 " + withCommas(total) + " 行";
+                parts.push_back(I18n::trf(total == 1 ? I18n::key("ui.launch.log.status_lines_of_total_one")
+                                                     : I18n::key("ui.launch.log.status_lines_of_total"),
+                                          withCommas(rows.size()), withCommas(total)));
+            } else {
+                parts.push_back(I18n::trf(rows.size() == 1 ? I18n::key("ui.launch.log.status_lines_one")
+                                                           : I18n::key("ui.launch.log.status_lines"),
+                                          withCommas(rows.size())));
             }
             if (selection && !rows.empty()) {
                 Point first = selectionStart();
@@ -1292,32 +1330,47 @@ namespace LogWindow {
                     for (size_t i = from; i < to; i++) {
                         characters += ((unsigned char) line[i] & 0xC0) != 0x80 ? 1 : 0;
                     }
-                    text += "，已选 " + withCommas(characters) + " 个字符";
+                    parts.push_back(I18n::trf(characters == 1 ? I18n::key("ui.launch.log.status_selected_chars_one")
+                                                              : I18n::key("ui.launch.log.status_selected_chars"),
+                                              withCommas(characters)));
                 } else {
                     size_t from = positionOf(first.row);
                     size_t to = (size_t) (std::upper_bound(rows.begin(), rows.end(), last.row) - rows.begin());
-                    text += "，已选 " + withCommas(to - std::min(from, to)) + " 行";
+                    size_t count = to - std::min(from, to);
+                    parts.push_back(I18n::trf(count == 1 ? I18n::key("ui.launch.log.status_selected_lines_one")
+                                                         : I18n::key("ui.launch.log.status_selected_lines"),
+                                              withCommas(count)));
                 }
             }
-            if (GameLog::dropped() > 0) {
-                text += "，已丢弃最早的 " + withCommas(GameLog::dropped()) + " 行";
+            if (uint64_t droppedCount = GameLog::dropped(); droppedCount > 0) {
+                parts.push_back(I18n::trf(droppedCount == 1 ? I18n::key("ui.launch.log.status_dropped_one")
+                                                            : I18n::key("ui.launch.log.status_dropped"),
+                                          withCommas(droppedCount)));
             }
-            UiRender::textY(text, PAD + 4.0f, y, STATUS_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             float right = width() - PAD;
             if (GameLog::paused()) {
-                std::string held = "已暂停，" + withCommas(GameLog::held()) + " 行未显示";
+                size_t heldCount = GameLog::held();
+                std::string held = I18n::trf(heldCount == 1 ? I18n::key("ui.launch.log.status_paused_one")
+                                                            : I18n::key("ui.launch.log.status_paused"),
+                                             withCommas(heldCount));
                 float w = UiFont::width(held, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 UiRender::textY(held, right - w, y, STATUS_H, amber(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
                 right -= w + 14.0f;
             }
             if (!following && !rows.empty()) {
-                std::string buttonLabel = "回到底部";
+                std::string buttonLabel(I18n::tr("ui.launch.log.scroll_bottom"));
                 float w = Page::buttonWidth(buttonLabel, 0xf063);
                 if (Page::button("log#bottom", buttonLabel, right - w, y + (STATUS_H - Page::FIELD_H) * 0.5f, w, false,
                                  false, 0xf063)) {
                     following = true;
                 }
+                right -= w + 14.0f;
             }
+            std::string text = b_launcher_base::join(parts, I18n::tr("ui.launch.log.status_separator"));
+            float leftX = PAD + 4.0f;
+            float leftRoom = std::max(0.0f, right - leftX);
+            UiRender::textY(UiFont::fitEnd(text, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, leftRoom), leftX, y, STATUS_H,
+                            UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
         }
 
         void keys() {
@@ -1506,6 +1559,8 @@ namespace LogWindow {
             if (!created) {
                 return;
             }
+        } else {
+            syncTitle();
         }
         hiddenAt = 0;
         shown = true;

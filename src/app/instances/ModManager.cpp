@@ -1602,7 +1602,7 @@ namespace ModManager {
                                         : "instances.mod_manager.phase_downloading_many",
                              count);
         }
-        return std::string(I18n::tr("instances.mod_manager.phase_downloading"));
+        return std::string(I18n::tr("common.downloading"));
     }
 
     Summary summary(const std::string& key) {

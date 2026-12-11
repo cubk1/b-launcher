@@ -17,9 +17,12 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <string_view>
 
@@ -118,6 +121,7 @@ namespace {
         std::vector<float> rowH;
         float tableW = 0.0f;
         bool open = false;
+        bool defaultSummary = false;
         bool paragraph = false;
         std::string url;
         float x = 0.0f;
@@ -602,6 +606,7 @@ struct MarkdownView::State {
     float cachedWidth = -1.0f;
     float cachedScale = 0.0f;
     long long cachedGeneration = -1;
+    std::uint64_t cachedLocaleGeneration = 0;
     bool dirty = true;
     float height = 0.0f;
     int groups = 0;
@@ -800,8 +805,12 @@ struct MarkdownView::State {
             case Block::Kind::Video: box.url = block.url; break;
             case Block::Kind::Details:
                 box.open = block.open;
+                box.defaultSummary = block.spans.empty();
                 addSpans(box.flow,
-                         block.spans.empty() ? std::vector<Span>{Span{Span::Kind::Text, "详情"}} : block.spans,
+                         box.defaultSummary
+                                 ? std::vector<Span>{Span{Span::Kind::Text,
+                                                          std::string(I18n::tr("ui.shell.markdown.details"))}}
+                                 : block.spans,
                          baseSize, HEADING, 0);
                 break;
             case Block::Kind::Table:
@@ -846,6 +855,19 @@ struct MarkdownView::State {
             box.children.push_back(build(child, childTone, box.align, childItem));
         }
         return box;
+    }
+
+    void refreshLocale(std::vector<Box>& list) {
+        for (Box& b : list) {
+            if (b.kind == Block::Kind::Details && b.defaultSummary) {
+                b.flow = Flow{};
+                b.flow.align = b.align;
+                addSpans(b.flow, {Span{Span::Kind::Text, std::string(I18n::tr("ui.shell.markdown.details"))}},
+                         baseSize, HEADING, 0);
+                dirty = true;
+            }
+            refreshLocale(b.children);
+        }
     }
 
     float layoutBlocks(std::vector<Box>& list, float x, float y, float w) {
@@ -1268,9 +1290,10 @@ struct MarkdownView::State {
         bool hovered = !ctx.blocked && NewUi::hit(x, std::max(y, ctx.clipTop), b.w, b.h);
         if (hovered && y + 4.0f >= ctx.clipTop) {
             if (Page::iconButton("markdown#copy#" + id + "#" + std::to_string((long long) (b.y * 10.0f)), 0xf0c5,
-                                 "复制", x + b.w - 32.0f, y + 4.0f, ctx.blocked)) {
+                                 std::string(I18n::tr("ui.panel.edit.copy")), x + b.w - 32.0f, y + 4.0f,
+                                 ctx.blocked)) {
                 UiInput::setClipboard(b.code);
-                Notifications::add(Notifications::INFO, "已复制代码", 1500);
+                Notifications::add(Notifications::INFO, std::string(I18n::tr("ui.shell.markdown.code_copied")), 1500);
             }
         }
     }
@@ -1303,7 +1326,7 @@ struct MarkdownView::State {
             host = host.substr(scheme + 3);
         }
         host = host.substr(0, host.find('/'));
-        std::string label = "观看视频";
+        std::string label(I18n::tr("ui.shell.markdown.watch_video"));
         float w = std::min(b.w, UiFont::width(label + host, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 64.0f);
         bool hovered = !ctx.blocked && NewUi::hit(x, y, w, b.h);
         UiRender::roundRect(x, y, w, b.h, 8.0f, hovered ? UiTheme::overlay(16) : UiTheme::overlay(10));
@@ -1369,6 +1392,7 @@ void MarkdownView::load(const std::string& text, Markdown::Format format, const 
     state->source = text;
     state->format = format;
     state->baseSize = textSize;
+    state->cachedLocaleGeneration = I18n::generation();
     state->doc = Markdown::parse(text, format);
     state->collect(state->doc.blocks);
     for (const Block& block : state->doc.blocks) {
@@ -1381,6 +1405,11 @@ bool MarkdownView::empty() const {
 }
 
 float MarkdownView::measure(float width) {
+    std::uint64_t localeGen = I18n::generation();
+    if (state->cachedLocaleGeneration != localeGen) {
+        state->cachedLocaleGeneration = localeGen;
+        state->refreshLocale(state->boxes);
+    }
     float scale = UiRender::uiScale;
     long long generation = WebImages::generation() + ((long long) UiFont::generation() << 40);
     if (!state->dirty && state->cachedWidth == width && state->cachedScale == scale &&

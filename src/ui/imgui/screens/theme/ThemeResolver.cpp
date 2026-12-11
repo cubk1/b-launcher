@@ -5,6 +5,8 @@
 #include "ui/imgui/panel/UiCommon.h"
 #include "ui/imgui/theme/ColorMath.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -222,17 +224,17 @@ bool ThemeResolver::load(const std::string& requested, bool systemDark) {
     std::string base;
     for (int depth = 0; depth < MAX_DEPTH && !id.empty(); depth++) {
         if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
-            loadProblems.push_back(id + "：继承关系形成了循环");
+            loadProblems.push_back(I18n::trf("ui.theme.resolver.extends_cycle", id));
             break;
         }
         std::optional<std::string> source = ThemeStore::read(id, "theme.json");
         if (!source) {
-            loadProblems.push_back("找不到主题 " + id);
+            loadProblems.push_back(I18n::trf("ui.theme.resolver.theme_not_found", id));
             break;
         }
         nlohmann::json doc = nlohmann::json::parse(*source, nullptr, false, true);
         if (!doc.is_object()) {
-            loadProblems.push_back(id + "/theme.json 不是有效的 JSON");
+            loadProblems.push_back(I18n::trf("ui.theme.resolver.invalid_json", id));
             break;
         }
         if (base.empty()) {
@@ -369,7 +371,7 @@ bool ThemeResolver::load(const std::string& requested, bool systemDark) {
                 bool known = setting.type == "toggle" || setting.type == "slider" || setting.type == "select" ||
                         setting.type == "color";
                 if (setting.id.empty() || !known) {
-                    loadProblems.push_back(ids[i] + "：设置项缺少 id 或类型不对");
+                    loadProblems.push_back(I18n::trf("ui.theme.resolver.invalid_setting", ids[i]));
                     continue;
                 }
                 auto fallback = item.find("default");
@@ -462,7 +464,7 @@ bool ThemeResolver::colorOf(const nlohmann::json& value, const UiTheme::Palette&
         return true;
     }
     if (!value.is_string()) {
-        error = "颜色值格式不对";
+        error = std::string(I18n::tr("ui.theme.resolver.invalid_color_value"));
         return false;
     }
     std::string spec = trim(value.get<std::string>());
@@ -470,7 +472,7 @@ bool ThemeResolver::colorOf(const nlohmann::json& value, const UiTheme::Palette&
         if (ColorMath::parse(spec, out)) {
             return true;
         }
-        error = "无法识别的颜色 " + spec;
+        error = I18n::trf("ui.theme.resolver.unrecognized_color", spec);
         return false;
     }
     if (spec.rfind("alpha(", 0) == 0 && spec.back() == ')') {
@@ -487,13 +489,13 @@ bool ThemeResolver::colorOf(const nlohmann::json& value, const UiTheme::Palette&
                 return true;
             }
         }
-        error = "无法识别的颜色 " + spec;
+        error = I18n::trf("ui.theme.resolver.unrecognized_color", spec);
         return false;
     }
     if (reference(spec, palette, out)) {
         return true;
     }
-    error = "未知的颜色名 " + spec;
+    error = I18n::trf("ui.theme.resolver.unknown_color_name", spec);
     return false;
 }
 
@@ -509,13 +511,13 @@ void ThemeResolver::applyColors(UiTheme::Palette& palette, const nlohmann::json&
             }
             UiTheme::Token token;
             if (!UiTheme::tokenOf(entry.key(), token)) {
-                problem("未知的颜色项 " + entry.key());
+                problem(I18n::trf("ui.theme.resolver.unknown_color_token", entry.key()));
                 continue;
             }
             uint32_t color = 0;
             std::string error;
             if (!colorOf(value, palette, color, error)) {
-                problem(entry.key() + "：" + error);
+                problem(I18n::trf("common.key_value", entry.key(), error));
                 continue;
             }
             palette.tokens[token] = color;
@@ -527,7 +529,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
                               ThemePaintSpec::Layer& layer) {
     using namespace ThemePaintSpec;
     if (!node.is_object()) {
-        problem(where + "：图层应该是一个对象");
+        problem(I18n::trf("ui.theme.resolver.layer_must_be_object", where));
         return false;
     }
     layer.id = text(node, "id");
@@ -538,7 +540,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
         if (colorOf(sideOf(value, palette.light), palette, out, error)) {
             return true;
         }
-        problem(label + "：" + error);
+        problem(I18n::trf("common.key_value", label, error));
         return false;
     };
     if (type == "solid") {
@@ -552,16 +554,16 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
     } else if (type == "gradient") {
         std::string shape = text(node, "shape");
         if (!shape.empty() && shape != "linear" && shape != "radial") {
-            problem(label + "：未知的渐变形状 " + shape);
+            problem(I18n::trf("ui.theme.resolver.unknown_gradient_shape", label, shape));
         }
         layer.kind = shape == "radial" ? Kind::Radial : Kind::Linear;
         auto stops = node.find("stops");
         if (stops == node.end() || !stops->is_array() || stops->empty()) {
-            problem(label + "：渐变缺少色标");
+            problem(I18n::trf("ui.theme.resolver.gradient_missing_stops", label));
             return false;
         }
         if (stops->size() > MAX_STOPS) {
-            problem(label + "：色标最多 8 个，多出的已忽略");
+            problem(I18n::trf("ui.theme.resolver.gradient_too_many_stops", label));
         }
         size_t count = std::min(stops->size(), (size_t) MAX_STOPS);
         float last = 0.0f;
@@ -595,7 +597,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
         auto src = node.find("src");
         const nlohmann::json& picked = src != node.end() ? sideOf(*src, palette.light) : node;
         if (!picked.is_string()) {
-            problem(label + "：贴图缺少 src");
+            problem(I18n::trf("ui.theme.resolver.image_missing_src", label));
             return false;
         }
         layer.source = picked.get<std::string>();
@@ -607,7 +609,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
         } else if (fit == "tile") {
             layer.fit = Fit::Tile;
         } else if (!fit.empty() && fit != "cover") {
-            problem(label + "：未知的 fit " + fit);
+            problem(I18n::trf("ui.theme.resolver.unknown_fit", label, fit));
         }
         layer.scale = std::clamp((float) number(node, "scale", layer.scale), 0.05f, 20.0f);
         point(node, "offset", layer.offset);
@@ -624,7 +626,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
         layer.kind = Kind::Shader;
         auto src = node.find("src");
         if (src == node.end() || !src->is_string()) {
-            problem(label + "：着色器缺少 src");
+            problem(I18n::trf("ui.theme.resolver.shader_missing_src", label));
             return false;
         }
         layer.source = src->get<std::string>();
@@ -636,7 +638,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
                 }
             }
             if (textures->size() > 4) {
-                problem(label + "：着色器最多 4 张贴图");
+                problem(I18n::trf("ui.theme.resolver.shader_too_many_textures", label));
             }
         }
         flag(node, "halfRes", layer.halfRes);
@@ -647,7 +649,11 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
             layer.stops.push_back({still, 0.0f});
         }
     } else {
-        problem(label + "：未知的图层类型 " + (type.empty() ? std::string("（空）") : type));
+        if (type.empty()) {
+            problem(I18n::trf("ui.theme.resolver.missing_layer_type", label));
+        } else {
+            problem(I18n::trf("ui.theme.resolver.unknown_layer_type", label, type));
+        }
         return false;
     }
     layer.opacity = std::clamp((float) number(node, "opacity", 1.0), 0.0f, 1.0f);
@@ -660,7 +666,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
     } else if (blend == "add") {
         layer.blend = Blend::Add;
     } else if (!blend.empty() && blend != "normal") {
-        problem(label + "：未知的混合模式 " + blend);
+        problem(I18n::trf("ui.theme.resolver.unknown_blend", label, blend));
     }
     auto animate = node.find("animate");
     if (animate != node.end() && animate->is_object()) {
@@ -672,7 +678,7 @@ bool ThemeResolver::readLayer(const nlohmann::json& node, const UiTheme::Palette
         } else if (mode == "hue") {
             layer.motion = Motion::Hue;
         } else if (!mode.empty()) {
-            problem(label + "：未知的动画 " + mode);
+            problem(I18n::trf("ui.theme.resolver.unknown_animation", label, mode));
         }
         layer.period = std::clamp((float) number(*animate, "period", layer.period), 0.5f, 3600.0f);
     }
@@ -687,12 +693,12 @@ void ThemeResolver::readPaints(const UiTheme::Palette& palette, const nlohmann::
         for (auto entry = paints->begin(); entry != paints->end(); ++entry) {
             Region region;
             if (!regionOf(entry.key(), region)) {
-                problem("未知的填充区域 " + entry.key());
+                problem(I18n::trf("ui.theme.resolver.unknown_paint_region", entry.key()));
                 continue;
             }
             const nlohmann::json& node = entry.value();
             if (!node.is_object()) {
-                problem(entry.key() + "：填充应该是一个对象");
+                problem(I18n::trf("ui.theme.resolver.paint_must_be_object", entry.key()));
                 continue;
             }
             RegionSpec& spec = paintResult.regions[region];
@@ -702,7 +708,7 @@ void ThemeResolver::readPaints(const UiTheme::Palette& palette, const nlohmann::
                 continue;
             }
             if (!layers->is_array()) {
-                problem(entry.key() + "：layers 应该是数组");
+                problem(I18n::trf("ui.theme.resolver.layers_must_be_array", entry.key()));
                 continue;
             }
             for (const nlohmann::json& item : *layers) {
@@ -741,7 +747,7 @@ void ThemeResolver::readPaints(const UiTheme::Palette& palette, const nlohmann::
                             if (colorOf((*stops)[k], palette, stop, error)) {
                                 layer->stops[k].color = stop;
                             } else {
-                                problem(entry.key() + "：" + error);
+                                problem(I18n::trf("common.key_value", entry.key(), error));
                             }
                         }
                     }
@@ -749,7 +755,7 @@ void ThemeResolver::readPaints(const UiTheme::Palette& palette, const nlohmann::
                 }
             }
             if (!matched) {
-                problem("ui() 修改了不存在的图层 " + entry.key());
+                problem(I18n::trf("ui.theme.resolver.ui_unknown_layer", entry.key()));
             }
         }
     }
@@ -771,7 +777,7 @@ void ThemeResolver::readPaints(const UiTheme::Palette& palette, const nlohmann::
         std::string fit = text(*background, "fit");
         out.stretch = fit == "stretch";
         if (!fit.empty() && fit != "cover" && fit != "stretch") {
-            problem("背景：未知的 fit " + fit);
+            problem(I18n::trf("ui.theme.resolver.background_unknown_fit", fit));
         }
         auto blur = background->find("blur");
         if (blur != background->end() && blur->is_object()) {
@@ -796,12 +802,13 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
                                           "right",    "bottom-left", "bottom",    "bottom-right"};
     for (const nlohmann::json& node : *list) {
         if (!node.is_object()) {
-            problem("装饰：每一项都应该是对象");
+            problem(std::string(I18n::tr("ui.theme.resolver.decoration_must_be_object")));
             continue;
         }
         Decoration item;
         item.id = text(node, "id");
-        std::string label = "装饰" + (item.id.empty() ? std::string() : " " + item.id);
+        std::string label = item.id.empty() ? std::string(I18n::tr("ui.theme.resolver.decoration_label"))
+                                            : I18n::trf("ui.theme.resolver.decoration_label_id", item.id);
         bool visible = true;
         flag(node, "visible", visible);
         auto change = tweaks.is_object() && !item.id.empty() ? tweaks.find(item.id) : tweaks.end();
@@ -815,7 +822,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
         auto src = node.find("src");
         const nlohmann::json& picked = src != node.end() ? sideOf(*src, light) : node;
         if (!picked.is_string()) {
-            problem(label + "：缺少 src");
+            problem(I18n::trf("ui.theme.resolver.decoration_missing_src", label));
             continue;
         }
         item.source = picked.get<std::string>();
@@ -825,7 +832,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
             if (regionOf(region, where) && where <= CONTENT) {
                 item.region = where;
             } else {
-                problem(label + "：装饰只能放在 window、titlebar、sidebar 或 content");
+                problem(I18n::trf("ui.theme.resolver.decoration_invalid_region", label));
             }
         }
         std::string anchor = text(node, "anchor");
@@ -833,7 +840,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
             auto found = std::find_if(std::begin(ANCHORS), std::end(ANCHORS),
                                       [&](const char* name) { return anchor == name; });
             if (found == std::end(ANCHORS)) {
-                problem(label + "：未知的锚点 " + anchor);
+                problem(I18n::trf("ui.theme.resolver.decoration_unknown_anchor", label, anchor));
             } else {
                 int index = (int) (found - std::begin(ANCHORS));
                 item.anchor[0] = (index % 3) * 0.5f;
@@ -856,7 +863,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
                         item.size[k] = std::clamp(amount, 1.0f, 400.0f) / 100.0f;
                         item.extent[k] = Extent::Percent;
                     } else {
-                        problem(label + "：无法识别的尺寸 " + percent);
+                        problem(I18n::trf("ui.theme.resolver.decoration_invalid_size", label, percent));
                     }
                 }
             }
@@ -864,7 +871,7 @@ void ThemeResolver::readDecorations(bool light, const nlohmann::json& tweaks) {
         std::string layer = text(node, "layer");
         item.above = layer == "above";
         if (!layer.empty() && layer != "above" && layer != "below") {
-            problem(label + "：layer 只能是 above 或 below");
+            problem(I18n::trf("ui.theme.resolver.decoration_invalid_layer", label));
         }
         auto pages = node.find("pages");
         if (pages != node.end() && pages->is_array()) {
@@ -899,14 +906,14 @@ void ThemeResolver::readSounds() {
             if (value.is_number()) {
                 paintResult.soundVolume = std::clamp(value.get<float>(), 0.0f, 1.0f);
             } else {
-                problem("sounds.volume 应该是 0 到 1 之间的数字");
+                problem(std::string(I18n::tr("ui.theme.resolver.invalid_sound_volume")));
             }
             continue;
         }
         auto kind =
                 std::find_if(std::begin(KINDS), std::end(KINDS), [&](const char* name) { return entry.key() == name; });
         if (kind == std::end(KINDS)) {
-            problem("未知的音效 " + entry.key());
+            problem(I18n::trf("ui.theme.resolver.unknown_sound", entry.key()));
             continue;
         }
         SoundSpec& out = paintResult.sounds[kind - std::begin(KINDS)];
@@ -915,7 +922,7 @@ void ThemeResolver::readSounds() {
         } else if (value.is_string()) {
             out.source = value.get<std::string>();
         } else {
-            problem("音效 " + entry.key() + " 应该是 WAV 文件名或 null");
+            problem(I18n::trf("ui.theme.resolver.invalid_sound_value", entry.key()));
         }
     }
 }
@@ -935,7 +942,7 @@ void ThemeResolver::readFonts() {
         auto role =
                 std::find_if(std::begin(ROLES), std::end(ROLES), [&](const char* name) { return entry.key() == name; });
         if (role == std::end(ROLES)) {
-            problem("未知的字体角色 " + entry.key());
+            problem(I18n::trf("ui.theme.resolver.unknown_font_role", entry.key()));
             continue;
         }
         int index = (int) (role - std::begin(ROLES));
@@ -959,7 +966,7 @@ void ThemeResolver::readFonts() {
             }
         }
         if (out.source.empty() && out.system.empty()) {
-            problem("字体 " + entry.key() + " 缺少 file 或 system");
+            problem(I18n::trf("ui.theme.resolver.font_missing_source", entry.key()));
             continue;
         }
         given[index] = true;
@@ -1007,7 +1014,7 @@ void ThemeResolver::applyOutput(UiTheme::Palette& palette, const nlohmann::json&
         return;
     }
     if (!output.is_object()) {
-        problem(source + "：colors() 应该返回一个对象");
+        problem(I18n::trf("ui.theme.resolver.colors_must_return_object", source));
         return;
     }
     for (auto entry = output.begin(); entry != output.end(); ++entry) {
@@ -1016,7 +1023,7 @@ void ThemeResolver::applyOutput(UiTheme::Palette& palette, const nlohmann::json&
         if (value.is_number()) {
             color = (uint32_t) value.get<double>();
         } else if (!value.is_string() || !ColorMath::parse(value.get<std::string>(), color)) {
-            problem(source + "：" + entry.key() + " 的值不是颜色");
+            problem(I18n::trf("ui.theme.resolver.script_invalid_color", source, entry.key()));
             continue;
         }
         const std::string& key = entry.key();
@@ -1026,7 +1033,7 @@ void ThemeResolver::applyOutput(UiTheme::Palette& palette, const nlohmann::json&
         }
         UiTheme::Token token;
         if (!UiTheme::tokenOf(key, token)) {
-            problem(source + "：未知的颜色项 " + key);
+            problem(I18n::trf("ui.theme.resolver.script_unknown_color_token", source, key));
             continue;
         }
         palette.tokens[token] = color;
@@ -1039,10 +1046,10 @@ std::optional<nlohmann::json> ThemeResolver::run(ThemeScript& runner, const std:
     std::string error;
     auto output = runner.call("colors", environment(palette, options), missing, error);
     for (const std::string& line : runner.takeLogs()) {
-        problem(source + "：" + line);
+        problem(I18n::trf("common.key_value", source, line));
     }
     if (!error.empty()) {
-        problem(source + "：" + error);
+        problem(I18n::trf("common.key_value", source, error));
         return std::nullopt;
     }
     return output;
@@ -1068,7 +1075,7 @@ UiTheme::Palette ThemeResolver::resolve(const ThemeInputs& inputs) {
     }
     std::string picker = text(merged, "accentPicker");
     if (!picker.empty() && picker != "full" && picker != "hue" && picker != "none") {
-        problem("accentPicker 只能是 full、hue 或 none");
+        problem(std::string(I18n::tr("ui.theme.resolver.invalid_accent_picker")));
     }
     UiTheme::Palette palette;
     std::string base = text(merged, "base");
@@ -1086,11 +1093,11 @@ UiTheme::Palette ThemeResolver::resolve(const ThemeInputs& inputs) {
         for (auto entry = tuning->begin(); entry != tuning->end(); ++entry) {
             UiTheme::Scalar scalar;
             if (!UiTheme::scalarOf(entry.key(), scalar)) {
-                problem("未知的调整项 " + entry.key());
+                problem(I18n::trf("ui.theme.resolver.unknown_tuning", entry.key()));
                 continue;
             }
             if (!entry.value().is_number()) {
-                problem(entry.key() + " 应该是数字");
+                problem(I18n::trf("ui.theme.resolver.tuning_must_be_number", entry.key()));
                 continue;
             }
             palette.scalars[scalar] = entry.value().get<float>();
@@ -1121,9 +1128,9 @@ UiTheme::Palette ThemeResolver::resolve(const ThemeInputs& inputs) {
                 auto loaded = std::make_unique<ThemeScript>();
                 std::string error;
                 if (!source) {
-                    entry.error = "找不到脚本 " + name;
+                    entry.error = I18n::trf("ui.theme.resolver.script_not_found", name);
                 } else if (!loaded->load(*source, path, error)) {
-                    entry.error = name + "：" + error;
+                    entry.error = I18n::trf("common.key_value", name, error);
                 } else {
                     entry.runner = std::move(loaded);
                 }
@@ -1142,7 +1149,7 @@ UiTheme::Palette ThemeResolver::resolve(const ThemeInputs& inputs) {
             std::string error;
             auto tweaks = entry.runner->call("ui", environment(palette, opts), missing, error);
             if (!error.empty()) {
-                problem(name + "：" + error);
+                problem(I18n::trf("common.key_value", name, error));
                 continue;
             }
             if (!tweaks || !tweaks->is_object()) {

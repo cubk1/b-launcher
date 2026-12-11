@@ -10,6 +10,7 @@
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiTheme.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -175,7 +176,7 @@ namespace Logo {
 
         struct Custom {
             bool ok = false;
-            std::string error;
+            I18n::key_id error;
             std::vector<Level> levels;
         };
 
@@ -209,11 +210,11 @@ namespace Logo {
         std::string workingOn;
 
 #if defined(_WIN32)
-        bool decodeRaster(const std::wstring& file, Level& out, std::string& error) {
+        bool decodeRaster(const std::wstring& file, Level& out, I18n::key_id& error) {
             IWICImagingFactory* factory = nullptr;
             if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                         IID_PPV_ARGS(&factory)))) {
-                error = "无法读取图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             bool ok = false;
@@ -250,7 +251,7 @@ namespace Logo {
                 }
             }
             if (frame == nullptr || sw == 0 || sh == 0) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
             } else {
                 double scale = std::min(1.0, (double) CUSTOM_SIDE / std::max(sw, sh));
                 UINT w = std::max(1u, (UINT) std::lround(sw * scale));
@@ -266,7 +267,7 @@ namespace Logo {
                     ok = SUCCEEDED(converter->CopyPixels(nullptr, w * 4, (UINT) out.rgba.size(), out.rgba.data()));
                 }
                 if (!ok) {
-                    error = "无法处理这张图片";
+                    error = I18n::key("ui.shell.image.process_failed");
                 }
             }
             if (converter) converter->Release();
@@ -277,12 +278,12 @@ namespace Logo {
             return ok;
         }
 #else
-        bool decodeRaster(const std::filesystem::path& file, Level& out, std::string& error) {
+        bool decodeRaster(const std::filesystem::path& file, Level& out, I18n::key_id& error) {
             std::ifstream in(file, std::ios::binary);
             std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             std::shared_ptr<const Pixels> pixels = Pixels::decode(data.data(), data.size());
             if (!pixels || pixels->width <= 0 || pixels->height <= 0) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             double scale = std::min(1.0, (double) CUSTOM_SIDE / std::max(pixels->width, pixels->height));
@@ -290,7 +291,7 @@ namespace Logo {
             int h = std::max(1, (int) std::lround(pixels->height * scale));
             Pixels scaled = Pixels::resized(*pixels, 0, 0, pixels->width, pixels->height, w, h);
             if (scaled.rgba.empty()) {
-                error = "无法处理这张图片";
+                error = I18n::key("ui.shell.image.process_failed");
                 return false;
             }
             out.width = w;
@@ -300,11 +301,11 @@ namespace Logo {
         }
 #endif
 
-        bool decodeVector(const std::filesystem::path& file, Level& out, std::string& error) {
+        bool decodeVector(const std::filesystem::path& file, Level& out, I18n::key_id& error) {
             std::ifstream in(file, std::ios::binary);
             std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             if (!in.good() && !in.eof()) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             NSVGimage* svg = text.empty() ? nullptr : nsvgParse(text.data(), "px", 96.0f);
@@ -312,7 +313,7 @@ namespace Logo {
                 if (svg != nullptr) {
                     nsvgDelete(svg);
                 }
-                error = "无法解析这个 SVG";
+                error = I18n::key("ui.shell.logo.svg_parse_failed");
                 return false;
             }
             NSVGrasterizer* raster = nsvgCreateRasterizer();
@@ -326,7 +327,7 @@ namespace Logo {
             }
             nsvgDelete(svg);
             if (raster == nullptr) {
-                error = "无法处理这个 SVG";
+                error = I18n::key("ui.shell.logo.svg_process_failed");
                 return false;
             }
             return true;
@@ -575,7 +576,8 @@ namespace Logo {
             return;
         }
         if (!result->ok) {
-            Notices::add(Notices::Kind::Failed, "启动器标志：" + result->error, 4000);
+            Notices::add(Notices::Kind::Failed, I18n::trf("ui.shell.logo.notice_failed", I18n::tr(result->error)),
+                         4000);
             chosen.clear();
             Config::data()["logoPath"] = chosen;
             Config::save();

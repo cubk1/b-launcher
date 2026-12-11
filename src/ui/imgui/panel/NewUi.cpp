@@ -13,6 +13,8 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -901,7 +903,19 @@ namespace NewUi {
             return;
         }
         std::string id = fieldMenuTarget;
-        const char* options[] = {"撤销", "重做", "剪切", "复制", "粘贴", "删除", "全选"};
+        const I18n::key_id optionKeys[] = {
+                I18n::key("ui.panel.edit.undo"),
+                I18n::key("ui.panel.edit.redo"),
+                I18n::key("ui.panel.edit.cut"),
+                I18n::key("ui.panel.edit.copy"),
+                I18n::key("ui.panel.edit.paste"),
+                I18n::key("common.delete"),
+                I18n::key("ui.panel.edit.select_all"),
+        };
+        std::string options[7];
+        for (int i = 0; i < 7; i++) {
+            options[i] = std::string(I18n::tr(optionKeys[i]));
+        }
         const char* shortcuts[] = {"Ctrl+Z", "Ctrl+Y", "Ctrl+X", "Ctrl+C", "Ctrl+V", "", "Ctrl+A"};
         bool selected = UiInput::hasSelection(id);
         bool enabled[] = {UiInput::canUndo(id),

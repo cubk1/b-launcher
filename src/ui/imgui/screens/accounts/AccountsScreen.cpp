@@ -29,6 +29,8 @@
 #include "ui/imgui/value/Bind.h"
 #include "ui/imgui/widget/TextFieldWidget.h"
 
+#include <core/base/i18n.hpp>
+
 #include "imgui.h"
 
 #include <algorithm>
@@ -85,7 +87,7 @@ namespace AccountsScreen {
                         const blb::auth::account* account = Accounts::find(key);
                         bool microsoft = account != nullptr && account->type == blb::auth::account_type::microsoft;
                         bool thirdParty = account != nullptr && blb::auth::is_yggdrasil(account->type);
-                        items.push_back(ActionMenuItem::make("设为当前账户", 0xf00c, [key] {
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.set_current")), 0xf00c, [key] {
                                             Accounts::select(key);
                                         })->enabledIf([key] {
                             const blb::auth::account* current = Accounts::current();
@@ -93,13 +95,13 @@ namespace AccountsScreen {
                         }));
                         if (thirdParty) {
                             if (Accounts::expired(key)) {
-                                items.push_back(ActionMenuItem::make("重新登录", 0xf090, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.relogin")), 0xf090, [key] {
                                     if (const blb::auth::account* found = Accounts::find(key)) {
                                         openServerLogin(found->type, found->server, found->username);
                                     }
                                 }));
                             } else {
-                                items.push_back(ActionMenuItem::make("刷新", 0xf2f1, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.refresh")), 0xf2f1, [key] {
                                                     Accounts::refresh(key);
                                                 })->enabledIf([key] { return !Accounts::busy(key); }));
                             }
@@ -107,25 +109,25 @@ namespace AccountsScreen {
                         if (microsoft) {
                             if (Accounts::expired(key)) {
                                 items.push_back(
-                                        ActionMenuItem::make("重新登录", 0xf090, [] {
+                                        ActionMenuItem::make(std::string(I18n::tr("ui.accounts.relogin")), 0xf090, [] {
                                             Accounts::startLogin();
                                         })->enabledIf([] { return Accounts::login() == Accounts::Login::Idle; }));
                             } else {
-                                items.push_back(ActionMenuItem::make("刷新", 0xf2f1, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.refresh")), 0xf2f1, [key] {
                                                     Accounts::refresh(key);
                                                 })->enabledIf([key] { return !Accounts::busy(key); }));
-                                items.push_back(ActionMenuItem::make("用户资料", 0xf553, [key] {
+                                items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.title")), 0xf553, [key] {
                                     ProfilePage::open(key);
                                     views.go(VIEW_PROFILE);
                                 }));
                             }
                         }
-                        items.push_back(ActionMenuItem::make("复制 UUID", 0xf0c5, [key] {
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.menu.copy_uuid")), 0xf0c5, [key] {
                             if (const blb::auth::account* found = Accounts::find(key)) {
                                 ImGui::SetClipboardText(blb::auth::format_uuid(found->uuid).c_str());
                             }
                         }));
-                        items.push_back(ActionMenuItem::make("删除", 0xf2ed, [key] { Accounts::remove(key); })
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("common.delete")), 0xf2ed, [key] { Accounts::remove(key); })
                                                 ->dangerous()
                                                 ->confirmFirst());
                         return items;
@@ -251,8 +253,10 @@ namespace AccountsScreen {
             UiRender::textY(name, textX, nameY, 22.0f, UiTheme::textPrimary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             methodIcon(account, textX + nameW + 6.0f, nameY + 11.0f, blocked);
 
+            float markX = x + w - 20.0f;
+            float markY = y + h - 18.0f;
             float linkY = y + 34.0f;
-            std::string edit = "编辑账号";
+            std::string edit(I18n::tr("ui.accounts.card.edit"));
             if (textLink(edit, textX, linkY, UiTheme::textMuted(), UiTheme::textSecondary(), blocked)) {
                 UiSound::request(UiSound::PAGE);
                 ProfilePage::open(key);
@@ -260,13 +264,14 @@ namespace AccountsScreen {
             }
             if (Accounts::expired(key)) {
                 float reloginX = textX + UiFont::width(edit, UiFont::MEDIUM, UiWidgets::TEXT_SMALL) + 12.0f;
-                if (textLink("需要重新登录", reloginX, linkY, UiTheme::danger(), UiTheme::danger(), blocked)) {
+                std::string reloginLabel = UiFont::fitEnd(std::string(I18n::tr("ui.accounts.card.relogin_required")),
+                                                          UiFont::MEDIUM, UiWidgets::TEXT_SMALL,
+                                                          std::max(0.0f, markX - 12.0f - reloginX));
+                if (!reloginLabel.empty() &&
+                    textLink(reloginLabel, reloginX, linkY, UiTheme::danger(), UiTheme::danger(), blocked)) {
                     relogin(key);
                 }
             }
-
-            float markX = x + w - 20.0f;
-            float markY = y + h - 18.0f;
             if (Accounts::busy(key)) {
                 Page::spinner(markX, markY, 7.0f, UiTheme::accent());
             } else if (lit > 0.01f) {
@@ -301,8 +306,8 @@ namespace AccountsScreen {
                         MenuItems items;
                         const std::vector<Accounts::Found>& found = Accounts::found();
                         if (found.empty()) {
-                            std::string text =
-                                    Accounts::scanning() ? "正在查找\xE2\x80\xA6" : "没有找到其他启动器保存的微软账户";
+                            std::string text(I18n::tr(Accounts::scanning() ? I18n::key("ui.accounts.import.scanning")
+                                                                           : I18n::key("ui.accounts.import.none_found")));
                             items.push_back(ActionMenuItem::make(text, 0xf05a)->enabledIf([] { return false; }));
                             return items;
                         }
@@ -321,20 +326,23 @@ namespace AccountsScreen {
                                 if (entry.source.launcher != launcher) {
                                     continue;
                                 }
-                                std::string label = entry.source.name.empty() ? "账户 " + std::to_string(++unnamed)
-                                                                              : entry.source.name;
+                                std::string label = entry.source.name.empty()
+                                        ? I18n::trf("ui.accounts.unnamed", ++unnamed)
+                                        : entry.source.name;
                                 int glyph = 0xf007;
                                 switch (entry.state) {
                                     case Accounts::Found::State::Importing:
-                                        label += "（正在导入）";
+                                        label = I18n::trf("common.paren_note", label,
+                                                          I18n::tr("ui.accounts.import.importing"));
                                         glyph = 0xf110;
                                         break;
                                     case Accounts::Found::State::Imported:
-                                        label += "（已导入）";
+                                        label = I18n::trf("common.paren_note", label,
+                                                          I18n::tr("ui.accounts.import.imported"));
                                         glyph = 0xf00c;
                                         break;
                                     case Accounts::Found::State::Failed:
-                                        label += "（重试）";
+                                        label = I18n::trf("common.paren_note", label, I18n::tr("common.retry"));
                                         glyph = 0xf071;
                                         break;
                                     default: break;
@@ -381,9 +389,30 @@ namespace AccountsScreen {
             if (!Customization::loginAllowed("yggdrasil", "")) {
                 return;
             }
-            items.push_back(ActionMenuItem::make("第三方账户", 0xf0c1, [] {
+            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.add.third_party")), 0xf0c1, [] {
                 openServerLogin(blb::auth::account_type::yggdrasil, packServer(), std::string());
             }));
+        }
+
+        float addMenuWidth() {
+            float widest = 230.0f;
+            auto consider = [&](I18n::key_id labelKey) {
+                widest = std::max(widest,
+                                  UiFont::width(std::string(I18n::tr(labelKey)), UiFont::MEDIUM,
+                                                UiWidgets::TEXT_CONTROL) +
+                                          60.0f);
+            };
+            if (Customization::loginAllowed("microsoft", "")) {
+                consider(I18n::key("ui.accounts.add.microsoft"));
+            }
+            if (Customization::loginAllowed("yggdrasil", "")) {
+                consider(I18n::key("ui.accounts.add.third_party"));
+            }
+            if (Customization::loginAllowed("offline", "")) {
+                consider(Accounts::canAddOffline() ? I18n::key("ui.accounts.add.offline")
+                                                   : I18n::key("ui.accounts.add.offline_locked"));
+            }
+            return widest;
         }
 
         void openAddMenu(float x, float y) {
@@ -392,14 +421,18 @@ namespace AccountsScreen {
                     [] {
                         MenuItems items;
                         if (Customization::loginAllowed("microsoft", "")) {
-                            items.push_back(ActionMenuItem::make("微软账户", 0xf090, [] { Accounts::startLogin(); }));
+                            items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.add.microsoft")),
+                                                                 0xf090, [] { Accounts::startLogin(); }));
                         }
                         addServerItems(items);
                         if (Customization::loginAllowed("offline", "")) {
                             bool allowed = Accounts::canAddOffline();
-                            items.push_back(ActionMenuItem::make(allowed ? "离线账户" : "离线账户（先登录微软账户）",
-                                                                 0xf007, [] { openOffline(); })
-                                                    ->enabledIf([] { return Accounts::canAddOffline(); }));
+                            items.push_back(
+                                    ActionMenuItem::make(
+                                            std::string(I18n::tr(allowed ? I18n::key("ui.accounts.add.offline")
+                                                                         : I18n::key("ui.accounts.add.offline_locked"))),
+                                            0xf007, [] { openOffline(); })
+                                            ->enabledIf([] { return Accounts::canAddOffline(); }));
                         }
                         return items;
                     },
@@ -410,13 +443,15 @@ namespace AccountsScreen {
             Accounts::Login state = Accounts::login();
             if (state != Accounts::Login::Idle) {
                 addPending = false;
-                std::string cancel = "取消";
+                std::string cancel(I18n::tr("common.cancel"));
                 float cancelW = Page::buttonWidth(cancel);
                 float cancelX = Page::right() - cancelW;
                 if (Page::button("accounts#cancel", cancel, cancelX, actionY(), cancelW, false, blocked)) {
                     Accounts::cancelLogin();
                 }
-                std::string status = state == Accounts::Login::Browser ? "在浏览器中完成登录" : "正在登录";
+                std::string status(I18n::tr(state == Accounts::Login::Browser
+                                                    ? I18n::key("ui.accounts.login.finish_in_browser")
+                                                    : I18n::key("ui.accounts.login.signing_in")));
                 float statusW = UiFont::width(status, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 float statusX = cancelX - 12.0f - statusW;
                 UiRender::textY(status, statusX, actionY(), Page::FIELD_H, UiTheme::textMuted(), UiFont::MEDIUM,
@@ -426,12 +461,12 @@ namespace AccountsScreen {
             }
             const int ADD_GLYPH = 0xf234;
             const int IMPORT_GLYPH = 0xf56f;
-            std::string add = "添加";
+            std::string add(I18n::tr("ui.accounts.add"));
             float addW = Page::buttonWidth(add, ADD_GLYPH);
             float addX = Page::right() - addW;
             if (Page::button("accounts#add", add, addX, actionY(), addW, true, blocked, ADD_GLYPH) || addPending) {
                 addPending = false;
-                openAddMenu(Page::right() - 230.0f, actionY() + Page::FIELD_H + 6.0f);
+                openAddMenu(Page::right() - addMenuWidth(), actionY() + Page::FIELD_H + 6.0f);
             }
             if (!importable()) {
                 if (NewUi::menuOwner == "accounts#import") {
@@ -439,7 +474,7 @@ namespace AccountsScreen {
                 }
                 return;
             }
-            std::string import = "导入";
+            std::string import(I18n::tr("ui.accounts.import"));
             float importW = Page::buttonWidth(import, IMPORT_GLYPH);
             float importX = addX - 8.0f - importW;
             if (Page::button("accounts#import", import, importX, actionY(), importW, false, blocked, IMPORT_GLYPH)) {
@@ -528,20 +563,26 @@ namespace AccountsScreen {
                                     Page::rowCorners(index, count));
             }
             sourceIcon(source, x + 14.0f, y + (SOURCE_H - SOURCE_ICON) * 0.5f);
-            UiRender::textY(source.launcher, x + 54.0f, y, SOURCE_H, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
             float right = x + WELCOME_W - 16.0f;
             float centerY = y + SOURCE_H * 0.5f;
+            float labelRight = right - 20.0f;
             if (source.importing) {
                 Page::spinner(right - 6.0f, centerY, 7.0f, UiTheme::accent());
             } else {
                 UiWidgets::icon(Ui::glyph(0xf054), right - 4.0f, centerY,
                                 UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), hover), 9.0f);
-                std::string accounts = std::to_string(source.count) + " 个账户";
+                std::string accounts = I18n::trf(source.count == 1 ? I18n::key("ui.accounts.count_one")
+                                                                   : I18n::key("ui.accounts.count_other"),
+                                                 source.count);
                 float accountsW = UiFont::width(accounts, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(accounts, right - 20.0f - accountsW, y, SOURCE_H, UiTheme::textMuted(), UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
+                labelRight = right - 20.0f - accountsW - 10.0f;
             }
+            std::string launcherName = UiFont::fitEnd(source.launcher, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                      std::max(0.0f, labelRight - (x + 54.0f)));
+            UiRender::textY(launcherName, x + 54.0f, y, SOURCE_H, UiTheme::textPrimary(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
             if (!blocked && !source.importing && NewUi::click(x, y, WELCOME_W, SOURCE_H)) {
                 UiSound::request(UiSound::PAGE);
                 choose(source.launcher);
@@ -582,17 +623,23 @@ namespace AccountsScreen {
             } else {
                 tickBox(id, x + 16.0f, centerY - 8.0f, picked.count(token) != 0);
             }
-            UiRender::textY(name, x + 44.0f, y, Page::ROW_H, imported ? UiTheme::textMuted() : UiTheme::textPrimary(),
-                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             float right = x + WELCOME_W - 16.0f;
+            float nameRight = right;
             if (entry.state == Accounts::Found::State::Importing) {
                 Page::spinner(right - 7.0f, centerY, 7.0f, UiTheme::accent());
+                nameRight = right - 24.0f;
             } else if (imported || entry.state == Accounts::Found::State::Failed) {
-                std::string text = imported ? "已导入" : "导入失败";
+                std::string text(I18n::tr(imported ? I18n::key("ui.accounts.import.imported")
+                                                   : I18n::key("ui.accounts.import.failed")));
                 float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 UiRender::textY(text, right - w, y, Page::ROW_H, imported ? UiTheme::textMuted() : UiTheme::danger(),
                                 UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                nameRight = right - w - 10.0f;
             }
+            std::string shownName = UiFont::fitEnd(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                                   std::max(0.0f, nameRight - (x + 44.0f)));
+            UiRender::textY(shownName, x + 44.0f, y, Page::ROW_H, imported ? UiTheme::textMuted() : UiTheme::textPrimary(),
+                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             if (!blocked && !settled && NewUi::click(x, y, WELCOME_W, Page::ROW_H)) {
                 UiSound::request(UiSound::TICK);
                 if (!picked.erase(token)) {
@@ -609,8 +656,8 @@ namespace AccountsScreen {
 
         void loginButtons(const std::string& id, const std::string& microsoft, float cx, float y, bool primary,
                           bool blocked) {
-            std::string other = "第三方登录";
-            std::string offline = "添加离线账户";
+            std::string other(I18n::tr("ui.accounts.login.third_party"));
+            std::string offline(I18n::tr("ui.accounts.offline.add_title"));
             bool showMicrosoft = Customization::loginAllowed("microsoft", "");
             bool showOther = Customization::loginAllowed("yggdrasil", "");
             bool showOffline = !showMicrosoft && Accounts::canAddOffline();
@@ -644,7 +691,7 @@ namespace AccountsScreen {
             std::vector<Source> list = sources();
             if (list.empty()) {
                 if (Accounts::scanning() && Accounts::found().empty()) {
-                    std::string text = "正在查找其他启动器的账户";
+                    std::string text(I18n::tr("ui.accounts.welcome.scanning"));
                     float w = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                     Page::spinner(cx - (w + 22.0f) * 0.5f + 7.0f, middle, 7.0f, UiTheme::accent());
                     UiRender::textY(text, cx - (w + 22.0f) * 0.5f + 22.0f, middle - 12.0f, 24.0f, UiTheme::textMuted(),
@@ -652,15 +699,18 @@ namespace AccountsScreen {
                     return;
                 }
                 float y = middle - (24.0f + 18.0f + Page::FIELD_H) * 0.5f;
-                Page::centredText("还没有账户", cx, y, 24.0f, UiTheme::textPrimary(), Page::TITLE_SIZE);
-                loginButtons("accounts#welcome#login", "登录微软账户", cx, y + 24.0f + 18.0f, true, blocked);
+                Page::centredText(std::string(I18n::tr("ui.accounts.welcome.empty")), cx, y, 24.0f,
+                                  UiTheme::textPrimary(), Page::TITLE_SIZE);
+                loginButtons("accounts#welcome#login", std::string(I18n::tr("ui.accounts.welcome.sign_in_microsoft")),
+                             cx, y + 24.0f + 18.0f, true, blocked);
                 return;
             }
 
             float listH = list.size() * SOURCE_H;
             float total = 24.0f + 18.0f + listH + 18.0f + Page::FIELD_H;
             float y = std::max(top, middle - total * 0.5f);
-            Page::centredText("从其他启动器导入账户", cx, y, 24.0f, UiTheme::textPrimary(), Page::TITLE_SIZE);
+            Page::centredText(std::string(I18n::tr("ui.accounts.welcome.import_title")), cx, y, 24.0f,
+                              UiTheme::textPrimary(), Page::TITLE_SIZE);
             y += 24.0f + 18.0f;
             float x = cx - WELCOME_W * 0.5f;
             Page::listCard(x, y, WELCOME_W, SOURCE_H, (int) list.size());
@@ -668,7 +718,8 @@ namespace AccountsScreen {
                 sourceRow(list[i], x, y + i * SOURCE_H, (int) i, (int) list.size(), blocked);
             }
             y += listH + 18.0f;
-            loginButtons("accounts#welcome#skip", "直接登录微软账户", cx, y, false, blocked);
+            loginButtons("accounts#welcome#skip", std::string(I18n::tr("ui.accounts.welcome.sign_in_direct")), cx, y,
+                         false, blocked);
         }
 
         void pickStep(float cx, float middle, float top, bool blocked) {
@@ -682,8 +733,9 @@ namespace AccountsScreen {
             float listH = rows.size() * Page::ROW_H;
             float total = 24.0f + 18.0f + listH + 18.0f + Page::FIELD_H;
             float y = std::max(top, middle - total * 0.5f);
-            Page::centredText("选择要从 " + pickingLauncher + " 导入的账户", cx, y, 24.0f, UiTheme::textPrimary(),
-                        Page::TITLE_SIZE);
+            Page::centredText(UiFont::fitEnd(I18n::trf("ui.accounts.welcome.pick_title", pickingLauncher),
+                                             UiFont::MEDIUM, Page::TITLE_SIZE, Page::width()),
+                              cx, y, 24.0f, UiTheme::textPrimary(), Page::TITLE_SIZE);
             y += 24.0f + 18.0f;
             float x = cx - WELCOME_W * 0.5f;
             Page::listCard(x, y, WELCOME_W, Page::ROW_H, (int) rows.size());
@@ -692,7 +744,8 @@ namespace AccountsScreen {
             bool importing = false;
             for (size_t i = 0; i < rows.size(); i++) {
                 const Accounts::Found& entry = found[rows[i]];
-                std::string name = entry.source.name.empty() ? "账户 " + std::to_string(++unnamed) : entry.source.name;
+                std::string name =
+                        entry.source.name.empty() ? I18n::trf("ui.accounts.unnamed", ++unnamed) : entry.source.name;
                 pickRow(entry, name, "accounts#pick#" + std::to_string(rows[i]), x, y + i * Page::ROW_H, (int) i,
                         (int) rows.size(), blocked);
                 bool ready =
@@ -702,8 +755,12 @@ namespace AccountsScreen {
             }
             y += listH + 18.0f;
 
-            std::string back = "返回";
-            std::string import = chosen > 0 ? "导入 " + std::to_string(chosen) + " 个账户" : std::string("导入");
+            std::string back(I18n::tr("common.back"));
+            std::string import = chosen > 0
+                    ? I18n::trf(chosen == 1 ? I18n::key("ui.accounts.import.selected_one")
+                                            : I18n::key("ui.accounts.import.selected_other"),
+                                chosen)
+                    : std::string(I18n::tr("ui.accounts.import"));
             float backW = Page::buttonWidth(back);
             float importW = Page::buttonWidth(import, 0xf56f);
             float buttonsX = cx - (backW + 8.0f + importW) * 0.5f;
@@ -732,11 +789,14 @@ namespace AccountsScreen {
 
             Accounts::Login state = Accounts::login();
             if (state != Accounts::Login::Idle) {
-                std::string status = state == Accounts::Login::Browser ? "在浏览器中完成登录" : "正在登录";
+                std::string status(I18n::tr(state == Accounts::Login::Browser
+                                                    ? I18n::key("ui.accounts.login.finish_in_browser")
+                                                    : I18n::key("ui.accounts.login.signing_in")));
                 Page::centredText(status, cx + 11.0f, middle - 28.0f, 24.0f, UiTheme::textSecondary(), UiWidgets::TEXT_BODY);
                 float statusW = UiFont::width(status, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
                 Page::spinner(cx + 11.0f - statusW * 0.5f - 14.0f, middle - 16.0f, 7.0f, UiTheme::accent());
-                if (centredButton("accounts#welcome#cancel", "取消", cx, middle + 8.0f, false, blocked, 0)) {
+                if (centredButton("accounts#welcome#cancel", std::string(I18n::tr("common.cancel")), cx,
+                                  middle + 8.0f, false, blocked, 0)) {
                     Accounts::cancelLogin();
                 }
                 return;
@@ -948,15 +1008,16 @@ namespace AccountsScreen {
         std::shared_ptr<ModeBinding> serverChoice() {
             static std::shared_ptr<ModeBinding> choice;
             if (choice == nullptr) {
-                choice = ModeBinding::mapped<Server>(
+                choice = ModeBinding::mappedTranslated<Server>(
                         SERVER_SOURCE, [] { return server; }, [](Server chosen) { switchServer(chosen); },
                         {{Server::LittleSkin, "LittleSkin"},
-                         {Server::Nide8, "统一通行证"},
-                         {Server::Custom, "其他认证服务器"}});
-                choice->icon("其他认证服务器", 0xf233);
+                         {Server::Nide8, std::string(I18n::trKey("accounts.kind.nide8"))},
+                         {Server::Custom, std::string(I18n::trKey("ui.accounts.server.custom"))}});
+                choice->icon(std::string(I18n::trKey("ui.accounts.server.custom")), 0xf233);
             }
             choice->image("LittleSkin", Icons::littleskin(), 0.0f);
-            choice->image("统一通行证", SvgPath::texture(NIDE8_MARK, 48, UiTheme::textSecondary()), 0.0f);
+            choice->image(std::string(I18n::trKey("accounts.kind.nide8")),
+                          SvgPath::texture(NIDE8_MARK, 48, UiTheme::textSecondary()), 0.0f);
             return choice;
         }
 
@@ -994,7 +1055,9 @@ namespace AccountsScreen {
             UiRender::outline(x, y, w, LOGIN_FIELD, 7.0f,
                               open ? UiTheme::accent() : UiTheme::border(UiTheme::outlineSoft()));
             serverMark(x + 10.0f, y + (LOGIN_FIELD - 16.0f) * 0.5f, 16.0f);
-            UiRender::textY(choice->label(), x + 34.0f, y, LOGIN_FIELD, UiTheme::textPrimary(), UiFont::MEDIUM,
+            UiRender::textY(UiFont::fitEnd(choice->label(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                           std::max(0.0f, w - 58.0f)),
+                            x + 34.0f, y, LOGIN_FIELD, UiTheme::textPrimary(), UiFont::MEDIUM,
                             UiWidgets::TEXT_CONTROL);
             UiWidgets::icon(Ui::glyph(0xf078), x + w - 15.0f, y + LOGIN_FIELD * 0.5f, UiTheme::textMuted(), 9.0f);
             if (!blocked && NewUi::click(x, y, w, LOGIN_FIELD)) {
@@ -1017,13 +1080,15 @@ namespace AccountsScreen {
             std::vector<std::pair<std::string, std::function<void()>>> links;
             std::string signUp = Accounts::registrationUrl(loginType(), loginAddress());
             if (!signUp.empty()) {
-                links.push_back({"注册账号", [signUp] { Platform::openUrl(signUp); }});
+                links.push_back({std::string(I18n::tr("ui.accounts.login.register")),
+                                 [signUp] { Platform::openUrl(signUp); }});
             }
             if (server == Server::LittleSkin) {
-                links.push_back({"通过浏览器登录", [] { submitBrowser(); }});
+                links.push_back({std::string(I18n::tr("ui.accounts.login.via_browser")), [] { submitBrowser(); }});
             }
             if (nide8()) {
-                links.push_back({"服主后台", [] { Platform::openUrl(std::string(blb::auth::nide8_admin_url)); }});
+                links.push_back({std::string(I18n::tr("ui.accounts.login.nide8_admin")),
+                                 [] { Platform::openUrl(std::string(blb::auth::nide8_admin_url)); }});
             }
             return links;
         }
@@ -1088,9 +1153,9 @@ namespace AccountsScreen {
             float cy = y + LOGIN_PAD;
             serverMark(cx - LOGIN_ICON * 0.5f, cy, LOGIN_ICON);
             cy += LOGIN_ICON + 12.0f;
-            std::string title = server == Server::LittleSkin ? std::string("登录 LittleSkin")
-                    : nide8()                                ? std::string("登录统一通行证")
-                                                             : std::string("第三方登录");
+            std::string title(I18n::tr(server == Server::LittleSkin ? I18n::key("ui.accounts.login.title_littleskin")
+                                       : nide8()                    ? I18n::key("ui.accounts.login.title_nide8")
+                                                                    : I18n::key("ui.accounts.login.third_party")));
             Page::centredText(title, cx, cy, LOGIN_TITLE, UiTheme::textPrimary(), Page::TITLE_SIZE);
             cy += LOGIN_TITLE + 18.0f;
             auto label = [&](const std::string& text) {
@@ -1098,18 +1163,20 @@ namespace AccountsScreen {
                                 UiWidgets::TEXT_SMALL);
                 cy += LOGIN_LABEL + LOGIN_LABEL_GAP;
             };
-            label("认证服务器");
+            label(std::string(I18n::tr("ui.accounts.login.auth_server")));
             serverPicker(left, cy, width, working);
             cy += LOGIN_FIELD + LOGIN_GAP;
             if (server != Server::LittleSkin) {
-                label(nide8() ? "服务器 ID" : "认证服务器地址");
+                label(std::string(I18n::tr(nide8() ? I18n::key("ui.accounts.login.server_id")
+                                                   : I18n::key("ui.accounts.login.server_url"))));
                 loginField(addressField(), left, cy, width, working);
                 cy += LOGIN_FIELD + LOGIN_GAP;
             }
-            label(nide8() ? "邮箱或统一通行证账号" : "邮箱或用户名");
+            label(std::string(I18n::tr(nide8() ? I18n::key("ui.accounts.login.user_nide8")
+                                               : I18n::key("ui.accounts.login.user_yggdrasil"))));
             loginField(userField(), left, cy, width, working);
             cy += LOGIN_FIELD + LOGIN_GAP;
-            label("密码");
+            label(std::string(I18n::tr("ui.accounts.login.password")));
             loginField(passwordField(), left, cy, width, working);
             cy += LOGIN_FIELD;
             if (!focusNext.empty() && NewUi::textEditing.empty()) {
@@ -1126,7 +1193,7 @@ namespace AccountsScreen {
                 cy += LOGIN_NOTE;
             }
             cy += 12.0f;
-            const std::string remember = "记住密码";
+            const std::string remember(I18n::tr("ui.accounts.login.remember_password"));
             float rememberW = 24.0f + UiFont::width(remember, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             tickBox("accounts#login#remember", left + 2.0f, cy + (REMEMBER_H - 16.0f) * 0.5f, rememberPassword);
             UiRender::textY(remember, left + 26.0f, cy, REMEMBER_H, UiTheme::textSecondary(), UiFont::MEDIUM,
@@ -1139,12 +1206,15 @@ namespace AccountsScreen {
                 rememberPassword = !rememberPassword;
             }
             cy += REMEMBER_H + 18.0f;
-            if (Page::button("accounts#login#submit", working ? std::string() : std::string("登录"), left, cy, width,
-                             true, working, working ? 0 : SIGN_IN_GLYPH, LOGIN_FIELD)) {
+            if (Page::button("accounts#login#submit",
+                             working ? std::string() : std::string(I18n::tr("ui.accounts.login.submit")), left, cy,
+                             width, true, working, working ? 0 : SIGN_IN_GLYPH, LOGIN_FIELD)) {
                 submitServer();
             }
             if (working) {
-                busyLabel(viaBrowser ? "在浏览器中完成授权" : "正在登录", left, cy, width);
+                busyLabel(std::string(I18n::tr(viaBrowser ? I18n::key("ui.accounts.authorize_in_browser")
+                                                          : I18n::key("ui.accounts.login.signing_in"))),
+                          left, cy, width);
             }
             cy += LOGIN_FIELD;
             std::vector<std::pair<std::string, std::function<void()>>> links = loginLinks();
@@ -1259,7 +1329,8 @@ namespace AccountsScreen {
             float width = w - 2.0f * LOGIN_PAD;
             float cx = x + w * 0.5f;
             float cy = y + LOGIN_PAD;
-            Page::centredText("选择角色", cx, cy, LOGIN_TITLE, UiTheme::textPrimary(), Page::TITLE_SIZE);
+            Page::centredText(std::string(I18n::tr("ui.accounts.login.pick_profile")), cx, cy, LOGIN_TITLE,
+                              UiTheme::textPrimary(), Page::TITLE_SIZE);
             cy += LOGIN_TITLE + 16.0f;
 
             int count = (int) profiles.size();
@@ -1310,10 +1381,12 @@ namespace AccountsScreen {
             for (const blb::auth::yggdrasil_profile& profile : profiles) {
                 chosen += pickedProfiles.count(profile.id) != 0 ? 1 : 0;
             }
-            std::string back = "返回";
-            std::string add = working ? std::string("正在添加")
-                    : chosen > 0      ? "添加 " + std::to_string(chosen) + " 个账户"
-                                      : std::string("添加账户");
+            std::string back(I18n::tr("common.back"));
+            std::string add = working ? std::string(I18n::tr("ui.accounts.login.adding"))
+                    : chosen > 0      ? I18n::trf(chosen == 1 ? I18n::key("ui.accounts.login.add_count_one")
+                                                              : I18n::key("ui.accounts.login.add_count_other"),
+                                                  chosen)
+                                      : std::string(I18n::tr("ui.accounts.login.add_account"));
             float backW = std::max(88.0f, Page::buttonWidth(back));
             float addW = std::max(128.0f, Page::buttonWidth(add, 0xf234));
             float buttonsX = cx - (backW + 8.0f + addW) * 0.5f;
@@ -1350,7 +1423,8 @@ namespace AccountsScreen {
                 formStep(x, y, w);
             }
             UiRender::unscissor();
-            if (Page::iconButton("accounts#login#close", 0xf00d, "关闭", x + w - 40.0f, y + 12.0f)) {
+            if (Page::iconButton("accounts#login#close", 0xf00d, std::string(I18n::tr("common.close_action")),
+                                 x + w - 40.0f, y + 12.0f)) {
                 Dialog::close();
             }
         }
@@ -1408,11 +1482,11 @@ namespace AccountsScreen {
             float left = x + LOGIN_PAD;
             float width = w - 2.0f * LOGIN_PAD;
             float cy = y + OFFLINE_TOP;
-            UiRender::textY("添加离线账户", left, cy, LOGIN_TITLE, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            Page::TITLE_SIZE);
+            UiRender::textY(std::string(I18n::tr("ui.accounts.offline.add_title")), left, cy, LOGIN_TITLE,
+                            UiTheme::textPrimary(), UiFont::MEDIUM, Page::TITLE_SIZE);
             cy += LOGIN_TITLE + 16.0f;
-            UiRender::textY("玩家名", left + 2.0f, cy, LOGIN_LABEL, UiTheme::textSecondary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_SMALL);
+            UiRender::textY(std::string(I18n::tr("ui.accounts.offline.player_name")), left + 2.0f, cy, LOGIN_LABEL,
+                            UiTheme::textSecondary(), UiFont::MEDIUM, UiWidgets::TEXT_SMALL);
             cy += LOGIN_LABEL + LOGIN_LABEL_GAP;
             loginField(offlineValue(), left, cy, width, false);
             cy += LOGIN_FIELD;
@@ -1427,11 +1501,13 @@ namespace AccountsScreen {
                 cy += LOGIN_NOTE;
             }
             cy += 18.0f;
-            if (Page::button("accounts#offline#submit", "添加", left, cy, width, true, false, 0xf234, LOGIN_FIELD)) {
+            if (Page::button("accounts#offline#submit", std::string(I18n::tr("ui.accounts.add")), left, cy, width, true,
+                             false, 0xf234, LOGIN_FIELD)) {
                 submitOffline();
             }
             UiRender::unscissor();
-            if (Page::iconButton("accounts#offline#close", 0xf00d, "关闭", x + w - 40.0f, y + 12.0f)) {
+            if (Page::iconButton("accounts#offline#close", 0xf00d, std::string(I18n::tr("common.close_action")),
+                                 x + w - 40.0f, y + 12.0f)) {
                 Dialog::close();
             }
         }
@@ -1501,13 +1577,21 @@ namespace AccountsScreen {
                 welcomeSteps.mix = 1.0f;
             }
             UiRender::alphaMul = savedAlpha * (1.0f - first);
-            Page::title("账户", Page::left(), Page::top());
+            Page::title(std::string(I18n::tr("system.features.accounts")), Page::left(), Page::top());
             bool listBlocked = covered || first > 0.5f;
             actions(listBlocked);
 
             float x0 = Page::left();
             float width = Page::width();
-            int columns = std::max(1, (int) ((width + CARD_GAP) / (CARD_MIN_W + CARD_GAP)));
+            float linksMinW = 10.0f + BUST + 12.0f +
+                    UiFont::width(std::string(I18n::tr("ui.accounts.card.edit")), UiFont::MEDIUM,
+                                  UiWidgets::TEXT_SMALL) +
+                    12.0f +
+                    UiFont::width(std::string(I18n::tr("ui.accounts.card.relogin_required")), UiFont::MEDIUM,
+                                  UiWidgets::TEXT_SMALL) +
+                    32.0f;
+            float cardMinW = std::max(CARD_MIN_W, linksMinW);
+            int columns = std::max(1, (int) ((width + CARD_GAP) / (cardMinW + CARD_GAP)));
             float cardW = (width - CARD_GAP * (float) (columns - 1)) / (float) columns;
             int cardRows = ((int) accounts.size() + columns - 1) / columns;
             float gridH = cardRows > 0 ? cardRows * (CARD_H + CARD_GAP) - CARD_GAP : 0.0f;

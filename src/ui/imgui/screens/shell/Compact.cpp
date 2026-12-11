@@ -32,6 +32,7 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -100,11 +101,13 @@ namespace Compact {
                             }
                             items.push_back(item);
                         }
-                        items.push_back(ActionMenuItem::make("添加账号", 0xf234, [] {
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.login.add_account")),
+                                                             0xf234, [] {
                             MainWindow::showAccounts();
                             AccountsScreen::openAdd();
                         }));
-                        items.push_back(ActionMenuItem::make("管理账号", 0xf013, [] { MainWindow::showAccounts(); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.compact.manage_accounts")),
+                                                             0xf013, [] { MainWindow::showAccounts(); }));
                         return items;
                     },
                     x, y, 200.0f);
@@ -112,7 +115,8 @@ namespace Compact {
 
         float accountChip(float right, float y, bool blocked) {
             const blb::auth::account* account = Accounts::current();
-            std::string name = account != nullptr ? account->name : std::string("未登录");
+            std::string name = account != nullptr ? account->name
+                                                  : std::string(I18n::tr("ui.shell.compact.not_signed_in"));
             uint32_t face = account != nullptr ? Textures::of(Accounts::face(*account)) : 0;
             float textW = std::min(110.0f, UiFont::width(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL));
             float w = 8.0f + 18.0f + 8.0f + textW + 8.0f + 10.0f + 8.0f;
@@ -151,7 +155,8 @@ namespace Compact {
             Logo::brand(logoX, logoY, logo, 1.0f);
             float expandX = w - PAD - 28.0f;
             float buttonY = (HEADER_H - 28.0f) * 0.5f;
-            if (Page::iconButton("compact#expand", 0xf424, "打开主窗口（Ctrl+M）", expandX, buttonY, blocked)) {
+            if (Page::iconButton("compact#expand", 0xf424, std::string(I18n::tr("ui.shell.compact.open_main_hint")),
+                                 expandX, buttonY, blocked)) {
                 UiSound::request(UiSound::PAGE);
                 request(false);
             }
@@ -174,7 +179,7 @@ namespace Compact {
             float buttonX = x + w - 28.0f;
             float buttonY = y + (BAR_H - 28.0f) * 0.5f;
             if (!searching) {
-                std::string label = "实例";
+                std::string label(I18n::tr("ui.shell.compact.instances"));
                 float labelW = UiFont::width(label, UiFont::BOLD, UiWidgets::TEXT_BODY);
                 UiRender::textY(label, x + INDENT, y, BAR_H, UiTheme::textPrimary(), UiFont::BOLD,
                                 UiWidgets::TEXT_BODY);
@@ -182,7 +187,8 @@ namespace Compact {
                     UiRender::textY(std::to_string(count), x + INDENT + labelW + 3.0f, y - 6.0f, BAR_H,
                                     UiTheme::accentText(), UiFont::BOLD, UiWidgets::TEXT_CAPTION);
                 }
-                if (Page::iconButton("compact#search#open", 0xf002, "搜索实例", buttonX, buttonY, blocked)) {
+                if (Page::iconButton("compact#search#open", 0xf002,
+                                     std::string(I18n::tr("ui.shell.search_instances")), buttonX, buttonY, blocked)) {
                     UiSound::request(UiSound::TICK);
                     searching = true;
                     UiInput::set(SEARCH_ID, "");
@@ -205,7 +211,7 @@ namespace Compact {
             InputWidget input(SEARCH_ID);
             input.area(x + INDENT + 22.0f, closeX - 12.0f - (x + INDENT + 22.0f), UiWidgets::TEXT_CONTROL, 14.0f)
                     .limit(64)
-                    .hint("搜索实例")
+                    .hint(std::string(I18n::tr("ui.shell.search_instances")))
                     .bounds(x, fieldY, closeX - 10.0f - x, FIELD_H)
                     .block(blocked);
             input.paint();
@@ -223,9 +229,10 @@ namespace Compact {
                     "compact#instance#" + key,
                     [key] {
                         MenuItems items;
-                        items.push_back(ActionMenuItem::make("实例设置", 0xf013,
-                                                             [key] { MainWindow::openVersionSettings(key); }));
-                        items.push_back(ActionMenuItem::make("打开游戏目录", 0xf07c, [key] {
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.settings")),
+                                                             0xf013, [key] { MainWindow::openVersionSettings(key); }));
+                        items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.shell.instance.open_game_dir")),
+                                                             0xf07c, [key] {
                             if (const Instances::Entry* entry = Instances::find(key)) {
                                 Platform::open(entry->gameDirectory);
                             }
@@ -235,17 +242,19 @@ namespace Compact {
                     x, y, 160.0f);
         }
 
-        void action(const Instances::Entry& entry, float right, float rowY, bool blocked) {
+        float action(const Instances::Entry& entry, float right, float rowY, bool blocked) {
             const std::string& key = entry.key;
             Game::State state = Game::state(key);
-            std::string label = state == Game::State::Idle ? std::string("启动")
-                    : state == Game::State::Preparing      ? std::string("取消")
-                                                           : std::string("结束");
+            std::string label(I18n::tr(state == Game::State::Idle      ? I18n::key("ui.shell.instance.launch")
+                                       : state == Game::State::Preparing ? I18n::key("common.cancel")
+                                                                         : I18n::key("ui.shell.compact.stop")));
             float w = std::max(52.0f, Page::buttonWidth(label));
             float x = right - w;
             float y = rowY + (ROW_H - Page::FIELD_H) * 0.5f;
+            float left = x - 10.0f;
             if (state == Game::State::Preparing) {
                 Page::progressRing(x - 14.0f, rowY + ROW_H * 0.5f, Game::progress(key));
+                left = x - 30.0f;
             }
             bool usable = state != Game::State::Idle || entry.info.valid;
             float savedAlpha = UiRender::alphaMul;
@@ -255,20 +264,20 @@ namespace Compact {
             bool pressed =
                     Page::button("compact#act#" + key, label, x, y, w, state == Game::State::Idle, blocked || !usable);
             UiRender::alphaMul = savedAlpha;
-            if (!pressed) {
-                return;
+            if (pressed) {
+                switch (state) {
+                    case Game::State::Idle: LaunchButton::start(key); break;
+                    case Game::State::Preparing:
+                        UiSound::request(UiSound::RELEASE);
+                        Game::cancel(key);
+                        break;
+                    case Game::State::Running:
+                        UiSound::request(UiSound::RELEASE);
+                        Game::stop(key);
+                        break;
+                }
             }
-            switch (state) {
-                case Game::State::Idle: LaunchButton::start(key); break;
-                case Game::State::Preparing:
-                    UiSound::request(UiSound::RELEASE);
-                    Game::cancel(key);
-                    break;
-                case Game::State::Running:
-                    UiSound::request(UiSound::RELEASE);
-                    Game::stop(key);
-                    break;
-            }
+            return left;
         }
 
         void row(const Instances::Entry& entry, float x, float y, float w, bool blocked) {
@@ -315,10 +324,10 @@ namespace Compact {
             }
 
             float actionRight = dotsX - 6.0f;
-            action(entry, actionRight, y, blocked);
+            float nameRight = action(entry, actionRight, y, blocked);
 
             float nameX = iconX + ICON + 12.0f;
-            float room = std::max(0.0f, actionRight - 52.0f - 30.0f - nameX);
+            float room = std::max(0.0f, nameRight - nameX);
             UiRender::textY(UiFont::fitEnd(entry.info.id, UiFont::MEDIUM, UiWidgets::TEXT_BODY, room), nameX, y, ROW_H,
                             entry.info.valid ? UiTheme::textPrimary() : UiTheme::textMuted(), UiFont::MEDIUM,
                             UiWidgets::TEXT_BODY);
@@ -346,14 +355,15 @@ namespace Compact {
                 Page::spinner(x + w * 0.5f, cy, 8.0f, UiTheme::accent());
                 return;
             }
-            std::string text = none ? std::string("还没有实例") : std::string("没有匹配的实例");
+            std::string text(I18n::tr(none ? I18n::key("ui.shell.compact.no_instances")
+                                           : I18n::key("ui.shell.no_matching_instances")));
             float textW = UiFont::width(text, UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             UiRender::textY(text, x + (w - textW) * 0.5f, cy - (none ? 30.0f : 12.0f), 24.0f, UiTheme::textMuted(),
                             UiFont::MEDIUM, UiWidgets::TEXT_BODY);
             if (!none) {
                 return;
             }
-            std::string label = "新建实例";
+            std::string label(I18n::tr("system.features.new_instance"));
             float buttonW = Page::buttonWidth(label, 0xf067);
             if (Page::button("compact#new", label, x + (w - buttonW) * 0.5f, cy + 2.0f, buttonW, true, blocked,
                              0xf067)) {

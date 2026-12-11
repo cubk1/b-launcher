@@ -9,6 +9,7 @@
 #include "ui/imgui/theme/ThemePaintSpec.h"
 #include "ui/imgui/theme/ThemeStyle.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <algorithm>
@@ -37,9 +38,12 @@ namespace ThemeRuntime {
         double clock = 0.0;
         double lastScript = -1.0;
         std::chrono::steady_clock::time_point lastTick = std::chrono::steady_clock::now();
-        std::vector<std::string> notes;
+        std::string failedThemeId;
+        std::vector<std::string> loadNotes;
+        std::string pressError;
         std::vector<std::string> combined;
         bool pressFailed = false;
+        std::uint64_t localeGeneration = 0;
 
         void readSystem() {
             inputs.system = SystemColors::read();
@@ -86,16 +90,19 @@ namespace ThemeRuntime {
         ThemeHooks::setFill(ThemePaint::fill);
         ThemeHooks::setSelectedFill(ThemePaint::selectedFill);
         ThemeHooks::setButtonEffect(ThemeEffects::button);
-        notes.clear();
+        failedThemeId.clear();
+        loadNotes.clear();
+        pressError.clear();
         pressFailed = false;
         if (!load(id)) {
-            notes.push_back("无法加载主题 " + id + "，已改用默认主题");
-            notes.insert(notes.end(), resolver.loadIssues().begin(), resolver.loadIssues().end());
+            failedThemeId = id;
+            loadNotes.insert(loadNotes.end(), resolver.loadIssues().begin(), resolver.loadIssues().end());
             if (!load(FALLBACK)) {
                 return;
             }
         }
         loaded = true;
+        localeGeneration = I18n::generation();
         resolveNow();
     }
 
@@ -170,6 +177,10 @@ namespace ThemeRuntime {
                 }
             }
         }
+        if (loaded && localeGeneration != I18n::generation()) {
+            localeGeneration = I18n::generation();
+            resolveNow();
+        }
         if (!dirty) {
             return;
         }
@@ -216,7 +227,7 @@ namespace ThemeRuntime {
         std::optional<nlohmann::json> output = resolver.press(event, error);
         if (!error.empty()) {
             pressFailed = true;
-            notes.push_back("press()：" + error);
+            pressError = error;
             return std::nullopt;
         }
         return output;
@@ -255,7 +266,14 @@ namespace ThemeRuntime {
     }
 
     const std::vector<std::string>& problems() {
-        combined = notes;
+        combined.clear();
+        if (!failedThemeId.empty()) {
+            combined.push_back(I18n::trf("ui.theme.runtime.load_fallback", failedThemeId));
+        }
+        combined.insert(combined.end(), loadNotes.begin(), loadNotes.end());
+        if (!pressError.empty()) {
+            combined.push_back(I18n::trf("common.key_value", "press()", pressError));
+        }
         combined.insert(combined.end(), resolver.problems().begin(), resolver.problems().end());
         return combined;
     }

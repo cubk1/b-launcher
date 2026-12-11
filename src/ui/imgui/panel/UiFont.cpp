@@ -1551,7 +1551,7 @@ namespace UiFont {
                 } else {
                     Loaded entry = loadChoice(choice);
                     if (entry.font == nullptr) {
-                        fontProblems.push_back("无法加载字体 " + choice.key);
+                        fontProblems.push_back(I18n::trf("ui.panel.font.load_failed", choice.key));
                         continue;
                     }
                     next.push_back(std::move(entry));
@@ -1559,7 +1559,7 @@ namespace UiFont {
                 reuse = next.end() - 1;
             }
             if (ROLE_FAMILIES[role] == CODE && !monospace(reuse->font)) {
-                fontProblems.push_back("代码字体必须是等宽字体：" + choice.key);
+                fontProblems.push_back(I18n::trf("ui.panel.font.code_must_be_monospace", choice.key));
                 continue;
             }
             chosen[role] = reuse->font;

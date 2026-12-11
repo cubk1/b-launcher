@@ -10,6 +10,8 @@
 #include "../panel/UiTheme.h"
 #include "../panel/UiWidgets.h"
 
+#include <core/base/i18n.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -129,8 +131,10 @@ void ColorPickerWidget::paint() {
                         UiWidgets::TEXT_CONTROL);
     }
     if (gridHover) {
-        NewUi::tooltipText = "复制颜色";
-        NewUi::tooltipX = gridX - 46;
+        std::string tip(I18n::tr("ui.panel.picker.copy_color"));
+        float tipW = UiFont::width(tip, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 22.0f;
+        NewUi::tooltipText = std::move(tip);
+        NewUi::tooltipX = UiRender::clamp(gridX + 22.0f - tipW, 6.0f, std::max(6.0f, NewUi::limitX() - tipW - 6.0f));
         NewUi::tooltipY = footY + 26;
     }
     if (accepts && !menuShown && NewUi::click(gridX, footY, 22, 24)) {

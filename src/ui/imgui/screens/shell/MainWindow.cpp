@@ -45,6 +45,7 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <algorithm>
@@ -83,7 +84,7 @@ namespace MainWindow {
         bool previewing = false;
         std::vector<Rect> titleControls;
 
-        const Destination HOME_DESTINATION = {"nav#home", 0xf015, "主页", PAGE_HOME};
+        const Destination HOME_DESTINATION = {"nav#home", 0xf015, I18n::key("ui.shell.nav.home"), PAGE_HOME};
 
         namespace {
 
@@ -95,11 +96,11 @@ namespace MainWindow {
             int nextInstancePage = INSTANCE_PAGES;
 
             const Destination DESTINATIONS[] = {
-                    {"nav#new", 0xf067, "新建实例", PAGE_NEW_INSTANCE},
-                    {"nav#downloads", 0xf019, "下载中心", PAGE_DOWNLOADS},
-                    {"nav#accounts", 0xf007, "账户", PAGE_ACCOUNTS},
-                    {"nav#multiplayer", 0xf6ff, "联机", PAGE_MULTIPLAYER},
-                    {"nav#settings", 0xf013, "选项", PAGE_SETTINGS},
+                    {"nav#new", 0xf067, I18n::key("system.features.new_instance"), PAGE_NEW_INSTANCE},
+                    {"nav#downloads", 0xf019, I18n::key("system.features.downloads"), PAGE_DOWNLOADS},
+                    {"nav#accounts", 0xf007, I18n::key("system.features.accounts"), PAGE_ACCOUNTS},
+                    {"nav#multiplayer", 0xf6ff, I18n::key("system.features.multiplayer"), PAGE_MULTIPLAYER},
+                    {"nav#settings", 0xf013, I18n::key("ui.shell.nav.settings"), PAGE_SETTINGS},
             };
 
             const Notifications::Style& noticeStyle(Notices::Kind kind) {
@@ -165,18 +166,19 @@ namespace MainWindow {
                 UiRender::outline(x, y, w, BANNER_H, 12.0f, (UiTheme::accent() & 0x00FFFFFFu) | 0x59000000u);
                 UiWidgets::icon(Ui::glyph(0xf0d0), x + 22.0f, y + BANNER_H * 0.5f, UiTheme::accentText(), 12.0f);
                 float closeX = x + w - 10.0f - 28.0f;
-                if (Page::iconButton("home#setupBanner#close", 0xf00d, "不再显示", closeX,
+                if (Page::iconButton("home#setupBanner#close", 0xf00d,
+                                     std::string(I18n::tr("ui.shell.setup_banner.dismiss")), closeX,
                                      y + (BANNER_H - 28.0f) * 0.5f, blocked)) {
                     Onboarding::dismiss();
                 }
-                std::string action = "开始设置";
+                std::string action(I18n::tr("ui.shell.setup_banner.start"));
                 float actionW = std::max(88.0f, Page::buttonWidth(action, 0xf061));
                 float actionX = closeX - 8.0f - actionW;
                 if (Page::button("home#setupBanner#start", action, actionX, y + (BANNER_H - Page::FIELD_H) * 0.5f,
                                  actionW, true, blocked, 0xf061)) {
                     Onboarding::start();
                 }
-                std::string text = UiFont::fitEnd("第一次使用？花一普朗克时间设置主题和主页", UiFont::MEDIUM,
+                std::string text = UiFont::fitEnd(std::string(I18n::tr("ui.shell.setup_banner.prompt")), UiFont::MEDIUM,
                                                   UiWidgets::TEXT_CONTROL,
                                                   std::max(0.0f, actionX - 16.0f - (x + 40.0f)));
                 UiRender::textY(text, x + 40.0f, y, BANNER_H, UiTheme::textPrimary(), UiFont::MEDIUM,
@@ -248,7 +250,9 @@ namespace MainWindow {
                 }
                 Features::toggleReveal();
                 Notices::add(Notices::Kind::Info,
-                             Features::revealed() ? "已临时显示隐藏的功能" : "已恢复隐藏的功能", 2500);
+                             std::string(I18n::tr(Features::revealed() ? I18n::key("ui.shell.features.revealed")
+                                                                       : I18n::key("ui.shell.features.hidden"))),
+                             2500);
             }
 
             void content() {
@@ -293,7 +297,7 @@ namespace MainWindow {
                 // Every page but the home page offers the way back in the title bar, where no page keeps its own
                 // controls.
                 if (pages.page != PAGE_HOME && !topbarShown) {
-                    std::string back = "返回主页";
+                    std::string back(I18n::tr("ui.shell.back_home"));
                     float backW = std::max(76.0f, Page::buttonWidth(back, 0xf015));
                     float backY = (titleH - Page::FIELD_H) * 0.5f;
                     titleControls.push_back({sideW + 20.0f, backY, backW, Page::FIELD_H});

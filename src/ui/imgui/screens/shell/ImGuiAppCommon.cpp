@@ -34,6 +34,7 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <algorithm>
@@ -193,7 +194,7 @@ namespace ImGuiAppCommon {
             closingRoom = true;
             closingSince = std::chrono::steady_clock::now();
             Multiplayer::leave();
-            Notices::add(Notices::Kind::Info, "正在关闭房间，关闭后启动器会退出", 4000);
+            Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.shell.closing_room_before_exit")), 4000);
             return false;
         }
         closingRoom = false;

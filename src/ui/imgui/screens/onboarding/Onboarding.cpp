@@ -23,6 +23,7 @@
 
 #include "imgui.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -78,12 +79,17 @@ namespace Onboarding {
 
         const char* const PENDING_KEY = "setupPending";
 
-        const char* const TITLES[STEPS] = {"主题色", "界面缩放", "背景", "主页组件"};
-        const char* const HINTS[STEPS] = {
-                "改主题颜色，让你的启动器丰富多彩",
-                "字小就调大，窗口会按比例一起放大",
-                "设置启动器背景图片",
-                "你的启动器，你来定义",
+        const I18n::key_id TITLES[STEPS] = {
+                I18n::key("ui.onboarding.step.theme"),
+                I18n::key("ui.onboarding.step.zoom"),
+                I18n::key("ui.onboarding.step.background"),
+                I18n::key("ui.onboarding.step.home"),
+        };
+        const I18n::key_id HINTS[STEPS] = {
+                I18n::key("ui.onboarding.hint.theme"),
+                I18n::key("ui.onboarding.hint.zoom"),
+                I18n::key("ui.onboarding.hint.background"),
+                I18n::key("ui.onboarding.hint.home"),
         };
 
         const uint32_t ACCENTS[] = {
@@ -220,10 +226,12 @@ namespace Onboarding {
 
         void stepper(float x, float y, float w) {
             float progress = UiState::motion("onboarding#progress", (float) step, 10.0f);
+            std::string titles[STEPS];
             float widths[STEPS];
             float total = 0.0f;
             for (int i = 0; i < STEPS; i++) {
-                widths[i] = STEP_DOT + 8.0f + UiFont::width(TITLES[i], UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                titles[i] = std::string(I18n::tr(TITLES[i]));
+                widths[i] = STEP_DOT + 8.0f + UiFont::width(titles[i], UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
                 total += widths[i];
             }
             float link = std::max(0.0f, w - total) / (float) (STEPS - 1);
@@ -250,7 +258,7 @@ namespace Onboarding {
                     Page::centredText(std::to_string(i + 1), dotX, y, STEPPER_H, mark, UiWidgets::TEXT_SMALL);
                 }
                 uint32_t ink = UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), std::max(here, 0.6f * lit));
-                UiRender::textY(TITLES[i], cursor + STEP_DOT + 8.0f, y, STEPPER_H, ink, UiFont::MEDIUM,
+                UiRender::textY(titles[i], cursor + STEP_DOT + 8.0f, y, STEPPER_H, ink, UiFont::MEDIUM,
                                 UiWidgets::TEXT_CONTROL);
                 if (i != step && NewUi::click(cursor - 4.0f, y, widths[i] + 8.0f, STEPPER_H)) {
                     go(i);
@@ -329,7 +337,8 @@ namespace Onboarding {
                                 UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), lit), 10.0f);
             }
             if (lit > 0.5f) {
-                Page::tooltip("自定义颜色", cx - SWATCH_R, cy + SWATCH_R + 4.0f, SWATCH_R * 2.0f, 0.0f);
+                Page::tooltip(std::string(I18n::tr("ui.onboarding.theme.custom_color")), cx - SWATCH_R,
+                              cy + SWATCH_R + 4.0f, SWATCH_R * 2.0f, 0.0f);
             }
             if (swatchClicked(cx, cy)) {
                 UiSound::request(UiSound::PAGE);
@@ -385,8 +394,8 @@ namespace Onboarding {
             auto flag = std::make_shared<FlagBinding>(
                     "onboarding#background", [] { return Appearance::backgroundImage(); },
                     [](bool on) { Appearance::setBackgroundImage(on); });
-            UiRender::textY("显示背景图片", x, y, CONTROL_H, UiTheme::textSecondary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(std::string(I18n::tr("ui.onboarding.background.show")), x, y, CONTROL_H,
+                            UiTheme::textSecondary(), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             ToggleWidget toggle("onboarding#background", flag, true);
             toggle.bounds(x + w - TOGGLE_W, y + (CONTROL_H - TOGGLE_H) * 0.5f, TOGGLE_W, TOGGLE_H)
                     .hitArea(x, y, w, CONTROL_H);
@@ -402,7 +411,8 @@ namespace Onboarding {
             float fieldRight = pickX - 8.0f;
             if (!path.empty()) {
                 float resetX = pickX - 4.0f - ICON_BUTTON;
-                if (Page::iconButton("onboarding#bgReset", 0xf2ea, "恢复默认图片", resetX, buttonY)) {
+                if (Page::iconButton("onboarding#bgReset", 0xf2ea,
+                                     std::string(I18n::tr("ui.onboarding.background.reset")), resetX, buttonY)) {
                     Background::setPath(std::string());
                     path.clear();
                     kick(0.4f);
@@ -412,7 +422,8 @@ namespace Onboarding {
             UiRender::roundRect(x, rowY, fieldRight - x, CONTROL_H, 9.0f, UiTheme::surfaceSunken());
             UiRender::outline(x, rowY, fieldRight - x, CONTROL_H, 9.0f, UiTheme::border(UiTheme::outlineSoft()));
             float textRight = fieldRight - 12.0f;
-            if (Page::iconButton("onboarding#bgPick", 0xf07c, "选择图片", pickX, buttonY)) {
+            if (Page::iconButton("onboarding#bgPick", 0xf07c, std::string(I18n::tr("ui.onboarding.background.pick")),
+                                 pickX, buttonY)) {
                 std::filesystem::path start =
                         path.empty() ? Platform::userDirectory() : b_launcher_base::path_from_utf8(path);
                 if (std::optional<std::filesystem::path> picked = Platform::pickImage(start)) {
@@ -420,8 +431,11 @@ namespace Onboarding {
                     path = Background::path();
                 }
             }
-            std::string name = path.empty() ? std::string(Background::themeImage() ? "主题图片" : "默认图片")
-                                            : Platform::display(b_launcher_base::path_from_utf8(path));
+            std::string name = path.empty()
+                    ? std::string(I18n::tr(Background::themeImage()
+                                                   ? I18n::key("ui.onboarding.background.theme_image")
+                                                   : I18n::key("ui.onboarding.background.default_image")))
+                    : Platform::display(b_launcher_base::path_from_utf8(path));
             name = UiFont::fitStart(name, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
                                     std::max(0.0f, textRight - (x + 12.0f)));
             UiRender::textY(name, x + 12.0f, rowY, CONTROL_H,
@@ -439,8 +453,8 @@ namespace Onboarding {
                                     UiTheme::overlay(Ui::round(12.0f * lit)));
             }
             UiWidgets::icon(Ui::glyph(kind.glyph), x + 22.0f, y + LIST_ROW * 0.5f, UiTheme::textMuted(), 10.0f);
-            UiRender::textY(kind.label, x + 38.0f, y, LIST_ROW, UiTheme::textPrimary(), UiFont::MEDIUM,
-                            UiWidgets::TEXT_CONTROL);
+            UiRender::textY(std::string(I18n::tr(kind.label)), x + 38.0f, y, LIST_ROW, UiTheme::textPrimary(),
+                            UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
             auto flag = std::make_shared<FlagBinding>(
                     id + "#on", [widget] { return HomeWidgets::enabled(widget); },
                     [widget](bool on) {
@@ -458,14 +472,14 @@ namespace Onboarding {
 
         void homeStep(float x, float y, float w) {
             if (Homepage::source() != Homepage::SOURCE_NONE) {
-                std::string hint = "当前主页：" + Homepage::choice() + "。切换后可使用主页组件。";
+                std::string hint = I18n::trf("ui.onboarding.home.current_hint", Homepage::choice());
                 float lineY = y;
                 for (const std::string& line : UiFont::wrap(hint, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, w)) {
                     UiRender::textY(line, x, lineY, HINT_H, UiTheme::textSecondary(), UiFont::MEDIUM,
                                     UiWidgets::TEXT_CONTROL);
                     lineY += HINT_H;
                 }
-                std::string use = "使用主页组件";
+                std::string use(I18n::tr("ui.onboarding.home.use_widgets"));
                 if (action("onboarding#useWidgets", use, x, lineY + ROW_GAP, actionWidth(use, 0xf00a), true, 0xf00a)) {
                     Homepage::chooseOption("none");
                     kick(0.45f);
@@ -500,7 +514,7 @@ namespace Onboarding {
 
         void footer(float x, float right, float y) {
             bool last = step == STEPS - 1;
-            std::string next = last ? "完成" : "下一步";
+            std::string next(I18n::tr(last ? I18n::key("ui.onboarding.finish") : I18n::key("ui.onboarding.next")));
             int nextGlyph = last ? 0xf00c : 0xf061;
             float nextW = std::max(108.0f, actionWidth(next, nextGlyph));
             if (action("onboarding#next", next, right - nextW, y, nextW, true, nextGlyph)) {
@@ -510,12 +524,12 @@ namespace Onboarding {
                     go(step + 1);
                 }
             }
-            std::string back = "上一步";
+            std::string back(I18n::tr("ui.onboarding.back"));
             float backW = std::max(96.0f, actionWidth(back, 0xf060));
             if (step > 0 && action("onboarding#back", back, right - nextW - 10.0f - backW, y, backW, false, 0xf060)) {
                 go(step - 1);
             }
-            std::string skip = "跳过";
+            std::string skip(I18n::tr("common.skip"));
             if (!last && action("onboarding#skip", skip, x, y, std::max(72.0f, actionWidth(skip, 0)), false, 0)) {
                 complete();
             }
@@ -661,11 +675,13 @@ namespace Onboarding {
         preview(previewX, top + (1.0f - enter(0.08f)) * 12.0f, previewW, previewH, enter(0.08f), pulse);
 
         group(0.06f, pageMix, pageShift, pageRise, [&] {
-            UiRender::textY(TITLES[step], colX, titleY, TITLE_H, UiTheme::textPrimary(), UiFont::MEDIUM, 22.0f);
+            UiRender::textY(std::string(I18n::tr(TITLES[step])), colX, titleY, TITLE_H, UiTheme::textPrimary(),
+                            UiFont::MEDIUM, 22.0f);
         });
         group(0.11f, pageMix, pageShift, pageRise, [&] {
-            UiRender::textY(UiFont::fitEnd(HINTS[step], UiFont::MEDIUM, UiWidgets::TEXT_BODY, leftW), colX, hintY,
-                            HINT_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
+            UiRender::textY(UiFont::fitEnd(std::string(I18n::tr(HINTS[step])), UiFont::MEDIUM, UiWidgets::TEXT_BODY,
+                                           leftW),
+                            colX, hintY, HINT_H, UiTheme::textMuted(), UiFont::MEDIUM, UiWidgets::TEXT_BODY);
         });
         group(0.17f, pageMix, pageShift, pageRise, [&] {
             switch (step) {

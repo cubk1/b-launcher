@@ -12,6 +12,7 @@
 #include "ui/imgui/panel/UiImages.h"
 #include "ui/imgui/gl/UiGL.h"
 
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
 
@@ -67,7 +68,7 @@ namespace Background {
             Key key;
             bool whole = false;
             bool ok = false;
-            std::string error;
+            I18n::key_id error;
             Image sidebar;
             Image panel;
             Image wholeSidebar;
@@ -109,9 +110,9 @@ namespace Background {
             return true;
         }
 
-        bool fit(const Pixels& pixels, int w, int h, bool stretch, Image& out, std::string& error) {
+        bool fit(const Pixels& pixels, int w, int h, bool stretch, Image& out, I18n::key_id& error) {
             if (pixels.width <= 0 || pixels.height <= 0) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             int x = 0;
@@ -121,7 +122,7 @@ namespace Background {
             cropFor(pixels.width, pixels.height, w, h, stretch, x, y, cw, ch);
             Pixels scaled = Pixels::resized(pixels, x, y, cw, ch, w, h);
             if (scaled.rgba.empty()) {
-                error = "无法处理这张图片";
+                error = I18n::key("ui.shell.image.process_failed");
                 return false;
             }
             out.width = w;
@@ -131,11 +132,11 @@ namespace Background {
         }
 
 #if defined(_WIN32)
-        bool decode(const std::wstring& file, int w, int h, bool stretch, Image& out, std::string& error) {
+        bool decode(const std::wstring& file, int w, int h, bool stretch, Image& out, I18n::key_id& error) {
             IWICImagingFactory* factory = nullptr;
             if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                         IID_PPV_ARGS(&factory)))) {
-                error = "无法读取图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             bool ok = false;
@@ -149,7 +150,7 @@ namespace Background {
             if (FAILED(factory->CreateDecoderFromFilename(file.c_str(), nullptr, GENERIC_READ,
                                                           WICDecodeMetadataCacheOnDemand, &decoder)) ||
                 FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&sw, &sh)) || sw == 0 || sh == 0) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
             } else {
                 int x = 0;
                 int y = 0;
@@ -169,7 +170,7 @@ namespace Background {
                     ok = SUCCEEDED(converter->CopyPixels(nullptr, w * 4, (UINT) out.rgba.size(), out.rgba.data()));
                 }
                 if (!ok) {
-                    error = "无法处理这张图片";
+                    error = I18n::key("ui.shell.image.process_failed");
                 }
             }
             if (converter) converter->Release();
@@ -181,22 +182,23 @@ namespace Background {
             return ok;
         }
 #else
-        bool decode(const std::filesystem::path& file, int w, int h, bool stretch, Image& out, std::string& error) {
+        bool decode(const std::filesystem::path& file, int w, int h, bool stretch, Image& out, I18n::key_id& error) {
             b_launcher_base::result<std::string> data = b_launcher_base::fs::read_file(file);
             std::shared_ptr<const Pixels> pixels = data ? Pixels::decode(data->data(), data->size()) : nullptr;
             if (!pixels) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             return fit(*pixels, w, h, stretch, out, error);
         }
 #endif
 
-        bool decodeBytes(const ThemeStore::Source& source, int w, int h, bool stretch, Image& out, std::string& error) {
+        bool decodeBytes(const ThemeStore::Source& source, int w, int h, bool stretch, Image& out,
+                         I18n::key_id& error) {
             std::optional<std::string> bytes = ThemeStore::contents(source);
             std::shared_ptr<const Pixels> pixels = bytes ? Pixels::decode(bytes->data(), bytes->size()) : nullptr;
             if (!pixels) {
-                error = "无法读取这张图片";
+                error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
             return fit(*pixels, w, h, stretch, out, error);
@@ -356,7 +358,7 @@ namespace Background {
             } else if (source) {
                 decoded = decodeBytes(*source, width, height, key.stretch, image, result.error);
             } else {
-                result.error = "找不到主题的背景图片";
+                result.error = I18n::key("ui.shell.background.theme_image_missing");
             }
             if (!decoded) {
                 return;
@@ -417,12 +419,14 @@ namespace Background {
             const Key& key = result.key;
             if (!result.ok) {
                 if (!key.file.empty()) {
-                    Notices::add(Notices::Kind::Failed, "背景图片：" + result.error, 4000);
+                    Notices::add(Notices::Kind::Failed,
+                                 I18n::trf("ui.shell.background.notice_failed", I18n::tr(result.error)), 4000);
                     chosen.clear();
                     Config::data()["backgroundPath"] = chosen;
                     Config::save();
                 } else if (!key.theme.empty()) {
-                    Notices::add(Notices::Kind::Failed, "主题背景图片：" + result.error, 4000);
+                    Notices::add(Notices::Kind::Failed,
+                                 I18n::trf("ui.shell.background.theme_notice_failed", I18n::tr(result.error)), 4000);
                     failedTheme = key.theme;
                 } else {
                     shownKey = key;
