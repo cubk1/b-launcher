@@ -109,11 +109,7 @@ namespace exui {
             for (const auto& tab : m_tabs) {
                 float textW = 48.f;
                 if (boldFont && !tab.label.empty()) {
-                    RectF measured;
-                    if (g.MeasureString(tab.label.c_str(), static_cast<INT>(tab.label.size()), boldFont.get(),
-                                        PointF(0, 0), &fmt, &measured) == Ok) {
-                        textW = measured.Width;
-                    }
+                    textW = MeasureCrispText(g, tab.label, *boldFont, RectF(0, 0, 0, 0), fmt).Width;
                 }
                 const int tw = std::clamp(int(std::ceil(textW)) + 24 + (tab.badgeDot ? 8 : 0), 56, 180);
                 m_naturalWidths.push_back(tw);
@@ -203,15 +199,11 @@ namespace exui {
             }
 
             const Font* font = active ? boldFont.get() : normalFont.get();
-            const Color ink = !m_tabs[i].enabled ? Color(0x70, 0x30, 0x38, 0x40)
-                    : active                     ? Color(0xFF, 0x10, 0x20, 0x34)
-                                                 : Color(0xE0, 0x24, 0x2E, 0x38);
-            SolidBrush textBrush(ink);
+            const ARGB ink = !m_tabs[i].enabled ? 0x70303840u : active ? 0xFF102034u : 0xE8242E38u;
             RectF textRect = rf;
             if (m_tabs[i].badgeDot) textRect.Width = std::max(0.f, textRect.Width - 8.0f);
-            if (font) {
-                g.DrawString(m_tabs[i].label.c_str(), static_cast<INT>(m_tabs[i].label.size()), font, textRect, &fmt,
-                             &textBrush);
+            if (font && !m_tabs[i].label.empty()) {
+                DrawCrispText(g, m_tabs[i].label, *font, textRect, fmt, ink);
             }
             if (m_tabs[i].badgeDot && r.Width >= 20) {
                 SolidBrush dot(Color(m_tabs[i].badgeColor));

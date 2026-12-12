@@ -11,6 +11,7 @@ namespace Gdiplus {
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace exui {
 
@@ -106,6 +107,18 @@ namespace exui {
 
     // ---------------------------------------------------------------------------
     // Text and controls
+
+    // Measures text with GDI TrueType hinting matching DrawCrispText (in logical pixels).
+    Gdiplus::SizeF MeasureCrispText(Gdiplus::Graphics& g, std::wstring_view text, const Gdiplus::Font& font,
+                                    const Gdiplus::RectF& bounds, const Gdiplus::StringFormat& format);
+    // Cumulative logical-pixel caret x-offsets (size == line.size() + 1) matching DrawCrispText.
+    std::vector<float> MeasureCrispCaretStops(Gdiplus::Graphics& g, std::wstring_view line, const Gdiplus::Font& font);
+    // Draws crisp TrueType-hinted grayscale-AA text onto g at exact physical pixels,
+    // preserving full alpha transparency for translucent layered windows.
+    void DrawCrispText(Gdiplus::Graphics& g, std::wstring_view text, const Gdiplus::Font& font,
+                       const Gdiplus::RectF& rect, const Gdiplus::StringFormat& format, Gdiplus::ARGB textColor);
+    // Releases cached Direct2D/DirectWrite resources before process teardown.
+    void ShutdownTextRenderer();
 
     // Text over a soft glow: the glyphs are drawn at five offsets, shrunk by
     // glowScale and enlarged again. A glow color of 0 draws plain text.

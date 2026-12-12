@@ -272,26 +272,23 @@ namespace exui {
                 paint.Clear(Color(0));
                 if (scale != 1.f) paint.ScaleTransform(scale, scale);
                 paint.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+                paint.SetTextContrast(0);
                 const float h = float(GetHeaderHeight());
                 FillGradient(paint, RectF(0, 0, float(m_contentWidth), h), 0xCCFFFFFF, 0x99FFFFFF);
                 StringFormat headerFormat(StringFormatFlagsNoWrap);
+                headerFormat.SetLineAlignment(StringAlignmentCenter);
                 headerFormat.SetTrimming(StringTrimmingEllipsisCharacter);
-                const float textHeight = float(int(font->GetHeight(&paint)));
                 float x = 0;
                 Pen line{Color(0x33000000)};
-                SolidBrush ink{Color(0xD2000000)};
                 for (int ci = 0; ci < static_cast<int>(m_columns.size()); ++ci) {
                     const auto& column = m_columns[ci];
                     if (column.width > 0) {
                         const bool sorted = (ci == m_sortColumn);
-                        const float titlePad = sorted ? 16.f : 4.f;
-                        if (!column.title.empty()) {
-                            RectF text(x + 2, 2 + (h - 6 - textHeight) / 2,
-                                       float(std::max(0.f, float(column.width) - titlePad)), textHeight);
-                            const auto clip = paint.Save();
-                            paint.SetClip(text);
-                            paint.DrawString(column.title.c_str(), -1, font.get(), text, &headerFormat, &ink);
-                            paint.Restore(clip);
+                        const float titlePad = sorted ? 18.f : 8.f;
+                        if (!column.title.empty() && font) {
+                            RectF text(x + 5.f, 0.f, float(std::max(0.f, float(column.width) - titlePad)),
+                                       std::max(1.f, h - 2.f));
+                            DrawCrispText(paint, column.title, *font, text, headerFormat, 0xEC000000);
                         }
                         if (sorted && column.width >= 20) {
                             const float cx = x + float(column.width) - 9.f;
@@ -325,14 +322,13 @@ namespace exui {
         }
         const auto rowsClip = g.Save();
         g.SetClip(m_viewport, CombineModeIntersect);
-        if (m_rows.empty() && !m_emptyText.empty()) {
+        if (m_rows.empty() && !m_emptyText.empty() && font) {
             StringFormat emptyFmt;
             emptyFmt.SetAlignment(StringAlignmentCenter);
             emptyFmt.SetLineAlignment(StringAlignmentCenter);
-            SolidBrush muted{Color(0xA0303840)};
             RectF emptyRect(float(m_viewport.X + 8), float(m_viewport.Y + 8),
                             float(std::max(0, m_viewport.Width - 16)), float(std::max(0, m_viewport.Height - 16)));
-            g.DrawString(m_emptyText.c_str(), -1, font.get(), emptyRect, &emptyFmt, &muted);
+            DrawCrispText(g, m_emptyText, *font, emptyRect, emptyFmt, 0xA0303840);
         }
         const COLORREF themeBase = GetWindow() ? GetWindow()->GetBaseColor() : RGB(70, 130, 195);
         const ARGB hoverFill = m_explicitRowColors ? m_hoverColor : ToArgb(themeBase, 51);
@@ -352,7 +348,7 @@ namespace exui {
             int x = 2 - m_scrollX;
             for (int col = 0; col < static_cast<int>(m_columns.size()); ++col) {
                 const auto width = m_columns[col].width;
-                int leftPad = 2;
+                int leftPad = 5;
                 if (col == 0 && m_iconCount > 0) {
                     if (m_rowIcons[row]) {
                         const int iy = y + (rowHeight - iconSize) / 2;
@@ -364,10 +360,11 @@ namespace exui {
                 const ARGB color = selected && m_selectedText ? m_selectedText
                         : hover && m_hoverText                ? m_hoverText
                                                               : cellColor;
-                SolidBrush brush{Color(color)};
-                RectF text(static_cast<float>(x + leftPad), static_cast<float>(y),
-                           static_cast<float>(std::max(0, width - leftPad - 2)), static_cast<float>(rowHeight));
-                g.DrawString(m_rows[row][col].c_str(), -1, font.get(), text, &format, &brush);
+                if (font && !m_rows[row][col].empty()) {
+                    RectF text(static_cast<float>(x + leftPad), static_cast<float>(y),
+                               static_cast<float>(std::max(0, width - leftPad - 4)), static_cast<float>(rowHeight));
+                    DrawCrispText(g, m_rows[row][col], *font, text, format, color);
+                }
                 x += width;
             }
             if (row == m_selectedRow && IsTabFocused())

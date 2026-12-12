@@ -1,6 +1,7 @@
 #include "ui/exui/widgets/GroupBox.h"
 #include "ui/exui/Window.h"
 #include "ui/exui/widgets/Label.h"
+#include <cmath>
 
 namespace exui {
     using namespace Gdiplus;
@@ -15,12 +16,12 @@ namespace exui {
         format.SetTrimming(StringTrimmingEllipsisCharacter);
         const auto size = widget_detail::MeasureText(g, m_caption, *font,
                                                      RectF(8, 0, float(GetWidth() - 16), font->GetHeight(&g)), format);
-        float x = 8;
+        float x = 10.f;
         if (m_align == StringAlignmentCenter)
-            x = (GetWidth() - size.Width) / 2;
+            x = std::floor((GetWidth() - size.Width) * 0.5f);
         else if (m_align == StringAlignmentFar)
-            x = GetWidth() - 10 - size.Width;
-        return {x, 2, size.Width - 1, size.Height};
+            x = std::floor(GetWidth() - 10.f - size.Width);
+        return {x - 2.f, 2.f, size.Width + 4.f, size.Height};
     }
     RectF GroupBox::GetFrameBounds(Graphics& g) const {
         const auto title = GetTitleCutout(g);
@@ -33,15 +34,19 @@ namespace exui {
         StringFormat format(StringFormatFlagsNoWrap);
         format.SetTrimming(StringTrimmingEllipsisCharacter);
         RectF title{};
+        RectF textRect{};
         if (font && !m_caption.empty()) {
+            const float maxTextW = float(std::max(0, GetWidth() - 20));
             const auto size = widget_detail::MeasureText(
-                    g, m_caption, *font, RectF(8, 0, float(std::max(0, GetWidth() - 16)), font->GetHeight(&g)), format);
-            float x = 8;
+                    g, m_caption, *font, RectF(10, 0, maxTextW, font->GetHeight(&g)), format);
+            const float drawnW = std::min(size.Width, maxTextW);
+            float x = 10.f;
             if (m_align == StringAlignmentCenter)
-                x = (GetWidth() - size.Width) / 2;
+                x = std::floor((GetWidth() - drawnW) * 0.5f);
             else if (m_align == StringAlignmentFar)
-                x = GetWidth() - 10 - size.Width;
-            title = {x, 2, size.Width - 1, size.Height};
+                x = std::floor(GetWidth() - 10.f - drawnW);
+            title = {x - 2.f, 2.f, drawnW + 4.f, size.Height};
+            textRect = {x, 2.f, std::min(maxTextW, drawnW + 2.f), size.Height};
         }
         const int half = static_cast<int>(title.Height) / 2;
         const RectF frame{1, float(half + 1), float(GetWidth() - 2), float(GetHeight() - 2 - half)};
@@ -65,13 +70,10 @@ namespace exui {
         }
         g.Restore(saved);
         if (font && !m_caption.empty()) {
-            title.Width += 5;
             if (m_glowColor || m_autoGlowColor) {
-                widget_detail::DrawText(g, *this, title, format, m_fontStyle, m_textColor);
+                widget_detail::DrawText(g, *this, textRect, format, m_fontStyle, m_textColor);
             } else {
-                SolidBrush textBrush{Color(m_textColor)};
-                g.DrawString(m_caption.c_str(), static_cast<INT>(m_caption.size()), font.get(), title, &format,
-                             &textBrush);
+                DrawCrispText(g, m_caption, *font, textRect, format, m_textColor);
             }
         }
     }

@@ -224,10 +224,9 @@ namespace ForgottenMelody {
                 format.SetFormatFlags(StringFormatFlagsNoWrap | StringFormatFlagsMeasureTrailingSpaces);
                 format.SetLineAlignment(StringAlignmentCenter);
                 g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-                if (cell <= 0) {
-                    RectF box;
-                    g.MeasureString(L"0000000000", 10, font.get(), PointF(0, 0), &format, &box);
-                    cell = std::max(1.0f, box.Width / 10);
+                if (cell <= 0 && font) {
+                    const float w10 = exui::MeasureCrispText(g, L"0000000000", *font, RectF(0, 0, 0, 0), format).Width;
+                    cell = std::max(1.0f, w10 / 10.f);
                 }
                 const auto saved = g.Save();
                 g.SetClip(view, CombineModeIntersect);
@@ -235,12 +234,13 @@ namespace ForgottenMelody {
                     StringFormat centered;
                     centered.SetAlignment(StringAlignmentCenter);
                     centered.SetLineAlignment(StringAlignmentCenter);
-                    SolidBrush muted(Color(0x96000000));
                     const std::wstring emptyText = I18n::trw(GameLog::any() ? I18n::key("ui.launch.log.empty")
                                                                             : I18n::key("ui.launch.log.empty_idle"));
-                    g.DrawString(emptyText.c_str(), -1, font.get(),
-                                 RectF((REAL) view.X, (REAL) view.Y, (REAL) view.Width, (REAL) view.Height), &centered,
-                                 &muted);
+                    if (font) {
+                        exui::DrawCrispText(g, emptyText, *font,
+                                            RectF((REAL) view.X, (REAL) view.Y, (REAL) view.Width, (REAL) view.Height),
+                                            centered, 0x96000000);
+                    }
                     g.Restore(saved);
                     return;
                 }
@@ -276,12 +276,11 @@ namespace ForgottenMelody {
                             g.FillRectangle(&tint, x0 - 1, (REAL) y + 1, x1 - x0 + 2, (REAL) ROW_H - 2);
                         }
                     }
-                    if (!shown.empty()) {
+                    if (!shown.empty() && font) {
                         std::wstring wide = Platform::widen(std::string(shown));
-                        SolidBrush ink(Color(levelColor(entry.level)));
-                        g.DrawString(wide.c_str(), (INT) wide.size(), font.get(),
-                                     RectF(textX, (REAL) y, (REAL) view.GetRight() - textX, (REAL) ROW_H), &format,
-                                     &ink);
+                        exui::DrawCrispText(g, wide, *font,
+                                            RectF(textX, (REAL) y, (REAL) view.GetRight() - textX, (REAL) ROW_H),
+                                            format, levelColor(entry.level));
                     }
                 }
                 g.Restore(saved);

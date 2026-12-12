@@ -221,6 +221,7 @@ namespace exui {
         }
         graphics.SetSmoothingMode(SmoothingModeAntiAlias);
         graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        graphics.SetTextContrast(0);
         OnPaint(graphics);
         graphics.Flush(FlushIntentionSync);
         return true;

@@ -70,9 +70,11 @@ namespace exui {
                     SolidBrush fill{Color(0xBE0060C0)};
                     g.FillRectangle(&fill, Padding, y, width, RowHeight);
                 }
-                SolidBrush text{Color(hot ? 0xFFFFFFFF : 0xD2000000)};
-                g.DrawString(m_items[i].c_str(), -1, font.get(),
-                             RectF(5, float(y), float(std::max(0, width - 4)), float(RowHeight)), &format, &text);
+                if (font) {
+                    DrawCrispText(g, m_items[i], *font,
+                                  RectF(6.f, float(y), float(std::max(0, width - 6)), float(RowHeight)), format,
+                                  hot ? 0xFFFFFFFF : 0xEC000000);
+                }
             }
             g.ResetClip();
         }
@@ -233,15 +235,14 @@ namespace exui {
             g.DrawImage(arrows, GetArrowBounds(), src.X, src.Y, src.Width, src.Height, UnitPixel);
         }
         const auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        const float fontHeight = font ? font->GetHeight(&g) : 14.f;
-        const float y = std::floor((float(GetHeight()) - fontHeight) * 0.5f + 0.5f);
-        const RectF rect(5.f, y, float(std::max(0, GetWidth() - 25)), std::max(fontHeight + 2.f, float(GetHeight() - 4)));
-        StringFormat format;
-        format.SetFormatFlags(StringFormatFlagsNoWrap);
-        format.SetTrimming(StringTrimmingEllipsisCharacter);
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        SolidBrush brush{Color(m_textColor)};
-        g.DrawString(m_caption.c_str(), -1, font.get(), rect, &format, &brush);
+        if (font && !m_caption.empty()) {
+            const RectF rect(7.f, 0.f, float(std::max(0, GetWidth() - 27)), float(GetHeight()));
+            StringFormat format;
+            format.SetFormatFlags(StringFormatFlagsNoWrap);
+            format.SetLineAlignment(StringAlignmentCenter);
+            format.SetTrimming(StringTrimmingEllipsisCharacter);
+            DrawCrispText(g, m_caption, *font, rect, format, m_textColor);
+        }
     }
 
     void ComboBox::PaintDropdown(Graphics& g) {
@@ -277,9 +278,7 @@ namespace exui {
                 float widest = 0.f;
                 for (const auto& item : m_items) {
                     if (item.empty()) continue;
-                    RectF measured;
-                    if (mg.MeasureString(item.c_str(), -1, font.get(), PointF(0, 0), &fmt, &measured) == Ok)
-                        widest = std::max(widest, measured.Width);
+                    widest = std::max(widest, MeasureCrispText(mg, item, *font, RectF(0, 0, 0, 0), fmt).Width);
                 }
                 const int needed = int(std::ceil(widest)) + 26;
                 dropLogicalW = std::clamp(needed, GetWidth(), std::max(GetWidth(), 440));

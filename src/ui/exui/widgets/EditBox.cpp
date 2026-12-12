@@ -22,8 +22,7 @@ namespace exui {
         void Text(Graphics& g, std::wstring_view value, const Font& font, RectF rect, ARGB color) {
             StringFormat format;
             format.SetFormatFlags(EditFormatFlags);
-            SolidBrush brush{Color(color)};
-            g.DrawString(value.data(), static_cast<INT>(value.size()), &font, rect, &format, &brush);
+            DrawCrispText(g, value, font, rect, format, color);
         }
 
         // A 1x1 surface for measuring text outside of painting.
@@ -48,7 +47,7 @@ namespace exui {
 
     EditBox::EditBox() {
         SetTabStop(true);
-        m_textColor = 0xE6000000;
+        m_textColor = 0xEC000000;
         m_hScrollBar = &Add<ScrollBar>(0, 0, 0, 10, false);
         m_vScrollBar = &Add<ScrollBar>();
         m_hScrollBar->SetVisible(false);
@@ -210,19 +209,17 @@ namespace exui {
     // Layout and measurement
 
     float EditBox::LineHeight(Graphics& g) const {
-        // Multiline rows are one glyph tall; a single line adds 3px of breathing room.
-        if (IsMultiline()) return GlyphHeight(g);
-        auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        return static_cast<float>(static_cast<int>(font->GetHeight(&g) + 3));
+        if (IsMultiline()) return GlyphHeight(g) + 2.f;
+        return GlyphHeight(g) + 2.f;
     }
 
     RectF EditBox::GetTextViewport(Graphics& g) const {
         if (IsMultiline())
-            return {2, 2, static_cast<float>(std::max(0, GetWidth() - 4 - (m_vBarVisible ? 10 : 0))),
-                    static_cast<float>(std::max(0, GetHeight() - 4 - (m_hBarVisible ? 10 : 0)))};
-        const float h = LineHeight(g);
-        return {2, static_cast<float>(std::floor((GetHeight() - h) / 2) + 1),
-                static_cast<float>(std::max(0, GetWidth() - 4)), h};
+            return {4, 3, static_cast<float>(std::max(0, GetWidth() - 6 - (m_vBarVisible ? 10 : 0))),
+                    static_cast<float>(std::max(0, GetHeight() - 6 - (m_hBarVisible ? 10 : 0)))};
+        const float h = GlyphHeight(g);
+        return {5, static_cast<float>(std::floor((GetHeight() - h) * 0.5f)),
+                static_cast<float>(std::max(0, GetWidth() - 10)), h + 2.f};
     }
 
     std::vector<TextBuffer::Line> EditBox::VisualLines(Graphics& g, float wrapWidth) const {
@@ -282,65 +279,27 @@ namespace exui {
     float EditBox::TextExtent(Graphics& g, std::wstring_view text) const {
         if (text.empty()) return 0;
         auto font = widget_detail::MakeFont(*this, m_fontStyle);
+        if (!font) return 0;
         StringFormat format;
         format.SetFormatFlags(EditFormatFlags);
-        RectF bounds;
-        g.MeasureString(text.data(), static_cast<INT>(text.size()), font.get(), PointF(0, 0), &format, &bounds);
-        return bounds.Width;
+        return MeasureCrispText(g, text, *font, RectF(0, 0, 0, 0), format).Width;
     }
 
     // Measured on a Chinese character: where the font has no CJK glyphs, the
     // fallback font can make such lines taller than the font's own metrics.
     float EditBox::GlyphHeight(Graphics& g) const {
         const auto font = widget_detail::MakeFont(*this, m_fontStyle);
+        if (!font) return 14.f;
         const StringFormat format(EditFormatFlags);
-        RectF measured;
-        const auto state = g.Save();
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         static constexpr wchar_t kCjkSample[2] = {L'\u4E2D', L'\0'};
-        g.MeasureString(kCjkSample, 1, font.get(), PointF(0, 0), &format, &measured);
-        g.Restore(state);
-        return float(int(measured.Height));
+        const float h = MeasureCrispText(g, std::wstring_view(kCjkSample, 1), *font, RectF(0, 0, 0, 0), format).Height;
+        return std::max(10.f, std::ceil(h));
     }
 
-    // Each code unit is measured as it sits in the whole line (GDI+ measures 32
-    // ranges per call). Units without a box, like the second half of a surrogate
-    // pair, take no space; an unmeasured space gets the width of a space.
     std::vector<float> EditBox::CaretStops(Graphics& g, std::wstring_view line) const {
-        std::vector<float> stops(line.size() + 1, 0.f);
-        if (line.empty()) return stops;
         const auto font = widget_detail::MakeFont(*this, m_fontStyle);
-        const auto state = g.Save();
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        StringFormat format(EditFormatFlags);
-        const RectF layout(0, 0, TextExtent(g, line) + 100, GlyphHeight(g) + 4);
-        std::vector<bool> measured(line.size());
-        for (size_t first = 0; first < line.size(); first += 32) {
-            const INT count = INT(std::min<size_t>(32, line.size() - first));
-            std::vector<CharacterRange> ranges;
-            for (INT i = 0; i < count; ++i)
-                ranges.emplace_back(INT(first) + i, 1);
-            format.SetMeasurableCharacterRanges(count, ranges.data());
-            std::unique_ptr<Region[]> regions(new Region[count]);
-            if (g.MeasureCharacterRanges(line.data(), INT(line.size()), font.get(), layout, &format, count,
-                                         regions.get()) != Ok)
-                continue;
-            for (INT i = 0; i < count; ++i) {
-                RectF bounds;
-                regions[i].GetBounds(&bounds, &g);
-                if (bounds.Width <= 0) continue;
-                stops[first + i + 1] = bounds.GetRight();
-                measured[first + i] = true;
-            }
-        }
-        g.Restore(state);
-        const float space = TextExtent(g, L"x x") - TextExtent(g, L"xx");
-        for (size_t i = 0; i < line.size(); ++i)
-            if (!measured[i])
-                stops[i + 1] = stops[i] + (line[i] == L' ' ? space : 0.f);
-            else
-                stops[i + 1] = std::max(stops[i + 1], stops[i]);
-        return stops;
+        if (!font) return std::vector<float>(line.size() + 1, 0.f);
+        return MeasureCrispCaretStops(g, line, *font);
     }
 
     RectF EditBox::GetCaretRect(Graphics& g) const {
@@ -353,8 +312,8 @@ namespace exui {
         const auto value = std::wstring_view(text).substr(line.start, line.end - line.start);
         const size_t pos = std::min(caret - line.start, value.size());
         const float advance = CaretStops(g, value)[pos];
-        return {viewport.X - m_scrollX + advance, viewport.Y + static_cast<float>(row) * LineHeight(g) - m_scrollY - 2,
-                1, GlyphHeight(g) + (IsMultiline() ? 1.f : 0.f)};
+        return {viewport.X - m_scrollX + advance, viewport.Y + static_cast<float>(row) * LineHeight(g) - m_scrollY, 1,
+                GlyphHeight(g)};
     }
 
     PointF EditBox::GetCaretPoint(Graphics& g) const {
@@ -520,19 +479,18 @@ namespace exui {
         g.SetClip(viewport, CombineModeIntersect);
         auto font = widget_detail::MakeFont(*this, m_fontStyle);
         const float pitch = LineHeight(g);
-        if (m_caption.empty() && !m_placeholder.empty()) {
+        if (m_caption.empty() && !m_placeholder.empty() && font) {
             StringFormat phFormat(IsMultiline() ? 0 : StringFormatFlagsNoWrap);
             phFormat.SetTrimming(StringTrimmingEllipsisCharacter);
-            SolidBrush phBrush{Color(0x88202830)};
-            RectF phRect(viewport.X + 1.f, viewport.Y, std::max(0.f, viewport.Width - 2.f),
+            RectF phRect(viewport.X, viewport.Y, std::max(0.f, viewport.Width - 2.f),
                          IsMultiline() ? viewport.Height : pitch);
-            g.DrawString(m_placeholder.c_str(), static_cast<INT>(m_placeholder.size()), font.get(), phRect, &phFormat,
-                         &phBrush);
+            DrawCrispText(g, m_placeholder, *font, phRect, phFormat, 0x88202830);
         }
         const auto text = GetDisplayText();
         const auto lines = VisualLines(g, viewport.Width);
         // Like the Windows edit control, the selection is shown only while focused.
         const auto [first, last] = IsFocused() ? GetSelection() : std::pair<size_t, size_t>{0, 0};
+        const float glyphH = GlyphHeight(g);
         for (size_t i = 0; i < lines.size(); ++i) {
             const auto line = lines[i];
             const float y = viewport.Y + static_cast<float>(i) * pitch - m_scrollY;
@@ -541,37 +499,18 @@ namespace exui {
             if (value.empty()) value = L" ";
             RectF rect(viewport.X - m_scrollX, y, std::max(viewport.Width + m_scrollX, TextExtent(g, value) + 4),
                        pitch);
-            Text(g, value, *font, rect, m_textColor);
+            if (font) Text(g, value, *font, rect, m_textColor);
             const auto a = std::max(first, line.start), b = std::min(last, line.end);
-            if (a >= b) continue;
-            // Measure the selected range inside the whole shaped line.
-            StringFormat selectionFormat;
-            selectionFormat.SetFormatFlags(EditFormatFlags);
-            CharacterRange range(static_cast<INT>(a - line.start), static_cast<INT>(b - a));
-            selectionFormat.SetMeasurableCharacterRanges(1, &range);
-            Region measured;
-            if (g.MeasureCharacterRanges(value.data(), static_cast<INT>(value.size()), font.get(), rect,
-                                         &selectionFormat, 1, &measured) != Ok)
-                continue;
-            Matrix identity;
-            INT count = static_cast<INT>(measured.GetRegionScansCount(&identity));
-            std::vector<RectF> scans(count);
-            if (!count || measured.GetRegionScans(&identity, scans.data(), &count) != Ok) continue;
-            Region highlightRegion;
-            highlightRegion.MakeEmpty();
+            if (a >= b || !font) continue;
+            const auto stops = CaretStops(g, value);
+            const float sx0 = std::floor(rect.X + stops[std::min(a - line.start, value.size())] + 0.5f);
+            const float sx1 = std::floor(rect.X + stops[std::min(b - line.start, value.size())] + 0.5f);
+            const RectF selected(sx0, y, std::max(1.f, sx1 - sx0), glyphH);
             const ARGB highlightColor = ToArgb(0xFF9933);
-            SolidBrush highlight(Color{highlightColor});
-            for (INT scan = 0; scan < count; ++scan) {
-                auto selected = scans[scan];
-                selected.Y -= IsMultiline() ? 2.f : 3.f;
-                selected.Height += viewport.Height > pitch ? 3.f : 4.f;
-                g.FillRectangle(&highlight, selected.X, selected.Y, std::max(0.f, selected.Width - 1),
-                                std::max(0.f, selected.Height - 1));
-                DrawBorder(g, selected, highlightColor);
-                highlightRegion.Union(selected);
-            }
+            SolidBrush highlight{Color(highlightColor)};
+            g.FillRectangle(&highlight, selected);
             const auto selectionClip = g.Save();
-            g.SetClip(&highlightRegion, CombineModeIntersect);
+            g.SetClip(selected, CombineModeIntersect);
             Text(g, value, *font, rect, ToArgb(0xFFFFFF));
             g.Restore(selectionClip);
         }

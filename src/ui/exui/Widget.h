@@ -255,7 +255,7 @@ namespace exui {
         std::wstring m_caption, m_fontFamily = L"宋体";
         float m_fontSizePx = 12;
         int m_fontStyle = Gdiplus::FontStyleRegular;
-        Gdiplus::ARGB m_textColor = 0xD2000000, m_glowColor = 0;
+        Gdiplus::ARGB m_textColor = 0xEC000000, m_glowColor = 0;
         float m_glowScale = 3;
         bool m_autoGlowColor = false;
         bool m_paints = true; // false for containers that draw nothing themselves

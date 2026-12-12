@@ -91,6 +91,7 @@ namespace exui {
         return true;
     }
     void Shutdown() {
+        ShutdownTextRenderer();
         defaultFont.reset();
         for (auto& cached : skinCache)
             cached.reset();

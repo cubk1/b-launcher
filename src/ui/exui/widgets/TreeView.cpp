@@ -233,26 +233,25 @@ namespace exui {
             const RectF headerRect(2.f, 2.f, float(std::max(0, w - 4)), float(m_headerHeight));
             FillGradient(g, headerRect, 0xCCFFFFFF, 0x99FFFFFF);
             Pen line(Color(0x33000000));
-            SolidBrush ink(Color(0xD2000000));
             const int mainW = std::max(0, statusX - 8);
             if (font) {
                 if (!m_mainTitle.empty() && mainW > 0) {
-                    g.DrawString(m_mainTitle.c_str(), -1, font.get(),
-                                 RectF(8.f, 2.f, float(mainW), float(m_headerHeight)), &leftFmt, &ink);
+                    DrawCrispText(g, m_mainTitle, *font, RectF(8.f, 2.f, float(mainW), float(m_headerHeight)), leftFmt,
+                                  0xEC000000);
                 }
                 if (statusW > 0) {
                     g.DrawLine(&line, float(statusX), 4.f, float(statusX), float(m_headerHeight));
-                    g.DrawString(m_statusTitle.c_str(), -1, font.get(),
-                                 RectF(float(statusX + 6), 2.f, float(std::max(0, statusW - 10)),
-                                       float(m_headerHeight)),
-                                 &leftFmt, &ink);
+                    DrawCrispText(g, m_statusTitle, *font,
+                                  RectF(float(statusX + 6), 2.f, float(std::max(0, statusW - 10)),
+                                        float(m_headerHeight)),
+                                  leftFmt, 0xEC000000);
                 }
                 if (detailW > 0) {
                     g.DrawLine(&line, float(detailX), 4.f, float(detailX), float(m_headerHeight));
-                    g.DrawString(m_detailTitle.c_str(), -1, font.get(),
-                                 RectF(float(detailX + 4), 2.f, float(std::max(0, detailW - 10)),
-                                       float(m_headerHeight)),
-                                 &rightFmt, &ink);
+                    DrawCrispText(g, m_detailTitle, *font,
+                                  RectF(float(detailX + 4), 2.f, float(std::max(0, detailW - 10)),
+                                        float(m_headerHeight)),
+                                  rightFmt, 0xEC000000);
                 }
             }
             g.DrawLine(&line, 2.f, float(2 + m_headerHeight - 1), float(w - 2), float(2 + m_headerHeight - 1));
@@ -265,18 +264,16 @@ namespace exui {
             StringFormat emptyFmt;
             emptyFmt.SetAlignment(StringAlignmentCenter);
             emptyFmt.SetLineAlignment(StringAlignmentCenter);
-            SolidBrush muted(Color(0xA0303840));
-            g.DrawString(m_emptyText.c_str(), -1, font.get(),
-                         RectF(float(m_viewport.X + 8), float(m_viewport.Y + 8),
-                               float(std::max(0, m_viewport.Width - 16)), float(std::max(0, m_viewport.Height - 16))),
-                         &emptyFmt, &muted);
+            DrawCrispText(g, m_emptyText, *font,
+                          RectF(float(m_viewport.X + 8), float(m_viewport.Y + 8),
+                                float(std::max(0, m_viewport.Width - 16)), float(std::max(0, m_viewport.Height - 16))),
+                          emptyFmt, 0xA0303840);
         }
 
         const COLORREF theme = ResolvedThemeColor();
         const ARGB hoverFill = ToArgb(theme, 51);
         const ARGB selFill = ToArgb(theme, 102);
         Bitmap* checkSprites = SkinBitmap(Skin::CheckSprites);
-        SolidBrush ink{Color(m_textColor)};
         SolidBrush mutedInk(Color(0xFF5A6572));
         const int start = m_scrollY / m_rowHeight;
 
@@ -332,22 +329,21 @@ namespace exui {
 
             const Font* labelFont = (node.isFolder && boldFont) ? boldFont.get() : font.get();
             const int labelW = std::max(0, statusX - x - 6);
-            if (labelFont && labelW > 0) {
-                g.DrawString(node.label.c_str(), -1, labelFont,
-                             RectF(float(x), float(y), float(labelW), float(m_rowHeight)), &leftFmt, &ink);
+            if (labelFont && labelW > 0 && !node.label.empty()) {
+                DrawCrispText(g, node.label, *labelFont, RectF(float(x), float(y), float(labelW), float(m_rowHeight)),
+                              leftFmt, m_textColor);
             }
 
             if (statusW > 0 && !node.status.empty() && font) {
-                SolidBrush statusBrush(Color(node.statusColor ? node.statusColor : m_textColor));
-                g.DrawString(node.status.c_str(), -1, font.get(),
-                             RectF(float(statusX + 6), float(y), float(std::max(0, statusW - 10)), float(m_rowHeight)),
-                             &leftFmt, &statusBrush);
+                DrawCrispText(g, node.status, *font,
+                              RectF(float(statusX + 6), float(y), float(std::max(0, statusW - 10)), float(m_rowHeight)),
+                              leftFmt, node.statusColor ? node.statusColor : m_textColor);
             }
 
             if (detailW > 0 && !node.detail.empty() && font) {
-                g.DrawString(node.detail.c_str(), -1, font.get(),
-                             RectF(float(detailX + 4), float(y), float(std::max(0, detailW - 10)), float(m_rowHeight)),
-                             &rightFmt, &mutedInk);
+                DrawCrispText(g, node.detail, *font,
+                              RectF(float(detailX + 4), float(y), float(std::max(0, detailW - 10)), float(m_rowHeight)),
+                              rightFmt, 0xFF5A6572);
             }
 
             if (selected && IsTabFocused()) {

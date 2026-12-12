@@ -82,7 +82,7 @@ namespace exui {
                 wrapFormat.SetLineAlignment(StringAlignmentNear);
                 if (DefaultFont()) {
                     DrawGlowText(g, message, *DefaultFont(), Adjust(layout.message, 2, 2, -4, -4), wrapFormat,
-                                 0xD2000000, 0, 0);
+                                 0xEC000000, 0, 0);
                 }
             }
         };
@@ -97,10 +97,10 @@ namespace exui {
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         constexpr float kMaxMessageWidth = 480.0f;
         constexpr float kMaxMessageHeight = 360.0f;
-        RectF measured;
         StringFormat wrapFormat;
-        g.MeasureString(message.data(), static_cast<INT>(message.size()), DefaultFont(),
-                        RectF(0, 0, kMaxMessageWidth, 0), &wrapFormat, &measured);
+        const SizeF measured = DefaultFont()
+                ? MeasureCrispText(g, message, *DefaultFont(), RectF(0, 0, kMaxMessageWidth, 0), wrapFormat)
+                : SizeF{};
         const bool hasIcon = icon != MsgBoxIcon::None;
         const float horizontal = hasIcon ? 120.0f : 60.0f;
         layout.icon = hasIcon ? Rect(30, 40, 40, 40) : Rect();
@@ -124,10 +124,9 @@ namespace exui {
         int totalButtonsWidth = 0;
         for (const auto& entry : labels) {
             int width = kMinButtonWidth;
-            RectF textBounds;
-            if (!entry.first.empty() && DefaultFont() &&
-                g.MeasureString(entry.first.data(), static_cast<INT>(entry.first.size()), DefaultFont(), PointF(0, 0),
-                                &buttonFormat, &textBounds) == Ok) {
+            if (!entry.first.empty() && DefaultFont()) {
+                const SizeF textBounds =
+                        MeasureCrispText(g, entry.first, *DefaultFont(), RectF(0, 0, 0, 0), buttonFormat);
                 width = std::max(kMinButtonWidth, static_cast<int>(std::ceil(textBounds.Width)) + kButtonPadding);
             }
             widths.push_back(width);

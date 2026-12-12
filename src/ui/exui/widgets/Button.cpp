@@ -29,8 +29,8 @@ namespace exui {
         const auto size = widget_detail::MeasureText(g, m_caption, *font,
                                                      RectF(0, 0, float(GetWidth()), font->GetHeight(&g)), format);
         const float pressed = m_state == WidgetState::Pressed ? 1.0f : 0.0f;
-        return {(GetWidth() - size.Width) / 2 + 1 + pressed, (GetHeight() - size.Height) / 2 + pressed, size.Width,
-                size.Height};
+        return {std::floor((GetWidth() - size.Width) * 0.5f + pressed),
+                std::floor((GetHeight() - size.Height) * 0.5f + pressed), size.Width, size.Height};
     }
     void Button::PaintBackground(Graphics& g, RectF&) {
         const bool focus = PaintState() == 3;

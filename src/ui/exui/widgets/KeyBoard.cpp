@@ -220,9 +220,8 @@ namespace exui {
             FillRoundedRect(g, box, 3, fill);
             if (hover || pressed == (int) i) FillRoundedRect(g, box, 3, pressed == (int) i ? 0x500078BA : 0x70FFFFFF);
             DrawRoundedRect(g, box, 3, chosen ? 0xFF0078B0 : hover ? 0xC00078B0 : 0x70003048);
-            SolidBrush ink(Color(0xE6203542));
             const std::wstring label = capLabel(key);
-            g.DrawString(label.c_str(), -1, font.get(), box, &format, &ink);
+            if (font && !label.empty()) DrawCrispText(g, label, *font, box, format, 0xEC203542);
             if (count != 0) {
                 SolidBrush dot(Color(count < 0 ? 0xFFB52C28 : 0xFF1680AA));
                 g.FillEllipse(&dot, box.GetRight() - 5, box.GetBottom() - 5, 2.5f, 2.5f);

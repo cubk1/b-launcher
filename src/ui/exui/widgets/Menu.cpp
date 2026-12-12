@@ -29,9 +29,9 @@ namespace exui {
             StringFormat format;
             format.SetFormatFlags(StringFormatFlagsNoFitBlackBox | StringFormatFlagsMeasureTrailingSpaces |
                                   StringFormatFlagsNoClip | StringFormatFlagsNoWrap);
+            format.SetLineAlignment(StringAlignmentCenter);
             format.SetHotkeyPrefix(HotkeyPrefixShow);
-            SolidBrush brush{Color(color)};
-            g.DrawString(value.data(), INT(value.size()), &font, rect, &format, &brush);
+            DrawCrispText(g, value, font, rect, format, color);
         }
 
         bool Selectable(const MenuItem& item) {
@@ -160,6 +160,7 @@ namespace exui {
         Bitmap scratch(1, 1, PixelFormat32bppPARGB);
         Graphics g(&scratch);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        g.SetTextContrast(0);
         FontFamily preferred(DefaultFontFamily().c_str());
         const FontFamily* family = preferred.GetLastStatus() == Ok ? &preferred : FontFamily::GenericSansSerif();
         Font font(family, 12, FontStyleRegular, UnitPixel);
@@ -170,12 +171,9 @@ namespace exui {
         int w = 96, h = 16;
         for (const auto& item : m_items) {
             if (!item.separator && !item.text.empty()) {
-                RectF bounds;
-                if (g.MeasureString(item.text.data(), INT(item.text.size()), &font, PointF(0, 0), &format, &bounds) ==
-                    Ok) {
-                    // Left border/shadow (8) + icon rail & gap (30) + right padding (18) + right border/shadow (8) = 64.
-                    w = std::max(w, int(std::ceil(bounds.Width)) + 64);
-                }
+                const float tw = MeasureCrispText(g, item.text, font, RectF(0, 0, 0, 0), format).Width;
+                // Left border/shadow (8) + icon rail & gap (30) + right padding (18) + right border/shadow (8) = 64.
+                w = std::max(w, int(std::ceil(tw)) + 64);
             }
             h += item.separator ? 3 : 22;
         }
@@ -193,6 +191,7 @@ namespace exui {
         PaintMenuBackground(g, width, totalHeight);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        g.SetTextContrast(0);
         const int bgW = std::max(1, int(std::lround(width * scale)));
         FontFamily preferred(DefaultFontFamily().c_str());
         const FontFamily* family = preferred.GetLastStatus() == Ok ? &preferred : FontFamily::GenericSansSerif();
@@ -213,10 +212,9 @@ namespace exui {
                     g.FillRectangle(&fill, r.X, r.Y, r.Width - 1, r.Height - 1);
                     DrawBorder(g, r, 0xC33086C6);
                 }
-                const float textTop = float(int((22 - font.GetHeight(&g)) / 2));
                 if (item.enabled) {
-                    DrawItemText(g, item.text, font, {r.X + 30, r.Y + textTop, r.Width - 30, r.Height},
-                                 hot ? 0xF0FFFFFF : 0xD2000000);
+                    DrawItemText(g, item.text, font, {r.X + 30, r.Y, r.Width - 30, r.Height},
+                                 hot ? 0xF0FFFFFF : 0xEC000000);
                     if (item.checked && check)
                         g.DrawImage(check, RectF(r.X + 4, r.Y + 1, 20, 20), 0, 0, 20, 20, UnitPixel);
                 } else {
@@ -228,7 +226,8 @@ namespace exui {
                         ig.Clear(Color(0));
                         if (scale != 1.f) ig.ScaleTransform(scale, scale);
                         ig.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-                        DrawItemText(ig, item.text, font, {r.X + 30, textTop, r.Width - 30, r.Height}, 0xD2000000);
+                        ig.SetTextContrast(0);
+                        DrawItemText(ig, item.text, font, {r.X + 30, 0, r.Width - 30, r.Height}, 0xEC000000);
                         if (item.checked && check)
                             ig.DrawImage(check, RectF(r.X + 4, 1, 20, 20), 0, 0, 20, 20, UnitPixel);
                     }

@@ -32,7 +32,7 @@ namespace exui {
         std::wstring font = L"宋体";
         float fontSize = 12;
         int fontStyle = 0;
-        Gdiplus::ARGB textColor = 0xD2000000;
+        Gdiplus::ARGB textColor = 0xEC000000;
         Gdiplus::ARGB glowColor = 0;
         bool visible = true, enabled = true;
         float glowScale = 3;

@@ -90,10 +90,11 @@ namespace ForgottenMelody {
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
                 Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
                 format.SetTrimming(Gdiplus::StringTrimmingNone);
-                Gdiplus::RectF measured;
-                if (g.MeasureString(prompt.c_str(), static_cast<INT>(prompt.size()), exui::DefaultFont(),
-                                    Gdiplus::PointF(0, 0), &format, &measured) == Gdiplus::Ok) {
-                    width = std::clamp(static_cast<int>(std::ceil(measured.Width)) + 8, 80, 180);
+                const float measuredW =
+                        exui::MeasureCrispText(g, prompt, *exui::DefaultFont(), Gdiplus::RectF(0, 0, 0, 0), format)
+                                .Width;
+                if (measuredW > 0.f) {
+                    width = std::clamp(static_cast<int>(std::ceil(measuredW)) + 8, 80, 180);
                 }
                 return width;
             }

@@ -29,27 +29,17 @@ namespace exui {
             if (widget.GetCaption().empty()) return 0;
             Bitmap scratch(1, 1, PixelFormat32bppPARGB);
             Graphics g(&scratch);
-            g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
             const auto font = MakeFont(widget, widget.GetFontStyle());
             if (!font) return 0;
             StringFormat format(StringFormatFlagsNoWrap);
             format.SetTrimming(StringTrimmingNone);
-            RectF measured;
-            if (g.MeasureString(widget.GetCaption().c_str(), -1, font.get(), PointF(0, 0), &format, &measured) != Ok)
-                return 0;
-            return measured.Width;
+            return MeasureCrispText(g, widget.GetCaption(), *font, RectF(0, 0, 0, 0), format).Width;
         }
         SizeF MeasureText(Graphics& g, std::wstring_view text, const Font& font, const RectF& bounds,
                           const StringFormat& format) {
             if (text.empty()) return {};
-            RectF measured;
-            const auto saved = g.Save();
-            g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-            const auto status =
-                    g.MeasureString(text.data(), static_cast<INT>(text.size()), &font, bounds, &format, &measured);
-            g.Restore(saved);
-            if (status != Ok) return {};
-            return {std::floor(measured.Width + 0.5f), std::floor(measured.Height + 0.5f)};
+            const SizeF measured = MeasureCrispText(g, text, font, bounds, format);
+            return {std::ceil(measured.Width), std::ceil(measured.Height)};
         }
         void DrawText(Graphics& g, const Widget& widget, const RectF& bounds, const StringFormat& format, int style,
                       ARGB color) {
@@ -103,16 +93,16 @@ namespace exui {
         const auto measured = widget_detail::MeasureText(g, m_caption, *font,
                                                          RectF(0, 0, float(GetWidth()), font->GetHeight(&g)), format);
         // Single lines are placed by their measured size rather than by the format.
-        if (m_hAlign == StringAlignmentCenter)
-            r.X += (r.Width - measured.Width) / 2;
-        else if (m_hAlign == StringAlignmentFar)
-            r.X += r.Width - measured.Width;
+        if (m_hAlign == StringAlignmentCenter && measured.Width < r.Width)
+            r.X += std::floor((r.Width - measured.Width) * 0.5f);
+        else if (m_hAlign == StringAlignmentFar && (measured.Width < r.Width || m_trimming == StringTrimmingNone))
+            r.X += std::floor(r.Width - measured.Width);
         if (m_vAlign == StringAlignmentCenter)
-            r.Y += (r.Height - measured.Height) / 2;
+            r.Y += std::floor((r.Height - measured.Height) * 0.5f);
         else if (m_vAlign == StringAlignmentFar)
-            r.Y += r.Height - measured.Height - 2;
+            r.Y += std::floor(r.Height - measured.Height - 2.f);
         else
-            r.Y += 2;
+            r.Y += 2.f;
         r.Height = measured.Height;
         return r;
     }
