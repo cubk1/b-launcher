@@ -365,7 +365,10 @@ namespace ForgottenMelody {
             bool createdNow = false;
             if (!GetHwnd()) {
                 RECT bounds{screenX, screenY, screenX + physW, screenY + physH};
-                if (!CreateSurfaceWindow(mainHwnd, bounds, scale,
+                // Leave the shared toast overlay unowned (WS_EX_TOOLWINDOW already hides it from
+                // the taskbar and Alt+Tab) so raising it above an independent sub-window never
+                // drags mainHwnd in front of that sub-window.
+                if (!CreateSurfaceWindow(nullptr, bounds, scale,
                                          WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
                     return;
                 }
@@ -385,7 +388,7 @@ namespace ForgottenMelody {
 
             if (needZ || needShow || needGeom) {
                 HWND insertAfter = nullptr;
-                UINT swpFlags = SWP_NOACTIVATE;
+                UINT swpFlags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
                 if (!needZ) {
                     swpFlags |= SWP_NOZORDER;
                 } else if (prev != nullptr) {
@@ -578,14 +581,24 @@ namespace ForgottenMelody {
         }
 
         HWND findAnchor() const {
-            HWND fg = GetForegroundWindow();
-            if (fg && fg != GetHwnd() && IsWindow(fg) && IsWindowVisible(fg) && !IsIconic(fg)) {
+            const DWORD selfPid = GetCurrentProcessId();
+            auto isAnchor = [&](HWND hwnd) -> bool {
+                if (!hwnd || hwnd == GetHwnd() || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+                    return false;
+                }
                 DWORD pid = 0;
-                GetWindowThreadProcessId(fg, &pid);
-                if (pid == GetCurrentProcessId()) {
-                    if (const auto* win = exui::Window::FromHandle(fg); win != nullptr && win->GetCornerRadius() != 1) {
-                        return fg;
-                    }
+                GetWindowThreadProcessId(hwnd, &pid);
+                if (pid != selfPid) return false;
+                const auto* win = exui::Window::FromHandle(hwnd);
+                return win != nullptr && win->GetCornerRadius() != 1;
+            };
+
+            if (HWND fg = GetForegroundWindow(); isAnchor(fg)) {
+                return fg;
+            }
+            for (HWND h = GetTopWindow(nullptr); h != nullptr; h = GetWindow(h, GW_HWNDNEXT)) {
+                if (isAnchor(h)) {
+                    return h;
                 }
             }
             HWND candidate = modalWindow(mainHwnd);
