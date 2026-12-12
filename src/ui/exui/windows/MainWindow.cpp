@@ -9,16 +9,18 @@
 #include "app/system/About.h"
 #include "app/instances/Drops.h"
 #include "app/instances/Instances.h"
-#include "app/launch/AskAi.h"
 #include "app/launch/Crashes.h"
 #include "app/launch/Game.h"
 #include "app/launch/GameLog.h"
 #include "app/multiplayer/Multiplayer.h"
+#include "app/system/Features.h"
 #include "app/system/Platform.h"
 #include "ui/exui/Skins.h"
 #include "ui/exui/windows/AccountsWindow.h"
+#include "ui/exui/windows/CrashDialog.h"
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/DownloadsWindow.h"
+#include "ui/exui/windows/InstancesWindow.h"
 #include "ui/exui/windows/LoginFailedDialog.h"
 #include "ui/exui/windows/LogWindow.h"
 #include "ui/exui/windows/MultiplayerWindow.h"
@@ -30,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace ForgottenMelody {
 
@@ -64,63 +67,28 @@ namespace ForgottenMelody {
             }
         }
 
+        std::string formatUptime(double seconds) {
+            const int total = std::max(0, static_cast<int>(seconds));
+            char text[24];
+            if (total >= 3600) {
+                std::snprintf(text, sizeof(text), "%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60);
+            } else {
+                std::snprintf(text, sizeof(text), "%d:%02d", total / 60, total % 60);
+            }
+            return text;
+        }
+
+        bool pointInControl(const exui::Widget* widget, int x, int y) {
+            if (!widget || !widget->IsVisible()) return false;
+            const RECT r = widget->GetBounds();
+            return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+        }
+
         constexpr UINT ASK_FOR_ACCOUNT = WM_APP + 2;
         constexpr UINT OPEN_LOG = WM_APP + 3;
         constexpr UINT OPEN_MODPACK = WM_APP + 4;
         constexpr UINT SHOW_CRASH = WM_APP + 6;
         constexpr UINT SHOW_LOGIN_FAILED = WM_APP + 7;
-        constexpr size_t CRASH_LINE = 60;
-
-        std::string shortened(std::string_view text) {
-            size_t at = 0;
-            for (size_t points = 0; at < text.size() && points < CRASH_LINE; points++) {
-                at++;
-                while (at < text.size() && ((unsigned char) text[at] & 0xC0) == 0x80) {
-                    at++;
-                }
-            }
-            return at < text.size() ? std::string(text.substr(0, at)) + "…" : std::string(text);
-        }
-
-        std::string pickAi(HWND owner) {
-            std::span<const AskAi::Service> services = AskAi::services();
-            HMENU menu = CreatePopupMenu();
-            for (size_t i = 0; i < services.size(); i++) {
-                AppendMenuW(menu, MF_STRING, i + 1, Platform::widen(services[i].name).c_str());
-            }
-            POINT at{};
-            GetCursorPos(&at);
-            SetForegroundWindow(owner);
-            UINT picked = (UINT) TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0,
-                                                owner, nullptr);
-            DestroyMenu(menu);
-            return picked > 0 && picked <= services.size() ? std::string(services[picked - 1].key) : std::string();
-        }
-
-        std::wstring crashText(const Crashes::Report& report) {
-            std::string text = std::string(I18n::tr("ui.exui.main.crash_export_hint")) + "\n\n";
-            if (report.causes.empty()) {
-                text += I18n::tr("ui.launch.crash.no_cause");
-            } else {
-                text += I18n::tr("launch.crash.detail.causes_heading");
-                for (const Crashes::Cause& cause : report.causes) {
-                    text += "\n" + cause.title;
-                    size_t from = 0;
-                    while (from <= cause.detail.size()) {
-                        size_t end = cause.detail.find('\n', from);
-                        text += "\n    " +
-                                shortened(std::string_view(cause.detail)
-                                                  .substr(from,
-                                                          end == std::string::npos ? std::string::npos : end - from));
-                        if (end == std::string::npos) {
-                            break;
-                        }
-                        from = end + 1;
-                    }
-                }
-            }
-            return Platform::widen(text);
-        }
     }
 
     bool MainWindow::create() {
@@ -176,6 +144,12 @@ namespace ForgottenMelody {
         drop->SetBorderColor(0x50000000);
         drop->SetVisible(false);
         AddControl(DROP, drop);
+        launchMenu.OnCommand = [this](int cmd) {
+            if (cmd >= 1 && static_cast<size_t>(cmd) <= launchMenuActions.size()) {
+                auto action = launchMenuActions[static_cast<size_t>(cmd - 1)];
+                if (action) action();
+            }
+        };
         applyLanguage();
         refresh();
         return true;
@@ -254,7 +228,8 @@ namespace ForgottenMelody {
                 room.role == Multiplayer::Role::None ? I18n::trw("ui.exui.main.multiplayer_tooltip")
                                                      : Platform::widen(Multiplayer::stageText()));
 
-        Game::State state = Game::state(Instances::selected());
+        const std::string selectedKey = Instances::selected();
+        Game::State state = Game::state(selectedKey);
         std::wstring caption = launchCaption(state);
         if (launchFontDirty || Text(LAUNCH) != caption) {
             launchFontDirty = false;
@@ -264,10 +239,24 @@ namespace ForgottenMelody {
                                launch->GetWidth() - 16);
             }
         }
-        bool launchable = state == Game::State::Idle && index >= 0;
+        bool launchable = index >= 0;
         if (FindControl(LAUNCH)->IsEnabled() != launchable) {
             FindControl(LAUNCH)->SetEnabled(launchable);
         }
+        std::wstring launchTip;
+        if (index >= 0) {
+            if (state == Game::State::Preparing) {
+                launchTip = I18n::trw("ui.launch.cancel_launch");
+            } else if (state == Game::State::Running) {
+                const auto* entry = Instances::find(selectedKey);
+                const std::string name = entry ? entry->info.id : selectedKey;
+                const size_t runningCount = Game::sessionsOf(selectedKey).size();
+                launchTip = runningCount > 1
+                        ? I18n::trwf("ui.launch.button.stop_instance_many", name, runningCount)
+                        : I18n::trwf("ui.launch.button.stop_instance", name);
+            }
+        }
+        FindControl(LAUNCH)->SetTooltipText(launchTip);
 
         bool dragging = Drops::hovering();
         auto& drop = Control<exui::Label>(DROP);
@@ -318,6 +307,18 @@ namespace ForgottenMelody {
             }
             return 0;
         }
+        if (msg == WM_RBUTTONUP) {
+            const float scale = std::max(0.1f, GetScale());
+            const int lx = static_cast<int>(std::lround(static_cast<short>(LOWORD(lp)) / scale));
+            const int ly = static_cast<int>(std::lround(static_cast<short>(HIWORD(lp)) / scale));
+            if ((pointInControl(FindControl(LAUNCH), lx, ly) || pointInControl(FindControl(INSTANCE), lx, ly)) &&
+                Instances::find(Instances::selected()) != nullptr) {
+                POINT pt{static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))};
+                ClientToScreen(GetHwnd(), &pt);
+                showLaunchMenu(pt);
+                return 0;
+            }
+        }
         if (msg == WM_DESTROY) {
             notices.shutdown();
             Drops::detach();
@@ -359,30 +360,7 @@ namespace ForgottenMelody {
             return;
         }
         Platform::raiseWindow();
-        std::string chosen = AskAi::chosen();
-        std::wstring ask = chosen.empty() ? I18n::trw("ui.launch.crash.ask_ai")
-                                          : I18n::trwf("ui.launch.crash.ask_service", AskAi::nameOf(chosen));
-        int choice = message(modalWindow(GetHwnd()), crashText(*report), I18n::trw("ui.launch.crash.title"),
-                             exui::MsgBoxButtons::YesNoCancel,
-                             {I18n::trw("common.close_action"),
-                              I18n::trw("ui.launch.crash.view_log"),
-                              I18n::trw("ui.launch.crash.export_report"),
-                              ask});
-        if (choice == 6) {
-            GameLog::show(report->launch.log);
-            showLog();
-        } else if (choice == 5) {
-            if (std::optional<std::filesystem::path> target = Platform::pickSaveAs(
-                        Platform::desktopDirectory() / Platform::widen(Crashes::fileName(*report)))) {
-                Crashes::save(report, *target);
-            }
-        } else if (choice == 3) {
-            std::string key = chosen.empty() ? pickAi(GetHwnd()) : chosen;
-            if (!key.empty()) {
-                Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.exui.main.uploading_crash")), 3000);
-                Crashes::ask(report, key);
-            }
-        }
+        ForgottenMelody::showCrashDialog(modalWindow(GetHwnd()), std::move(report));
     }
 
     void MainWindow::askForAccount(const std::string& login, const std::string& authServer) {
@@ -393,9 +371,113 @@ namespace ForgottenMelody {
         accountWanted = std::make_pair(login, authServer);
     }
 
+    void MainWindow::showLaunchMenu(POINT screenPoint) {
+        const std::string key = Instances::selected();
+        const Instances::Entry* entry = Instances::find(key);
+        if (entry == nullptr) return;
+
+        std::vector<exui::MenuItem> items;
+        launchMenuActions.clear();
+        auto addItem = [&](std::wstring text, std::function<void()> action, bool enabled = true) {
+            launchMenuActions.push_back(std::move(action));
+            items.push_back({static_cast<int>(launchMenuActions.size()), std::move(text), enabled});
+        };
+        auto addSep = [&]() {
+            if (!items.empty() && !items.back().separator) {
+                items.push_back({.separator = true});
+            }
+        };
+
+        const Game::State state = Game::state(key);
+        if (state == Game::State::Preparing) {
+            addItem(I18n::trw("ui.launch.cancel_launch"), [key] { Game::cancel(key); });
+            addSep();
+            addItem(I18n::trw("ui.launch.crash.view_log"), [] { showLog(); });
+        } else if (state == Game::State::Running) {
+            const std::vector<Game::Session> sessions = Game::sessionsOf(key);
+            size_t runningSessions = 0;
+            for (const Game::Session& session : sessions) {
+                if (session.state != Game::State::Running) continue;
+                ++runningSessions;
+                const int sid = session.id;
+                const std::string stopText = I18n::trf("ui.launch.button.stop_instance", session.account);
+                const std::string upText = I18n::trf("ui.launch.button.uptime", formatUptime(session.uptime));
+                addItem(I18n::trwf("common.paren_note", stopText, upText), [sid] { Game::stop(sid); });
+            }
+            if (runningSessions > 1) {
+                addItem(I18n::trw("ui.launch.button.stop_all"), [key] { Game::stop(key); });
+            }
+            addSep();
+            addItem(I18n::trwf("ui.launch.button.launch_another", entry->info.id), [key] { Game::launch(key); });
+            for (const auto& account : Accounts::list()) {
+                if (!Accounts::matches(account, entry->info.settings.login, entry->info.settings.auth_server)) {
+                    continue;
+                }
+                const std::string accountKey = Accounts::keyOf(account);
+                const std::string note = Game::inUse(accountKey) ? std::string(I18n::tr("ui.launch.button.in_use"))
+                                                                 : Accounts::kindOf(account);
+                addItem(I18n::trwf("common.paren_note", account.name, note),
+                        [key, accountKey] { Game::launch(key, false, accountKey); });
+            }
+            addSep();
+            addItem(I18n::trw("ui.launch.crash.view_log"), [] { showLog(); });
+            if (Features::enabled(Features::VERSIONS)) {
+                addItem(I18n::trw("ui.exui.instances.title"), [this] { showInstances(GetHwnd()); });
+            }
+        } else {
+            addItem(I18n::trw("ui.home.launch.start"), [key] { Game::launch(key); });
+            addItem(I18n::trw("ui.exui.main.open_directory"), [dir = entry->gameDirectory] { Platform::open(dir); });
+            std::vector<const b_launcher_base::auth::account*> suitable;
+            for (const auto& account : Accounts::list()) {
+                if (Accounts::matches(account, entry->info.settings.login, entry->info.settings.auth_server)) {
+                    suitable.push_back(&account);
+                }
+            }
+            if (suitable.size() > 1) {
+                addSep();
+                for (const auto* account : suitable) {
+                    const std::string accountKey = Accounts::keyOf(*account);
+                    const std::string note = Game::inUse(accountKey) ? std::string(I18n::tr("ui.launch.button.in_use"))
+                                                                     : Accounts::kindOf(*account);
+                    addItem(I18n::trwf("common.paren_note", account->name, note),
+                            [key, accountKey] { Game::launch(key, false, accountKey); });
+                }
+            }
+            addSep();
+            if (GameLog::any()) {
+                addItem(I18n::trw("ui.launch.crash.view_log"), [] { showLog(); });
+            }
+            if (Features::enabled(Features::VERSIONS)) {
+                addItem(I18n::trw("ui.exui.instances.title"), [this] { showInstances(GetHwnd()); });
+            }
+        }
+
+        if (items.empty()) return;
+        launchMenu.SetItems(std::move(items));
+        launchMenu.Show(GetHwnd(), screenPoint);
+    }
+
     void MainWindow::OnAction(uint32_t id) {
         switch (id) {
-            case LAUNCH: Game::launch(Instances::selected()); break;
+            case LAUNCH: {
+                const std::string key = Instances::selected();
+                const Game::State state = Game::state(key);
+                if (state == Game::State::Preparing) {
+                    Game::cancel(key);
+                } else if (state == Game::State::Running) {
+                    POINT pt{};
+                    if (const auto* btn = FindControl(LAUNCH)) {
+                        pt = {ToPhysical((float) btn->GetX()), ToPhysical((float) (btn->GetY() + btn->GetHeight() + 2))};
+                        ClientToScreen(GetHwnd(), &pt);
+                    } else {
+                        GetCursorPos(&pt);
+                    }
+                    showLaunchMenu(pt);
+                } else {
+                    Game::launch(key);
+                }
+                break;
+            }
             case FOLDER:
                 if (const Instances::Entry* entry = Instances::find(Instances::selected())) {
                     Platform::open(entry->gameDirectory);

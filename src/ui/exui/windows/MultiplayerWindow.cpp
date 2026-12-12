@@ -9,6 +9,7 @@
 #include "app/launch/Game.h"
 #include "app/multiplayer/Multiplayer.h"
 #include "app/multiplayer/RoomApi.h"
+#include "app/system/Notices.h"
 #include "app/system/Platform.h"
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/Label.h"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace ForgottenMelody {
@@ -28,24 +30,113 @@ namespace ForgottenMelody {
         using Multiplayer::Stage;
         constexpr RECT PAGE_PADDING{15, 10, 3, 10};
         constexpr int GROUP_GAP = 15;
+        constexpr int ROOM_LIMIT = 10;
+
+        int parsePort(const std::wstring& raw) {
+            const std::string text = trimmed(raw);
+            if (text.empty() || text.size() > 5) return 0;
+            int value = 0;
+            for (char c : text) {
+                if (c < '0' || c > '9') return 0;
+                value = value * 10 + (c - '0');
+            }
+            return value >= 1 && value <= 65535 ? value : 0;
+        }
+
+        class ManualPortDialog : public exui::Form {
+        public:
+            enum : uint32_t { HINT = 1, PORT_LABEL, PORT_EDIT, SUBMIT, CANCEL };
+
+            int chosenPort() const noexcept { return portResult; }
+
+            bool create(HWND parent) {
+                constexpr int width = 380;
+                constexpr int height = 148;
+                if (!createDialog(*this, parent, I18n::trw("ui.multiplayer.manual_port"), width, height,
+                                  exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
+                    return false;
+                }
+                using exui::ControlKind;
+                const exui::ControlSpec controls[] = {
+                        {HINT, ControlKind::Label, {18, 34, width - 36, 30}},
+                        {PORT_LABEL, ControlKind::Label, {18, 70, 72, 26}},
+                        {PORT_EDIT, ControlKind::Edit, {96, 70, width - 114, 26}},
+                        {SUBMIT, ControlKind::Button, {width - 18 - 104 - 8 - 76, 108, 104, 28}},
+                        {CANCEL, ControlKind::Button, {width - 18 - 76, 108, 76, 28}},
+                };
+                AddControls(controls);
+                auto& hint = Control<exui::Label>(HINT);
+                hint.SetMultiline(true);
+                hint.SetTextColor(0x96000000);
+                auto& edit = Control<exui::EditBox>(PORT_EDIT);
+                edit.SetInputMode(exui::EditInputMode::Digits);
+                edit.OnTextChanged = [this](const std::wstring& text) {
+                    FindControl(SUBMIT)->SetEnabled(parsePort(text) > 0);
+                };
+                FindControl(SUBMIT)->SetEnabled(false);
+                SetDefaultAction(SUBMIT);
+                SetEscapeCloses(true);
+                applyLanguage();
+                return true;
+            }
+
+            exui::Widget* editControl() { return FindControl(PORT_EDIT); }
+
+        protected:
+            void OnLanguageChanged() override {
+                applyLanguage();
+                InvalidateBackground();
+            }
+
+            void OnAction(uint32_t id) override {
+                if (id == SUBMIT) {
+                    const int port = parsePort(Text(PORT_EDIT));
+                    if (port > 0) {
+                        portResult = port;
+                        CloseWindow();
+                    }
+                } else if (id == CANCEL) {
+                    CloseWindow();
+                }
+            }
+
+        private:
+            int portResult = 0;
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.multiplayer.manual_port"));
+                UpdateText(HINT, I18n::trw("ui.multiplayer.port_hint"));
+                UpdateText(PORT_LABEL, I18n::trw("ui.settings.server.port"));
+                Control<exui::EditBox>(PORT_EDIT).SetPlaceholder(I18n::trw("ui.multiplayer.port_placeholder"));
+                UpdateText(SUBMIT, I18n::trw("ui.multiplayer.create_room"));
+                UpdateText(CANCEL, I18n::trw("common.cancel"));
+            }
+        };
 
         class MultiplayerWindow : public SectionedForm, public std::enable_shared_from_this<MultiplayerWindow> {
         public:
             ~MultiplayerWindow() override { CloseWindow(false); }
 
             enum : uint32_t {
-                HOME = FIRST_CONTROL, ROOM, SERVICE, HOST_GROUP, HOST_NOTE, WORLDS, HOST, CANCEL_HOST,
+                HOME = FIRST_CONTROL, ROOM, SERVICE, HOST_GROUP, HOST_NOTE, WORLDS, HOST, MANUAL_PORT, CANCEL_HOST,
                 JOIN_GROUP, JOIN_NOTE, JOIN_LABEL, JOIN_CODE, JOIN_STATUS, JOIN,
                 ROOM_GROUP, CODE_LABEL, CODE, COPY_CODE, STATE_LABEL, STATE, TARGET_LABEL, TARGET,
                 ADDRESS_LABEL, ADDRESS, COPY_ADDRESS, GAME_LABEL, GAME, PLAY,
-                ERROR_GROUP, ERROR_TEXT, LEAVE, RETRY, BACK,
+                ERROR_GROUP, ERROR_TEXT, COPY_ERROR, LEAVE, RETRY, BACK,
                 MEMBERS_GROUP, MEMBERS, KICK, BAN,
             };
 
             bool create(HWND parent) {
                 Frame frame;
-                frame.width = 760;
+                frame.width = 780;
+                frame.height = 560;
+                frame.bottom = 505;
                 frame.listWidth = 0;
+                frame.resizable = true;
+                frame.minWidth = 620;
+                frame.minHeight = 440;
+                frame.captionMask = exui::CaptionButtonMask::Minimize | exui::CaptionButtonMask::Maximize |
+                        exui::CaptionButtonMask::Close;
                 frame.done = I18n::trw("common.close_action");
                 if (!createFrame(parent, I18n::trw("system.features.multiplayer"), L"",
                         {{I18n::trw("system.features.multiplayer"), HOME},
@@ -58,6 +149,7 @@ namespace ForgottenMelody {
                         {HOST_NOTE, ControlKind::Label, {}},
                         {WORLDS, ControlKind::List, {}},
                         {HOST, ControlKind::Button, {}},
+                        {MANUAL_PORT, ControlKind::Button, {}},
                         {CANCEL_HOST, ControlKind::Button, {}},
                         {JOIN_GROUP, ControlKind::Group, {}},
                         {JOIN_NOTE, ControlKind::Label, {}},
@@ -81,6 +173,7 @@ namespace ForgottenMelody {
                         {PLAY, ControlKind::Button, {}},
                         {ERROR_GROUP, ControlKind::Group, {}},
                         {ERROR_TEXT, ControlKind::Edit, {}},
+                        {COPY_ERROR, ControlKind::Button, {}},
                         {LEAVE, ControlKind::Button, {}},
                         {RETRY, ControlKind::Button, {}},
                         {BACK, ControlKind::Button, {}},
@@ -94,17 +187,18 @@ namespace ForgottenMelody {
                 auto& roomPanel = *FindControl(ROOM);
                 home = &homePanel.Add<exui::ScrollPanel>(0, 0, homePanel.GetWidth(), homePanel.GetHeight());
                 room = &roomPanel.Add<exui::ScrollPanel>(0, 0, roomPanel.GetWidth(), roomPanel.GetHeight());
-                MoveInto(home->GetContent(), {SERVICE, HOST_GROUP, HOST_NOTE, WORLDS, HOST, CANCEL_HOST,
+                MoveInto(home->GetContent(), {SERVICE, HOST_GROUP, HOST_NOTE, WORLDS, HOST, MANUAL_PORT, CANCEL_HOST,
                                              JOIN_GROUP, JOIN_NOTE, JOIN_LABEL, JOIN_CODE, JOIN_STATUS, JOIN});
                 MoveInto(room->GetContent(), {ROOM_GROUP, CODE_LABEL, CODE, COPY_CODE, STATE_LABEL, STATE,
                                              TARGET_LABEL, TARGET, ADDRESS_LABEL, ADDRESS, COPY_ADDRESS,
-                                             GAME_LABEL, GAME, PLAY, ERROR_GROUP, ERROR_TEXT,
+                                             GAME_LABEL, GAME, PLAY, ERROR_GROUP, ERROR_TEXT, COPY_ERROR,
                                              MEMBERS_GROUP, MEMBERS, KICK, BAN});
                 for (uint32_t id : {SERVICE, JOIN_STATUS, STATE, TARGET, GAME})
                     Control<exui::Label>(id).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 Control<exui::EditBox>(JOIN_CODE).SetInputMode(exui::EditInputMode::Digits);
                 for (uint32_t id : {CODE, ADDRESS, ERROR_TEXT}) Control<exui::EditBox>(id).SetReadOnly(true);
                 Control<exui::EditBox>(ERROR_TEXT).SetMultiline(true);
+                Control<exui::EditBox>(ERROR_TEXT).SetWordWrap(true);
                 Control<exui::EditBox>(JOIN_CODE).OnTextChanged = [this](const std::wstring&) {
                     joinNotFound = false;
                     cancelLookup();
@@ -123,6 +217,8 @@ namespace ForgottenMelody {
                 members.InsertColumn(L"", 80);
                 members.InsertColumn(L"", 190);
                 applyLanguage();
+                updateListColumns();
+                tryAutoFillCode();
                 OnDestroying = [this] { cancelLookup(); };
                 startRefreshing();
                 return true;
@@ -135,6 +231,7 @@ namespace ForgottenMelody {
                          {I18n::trw("ui.exui.multiplayer.room_section"), L""}},
                         I18n::trw("common.close_action"));
                 SetText(HOST_GROUP, I18n::trw("ui.multiplayer.create_room"));
+                SetText(MANUAL_PORT, I18n::trw("ui.multiplayer.manual_port"));
                 SetText(CANCEL_HOST, I18n::trw("common.cancel"));
                 SetText(JOIN_GROUP, I18n::trw("ui.multiplayer.join_room"));
                 SetText(JOIN_NOTE, I18n::trw("ui.multiplayer.join_hint"));
@@ -148,6 +245,7 @@ namespace ForgottenMelody {
                 SetText(GAME_LABEL, I18n::trw("ui.exui.multiplayer.current_instance"));
                 SetText(PLAY, I18n::trw("ui.multiplayer.launch_and_join"));
                 SetText(ERROR_GROUP, I18n::trw("ui.exui.multiplayer.connection_failed"));
+                SetText(COPY_ERROR, I18n::trw("ui.multiplayer.copy_error"));
                 SetText(RETRY, I18n::trw("common.retry"));
                 SetText(BACK, I18n::trw("common.back"));
                 SetText(MEMBERS_GROUP, I18n::trw("ui.exui.multiplayer.members_group"));
@@ -163,6 +261,19 @@ namespace ForgottenMelody {
                 members.SetColumnTitle(1, I18n::trw("ui.exui.multiplayer.col_role"));
                 members.SetColumnTitle(2, I18n::trw("common.status"));
                 members.SetColumnTitle(3, I18n::trw("ui.exui.multiplayer.col_address"));
+            }
+
+            void frameResized() override {
+                if (home == nullptr || room == nullptr) return;
+                auto* homePanel = FindControl(HOME);
+                home->SetBounds(0, 0, homePanel->GetWidth(), homePanel->GetHeight());
+                auto* roomPanel = FindControl(ROOM);
+                room->SetBounds(0, 0, roomPanel->GetWidth(), roomPanel->GetHeight());
+                updateListColumns();
+                homeShape = -1;
+                layoutHome(lastMultiple);
+                layoutRoom();
+                applyFooter();
             }
 
             void OnLanguageChanged() override {
@@ -183,7 +294,8 @@ namespace ForgottenMelody {
                     Multiplayer::warmUp();
                     if (Multiplayer::state().role == Role::None || Multiplayer::state().stage == Stage::Failed)
                         Multiplayer::watchService();
-                    if (Multiplayer::state().role == Role::None && waiting) {
+                    if ((Multiplayer::state().role == Role::None && waiting) ||
+                        Multiplayer::state().role == Role::Host) {
                         Multiplayer::watchWorlds();
                     }
                 }
@@ -200,13 +312,7 @@ namespace ForgottenMelody {
                     shownShape = shape;
                     showSection(inRoom ? 1 : 0);
                     layoutRoom();
-                    FindControl(LEAVE)->SetVisible(inRoom && !failed);
-                    FindControl(RETRY)->SetVisible(failed);
-                    FindControl(BACK)->SetVisible(failed);
-                    std::vector<exui::Layout> footer{exui::Layout::Row({})};
-                    if (failed) { footer.push_back(cell(BACK, 80)); footer.push_back(cell(RETRY, 80)); }
-                    else if (inRoom) footer.push_back(cell(LEAVE, 108));
-                    setFooterActions(std::move(footer));
+                    applyFooter();
                 }
                 revealFocus(inRoom ? *room : *home);
             }
@@ -217,7 +323,7 @@ namespace ForgottenMelody {
             }
 
             void OnAction(uint32_t id) override {
-                // A modeless window may be closed and reopened while the ban confirmation is open.
+                // A modeless window may be closed and reopened while a modal dialog is open.
                 auto lifetime = weak_from_this().lock();
                 if (id < FIRST_CONTROL) { SectionedForm::OnAction(id); return; }
                 const auto& state = Multiplayer::state();
@@ -229,7 +335,20 @@ namespace ForgottenMelody {
                                 firstScan = Multiplayer::worldsSerial();
                                 Control<exui::ListView>(WORLDS).SetSelectedRow(-1);
                             } else {
-                                startHosting(selectedWorld());
+                                startHosting(selectedWorld(), 0);
+                            }
+                        }
+                        break;
+                    case MANUAL_PORT:
+                        if (state.role == Role::None && Multiplayer::available() && Multiplayer::canHost() && pendingCode.empty()) {
+                            ManualPortDialog dialog;
+                            if (dialog.create(GetHwnd())) {
+                                runModal(dialog, dialog.editControl());
+                                if (const int port = dialog.chosenPort(); port > 0 && GetHwnd() &&
+                                    Multiplayer::state().role == Role::None && Multiplayer::available() &&
+                                    Multiplayer::canHost()) {
+                                    startHosting(0, port);
+                                }
                             }
                         }
                         break;
@@ -244,13 +363,33 @@ namespace ForgottenMelody {
                             }
                         }
                         break;
-                    case COPY_CODE: copy(CODE); break;
-                    case COPY_ADDRESS: copy(ADDRESS); break;
+                    case COPY_CODE:
+                        if (!state.code.empty() && Platform::setClipboardText(state.code)) {
+                            Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.multiplayer.code_copied")), 2500);
+                        }
+                        break;
+                    case COPY_ADDRESS:
+                        if (!state.address.empty() && Platform::setClipboardText(state.address)) {
+                            Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.multiplayer.address_copied")), 2500);
+                        }
+                        break;
+                    case COPY_ERROR: {
+                        std::string error = state.error;
+                        if (!state.detail.empty()) {
+                            if (!error.empty()) error += "\n";
+                            error += state.detail;
+                        }
+                        if (!error.empty() && Platform::setClipboardText(error)) {
+                            Notices::add(Notices::Kind::Info, std::string(I18n::tr("ui.multiplayer.error_copied")), 2500);
+                        }
+                        break;
+                    }
                     case PLAY:
                         if (state.role == Role::Guest && state.stage == Stage::Ready && !state.address.empty()) {
                             const auto* entry = Instances::find(Instances::selected());
-                            if (entry && Game::state(entry->key) == Game::State::Idle)
+                            if (entry) {
                                 Game::launch(entry->key, false, {}, state.address);
+                            }
                         }
                         break;
                     case LEAVE: if (state.stage != Stage::Closing) Multiplayer::leave(); break;
@@ -264,6 +403,9 @@ namespace ForgottenMelody {
 
             LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
                 auto lifetime = weak_from_this().lock();
+                if (msg == WM_ACTIVATE && LOWORD(wp) != WA_INACTIVE) {
+                    tryAutoFillCode();
+                }
                 if (msg == WM_KEYDOWN && wp == VK_ESCAPE) { CloseWindow(); return 0; }
                 if (msg == WM_KEYDOWN && wp == VK_RETURN && Multiplayer::state().role == Role::None) {
                     auto* focus = GetFocusedWidget();
@@ -277,13 +419,32 @@ namespace ForgottenMelody {
             exui::ScrollPanel *home = nullptr, *room = nullptr;
             int shownShape = -1, homeShape = -1, firstScan = 0;
             bool waiting = false;
+            bool lastMultiple = false;
             bool joinNotFound = false;
             Rows shownWorlds;
             std::vector<std::string> worldKeys;
             std::string pendingCode;
+            std::string lastAutoPastedCode;
             Rows shownMembers;
             std::vector<std::string> memberKeys;
             bool managing = false;
+
+            void applyFooter() {
+                const auto& state = Multiplayer::state();
+                const bool inRoom = state.role != Role::None;
+                const bool failed = inRoom && state.stage == Stage::Failed;
+                FindControl(LEAVE)->SetVisible(inRoom && !failed);
+                FindControl(RETRY)->SetVisible(failed);
+                FindControl(BACK)->SetVisible(failed);
+                std::vector<exui::Layout> footer{exui::Layout::Row({})};
+                if (failed) {
+                    footer.push_back(cell(BACK, 80));
+                    footer.push_back(cell(RETRY, 80));
+                } else if (inRoom) {
+                    footer.push_back(cell(LEAVE, 108));
+                }
+                setFooterActions(std::move(footer));
+            }
 
             void cancelLookup() {
                 if (pendingCode.empty()) return;
@@ -291,12 +452,21 @@ namespace ForgottenMelody {
                 Multiplayer::forgetLookup();
             }
 
-            void startHosting(int port) {
-                if (!waiting || port <= 0 || Multiplayer::state().role != Role::None ||
+            void tryAutoFillCode() {
+                if (Multiplayer::state().role != Role::None || waiting || !pendingCode.empty()) return;
+                if (!trimmed(Text(JOIN_CODE)).empty()) return;
+                const std::string clip = trimmed(readClipboardText(GetHwnd()));
+                if (!RoomApi::validCode(clip) || clip == lastAutoPastedCode) return;
+                lastAutoPastedCode = clip;
+                Control<exui::EditBox>(JOIN_CODE).SetText(Platform::widen(clip), true);
+            }
+
+            void startHosting(int picked, int typed) {
+                if ((picked <= 0 && typed <= 0) || Multiplayer::state().role != Role::None ||
                     !Multiplayer::available() || !Multiplayer::canHost()) return;
                 waiting = false;
-                Multiplayer::pick(port);
-                Multiplayer::type(0);
+                Multiplayer::pick(picked);
+                Multiplayer::type(typed);
                 Multiplayer::host();
             }
 
@@ -308,21 +478,45 @@ namespace ForgottenMelody {
                 return 0;
             }
 
+            void updateListColumns() {
+                if (home == nullptr || room == nullptr) return;
+                const int innerW = std::max(
+                        460, home->GetWidth() - static_cast<int>(PAGE_PADDING.left + PAGE_PADDING.right) - 64);
+                auto& worlds = Control<exui::ListView>(WORLDS);
+                const int wPort = 85;
+                const int wVer = std::clamp(innerW / 5, 110, 180);
+                worlds.SetColumnWidth(0, std::max(180, innerW - wVer - wPort));
+                worlds.SetColumnWidth(1, wVer);
+                worlds.SetColumnWidth(2, wPort);
+
+                auto& members = Control<exui::ListView>(MEMBERS);
+                const int mStatus = 80;
+                const int mRole = std::clamp(innerW / 6, 95, 140);
+                const int mAddr = std::clamp(innerW / 3, 160, 240);
+                members.SetColumnWidth(0, std::max(150, innerW - mRole - mStatus - mAddr));
+                members.SetColumnWidth(1, mRole);
+                members.SetColumnWidth(2, mStatus);
+                members.SetColumnWidth(3, mAddr);
+            }
+
             void layoutHome(bool multiple) {
+                lastMultiple = multiple;
                 int shape = !waiting ? 0 : multiple ? 2 : 1;
                 if (shape == homeShape) return;
                 homeShape = shape;
                 FindControl(HOST_NOTE)->SetVisible(waiting);
                 FindControl(WORLDS)->SetVisible(waiting && multiple);
                 FindControl(HOST)->SetVisible(!waiting || multiple);
+                FindControl(MANUAL_PORT)->SetVisible(true);
                 FindControl(CANCEL_HOST)->SetVisible(waiting);
                 for (uint32_t id : {JOIN_GROUP, JOIN_NOTE, JOIN_LABEL, JOIN_CODE, JOIN_STATUS, JOIN})
                     FindControl(id)->SetVisible(!waiting);
                 using exui::Layout;
                 std::vector<Layout> host;
                 if (waiting) host.push_back(cell(HOST_NOTE, 24));
-                if (multiple) host.push_back(cell(WORLDS, 130));
+                if (multiple) host.push_back(cell(WORLDS, 140));
                 std::vector<Layout> actions{Layout::Row({})};
+                actions.push_back(cell(MANUAL_PORT, 124));
                 if (!waiting || multiple) actions.push_back(cell(HOST, 132));
                 if (waiting) actions.push_back(cell(CANCEL_HOST, 80));
                 host.push_back(Layout::Row(std::move(actions), 10, 30));
@@ -348,7 +542,7 @@ namespace ForgottenMelody {
                 bool fresh = waiting && Multiplayer::worldsSerial() != firstScan;
                 if (available && fresh) {
                     if (Multiplayer::worlds().size() == 1 && Multiplayer::canHost()) {
-                        startHosting(Multiplayer::worlds().front().port);
+                        startHosting(Multiplayer::worlds().front().port, 0);
                         return;
                     }
                     for (const auto& world : Multiplayer::worlds()) {
@@ -363,8 +557,9 @@ namespace ForgottenMelody {
                 fill(worlds, shownWorlds, worldKeys, std::move(rows), std::move(keys));
                 FindControl(JOIN_CODE)->SetEnabled(available && !waiting);
                 FindControl(WORLDS)->SetEnabled(available);
-                FindControl(HOST)->SetEnabled(available && Multiplayer::canHost() && pendingCode.empty() &&
-                        (!waiting || selectedWorld() > 0));
+                const bool canStartHost = available && Multiplayer::canHost() && pendingCode.empty();
+                FindControl(HOST)->SetEnabled(canStartHost && (!waiting || selectedWorld() > 0));
+                FindControl(MANUAL_PORT)->SetEnabled(canStartHost);
                 UpdateText(HOST, I18n::trw(waiting ? I18n::key("ui.exui.multiplayer.share_selected")
                                                    : I18n::key("ui.multiplayer.create_room")));
                 UpdateText(HOST_NOTE, I18n::trw(multiple ? I18n::key("ui.multiplayer.multiple_worlds")
@@ -395,6 +590,7 @@ namespace ForgottenMelody {
             }
 
             void layoutRoom() {
+                if (room == nullptr) return;
                 using exui::Layout;
                 bool host = Multiplayer::state().role == Role::Host;
                 bool failed = Multiplayer::state().stage == Stage::Failed;
@@ -402,6 +598,7 @@ namespace ForgottenMelody {
                 for (uint32_t id : {ADDRESS_LABEL, ADDRESS, COPY_ADDRESS, GAME_LABEL, GAME, PLAY}) FindControl(id)->SetVisible(!host);
                 FindControl(ERROR_GROUP)->SetVisible(failed);
                 FindControl(ERROR_TEXT)->SetVisible(failed);
+                FindControl(COPY_ERROR)->SetVisible(failed);
                 for (uint32_t id : {MEMBERS_GROUP, MEMBERS}) FindControl(id)->SetVisible(!failed);
                 for (uint32_t id : {KICK, BAN}) FindControl(id)->SetVisible(host && !failed);
                 std::vector<Layout> rows{
@@ -414,8 +611,12 @@ namespace ForgottenMelody {
                     rows.push_back(row(GAME_LABEL, {cell(GAME), cell(PLAY, 124)}, 30, 116));
                 }
                 std::vector<Layout> groups{group(ROOM_GROUP, std::move(rows))};
-                if (failed) groups.push_back(group(ERROR_GROUP, {cell(ERROR_TEXT, 110)}));
-                else {
+                if (failed) {
+                    groups.push_back(group(ERROR_GROUP, {
+                            cell(ERROR_TEXT, 110),
+                            Layout::Row({Layout::Row({}), cell(COPY_ERROR, 124)}, 10, 30),
+                    }));
+                } else {
                     std::vector<Layout> members{cell(MEMBERS)};
                     if (host) members.push_back(Layout::Row({Layout::Row({}), cell(KICK, 124), cell(BAN, 80)}, 10, 30));
                     int roomHeight = room->GetHeight() - PAGE_PADDING.top - PAGE_PADDING.bottom;
@@ -459,8 +660,9 @@ namespace ForgottenMelody {
                 UpdateText(GAME, entry ? Platform::widen(entry->info.id) : I18n::trw("ui.exui.multiplayer.select_instance_hint"));
                 FindControl(GAME)->SetTooltipText(Text(GAME));
                 FindControl(PLAY)->SetEnabled(state.role == Role::Guest && state.stage == Stage::Ready &&
-                        !state.address.empty() && entry && Game::state(entry->key) == Game::State::Idle);
+                        !state.address.empty() && entry != nullptr);
                 UpdateText(ERROR_TEXT, Platform::widen(state.error + (state.detail.empty() ? "" : "\r\n\r\n" + state.detail)));
+                FindControl(COPY_ERROR)->SetEnabled(!state.error.empty() || !state.detail.empty());
                 FindControl(RETRY)->SetEnabled(retryable());
                 FindControl(BACK)->SetEnabled(Multiplayer::canRetry());
                 bool host = state.role == Role::Host, closing = state.stage == Stage::Closing;
@@ -490,7 +692,7 @@ namespace ForgottenMelody {
                 }
                 if (rows.empty()) { rows.push_back({I18n::trw("ui.multiplayer.no_members"), L"", L"", L""}); keys.emplace_back(); }
                 fill(Control<exui::ListView>(MEMBERS), shownMembers, memberKeys, std::move(rows), std::move(keys));
-                UpdateText(MEMBERS_GROUP, I18n::trwf("ui.exui.multiplayer.members_count", state.members.size()));
+                UpdateText(MEMBERS_GROUP, I18n::trwf("ui.multiplayer.members_caption", state.members.size(), ROOM_LIMIT));
                 bool enabled = manageable(selectedKey(Control<exui::ListView>(MEMBERS), memberKeys)) && !managing;
                 FindControl(KICK)->SetEnabled(enabled);
                 FindControl(BAN)->SetEnabled(enabled);
@@ -521,12 +723,6 @@ namespace ForgottenMelody {
                     if (answer != 0) return;
                 }
                 if (GetHwnd() && Multiplayer::state().code == code && manageable(device)) Multiplayer::kick(device, ban);
-            }
-
-            void copy(uint32_t id) {
-                auto& edit = Control<exui::EditBox>(id);
-                edit.SelectAll();
-                edit.CopyToClipboard();
             }
         };
 

@@ -3,11 +3,13 @@
 #include "app/launch/LoginCheck.h"
 #include "app/system/Notices.h"
 #include "ui/exui/Form.h"
+#include "ui/exui/widgets/Menu.h"
 #include "ui/exui/windows/NoticeOverlay.h"
 
 #include <core/modpack/modpack.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -63,8 +65,11 @@ namespace ForgottenMelody {
         bool showingLoginFailed = false;
         bool layoutDirty = true;
         bool launchFontDirty = true;
+        exui::Menu launchMenu;
+        std::vector<std::function<void()>> launchMenuActions;
 
         void applyLanguage();
         void presentCrash();
+        void showLaunchMenu(POINT screenPoint);
     };
 }

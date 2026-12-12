@@ -49,6 +49,8 @@ namespace ForgottenMelody {
 
     // The UTF-8 text of an edit box without the spaces around it.
     std::string trimmed(const std::wstring& text);
+    // Reads plain Unicode text from the Windows clipboard, or returns empty.
+    std::wstring readClipboardText(HWND owner = nullptr);
 
     // A window that follows the services while it is open, refreshing ten times a second.
     // Its skin covers the window while preserving the image's aspect ratio.
@@ -88,6 +90,7 @@ namespace ForgottenMelody {
             uint32_t panel;
             std::wstring group = {};
             std::string groupKey = {};
+            bool visible = true;
         };
 
         // 下载中心's own measures by default, the backing reaching further down over the room its big button took: the
@@ -100,6 +103,9 @@ namespace ForgottenMelody {
             int listWidth = 194;
             int doneWidth = 80, doneHeight = 32;
             std::wstring done;
+            bool resizable = false;
+            int minWidth = 0, minHeight = 0;
+            uint32_t captionMask = exui::CaptionButtonMask::Close;
         };
 
     protected:
@@ -108,6 +114,8 @@ namespace ForgottenMelody {
         bool createFrame(HWND parent, const std::wstring& caption, const std::wstring& title, std::vector<Section> list,
                          const Frame& frame = {});
         void showSection(int index);
+        void setSectionVisible(int index, bool visible);
+        int activeSection() const noexcept { return currentSection; }
         void setSubject(const std::wstring& title);
         void retranslateFrame(const std::wstring& caption, const std::wstring& title,
                               const std::vector<std::pair<std::wstring, std::wstring>>& sectionLabels,
@@ -115,6 +123,7 @@ namespace ForgottenMelody {
         // Places common actions before the frame's close button.
         void setFooterActions(std::vector<exui::Layout> actions);
         virtual void sectionShown(int) {}
+        virtual void frameResized() {}
         // Fills a combo box with options and selects one.
         void choose(uint32_t id, const std::vector<std::wstring>& options, int selected);
         // Shared setting rows/groups; callers can select the spacing used by their form.
@@ -124,6 +133,7 @@ namespace ForgottenMelody {
                          exui::Layout::Align labelAlign = exui::Layout::Align::Start);
         exui::Layout group(uint32_t id, std::vector<exui::Layout> rows, RECT padding = {20, 25, 20, 12}, int gap = 7);
         void revealFocus(exui::ScrollPanel& page);
+        void OnResized() override;
         void OnSelection(uint32_t id, int index) override;
         void OnAction(uint32_t id) override;
         void OnLanguageChanged() override;
@@ -132,7 +142,10 @@ namespace ForgottenMelody {
         enum : uint32_t { SECTIONS = 1, DONE, TITLE, BACKING };
 
         void listSections(int current);
+        void layoutFrame();
 
+        Frame frameSpec;
+        int footerStripHeight = 55;
         std::vector<Section> sections;
         std::vector<int> rowSections;
         std::vector<int> rowTargets;

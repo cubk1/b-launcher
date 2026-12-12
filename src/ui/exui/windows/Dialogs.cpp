@@ -243,6 +243,21 @@ namespace ForgottenMelody {
         return value;
     }
 
+    std::wstring readClipboardText(HWND owner) {
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(owner)) {
+            return {};
+        }
+        std::wstring result;
+        if (HANDLE handle = GetClipboardData(CF_UNICODETEXT)) {
+            if (const auto* data = static_cast<const wchar_t*>(GlobalLock(handle))) {
+                result = data;
+                GlobalUnlock(handle);
+            }
+        }
+        CloseClipboard();
+        return result;
+    }
+
     LiveForm::LiveForm() {
         SetBackgroundMode(exui::SkinBackgroundMode::Cover);
         SetWindowAlpha(BACKGROUND_ALPHA);
@@ -270,8 +285,13 @@ namespace ForgottenMelody {
     bool SectionedForm::createFrame(HWND parent, const std::wstring& caption, const std::wstring& title,
                                     std::vector<Section> list, const Frame& frame) {
         const exui::Skin skin = exui::Skin::DialogBackground;
+        frameSpec = frame;
+        footerStripHeight = std::max(40, frame.height - frame.bottom);
+        if (frame.resizable) {
+            SetResizable(true, frame.minWidth > 0 ? frame.minWidth : 540, frame.minHeight > 0 ? frame.minHeight : 380);
+        }
         if (!CreateHostWindow(parent, caption, frame.width, frame.height, exui::SkinBytes(skin), skinBaseColor(skin), 7,
-                              exui::CaptionButtonMask::Close, false)) {
+                              frame.captionMask, false)) {
             return false;
         }
         SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade, false);
@@ -281,11 +301,13 @@ namespace ForgottenMelody {
         customDone = frame.done;
         footerButtonWidth = frame.doneWidth;
 
-        const int height = frame.bottom - frame.top;
-        // As much room on the left as on the right: 下载中心's list started 2 pixels further left, and now ends where
-        // it did, so the backing stays in place.
+        const int curW = GetWidth();
+        const int curH = GetHeight();
+        const int bottom = curH - footerStripHeight;
+        const int height = std::max(120, bottom - frame.top);
         const int edge = 15;
-        const int left = frame.listWidth > 0 ? 13 + frame.listWidth + 3 : edge, right = frame.width - edge;
+        const int left = frame.listWidth > 0 ? 13 + frame.listWidth + 3 : edge;
+        const int right = curW - edge;
         if (frame.listWidth > 0) {
             auto names = std::make_shared<exui::ListView>(edge, frame.top, frame.listWidth - 2, height);
             names->SetHeaderVisible(false);
@@ -294,31 +316,77 @@ namespace ForgottenMelody {
             AddControl(SECTIONS, names);
             listSections(0);
         }
-        // Where 打开下载 was, but the size of the other buttons: in line with the backing's right edge, halfway down
-        // the strip between the backing and the frame's line.
         const std::wstring doneCaption = customDone.empty() ? I18n::trw("common.close_action") : customDone;
         auto done = std::make_shared<exui::Button>(
-                right - frame.doneWidth, frame.bottom + (frame.height - 7 - frame.bottom - frame.doneHeight) / 2,
-                frame.doneWidth, frame.doneHeight, doneCaption);
+                right - frame.doneWidth, bottom + (curH - 7 - bottom - frame.doneHeight) / 2, frame.doneWidth,
+                frame.doneHeight, doneCaption);
         done->SetFont(L"", 12.0f);
         AddControl(DONE, done);
-        auto banner = std::make_shared<exui::Label>(25, (frame.top - 50) / 2, 600, 50, std::wstring(), 0xFEFFFFFF);
+        auto banner = std::make_shared<exui::Label>(25, (frame.top - 50) / 2, std::max(200, curW - 120), 50,
+                                                    std::wstring(), 0xFEFFFFFF);
         banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
         banner->SetAutoGlowColor();
         AddControl(TITLE, banner);
-        // Where 下载中心 had its web page: a backing in the look of the list, so that the skin's blocks stay behind
-        // the controls.
-        auto backing = std::make_shared<exui::Label>(left, frame.top, right - left, height, std::wstring());
+        auto backing = std::make_shared<exui::Label>(left, frame.top, std::max(120, right - left), height,
+                                                     std::wstring());
         backing->SetBackgroundColor(0xD2FFFFFF);
         backing->SetBorderColor(0x50000000);
         AddControl(BACKING, backing);
         for (const Section& section : sections) {
-            AddControl(section.panel, std::make_shared<exui::Panel>(left, frame.top, right - left, height));
+            AddControl(section.panel, std::make_shared<exui::Panel>(left, frame.top, std::max(120, right - left), height));
         }
         return true;
     }
 
+    void SectionedForm::layoutFrame() {
+        if (!FindControl(BACKING) || !FindControl(DONE)) return;
+        const int curW = GetWidth();
+        const int curH = GetHeight();
+        const int bottom = curH - footerStripHeight;
+        const int height = std::max(120, bottom - frameSpec.top);
+        const int edge = 15;
+        const int left = frameSpec.listWidth > 0 ? 13 + frameSpec.listWidth + 3 : edge;
+        const int right = curW - edge;
+        const int panelW = std::max(120, right - left);
+        if (auto* names = FindControl(SECTIONS)) {
+            names->SetBounds(edge, frameSpec.top, frameSpec.listWidth - 2, height);
+        }
+        FindControl(BACKING)->SetBounds(left, frameSpec.top, panelW, height);
+        for (const Section& section : sections) {
+            if (auto* p = FindControl(section.panel)) {
+                p->SetBounds(left, frameSpec.top, panelW, height);
+            }
+        }
+        if (auto* banner = FindControl(TITLE)) {
+            banner->SetBounds(25, (frameSpec.top - 50) / 2, std::max(200, curW - 120), 50);
+        }
+        const int doneY = bottom + (curH - 7 - bottom - frameSpec.doneHeight) / 2;
+        FindControl(DONE)->SetBounds(right - footerButtonWidth, doneY, footerButtonWidth, frameSpec.doneHeight);
+    }
+
+    void SectionedForm::OnResized() {
+        LiveForm::OnResized();
+        if (!FindControl(BACKING) || !FindControl(DONE)) return;
+        layoutFrame();
+        frameResized();
+    }
+
+    void SectionedForm::setSectionVisible(int index, bool visible) {
+        if (index < 0 || index >= (int) sections.size() || sections[index].visible == visible) return;
+        sections[index].visible = visible;
+        if (!visible && currentSection == index) {
+            for (int i = 0; i < (int) sections.size(); ++i) {
+                if (sections[i].visible) {
+                    showSection(i);
+                    return;
+                }
+            }
+        }
+        listSections(currentSection);
+    }
+
     void SectionedForm::showSection(int index) {
+        if (index < 0 || index >= (int) sections.size()) return;
         for (int i = 0; i < (int) sections.size(); i++) {
             FindControl(sections[i].panel)->SetVisible(i == index);
         }
@@ -341,13 +409,16 @@ namespace ForgottenMelody {
         std::vector<std::wstring> labels;
         rowSections.clear();
         rowTargets.clear();
+        std::wstring lastGroup;
         for (int i = 0; i < (int) sections.size(); i++) {
             const Section& section = sections[i];
+            if (!section.visible) continue;
             const std::wstring key = groupId(section);
-            if (!section.group.empty() && (i == 0 || groupId(sections[i - 1]) != key)) {
+            if (!section.group.empty() && key != lastGroup) {
                 labels.push_back(section.group);
                 rowSections.push_back(-1);
                 rowTargets.push_back(i);
+                lastGroup = key;
             }
             if (!section.group.empty() && key != open) {
                 continue;
