@@ -109,9 +109,9 @@ namespace ForgottenMelody {
         // width.
         struct Frame {
             int width = 900, height = 600;
-            int top = 75, bottom = 545;
+            int top = 60, bottom = 545;
             int listWidth = 194;
-            int doneWidth = 80, doneHeight = 32;
+            int doneWidth = 80, doneHeight = 30;
             std::wstring done;
             bool resizable = false;
             int minWidth = 0, minHeight = 0;
@@ -126,6 +126,7 @@ namespace ForgottenMelody {
         void showSection(int index);
         void setSectionVisible(int index, bool visible);
         int activeSection() const noexcept { return currentSection; }
+        RECT contentRect() const;
         void setSubject(const std::wstring& title);
         void retranslateFrame(const std::wstring& caption, const std::wstring& title,
                               const std::vector<std::pair<std::wstring, std::wstring>>& sectionLabels,
@@ -133,6 +134,7 @@ namespace ForgottenMelody {
         // Places common actions before the frame's close button.
         void setFooterActions(std::vector<exui::Layout> actions);
         void setFooterActions(std::initializer_list<exui::Layout> actions);
+        virtual int bannerRightReserve() const { return 120; }
         virtual void sectionShown(int) {}
         virtual void frameResized() {}
         // Fills a combo box with options and selects one.

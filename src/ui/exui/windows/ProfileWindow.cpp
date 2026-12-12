@@ -151,11 +151,15 @@ namespace ForgottenMelody {
                 }
 
                 SectionedForm::Frame frame;
-                frame.width = 800;
+                frame.width = 820;
                 frame.height = 590;
-                frame.top = 75;
+                frame.top = 60;
                 frame.bottom = 535;
-                frame.listWidth = mode == Mode::Unsupported ? 0 : 160;
+                frame.listWidth = mode == Mode::Unsupported ? 0 : 168;
+                frame.resizable = true;
+                frame.minWidth = 720;
+                frame.minHeight = 500;
+                frame.captionMask = exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close;
                 frame.done = I18n::trw("common.close_action");
 
                 std::vector<Section> secs;
@@ -195,12 +199,19 @@ namespace ForgottenMelody {
                 }
 
                 applyLanguage();
+                built = true;
+                layoutPages();
                 showSection(0);
                 startRefreshing();
                 return true;
             }
 
         protected:
+            void frameResized() override {
+                if (!built) return;
+                layoutPages();
+                layoutFooter();
+            }
             LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override {
                 if (msg == WM_KEYDOWN && wp == VK_RETURN) {
                     exui::Widget* focus = GetFocusedWidget();
@@ -235,6 +246,9 @@ namespace ForgottenMelody {
 
             void OnLanguageChanged() override {
                 applyLanguage();
+                if (built) {
+                    layoutPages();
+                }
                 capeRows.clear();
                 skinRows.clear();
                 refresh();
@@ -297,6 +311,7 @@ namespace ForgottenMelody {
         private:
             std::string key;
             Mode mode = Mode::Microsoft;
+            bool built = false;
 
             // Microsoft state
             bool needsReload = true;
@@ -389,7 +404,6 @@ namespace ForgottenMelody {
                     refresh();
                 };
 
-                using exui::Layout;
                 MoveInto(SKIN_PAGE, {SKIN_GROUP, SKIN_IMAGE, SKIN_INFO, SKIN_MODEL_LABEL, SKIN_MODEL, UPLOAD,
                                      RESET_SKIN, SKIN_NOTE});
                 MoveInto(CAPE_PAGE, {CAPE_GROUP, CAPE_NOTE, CAPES, CAPE_IMAGE, APPLY_CAPE});
@@ -397,45 +411,6 @@ namespace ForgottenMelody {
                          {OPTIFINE_GROUP, OPTIFINE_IMAGE, OPTIFINE_INFO, QUERY_OPTIFINE, MANAGE_OPTIFINE, BUY_OPTIFINE});
                 MoveInto(NAME_PAGE, {NAME_GROUP, CURRENT_LABEL, CURRENT_NAME, NEW_LABEL, NEW_NAME, CHECK_NAME, RENAME,
                                      NAME_NOTE});
-
-                place(SKIN_PAGE, group(SKIN_GROUP, {
-                                           Layout::Row({cell(SKIN_IMAGE, 132),
-                                                        Layout::Column(
-                                                                {cell(SKIN_INFO, 26),
-                                                                 row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 148, 26)}, 26,
-                                                                     92),
-                                                                 Layout::Row({cell(UPLOAD, 128), cell(RESET_SKIN, 156)},
-                                                                             10, 30),
-                                                                 cell(SKIN_NOTE, 56)},
-                                                                10)},
-                                                       16, 176),
-                                   }));
-                place(CAPE_PAGE, group(CAPE_GROUP, {
-                                           cell(CAPE_NOTE, 38),
-                                           Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 128)}, 12, 230),
-                                           Layout::Row({cell(APPLY_CAPE, 128)}, 0, 30),
-                                   }));
-                place(OPTIFINE_PAGE,
-                      group(OPTIFINE_GROUP, {
-                                    Layout::Row({cell(OPTIFINE_IMAGE, 128),
-                                                 Layout::Column({cell(OPTIFINE_INFO, 56),
-                                                                 Layout::Row({cell(QUERY_OPTIFINE, 124),
-                                                                              cell(MANAGE_OPTIFINE, 124)},
-                                                                             8, 30)},
-                                                                12)},
-                                                16, 200),
-                            }));
-                {
-                    const RECT r = FindControl(MANAGE_OPTIFINE)->GetBounds();
-                    FindControl(BUY_OPTIFINE)->SetBounds(r.left, r.top, r.right - r.left, r.bottom - r.top);
-                }
-                place(NAME_PAGE, group(NAME_GROUP, {
-                                           row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, 124),
-                                           row(NEW_LABEL,
-                                               {cell(NEW_NAME, 168, 26), cell(CHECK_NAME, 116), cell(RENAME, 116)}, 30,
-                                               124),
-                                           cell(NAME_NOTE, 52),
-                                   }));
 
                 Profiles::forgetName(key);
                 repopulateModelCombo(0);
@@ -495,49 +470,12 @@ namespace ForgottenMelody {
                     refresh();
                 };
 
-                using exui::Layout;
                 MoveInto(SKIN_PAGE, {SKIN_GROUP, SKIN_IMAGE, SKIN_INFO, SKIN_MODEL_LABEL, SKIN_MODEL, UPLOAD,
                                      RESET_SKIN, SKIN_NOTE});
                 MoveInto(CAPE_PAGE, {CAPE_GROUP, CAPE_IMAGE, CAPE_NOTE, UPLOAD_CAPE, REMOVE_CAPE});
                 MoveInto(NAME_PAGE, {NAME_GROUP, CURRENT_LABEL, CURRENT_NAME, NEW_LABEL, NEW_NAME, RENAME, NAME_NOTE,
                                      UUID_GROUP, CURRENT_UUID_LABEL, CURRENT_UUID, NEW_UUID_LABEL, NEW_UUID, APPLY_UUID,
                                      GEN_UUID_LABEL, UUID_STANDARD, UUID_PCL, UUID_RANDOM, UUID_NOTE});
-
-                place(SKIN_PAGE, group(SKIN_GROUP, {
-                                           Layout::Row({cell(SKIN_IMAGE, 132),
-                                                        Layout::Column(
-                                                                {cell(SKIN_INFO, 26),
-                                                                 row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 148, 26)}, 26,
-                                                                     92),
-                                                                 Layout::Row({cell(UPLOAD, 128), cell(RESET_SKIN, 156)},
-                                                                             10, 30),
-                                                                 cell(SKIN_NOTE, 56)},
-                                                                10)},
-                                                       16, 176),
-                                   }));
-                place(CAPE_PAGE, group(CAPE_GROUP, {
-                                           Layout::Row({cell(CAPE_IMAGE, 128),
-                                                        Layout::Column({cell(CAPE_NOTE, 32),
-                                                                        Layout::Row({cell(UPLOAD_CAPE, 128),
-                                                                                     cell(REMOVE_CAPE, 128)},
-                                                                                    10, 30)},
-                                                                       12)},
-                                                       16, 196),
-                                   }));
-                place(NAME_PAGE,
-                      Layout::Column(
-                              {group(NAME_GROUP,
-                                     {row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, 124),
-                                      row(NEW_LABEL, {cell(NEW_NAME, 220, 26), cell(RENAME, 104)}, 28, 124),
-                                      cell(NAME_NOTE, 28)}),
-                               group(UUID_GROUP,
-                                     {row(CURRENT_UUID_LABEL, {cell(CURRENT_UUID)}, 26, 124),
-                                      row(NEW_UUID_LABEL, {cell(NEW_UUID, 296, 26), cell(APPLY_UUID, 104)}, 28, 124),
-                                      row(GEN_UUID_LABEL,
-                                          {cell(UUID_STANDARD, 104), cell(UUID_PCL, 76), cell(UUID_RANDOM, 104)}, 28,
-                                          124),
-                                      cell(UUID_NOTE, 38)})},
-                              14));
 
                 const Looks::Look& look = Looks::of(key);
                 offlineModelChoice = look.skin.empty() ? Looks::Model::Auto : look.model;
@@ -597,28 +535,10 @@ namespace ForgottenMelody {
 
                 Control<exui::EditBox>(NEW_NAME).OnTextChanged = [this](const std::wstring&) { refresh(); };
 
-                using exui::Layout;
                 MoveInto(SKIN_PAGE, {SKIN_GROUP, SKIN_NOTE, LS_SKINS, SKIN_IMAGE, APPLY_SKIN, LS_UPLOAD_SKIN});
                 MoveInto(CAPE_PAGE, {CAPE_GROUP, CAPE_NOTE, CAPES, CAPE_IMAGE, APPLY_CAPE});
                 MoveInto(NAME_PAGE, {NAME_GROUP, CURRENT_LABEL, CURRENT_NAME, NEW_LABEL, NEW_NAME, RENAME, NAME_NOTE,
                                      LS_GROUP, LS_AUTH_INFO, LS_UPLOAD, LS_SIGNOUT});
-
-                place(SKIN_PAGE,
-                      group(SKIN_GROUP,
-                            {cell(SKIN_NOTE, 36), Layout::Row({cell(LS_SKINS), cell(SKIN_IMAGE, 128)}, 12, 224),
-                             Layout::Row({cell(APPLY_SKIN, 128), cell(LS_UPLOAD_SKIN, 180)}, 10, 30)}));
-                place(CAPE_PAGE, group(CAPE_GROUP, {cell(CAPE_NOTE, 36),
-                                                    Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 128)}, 12, 224),
-                                                    Layout::Row({cell(APPLY_CAPE, 128)}, 0, 30)}));
-                place(NAME_PAGE,
-                      Layout::Column(
-                              {group(NAME_GROUP,
-                                     {row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, 124),
-                                      row(NEW_LABEL, {cell(NEW_NAME, 220, 26), cell(RENAME, 104)}, 28, 124),
-                                      cell(NAME_NOTE, 30)}),
-                               group(LS_GROUP, {cell(LS_AUTH_INFO, 44),
-                                                Layout::Row({cell(LS_UPLOAD, 180), cell(LS_SIGNOUT, 128)}, 10, 30)})},
-                              14));
 
                 if (LittleSkin::of(key).status == LittleSkin::Status::Ready) {
                     LittleSkin::reload(key);
@@ -636,8 +556,181 @@ namespace ForgottenMelody {
                 note.SetAlignment(Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
                 note.SetTextColor(MUTED);
                 MoveInto(UNSUPPORTED_PAGE, {UNSUPPORTED_NOTE});
-                auto* page = FindControl(UNSUPPORTED_PAGE);
-                note.SetBounds(24, 24, page->GetWidth() - 48, page->GetHeight() - 48);
+            }
+
+            int btnW(uint32_t id, int minW) const {
+                return measureButtonWidth(FindControl(id), minW, 24);
+            }
+
+            void fitListColumns(uint32_t listId) {
+                auto* widget = FindControl(listId);
+                if (!widget) return;
+                auto& list = Control<exui::ListView>(listId);
+                const int avail = std::max(180, widget->GetWidth() - 20);
+                const int statusW = std::clamp(avail * 24 / 100, 88, 130);
+                list.SetColumnWidth(0, std::max(100, avail - statusW));
+                list.SetColumnWidth(1, statusW);
+            }
+
+            void layoutPages() {
+                using exui::Layout;
+                if (mode == Mode::Microsoft) {
+                    const int modelLabelW = std::clamp(measureWidgetWidth(FindControl(SKIN_MODEL_LABEL)) + 12, 84, 140);
+                    place(SKIN_PAGE,
+                          group(SKIN_GROUP,
+                                {Layout::Row(
+                                        {cell(SKIN_IMAGE, 132),
+                                         Layout::Column(
+                                                 {cell(SKIN_INFO, 26),
+                                                  row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 160, 26)}, 26, modelLabelW),
+                                                  Layout::Row({cell(UPLOAD, btnW(UPLOAD, 112)),
+                                                               cell(RESET_SKIN, btnW(RESET_SKIN, 136))},
+                                                              10, 30),
+                                                  cell(SKIN_NOTE, 56)},
+                                                 10)},
+                                        16, 176)}));
+                    const int capeListH = std::max(210, FindControl(CAPE_PAGE)->GetHeight() - 150);
+                    const int applyCapeW = std::max(
+                            measureCaptionWidth(FindControl(APPLY_CAPE), I18n::trw("ui.exui.accounts.profile.apply_cape")),
+                            measureCaptionWidth(FindControl(APPLY_CAPE), I18n::trw("ui.exui.accounts.profile.hide_cape"))) +
+                            28;
+                    place(CAPE_PAGE, group(CAPE_GROUP, {
+                                               cell(CAPE_NOTE, 38),
+                                               Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 128)}, 12, capeListH),
+                                               Layout::Row({cell(APPLY_CAPE, std::max(116, applyCapeW))}, 0, 30),
+                                       }));
+                    fitListColumns(CAPES);
+                    const int optActionW = std::max(btnW(MANAGE_OPTIFINE, 120), btnW(BUY_OPTIFINE, 120));
+                    place(OPTIFINE_PAGE,
+                          group(OPTIFINE_GROUP,
+                                {Layout::Row({cell(OPTIFINE_IMAGE, 128),
+                                              Layout::Column({cell(OPTIFINE_INFO, 56),
+                                                              Layout::Row({cell(QUERY_OPTIFINE, btnW(QUERY_OPTIFINE, 116)),
+                                                                           cell(MANAGE_OPTIFINE, optActionW)},
+                                                                          8, 30)},
+                                                             12)},
+                                             16, 200)}));
+                    const RECT manageRect = FindControl(MANAGE_OPTIFINE)->GetBounds();
+                    FindControl(BUY_OPTIFINE)
+                            ->SetBounds(manageRect.left, manageRect.top, manageRect.right - manageRect.left,
+                                        manageRect.bottom - manageRect.top);
+                    const int nameLabelW = std::clamp(
+                            std::max(measureWidgetWidth(FindControl(CURRENT_LABEL)),
+                                     measureWidgetWidth(FindControl(NEW_LABEL))) +
+                                    12,
+                            104, 152);
+                    place(NAME_PAGE, group(NAME_GROUP, {
+                                               row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, nameLabelW),
+                                               row(NEW_LABEL,
+                                                   {cell(NEW_NAME, 0, 26), cell(CHECK_NAME, btnW(CHECK_NAME, 108)),
+                                                    cell(RENAME, btnW(RENAME, 116))},
+                                                   30, nameLabelW),
+                                               cell(NAME_NOTE, 52),
+                                       }));
+                } else if (mode == Mode::Offline) {
+                    const int modelLabelW = std::clamp(measureWidgetWidth(FindControl(SKIN_MODEL_LABEL)) + 12, 84, 140);
+                    place(SKIN_PAGE,
+                          group(SKIN_GROUP,
+                                {Layout::Row(
+                                        {cell(SKIN_IMAGE, 132),
+                                         Layout::Column(
+                                                 {cell(SKIN_INFO, 26),
+                                                  row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 160, 26)}, 26, modelLabelW),
+                                                  Layout::Row({cell(UPLOAD, btnW(UPLOAD, 112)),
+                                                               cell(RESET_SKIN, btnW(RESET_SKIN, 136))},
+                                                              10, 30),
+                                                  cell(SKIN_NOTE, 56)},
+                                                 10)},
+                                        16, 176)}));
+                    place(CAPE_PAGE,
+                          group(CAPE_GROUP,
+                                {Layout::Row({cell(CAPE_IMAGE, 128),
+                                              Layout::Column({cell(CAPE_NOTE, 32),
+                                                              Layout::Row({cell(UPLOAD_CAPE, btnW(UPLOAD_CAPE, 116)),
+                                                                           cell(REMOVE_CAPE, btnW(REMOVE_CAPE, 116))},
+                                                                          10, 30)},
+                                                             12)},
+                                             16, 196)}));
+                    const int idLabelW = std::clamp(
+                            std::max({measureWidgetWidth(FindControl(CURRENT_LABEL)),
+                                      measureWidgetWidth(FindControl(NEW_LABEL)),
+                                      measureWidgetWidth(FindControl(CURRENT_UUID_LABEL)),
+                                      measureWidgetWidth(FindControl(NEW_UUID_LABEL)),
+                                      measureWidgetWidth(FindControl(GEN_UUID_LABEL))}) +
+                                    12,
+                            104, 152);
+                    place(NAME_PAGE,
+                          Layout::Column(
+                                  {group(NAME_GROUP,
+                                         {row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, idLabelW),
+                                          row(NEW_LABEL, {cell(NEW_NAME, 0, 26), cell(RENAME, btnW(RENAME, 96))}, 30,
+                                              idLabelW),
+                                          cell(NAME_NOTE, 28)}),
+                                   group(UUID_GROUP,
+                                         {row(CURRENT_UUID_LABEL, {cell(CURRENT_UUID)}, 26, idLabelW),
+                                          row(NEW_UUID_LABEL,
+                                              {cell(NEW_UUID, 0, 26), cell(APPLY_UUID, btnW(APPLY_UUID, 96))}, 30,
+                                              idLabelW),
+                                          row(GEN_UUID_LABEL,
+                                              {cell(UUID_STANDARD, btnW(UUID_STANDARD, 96)),
+                                               cell(UUID_PCL, btnW(UUID_PCL, 72)),
+                                               cell(UUID_RANDOM, btnW(UUID_RANDOM, 96))},
+                                              30, idLabelW),
+                                          cell(UUID_NOTE, 38)})},
+                                  14));
+                } else if (mode == Mode::LittleSkin) {
+                    const int skinListH = std::max(210, FindControl(SKIN_PAGE)->GetHeight() - 148);
+                    place(SKIN_PAGE,
+                          group(SKIN_GROUP,
+                                {cell(SKIN_NOTE, 36), Layout::Row({cell(LS_SKINS), cell(SKIN_IMAGE, 128)}, 12, skinListH),
+                                 Layout::Row({cell(APPLY_SKIN, btnW(APPLY_SKIN, 116)),
+                                              cell(LS_UPLOAD_SKIN, btnW(LS_UPLOAD_SKIN, 160))},
+                                             10, 30)}));
+                    fitListColumns(LS_SKINS);
+                    const int capeListH = std::max(210, FindControl(CAPE_PAGE)->GetHeight() - 148);
+                    const int applyCapeW = std::max(
+                            measureCaptionWidth(FindControl(APPLY_CAPE), I18n::trw("ui.exui.accounts.profile.apply_cape")),
+                            measureCaptionWidth(FindControl(APPLY_CAPE), I18n::trw("ui.exui.accounts.profile.hide_cape"))) +
+                            28;
+                    place(CAPE_PAGE, group(CAPE_GROUP, {
+                                               cell(CAPE_NOTE, 36),
+                                               Layout::Row({cell(CAPES), cell(CAPE_IMAGE, 128)}, 12, capeListH),
+                                               Layout::Row({cell(APPLY_CAPE, std::max(116, applyCapeW))}, 0, 30),
+                                       }));
+                    fitListColumns(CAPES);
+                    const int nameLabelW = std::clamp(
+                            std::max(measureWidgetWidth(FindControl(CURRENT_LABEL)),
+                                     measureWidgetWidth(FindControl(NEW_LABEL))) +
+                                    12,
+                            104, 152);
+                    place(NAME_PAGE,
+                          Layout::Column(
+                                  {group(NAME_GROUP,
+                                         {row(CURRENT_LABEL, {cell(CURRENT_NAME)}, 26, nameLabelW),
+                                          row(NEW_LABEL, {cell(NEW_NAME, 0, 26), cell(RENAME, btnW(RENAME, 96))}, 30,
+                                              nameLabelW),
+                                          cell(NAME_NOTE, 30)}),
+                                   group(LS_GROUP, {cell(LS_AUTH_INFO, 44),
+                                                    Layout::Row({cell(LS_UPLOAD, btnW(LS_UPLOAD, 160)),
+                                                                 cell(LS_SIGNOUT, btnW(LS_SIGNOUT, 128))},
+                                                                10, 30)})},
+                                  14));
+                } else {
+                    auto* page = FindControl(UNSUPPORTED_PAGE);
+                    FindControl(UNSUPPORTED_NOTE)
+                            ->SetBounds(24, 24, std::max(120, page->GetWidth() - 48),
+                                        std::max(60, page->GetHeight() - 48));
+                }
+            }
+
+            void layoutFooter() {
+                std::vector<exui::Layout> actions{cell(STATUS)};
+                for (uint32_t id : {LS_AUTH, LS_CANCEL, LS_REAUTH, RELOAD, LOGIN}) {
+                    if (auto* w = FindControl(id); w && w->IsVisible()) {
+                        actions.push_back(cell(id, btnW(id, 80)));
+                    }
+                }
+                setFooterActions(std::move(actions));
             }
 
             void repopulateModelCombo(int selected) {
@@ -865,9 +958,7 @@ namespace ForgottenMelody {
                                                     ? I18n::key("ui.accounts.relogin")
                                                     : I18n::key("ui.accounts.login.signing_in")));
 
-                std::vector<exui::Layout> actions{cell(STATUS), cell(RELOAD, 80)};
-                if (expired) actions.push_back(cell(LOGIN, 116));
-                setFooterActions(std::move(actions));
+                layoutFooter();
 
                 for (uint32_t id : {SKIN_MODEL, UPLOAD, RESET_SKIN}) FindControl(id)->SetEnabled(usable);
                 const I18n::key_id skinKey = !profile || profile->status != Profiles::Status::Ready
@@ -1070,7 +1161,7 @@ namespace ForgottenMelody {
             void refreshOffline(const blb::auth::account& account) {
                 setSubject(Platform::widen(account.name));
                 UpdateText(STATUS, L"");
-                setFooterActions({cell(STATUS)});
+                layoutFooter();
 
                 const Looks::Look& look = Looks::of(key);
                 const bool skinHeld = !look.skin.empty();
@@ -1282,30 +1373,24 @@ namespace ForgottenMelody {
                 for (uint32_t id : {RELOAD, LOGIN, LS_AUTH, LS_CANCEL, LS_REAUTH}) {
                     FindControl(id)->SetVisible(false);
                 }
-                std::vector<exui::Layout> actions{cell(STATUS)};
                 if (state.status == LittleSkin::Status::Unauthorized) {
                     FindControl(LS_AUTH)->SetVisible(true);
                     FindControl(LS_AUTH)->SetEnabled(true);
-                    actions.push_back(cell(LS_AUTH, 136));
                 } else if (state.status == LittleSkin::Status::Authorizing) {
                     FindControl(LS_CANCEL)->SetVisible(true);
                     FindControl(LS_CANCEL)->SetEnabled(true);
-                    actions.push_back(cell(LS_CANCEL, 84));
                 } else if (state.status == LittleSkin::Status::Failed) {
                     FindControl(LS_REAUTH)->SetVisible(true);
                     FindControl(LS_REAUTH)->SetEnabled(true);
                     FindControl(RELOAD)->SetVisible(true);
                     FindControl(RELOAD)->SetEnabled(true);
                     UpdateText(RELOAD, I18n::trw("common.retry"));
-                    actions.push_back(cell(LS_REAUTH, 112));
-                    actions.push_back(cell(RELOAD, 80));
                 } else {
                     FindControl(RELOAD)->SetVisible(true);
                     FindControl(RELOAD)->SetEnabled(usable);
                     UpdateText(RELOAD, I18n::trw("common.refresh"));
-                    actions.push_back(cell(RELOAD, 80));
                 }
-                setFooterActions(std::move(actions));
+                layoutFooter();
 
                 // Skins page
                 if (!isReady) {
@@ -1467,7 +1552,7 @@ namespace ForgottenMelody {
             void refreshUnsupported(const blb::auth::account& account) {
                 setSubject(Platform::widen(account.name));
                 UpdateText(STATUS, L"");
-                setFooterActions({cell(STATUS)});
+                layoutFooter();
             }
         };
     }

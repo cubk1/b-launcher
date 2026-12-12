@@ -1117,7 +1117,7 @@ namespace ForgottenMelody {
                 }
                 SetIndependent(true);
 
-                auto tabPtr = std::make_shared<exui::TabBar>(16, 36, 800, TAB_H);
+                auto tabPtr = std::make_shared<exui::TabBar>(15, 36, 800, TAB_H);
                 tabPtr->SetThemeColor(skinBaseColor(exui::Skin::DialogBackground));
                 tabPtr->SetVisible(false);
                 tabPtr->OnChanged = [this](int index) {
@@ -1129,7 +1129,7 @@ namespace ForgottenMelody {
                 tabs = tabPtr.get();
                 AddControl(TABS, tabPtr);
 
-                auto lines = std::make_shared<LogView>(16, 36, 848, 434);
+                auto lines = std::make_shared<LogView>(15, 36, 850, 434);
                 view = lines.get();
                 view->OnCopy = [this] { copy(); };
                 view->OnStateChanged = [this] { refreshStatusOnly(); };
@@ -1307,7 +1307,7 @@ namespace ForgottenMelody {
                 if (!view || !FindControl(MERGE) || !FindControl(CLEAR)) return;
                 const int w = GetWidth();
                 const int h = GetHeight();
-                const int pad = 16;
+                const int pad = 15;
                 const int top = 36;
                 const int actionH = 30;
                 const int actionY = h - pad - actionH;

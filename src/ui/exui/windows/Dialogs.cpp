@@ -39,17 +39,18 @@ namespace ForgottenMelody {
             explicit NameDialog(std::function<std::wstring(const std::wstring&)> onSave) : save(std::move(onSave)) {}
 
             bool create(HWND parent, const std::wstring& title, const std::wstring& prompt, const std::wstring& name) {
+                constexpr int pad = 15;
+                constexpr int btnH = 30;
                 const int promptWidth = measurePromptWidth(prompt);
                 const int editWidth = 240;
-                const int btnWidth = 72;
-                const int editX = 18 + promptWidth + 8;
-                const int width = std::max(editX + editWidth + 18, 320);
-                const int height = 108;
+                const int editX = pad + promptWidth + 8;
+                const int width = std::max(editX + editWidth + pad, 340);
+                const int height = 116;
                 const exui::ControlSpec controls[] = {
-                        {PROMPT, exui::ControlKind::Label, {18, 34, promptWidth, 25}},
-                        {NAME, exui::ControlKind::Edit, {editX, 34, editWidth, 25}},
-                        {SAVE, exui::ControlKind::Button, {width - 18 - btnWidth * 2 - 8, 69, btnWidth, 26}},
-                        {CANCEL, exui::ControlKind::Button, {width - 18 - btnWidth, 69, btnWidth, 26}},
+                        {PROMPT, exui::ControlKind::Label, {pad, 36, promptWidth, 26}},
+                        {NAME, exui::ControlKind::Edit, {editX, 36, editWidth, 26}},
+                        {SAVE, exui::ControlKind::Button, {0, 0, 76, btnH}},
+                        {CANCEL, exui::ControlKind::Button, {0, 0, 76, btnH}},
                 };
                 if (!createDialog(*this, parent, title, width, height,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
@@ -103,6 +104,13 @@ namespace ForgottenMelody {
             void applyLanguage() {
                 UpdateText(SAVE, I18n::trw("ui.exui.dialog.save"));
                 UpdateText(CANCEL, I18n::trw("common.cancel"));
+                constexpr int pad = 15;
+                constexpr int btnH = 30;
+                const int btnY = GetHeight() - pad - btnH;
+                const int cancelW = measureButtonWidth(FindControl(CANCEL), 76);
+                const int saveW = measureButtonWidth(FindControl(SAVE), 76);
+                FindControl(CANCEL)->SetBounds(GetWidth() - pad - cancelW, btnY, cancelW, btnH);
+                FindControl(SAVE)->SetBounds(GetWidth() - pad - cancelW - 8 - saveW, btnY, saveW, btnH);
             }
 
             void commit() {
@@ -336,11 +344,25 @@ namespace ForgottenMelody {
         return result;
     }
 
+    RECT SectionedForm::contentRect() const {
+        constexpr int edge = 15;
+        constexpr int colGap = 12;
+        const int curW = GetWidth();
+        const int curH = GetHeight();
+        const int bottom = curH - footerStripHeight;
+        const int height = std::max(120, bottom - frameSpec.top);
+        const int left = frameSpec.listWidth > 0 ? edge + frameSpec.listWidth + colGap : edge;
+        const int right = curW - edge;
+        return {left, frameSpec.top, left + std::max(120, right - left), frameSpec.top + height};
+    }
+
     bool SectionedForm::createFrame(HWND parent, const std::wstring& caption, const std::wstring& title,
                                     std::vector<Section> list, const Frame& frame) {
         const exui::Skin skin = exui::Skin::DialogBackground;
+        constexpr int edge = 15;
+        constexpr int footerGap = 10;
         frameSpec = frame;
-        footerStripHeight = std::max(40, frame.height - frame.bottom);
+        footerStripHeight = std::max(edge + frame.doneHeight + footerGap, frame.height - frame.bottom);
         if (frame.resizable) {
             SetResizable(true, frame.minWidth > 0 ? frame.minWidth : 540, frame.minHeight > 0 ? frame.minHeight : 380);
         }
@@ -353,68 +375,63 @@ namespace ForgottenMelody {
         sections = std::move(list);
         subject = title;
         customDone = frame.done;
-        footerButtonWidth = frame.doneWidth;
 
-        const int curW = GetWidth();
-        const int curH = GetHeight();
-        const int bottom = curH - footerStripHeight;
-        const int height = std::max(120, bottom - frame.top);
-        const int edge = 15;
-        const int left = frame.listWidth > 0 ? 13 + frame.listWidth + 3 : edge;
-        const int right = curW - edge;
+        const RECT area = contentRect();
+        const int height = static_cast<int>(area.bottom - area.top);
+        const int panelW = static_cast<int>(area.right - area.left);
         if (frame.listWidth > 0) {
-            auto names = std::make_shared<exui::ListView>(edge, frame.top, frame.listWidth - 2, height);
+            auto names = std::make_shared<exui::ListView>(edge, frame.top, frame.listWidth, height);
             names->SetHeaderVisible(false);
             names->SetRowHeight(30);
-            names->InsertColumn(L"", frame.listWidth - 6);
+            names->InsertColumn(L"", std::max(60, frame.listWidth - 14));
             AddControl(SECTIONS, names);
             listSections(0);
         }
         const std::wstring doneCaption = customDone.empty() ? I18n::trw("common.close_action") : customDone;
-        auto done = std::make_shared<exui::Button>(
-                right - frame.doneWidth, bottom + (curH - 7 - bottom - frame.doneHeight) / 2, frame.doneWidth,
-                frame.doneHeight, doneCaption);
+        auto done = std::make_shared<exui::Button>(0, 0, frame.doneWidth, frame.doneHeight, doneCaption);
         done->SetFont(L"", 12.0f);
         AddControl(DONE, done);
-        auto banner = std::make_shared<exui::Label>(25, (frame.top - 50) / 2, std::max(200, curW - 120), 50,
-                                                    std::wstring(), 0xFEFFFFFF);
+        footerButtonWidth = std::max(frame.doneWidth, measureButtonWidth(done.get(), frame.doneWidth, 24));
+        auto banner = std::make_shared<exui::Label>(22, 10, 200, 44, std::wstring(), 0xFEFFFFFF);
         banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
         banner->SetAutoGlowColor();
+        banner->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
         AddControl(TITLE, banner);
-        auto backing = std::make_shared<exui::Label>(left, frame.top, std::max(120, right - left), height,
-                                                     std::wstring());
+        auto backing = std::make_shared<exui::Label>(area.left, area.top, panelW, height, std::wstring());
         backing->SetBackgroundColor(0xD2FFFFFF);
         backing->SetBorderColor(0x50000000);
         AddControl(BACKING, backing);
         for (const Section& section : sections) {
-            AddControl(section.panel, std::make_shared<exui::Panel>(left, frame.top, std::max(120, right - left), height));
+            AddControl(section.panel, std::make_shared<exui::Panel>(area.left, area.top, panelW, height));
         }
+        layoutFrame();
         return true;
     }
 
     void SectionedForm::layoutFrame() {
         if (!FindControl(BACKING) || !FindControl(DONE)) return;
+        constexpr int edge = 15;
         const int curW = GetWidth();
         const int curH = GetHeight();
-        const int bottom = curH - footerStripHeight;
-        const int height = std::max(120, bottom - frameSpec.top);
-        const int edge = 15;
-        const int left = frameSpec.listWidth > 0 ? 13 + frameSpec.listWidth + 3 : edge;
+        const RECT area = contentRect();
+        const int panelW = static_cast<int>(area.right - area.left);
+        const int height = static_cast<int>(area.bottom - area.top);
         const int right = curW - edge;
-        const int panelW = std::max(120, right - left);
         if (auto* names = FindControl(SECTIONS)) {
-            names->SetBounds(edge, frameSpec.top, frameSpec.listWidth - 2, height);
+            names->SetBounds(edge, frameSpec.top, frameSpec.listWidth, height);
         }
-        FindControl(BACKING)->SetBounds(left, frameSpec.top, panelW, height);
+        FindControl(BACKING)->SetBounds(area.left, area.top, panelW, height);
         for (const Section& section : sections) {
             if (auto* p = FindControl(section.panel)) {
-                p->SetBounds(left, frameSpec.top, panelW, height);
+                p->SetBounds(area.left, area.top, panelW, height);
             }
         }
         if (auto* banner = FindControl(TITLE)) {
-            banner->SetBounds(25, (frameSpec.top - 50) / 2, std::max(200, curW - 120), 50);
+            const int bannerY = frameSpec.top >= 58 ? 10 : std::max(4, (frameSpec.top - 44) / 2);
+            const int bannerW = std::max(160, curW - 22 - bannerRightReserve());
+            banner->SetBounds(22, bannerY, bannerW, 44);
         }
-        const int doneY = bottom + (curH - 7 - bottom - frameSpec.doneHeight) / 2;
+        const int doneY = curH - edge - frameSpec.doneHeight;
         FindControl(DONE)->SetBounds(right - footerButtonWidth, doneY, footerButtonWidth, frameSpec.doneHeight);
     }
 
@@ -518,9 +535,11 @@ namespace ForgottenMelody {
         }
         customDone = doneCaption;
         UpdateText(DONE, customDone.empty() ? I18n::trw("common.close_action") : customDone);
+        footerButtonWidth = std::max(frameSpec.doneWidth, measureButtonWidth(FindControl(DONE), frameSpec.doneWidth, 24));
         if (auto* banner = FindControl(TITLE)) {
             banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
         }
+        layoutFrame();
         shownRows.clear();
         if (currentSection >= 0 && currentSection < (int) sections.size()) {
             UpdateText(TITLE,
@@ -619,6 +638,9 @@ namespace ForgottenMelody {
     void SectionedForm::OnLanguageChanged() {
         if (customDone.empty()) {
             UpdateText(DONE, I18n::trw("common.close_action"));
+            footerButtonWidth =
+                    std::max(frameSpec.doneWidth, measureButtonWidth(FindControl(DONE), frameSpec.doneWidth, 24));
+            layoutFrame();
         }
         if (auto* banner = FindControl(TITLE)) {
             banner->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);

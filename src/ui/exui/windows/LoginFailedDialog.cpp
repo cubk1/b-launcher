@@ -25,7 +25,7 @@
 namespace ForgottenMelody {
     namespace {
         constexpr int DIALOG_WIDTH = 540;
-        constexpr int MARGIN = 16;
+        constexpr int MARGIN = 15;
         constexpr int CARD_TOP = 36;
         constexpr int CARD_PAD_X = 16;
         constexpr int CARD_PAD_Y = 14;
@@ -75,7 +75,7 @@ namespace ForgottenMelody {
                 const bool hasReason = !problem.reason.empty();
                 const int reasonRowH = hasReason ? (SECTION_GAP + 26) : 0;
                 const int cardH = CARD_PAD_Y * 2 + causeH + SECTION_GAP + hintH + SECTION_GAP + noteH + reasonRowH;
-                const int totalH = CARD_TOP + cardH + 12 + BUTTON_H + 14;
+                const int totalH = CARD_TOP + cardH + 12 + BUTTON_H + MARGIN;
 
                 if (!createDialog(*this, parent, I18n::trw("ui.launch.login.title"), DIALOG_WIDTH, totalH,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
@@ -169,7 +169,7 @@ namespace ForgottenMelody {
                 const int w = GetWidth();
                 const int h = GetHeight();
                 const int cardW = w - 2 * MARGIN;
-                const int cardH = std::max(80, h - CARD_TOP - 12 - BUTTON_H - 14);
+                const int cardH = std::max(80, h - CARD_TOP - 12 - BUTTON_H - MARGIN);
                 FindControl(CARD)->SetBounds(MARGIN, CARD_TOP, cardW, cardH);
 
                 const int x = MARGIN + CARD_PAD_X;

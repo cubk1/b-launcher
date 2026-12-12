@@ -70,11 +70,11 @@ namespace ForgottenMelody {
 
             bool create(HWND parent, std::string& chosenDir) {
                 targetDir = &chosenDir;
+                SetResizable(true, 560, 340);
                 if (!createDialog(*this, parent, I18n::trw("ui.exui.workbench.folders.title"), 640, 400,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
-                SetResizable(true, 560, 340);
                 static constexpr exui::BasicControl controls[] = {
                         {LIST, ControlKind::List},
                         {ADD, ControlKind::Button},
@@ -244,11 +244,11 @@ namespace ForgottenMelody {
 
             void relayout() {
                 const int w = GetWidth(), h = GetHeight();
-                const int margin = 16;
-                const int top = 34;
-                const int btnH = 28;
+                const int margin = 15;
+                const int top = 36;
+                const int btnH = 30;
                 const int rowGap = 8;
-                const int bottomArea = btnH * 2 + rowGap + 14;
+                const int bottomArea = btnH * 2 + rowGap + margin;
                 const int listH = std::max(100, h - top - bottomArea - 10);
                 auto& list = Control<exui::ListView>(LIST);
                 list.SetBounds(margin, top, w - margin * 2, listH);
@@ -939,7 +939,7 @@ namespace ForgottenMelody {
                 const int edge = 15;
                 const int topY = 60;
                 const int footerH = 30;
-                const int footerY = h - footerH - 12;
+                const int footerY = h - edge - footerH;
                 const int contentBottom = footerY - 10;
                 const int leftW = 252;
                 const int gap = 12;

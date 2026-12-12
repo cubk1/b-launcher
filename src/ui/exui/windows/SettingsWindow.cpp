@@ -561,13 +561,14 @@ namespace ForgottenMelody {
             enum : uint32_t { TREE = 1, TOGGLE_ALL, CLOSE_BTN };
 
             bool create(HWND parent) {
-                constexpr int width = 400;
-                constexpr int height = 310;
+                constexpr int width = 440;
+                constexpr int height = 330;
+                SetResizable(true, 360, 260);
                 if (!createDialog(*this, parent, I18n::trw("ui.settings.game.scan.full_scan"), width, height,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
-                auto treePtr = std::make_shared<exui::TreeView>(16, 36, width - 32, height - 36 - 52);
+                auto treePtr = std::make_shared<exui::TreeView>(15, 36, width - 30, height - 36 - 55);
                 treePtr->SetHeaderVisible(false);
                 treePtr->SetRowHeight(26);
                 treePtr->SetColumns(L"", L"", 0, L"", 84);
@@ -582,18 +583,24 @@ namespace ForgottenMelody {
                 tree = treePtr.get();
                 AddControl(TREE, treePtr);
 
-                const exui::ControlSpec buttons[] = {
-                        {TOGGLE_ALL, ControlKind::Button, {16, height - 42, 108, 28}},
-                        {CLOSE_BTN, ControlKind::Button, {width - 16 - 80, height - 42, 80, 28}},
+                static constexpr exui::BasicControl buttons[] = {
+                        {TOGGLE_ALL, ControlKind::Button},
+                        {CLOSE_BTN, ControlKind::Button},
                 };
                 AddControls(buttons);
                 SetEscapeCloses(true);
                 applyLanguage();
+                layout();
                 populate();
                 return true;
             }
 
         protected:
+            void OnResized() override {
+                exui::Form::OnResized();
+                layout();
+            }
+
             void OnLanguageChanged() override {
                 applyLanguage();
                 populate();
@@ -628,6 +635,26 @@ namespace ForgottenMelody {
                 UpdateText(CLOSE_BTN, I18n::trw("common.close_action"));
                 if (tree != nullptr) {
                     tree->SetEmptyText(I18n::trw("ui.settings.game.scan.no_ntfs_drives"));
+                }
+                layout();
+            }
+
+            void layout() {
+                constexpr int pad = 15;
+                constexpr int btnH = 30;
+                const int w = GetWidth();
+                const int h = GetHeight();
+                const int btnY = h - pad - btnH;
+                if (tree != nullptr) {
+                    tree->SetBounds(pad, 36, std::max(120, w - pad * 2), std::max(80, btnY - 36 - 10));
+                }
+                if (auto* toggle = FindControl(TOGGLE_ALL)) {
+                    const int toggleW = measureButtonWidth(toggle, 96);
+                    toggle->SetBounds(pad, btnY, toggleW, btnH);
+                }
+                if (auto* close = FindControl(CLOSE_BTN)) {
+                    const int closeW = measureButtonWidth(close, 76);
+                    close->SetBounds(w - pad - closeW, btnY, closeW, btnH);
                 }
             }
 
@@ -825,13 +852,13 @@ namespace ForgottenMelody {
                 }
 
                 Frame frame;
-                frame.width = 920;
-                frame.height = 620;
-                frame.top = 75;
-                frame.bottom = 565;
+                frame.width = 1000;
+                frame.height = 650;
+                frame.top = 60;
+                frame.bottom = 595;
                 frame.resizable = true;
-                frame.minWidth = 760;
-                frame.minHeight = 480;
+                frame.minWidth = 820;
+                frame.minHeight = 520;
                 frame.captionMask = exui::CaptionButtonMask::Minimize | exui::CaptionButtonMask::Maximize |
                         exui::CaptionButtonMask::Close;
                 frame.done = I18n::trw("common.close_action");
@@ -930,6 +957,11 @@ namespace ForgottenMelody {
             }
 
         protected:
+            int bannerRightReserve() const override {
+                const int searchW = std::clamp(GetWidth() / 4, 190, 250);
+                return 115 + searchW + 16;
+            }
+
             void frameResized() override {
                 if (!ready) return;
                 for (auto& [panelId, scroll] : pages) {
@@ -1276,15 +1308,14 @@ namespace ForgottenMelody {
 
             void layoutSearchOverlay() {
                 const int w = GetWidth();
-                const int h = GetHeight();
                 const int searchW = std::clamp(w / 4, 190, 250);
-                FindControl(SEARCH_BOX)->SetBounds(w - 15 - searchW, 36, searchW, 28);
+                FindControl(SEARCH_BOX)->SetBounds(w - 115 - searchW, 16, searchW, 28);
 
-                const int left = 13 + 194 + 3;
-                const int panelW = std::max(120, w - 15 - left);
-                const int panelH = std::max(120, h - 55 - 75);
+                const RECT area = contentRect();
+                const int panelW = std::max(120, static_cast<int>(area.right - area.left));
+                const int panelH = std::max(120, static_cast<int>(area.bottom - area.top));
                 auto& list = Control<exui::ListView>(SEARCH_RESULTS);
-                list.SetBounds(left, 75, panelW, panelH);
+                list.SetBounds(area.left, area.top, panelW, panelH);
                 const int innerW = std::max(200, panelW - 22);
                 const int secW = std::clamp(innerW / 3, 130, 210);
                 list.SetColumnWidth(0, std::max(120, innerW - secW));

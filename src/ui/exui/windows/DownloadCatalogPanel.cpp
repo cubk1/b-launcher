@@ -78,11 +78,11 @@ namespace ForgottenMelody {
                 showEnv = (kind == Addons::Kind::Mod || kind == Addons::Kind::Modpack);
                 showOpenSource = std::find(sources.begin(), sources.end(), Addons::Source::Modrinth) != sources.end();
 
+                SetResizable(true, 440, 340);
                 if (!createDialog(*this, parent, I18n::trw("ui.exui.downloads.filters"), 520, 440,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
-                SetResizable(true, 440, 340);
 
                 scroll = &Add<exui::ScrollPanel>(0, 0, 200, 200);
                 auto& content = scroll->GetContent();
@@ -217,16 +217,17 @@ namespace ForgottenMelody {
             void relayout() {
                 if (!scroll) return;
                 const int w = GetWidth(), h = GetHeight();
-                const int pad = 16;
-                const int top = 34;
-                const int btnY = h - pad - 28;
+                const int pad = 15;
+                const int top = 36;
+                const int btnH = 30;
+                const int btnY = h - pad - btnH;
                 scroll->SetBounds(pad, top, std::max(100, w - pad * 2), std::max(100, btnY - top - 10));
-                const int resetW = DownloadUi::measureBtn(resetBtn, 72);
-                const int okW = DownloadUi::measureBtn(okBtn, 72);
-                const int cancelW = DownloadUi::measureBtn(cancelBtn, 72);
-                resetBtn->SetBounds(pad, btnY, resetW, 28);
-                cancelBtn->SetBounds(w - pad - cancelW, btnY, cancelW, 28);
-                okBtn->SetBounds(w - pad - cancelW - 8 - okW, btnY, okW, 28);
+                const int resetW = DownloadUi::measureBtn(resetBtn, 76);
+                const int okW = DownloadUi::measureBtn(okBtn, 76);
+                const int cancelW = DownloadUi::measureBtn(cancelBtn, 76);
+                resetBtn->SetBounds(pad, btnY, resetW, btnH);
+                cancelBtn->SetBounds(w - pad - cancelW, btnY, cancelW, btnH);
+                okBtn->SetBounds(w - pad - cancelW - 8 - okW, btnY, okW, btnH);
             }
         };
 

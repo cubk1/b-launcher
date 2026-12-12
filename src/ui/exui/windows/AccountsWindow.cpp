@@ -79,10 +79,10 @@ namespace ForgottenMelody {
                 : user(std::move(username)), pass(std::move(password)) {}
 
             bool create(HWND parent) {
+                SetResizable(true, 320, 260);
                 if (!createDialog(*this, parent, I18n::trw("ui.accounts.login.pick_profile"), 380, 360)) {
                     return false;
                 }
-                SetResizable(true, 320, 260);
                 static constexpr exui::BasicControl controls[] = {
                         {SELECT_ALL, ControlKind::Button},
                         {ADD, ControlKind::Button},
@@ -207,7 +207,7 @@ namespace ForgottenMelody {
 
             void layout() {
                 const int w = GetWidth(), h = GetHeight();
-                const int pad = 16;
+                const int pad = 15;
                 const int btnH = 30;
                 const int btnY = h - pad - btnH;
                 if (auto* t = FindControl(TREE)) {
@@ -281,29 +281,33 @@ namespace ForgottenMelody {
             };
 
             bool create(HWND parent) {
-                if (!createDialog(*this, parent, I18n::trw("ui.accounts.login.third_party"), 530, 266)) {
+                SetResizable(true, 540, 262);
+                if (!createDialog(*this, parent, I18n::trw("ui.accounts.login.third_party"), 620, 262)) {
                     return false;
                 }
-                static const exui::ControlSpec controls[] = {
-                        {KIND, ControlKind::Label, {20, 38, 98, 24}},
-                        {LITTLESKIN, ControlKind::Radio, {122, 38, 108, 24}},
-                        {NIDE8, ControlKind::Radio, {234, 38, 120, 24}},
-                        {CUSTOM, ControlKind::Radio, {358, 38, 152, 24}},
-                        {SERVER_LABEL, ControlKind::Label, {20, 72, 98, 24}},
-                        {SERVER, ControlKind::Edit, {122, 72, 388, 24}},
-                        {USER_LABEL, ControlKind::Label, {20, 106, 98, 24}},
-                        {USER, ControlKind::Edit, {122, 106, 388, 24}},
-                        {PASSWORD_LABEL, ControlKind::Label, {20, 140, 98, 24}},
-                        {PASSWORD, ControlKind::Edit, {122, 140, 388, 24}},
-                        {REMEMBER, ControlKind::Check, {122, 172, 200, 24}},
-                        {STATUS, ControlKind::Label, {326, 172, 184, 24}},
-                        {BROWSER_OR_ADMIN, ControlKind::Button, {20, 214, 132, 32}},
-                        {REGISTER, ControlKind::Button, {160, 214, 94, 32}},
-                        {LOGIN, ControlKind::Button, {336, 214, 84, 32}},
-                        {CANCEL, ControlKind::Button, {428, 214, 82, 32}},
+                static constexpr exui::BasicControl controls[] = {
+                        {KIND, ControlKind::Label},
+                        {LITTLESKIN, ControlKind::Radio},
+                        {NIDE8, ControlKind::Radio},
+                        {CUSTOM, ControlKind::Radio},
+                        {SERVER_LABEL, ControlKind::Label},
+                        {SERVER, ControlKind::Edit},
+                        {USER_LABEL, ControlKind::Label},
+                        {USER, ControlKind::Edit},
+                        {PASSWORD_LABEL, ControlKind::Label},
+                        {PASSWORD, ControlKind::Edit},
+                        {REMEMBER, ControlKind::Check},
+                        {STATUS, ControlKind::Label},
+                        {BROWSER_OR_ADMIN, ControlKind::Button},
+                        {REGISTER, ControlKind::Button},
+                        {LOGIN, ControlKind::Button},
+                        {CANCEL, ControlKind::Button},
                 };
                 AddControls(controls);
                 GroupRadios({LITTLESKIN, NIDE8, CUSTOM});
+                for (uint32_t id : {KIND, SERVER_LABEL, USER_LABEL, PASSWORD_LABEL, STATUS}) {
+                    Control<exui::Label>(id).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+                }
                 Control<exui::EditBox>(PASSWORD).SetPasswordMode(true);
                 Control<exui::Label>(STATUS).SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
                 Control<exui::Label>(STATUS).SetTextColor(MUTED_INK);
@@ -327,7 +331,7 @@ namespace ForgottenMelody {
 
                 SetDefaultAction(LOGIN);
                 applyLanguage();
-                layoutButtons();
+                layout();
                 startRefreshing();
                 return true;
             }
@@ -351,7 +355,12 @@ namespace ForgottenMelody {
                 SetText(LOGIN, I18n::trw("ui.accounts.login.submit"));
                 SetText(CANCEL, I18n::trw("common.cancel"));
                 updateModeCopy();
-                layoutButtons();
+                layout();
+            }
+
+            void OnResized() override {
+                LiveForm::OnResized();
+                layout();
             }
 
             void OnLanguageChanged() override {
@@ -426,7 +435,7 @@ namespace ForgottenMelody {
                         syncServerField(true);
                         recallCredentials(true);
                         updateModeCopy();
-                        layoutButtons();
+                        layout();
                         break;
                     case LOGIN: submitPassword(); break;
                     case CANCEL: CloseWindow(); break;
@@ -522,23 +531,66 @@ namespace ForgottenMelody {
                 }
             }
 
-            void layoutButtons() {
+            void layout() {
+                if (!FindControl(KIND) || !FindControl(CANCEL)) return;
+                constexpr int pad = 15;
+                constexpr int rowH = 26;
+                constexpr int btnH = 30;
                 const int w = GetWidth();
-                const int y = 214, h = 32;
-                int leftX = 20;
+                const int h = GetHeight();
+                const exui::Widget* sample = FindControl(KIND);
+                static constexpr I18n::key_id LABEL_KEYS[] = {
+                        I18n::key("ui.accounts.login.auth_server"), I18n::key("ui.accounts.login.server_id"),
+                        I18n::key("ui.accounts.login.server_url"),  I18n::key("ui.accounts.login.user_nide8"),
+                        I18n::key("ui.accounts.login.user_yggdrasil"), I18n::key("ui.accounts.login.password"),
+                };
+                int maxLabelW = 0;
+                for (I18n::key_id key : LABEL_KEYS) {
+                    maxLabelW = std::max(maxLabelW, measureCaptionWidth(sample, I18n::trw(key)));
+                }
+                const int labelW = std::clamp(maxLabelW + 10, 88, 192);
+                const int fieldX = pad + labelW + 8;
+                const int fieldW = std::max(180, w - pad - fieldX);
+
+                FindControl(KIND)->SetBounds(pad, 36, labelW, rowH);
+                int rx = fieldX;
+                const int rightLimit = w - pad;
+                for (uint32_t radioId : {LITTLESKIN, NIDE8, CUSTOM}) {
+                    auto* radio = FindControl(radioId);
+                    const int desired = std::max(84, measureWidgetWidth(radio) + 28);
+                    const int avail = std::max(60, rightLimit - rx);
+                    const int rw = std::min(desired, avail);
+                    radio->SetBounds(rx, 36, rw, rowH);
+                    rx += rw + 10;
+                }
+
+                FindControl(SERVER_LABEL)->SetBounds(pad, 70, labelW, rowH);
+                FindControl(SERVER)->SetBounds(fieldX, 70, fieldW, rowH);
+                FindControl(USER_LABEL)->SetBounds(pad, 104, labelW, rowH);
+                FindControl(USER)->SetBounds(fieldX, 104, fieldW, rowH);
+                FindControl(PASSWORD_LABEL)->SetBounds(pad, 138, labelW, rowH);
+                FindControl(PASSWORD)->SetBounds(fieldX, 138, fieldW, rowH);
+
+                const int remW = std::clamp(measureWidgetWidth(FindControl(REMEMBER)) + 28, 120, fieldW);
+                FindControl(REMEMBER)->SetBounds(fieldX, 172, remW, 24);
+                const int statusX = fieldX + remW + 8;
+                FindControl(STATUS)->SetBounds(statusX, 172, std::max(0, rightLimit - statusX), 24);
+
+                const int btnY = h - pad - btnH;
+                int leftX = pad;
                 if (FindControl(BROWSER_OR_ADMIN)->IsVisible()) {
                     const int bw = fitButtonWidth(FindControl(BROWSER_OR_ADMIN), 116);
-                    FindControl(BROWSER_OR_ADMIN)->SetBounds(leftX, y, bw, h);
+                    FindControl(BROWSER_OR_ADMIN)->SetBounds(leftX, btnY, bw, btnH);
                     leftX += bw + 8;
                 }
                 if (FindControl(REGISTER)->IsVisible()) {
                     const int rw = fitButtonWidth(FindControl(REGISTER), 84);
-                    FindControl(REGISTER)->SetBounds(leftX, y, rw, h);
+                    FindControl(REGISTER)->SetBounds(leftX, btnY, rw, btnH);
                 }
                 const int cancelW = fitButtonWidth(FindControl(CANCEL), 78);
                 const int loginW = fitButtonWidth(FindControl(LOGIN), 84);
-                FindControl(CANCEL)->SetBounds(w - 20 - cancelW, y, cancelW, h);
-                FindControl(LOGIN)->SetBounds(w - 20 - cancelW - 8 - loginW, y, loginW, h);
+                FindControl(CANCEL)->SetBounds(w - pad - cancelW, btnY, cancelW, btnH);
+                FindControl(LOGIN)->SetBounds(w - pad - cancelW - 8 - loginW, btnY, loginW, btnH);
             }
 
             std::string registerUrl() const {
@@ -575,10 +627,10 @@ namespace ForgottenMelody {
             enum : uint32_t { FOUND = 1, SELECT_ALL, RESCAN, TAKE, CLOSE };
 
             bool create(HWND parent) {
+                SetResizable(true, 460, 280);
                 if (!createDialog(*this, parent, I18n::trw("ui.accounts.welcome.import_title"), 580, 360)) {
                     return false;
                 }
-                SetResizable(true, 460, 280);
                 static constexpr exui::BasicControl controls[] = {
                         {SELECT_ALL, ControlKind::Button},
                         {RESCAN, ControlKind::Button},
@@ -716,7 +768,7 @@ namespace ForgottenMelody {
 
             void layout() {
                 const int w = GetWidth(), h = GetHeight();
-                const int pad = 16, btnH = 30, btnY = h - pad - btnH;
+                const int pad = 15, btnH = 30, btnY = h - pad - btnH;
                 if (auto* t = FindControl(FOUND)) {
                     t->SetBounds(pad, 36, std::max(160, w - pad * 2), std::max(80, btnY - 36 - 10));
                 }
@@ -793,12 +845,12 @@ namespace ForgottenMelody {
             static constexpr UINT OPEN_EXTERNAL = WM_APP + 1;
 
             bool create(HWND parent) {
-                if (!createDialog(*this, parent, I18n::trw("ui.exui.accounts.title"), 820, 470,
+                SetResizable(true, 680, 380);
+                if (!createDialog(*this, parent, I18n::trw("ui.exui.accounts.title"), 840, 500,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Minimize |
                                           exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
-                SetResizable(true, 680, 380);
                 static constexpr exui::BasicControl controls[] = {
                         {LIST, ControlKind::List},
                         {MICROSOFT, ControlKind::Button},
@@ -1034,38 +1086,43 @@ namespace ForgottenMelody {
 
             void layout() {
                 const int w = GetWidth(), h = GetHeight();
-                const int pad = 16;
-                const int btnH = 32;
+                constexpr int pad = 15;
+                constexpr int btnH = 30;
+                constexpr int topY = 36;
+                constexpr int gap = 8;
+                int lx = pad;
+                bool hasTopBar = false;
+                for (uint32_t id : {MICROSOFT, OFFLINE, EXTERNAL, IMPORT}) {
+                    auto* b = FindControl(id);
+                    if (!b || !b->IsVisible()) continue;
+                    const int bw = fitButtonWidth(b, id == IMPORT ? 68 : 92, 20);
+                    b->SetBounds(lx, topY, bw, btnH);
+                    lx += bw + gap;
+                    hasTopBar = true;
+                }
+                const int listY = hasTopBar ? (topY + btnH + 10) : topY;
                 const int btnY = h - pad - btnH;
                 const int listW = std::max(240, w - pad * 2);
-                const int listH = std::max(140, btnY - 36 - 10);
+                const int listH = std::max(140, btnY - listY - 10);
                 if (auto* lv = FindControl(LIST)) {
-                    lv->SetBounds(pad, 36, listW, listH);
+                    lv->SetBounds(pad, listY, listW, listH);
                     auto& list = Control<exui::ListView>(LIST);
                     const int inner = std::max(200, listW - 18);
-                    const int colName = std::clamp(inner * 34 / 100, 160, 320);
+                    const int colName = std::clamp(inner * 34 / 100, 160, 340);
                     const int colType = std::clamp(inner * 24 / 100, 120, 220);
                     const int colStatus = std::max(120, inner - colName - colType);
                     list.SetColumnWidth(0, colName);
                     list.SetColumnWidth(1, colType);
                     list.SetColumnWidth(2, colStatus);
                 }
-                int lx = pad;
-                for (uint32_t id : {MICROSOFT, OFFLINE, EXTERNAL, IMPORT}) {
-                    auto* b = FindControl(id);
-                    if (!b || !b->IsVisible()) continue;
-                    const int bw = fitButtonWidth(b, id == IMPORT ? 64 : 88, 16);
-                    b->SetBounds(lx, btnY, bw, btnH);
-                    lx += bw + 6;
-                }
                 int rx = w - pad;
                 for (uint32_t id : {CURRENT, REMOVE, PROFILE}) {
                     auto* b = FindControl(id);
                     if (!b || !b->IsVisible()) continue;
-                    const int bw = fitButtonWidth(b, id == REMOVE ? 64 : 80, 16);
+                    const int bw = fitButtonWidth(b, id == REMOVE ? 68 : 84, 20);
                     rx -= bw;
                     b->SetBounds(rx, btnY, bw, btnH);
-                    rx -= 6;
+                    rx -= gap;
                 }
             }
 

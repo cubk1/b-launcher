@@ -29,8 +29,17 @@ namespace ForgottenMelody {
             enum : uint32_t { PAGE = FIRST_CONTROL, SOURCE, TARGETS, RESULT, SELECT_ALL, COPY };
             explicit KeyBindCopyWindow(std::filesystem::path file) : source(std::move(file)) {}
             bool create(HWND parent) {
-                Frame frame; frame.width = 740; frame.height = 520; frame.top = 65; frame.bottom = 465;
-                frame.listWidth = 0; frame.done = I18n::trw("common.cancel");
+                Frame frame;
+                frame.width = 740;
+                frame.height = 520;
+                frame.top = 60;
+                frame.bottom = 465;
+                frame.listWidth = 0;
+                frame.resizable = true;
+                frame.minWidth = 580;
+                frame.minHeight = 380;
+                frame.captionMask = exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close;
+                frame.done = I18n::trw("common.cancel");
                 std::wstring title = I18n::trw("ui.exui.keys.copy.title");
                 if (!createFrame(parent, title, L"", {{title, PAGE}}, frame)) return false;
                 static constexpr exui::BasicControl controls[] = {
@@ -51,12 +60,14 @@ namespace ForgottenMelody {
                 list.InsertColumn(L"", 125);
                 Control<exui::Label>(RESULT).SetMultiline(true);
                 Control<exui::Label>(RESULT).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-                exui::Layout::Column({cell(SOURCE, 26), cell(TARGETS), cell(RESULT, 48)}, 8)
-                        .Apply({15, 10, FindControl(PAGE)->GetWidth() - 30, FindControl(PAGE)->GetHeight() - 20});
+                built = true;
                 applyLanguage();
                 showSection(0); startRefreshing(); return true;
             }
         protected:
+            void frameResized() override {
+                if (built) layoutPage();
+            }
             void OnLanguageChanged() override {
                 applyLanguage();
                 refresh();
@@ -126,6 +137,24 @@ namespace ForgottenMelody {
                 FindControl(RESULT)->SetTooltipText(Platform::widen(error));
             }
         private:
+            void layoutPage() {
+                auto* page = FindControl(PAGE);
+                if (!page) return;
+                exui::Layout::Column({cell(SOURCE, 26), cell(TARGETS), cell(RESULT, 48)}, 8)
+                        .Apply({15, 10, std::max(160, page->GetWidth() - 30), std::max(120, page->GetHeight() - 20)});
+                auto& list = Control<exui::ListView>(TARGETS);
+                const int avail = std::max(280, list.GetWidth() - 20);
+                const int colVer = std::clamp(avail * 22 / 100, 110, 180);
+                const int colStatus = std::clamp(avail * 18 / 100, 100, 160);
+                const int colTarget = std::max(140, avail - colVer - colStatus);
+                list.SetColumnWidth(0, colTarget);
+                list.SetColumnWidth(1, colVer);
+                list.SetColumnWidth(2, colStatus);
+                const int selectAllWidth = measureButtonWidth(FindControl(SELECT_ALL), 76);
+                const int copyWidth = measureButtonWidth(FindControl(COPY), 100);
+                setFooterActions({cell(SELECT_ALL, selectAllWidth), exui::Layout::Row({}), cell(COPY, copyWidth)});
+            }
+
             void applyLanguage() {
                 std::wstring title = I18n::trw("ui.exui.keys.copy.title");
                 retranslateFrame(title, L"", {{title, L""}}, I18n::trw("common.cancel"));
@@ -138,11 +167,7 @@ namespace ForgottenMelody {
                 list.SetColumnTitle(0, I18n::trw("ui.exui.keys.copy.col_target"));
                 list.SetColumnTitle(1, I18n::trw("common.version"));
                 list.SetColumnTitle(2, I18n::trw("common.status"));
-                int selectAllWidth = std::max(
-                        72, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(SELECT_ALL))) + 24);
-                int copyWidth = std::max(
-                        100, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*FindControl(COPY))) + 24);
-                setFooterActions({cell(SELECT_ALL, selectAllWidth), exui::Layout::Row({}), cell(COPY, copyWidth)});
+                if (built) layoutPage();
                 reloadTargets = true;
             }
 
@@ -154,6 +179,7 @@ namespace ForgottenMelody {
             Rows targetRows;
             std::vector<std::string> targetKeys;
             bool reloadTargets = false;
+            bool built = false;
         };
     }
     void showCopyKeyBinds(HWND parent, const std::filesystem::path& source) {

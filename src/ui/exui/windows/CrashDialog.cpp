@@ -39,7 +39,7 @@ namespace ForgottenMelody {
         constexpr int DIALOG_HEIGHT = 490;
         constexpr int MIN_WIDTH = 520;
         constexpr int MIN_HEIGHT = 380;
-        constexpr int MARGIN = 16;
+        constexpr int MARGIN = 15;
         constexpr int TOP_BAR = 36;
         constexpr int CARD_PAD_X = 14;
         constexpr int CARD_PAD_Y = 12;
@@ -457,7 +457,7 @@ namespace ForgottenMelody {
                 const int w = GetWidth();
                 const int h = GetHeight();
                 const int cardW = std::max(240, w - 2 * MARGIN);
-                const int btnY = h - 14 - BUTTON_H;
+                const int btnY = h - MARGIN - BUTTON_H;
                 const int cardsBottom = btnY - 12;
 
                 const bool showLink = lastLinkCardVisible;

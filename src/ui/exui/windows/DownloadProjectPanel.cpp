@@ -93,11 +93,11 @@ namespace ForgottenMelody {
                 gameVersion = gameVer;
                 loader = loaderTag;
 
-                if (!createDialog(*this, parent, I18n::trw("ui.downloads.prereq.title"), 480, 380,
+                SetResizable(true, 420, 300);
+                if (!createDialog(*this, parent, I18n::trw("ui.downloads.prereq.title"), 500, 380,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
-                SetResizable(true, 420, 300);
 
                 statusLabel = &Add<exui::Label>();
                 statusLabel->SetTextColor(MUTED);
@@ -270,18 +270,19 @@ namespace ForgottenMelody {
             void relayout() {
                 if (!tree) return;
                 const int w = GetWidth(), h = GetHeight();
-                const int pad = 16;
-                const int top = 34;
-                const int btnY = h - pad - 28;
+                const int pad = 15;
+                const int top = 36;
+                const int btnH = 30;
+                const int btnY = h - pad - btnH;
                 statusLabel->SetBounds(pad, top, std::max(100, w - pad * 2), 22);
                 tree->SetBounds(pad, top + 26, std::max(100, w - pad * 2), std::max(80, btnY - (top + 26) - 10));
 
-                const int cancelW = DownloadUi::measureBtn(cancelBtn, 68);
-                const int bothW = DownloadUi::measureBtn(bothBtn, 90);
+                const int cancelW = DownloadUi::measureBtn(cancelBtn, 72);
+                const int bothW = DownloadUi::measureBtn(bothBtn, 96);
                 const int onlyW = DownloadUi::measureBtn(onlyBtn, 96);
-                cancelBtn->SetBounds(w - pad - cancelW, btnY, cancelW, 28);
-                bothBtn->SetBounds(w - pad - cancelW - 6 - bothW, btnY, bothW, 28);
-                onlyBtn->SetBounds(w - pad - cancelW - 6 - bothW - 6 - onlyW, btnY, onlyW, 28);
+                cancelBtn->SetBounds(w - pad - cancelW, btnY, cancelW, btnH);
+                bothBtn->SetBounds(w - pad - cancelW - 8 - bothW, btnY, bothW, btnH);
+                onlyBtn->SetBounds(w - pad - cancelW - 8 - bothW - 8 - onlyW, btnY, onlyW, btnH);
             }
         };
 

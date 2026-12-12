@@ -50,19 +50,20 @@ namespace ForgottenMelody {
             int chosenPort() const noexcept { return portResult; }
 
             bool create(HWND parent) {
-                constexpr int width = 380;
-                constexpr int height = 148;
+                constexpr int width = 390;
+                constexpr int height = 152;
+                constexpr int pad = 15;
                 if (!createDialog(*this, parent, I18n::trw("ui.multiplayer.manual_port"), width, height,
                                   exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
                 using exui::ControlKind;
                 const exui::ControlSpec controls[] = {
-                        {HINT, ControlKind::Label, {18, 34, width - 36, 30}},
-                        {PORT_LABEL, ControlKind::Label, {18, 70, 72, 26}},
-                        {PORT_EDIT, ControlKind::Edit, {96, 70, width - 114, 26}},
-                        {SUBMIT, ControlKind::Button, {width - 18 - 104 - 8 - 76, 108, 104, 28}},
-                        {CANCEL, ControlKind::Button, {width - 18 - 76, 108, 76, 28}},
+                        {HINT, ControlKind::Label, {pad, 36, width - pad * 2, 30}},
+                        {PORT_LABEL, ControlKind::Label, {pad, 72, 72, 26}},
+                        {PORT_EDIT, ControlKind::Edit, {pad + 78, 72, width - pad * 2 - 78, 26}},
+                        {SUBMIT, ControlKind::Button, {0, 0, 104, 30}},
+                        {CANCEL, ControlKind::Button, {0, 0, 76, 30}},
                 };
                 AddControls(controls);
                 auto& hint = Control<exui::Label>(HINT);
@@ -110,6 +111,17 @@ namespace ForgottenMelody {
                 Control<exui::EditBox>(PORT_EDIT).SetPlaceholder(I18n::trw("ui.multiplayer.port_placeholder"));
                 UpdateText(SUBMIT, I18n::trw("ui.multiplayer.create_room"));
                 UpdateText(CANCEL, I18n::trw("common.cancel"));
+                constexpr int pad = 15;
+                constexpr int btnH = 30;
+                const int w = GetWidth();
+                const int labelW = std::clamp(measureWidgetWidth(FindControl(PORT_LABEL)) + 10, 56, 120);
+                FindControl(PORT_LABEL)->SetBounds(pad, 72, labelW, 26);
+                FindControl(PORT_EDIT)->SetBounds(pad + labelW + 8, 72, std::max(100, w - pad * 2 - labelW - 8), 26);
+                const int btnY = GetHeight() - pad - btnH;
+                const int cancelW = measureButtonWidth(FindControl(CANCEL), 76);
+                const int submitW = measureButtonWidth(FindControl(SUBMIT), 100);
+                FindControl(CANCEL)->SetBounds(w - pad - cancelW, btnY, cancelW, btnH);
+                FindControl(SUBMIT)->SetBounds(w - pad - cancelW - 8 - submitW, btnY, submitW, btnH);
             }
         };
 

@@ -24,8 +24,17 @@ namespace ForgottenMelody {
             bool create(HWND parent) {
                 const auto* mod = current();
                 if (!mod) return false;
-                Frame frame; frame.width = 760; frame.height = 590; frame.top = 65; frame.bottom = 535;
-                frame.listWidth = 0; frame.done = I18n::trw("common.cancel");
+                Frame frame;
+                frame.width = 800;
+                frame.height = 590;
+                frame.top = 60;
+                frame.bottom = 535;
+                frame.listWidth = 0;
+                frame.resizable = true;
+                frame.minWidth = 640;
+                frame.minHeight = 420;
+                frame.captionMask = exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close;
+                frame.done = I18n::trw("common.cancel");
                 if (!createFrame(parent, I18n::trw("ui.exui.instances.mod_versions.title"),
                                  Platform::widen(ModManager::displayName(*mod)),
                                  {{I18n::trw("ui.instances.mods.switch_version"), PAGE}}, frame)) return false;
@@ -45,15 +54,14 @@ namespace ForgottenMelody {
                 list.InsertColumn({}, 105); list.InsertColumn({}, 115);
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) { refresh(); };
                 Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-                using exui::Layout;
-                Layout::Column({Layout::Row({cell(SOURCE_LABEL, 52), cell(SOURCE, 150), cell(SEARCH_LABEL, 52), cell(SEARCH)}, 8, 28),
-                                cell(LIST), cell(STATUS, 26)}, 10)
-                        .Apply({15, 12, FindControl(PAGE)->GetWidth() - 30, FindControl(PAGE)->GetHeight() - 24});
-                setFooterActions({Layout::Row({}), cell(RELOAD, 80), cell(SELECT, 116)});
+                built = true;
                 applyLanguage();
                 showSection(0); startRefreshing(); return true;
             }
         protected:
+            void frameResized() override {
+                if (built) layoutPage();
+            }
             void OnLanguageChanged() override {
                 applyLanguage();
                 shown.clear();
@@ -123,6 +131,36 @@ namespace ForgottenMelody {
             std::filesystem::path file;
             Rows shown;
             std::vector<std::string> shownIds;
+            bool built = false;
+
+            void layoutPage() {
+                auto* page = FindControl(PAGE);
+                if (!page) return;
+                const int sourceLabelW = std::clamp(measureWidgetWidth(FindControl(SOURCE_LABEL)) + 10, 44, 110);
+                const int searchLabelW = std::clamp(measureWidgetWidth(FindControl(SEARCH_LABEL)) + 10, 44, 110);
+                using exui::Layout;
+                Layout::Column({Layout::Row({cell(SOURCE_LABEL, sourceLabelW), cell(SOURCE, 150),
+                                             cell(SEARCH_LABEL, searchLabelW), cell(SEARCH)},
+                                            8, 28),
+                                cell(LIST), cell(STATUS, 24)},
+                               10)
+                        .Apply({15, 12, std::max(160, page->GetWidth() - 30), std::max(120, page->GetHeight() - 24)});
+                auto& list = Control<exui::ListView>(LIST);
+                const int avail = std::max(320, list.GetWidth() - 20);
+                const int colDate = std::clamp(avail * 16 / 100, 96, 136);
+                const int colState = std::clamp(avail * 18 / 100, 108, 168);
+                const int rem = std::max(160, avail - colDate - colState);
+                const int colVer = rem * 46 / 100;
+                const int colName = rem - colVer;
+                list.SetColumnWidth(0, colVer);
+                list.SetColumnWidth(1, colName);
+                list.SetColumnWidth(2, colDate);
+                list.SetColumnWidth(3, colState);
+                const int reloadW = measureButtonWidth(FindControl(RELOAD), 80);
+                const int selectW = measureButtonWidth(FindControl(SELECT), 104);
+                setFooterActions({Layout::Row({}), cell(RELOAD, reloadW), cell(SELECT, selectW)});
+            }
+
             void applyLanguage() {
                 const auto* mod = current();
                 retranslateFrame(I18n::trw("ui.exui.instances.mod_versions.title"),
@@ -137,6 +175,7 @@ namespace ForgottenMelody {
                 list.SetColumnTitle(1, I18n::trw("common.name"));
                 list.SetColumnTitle(2, I18n::trw("ui.downloads.project.published"));
                 list.SetColumnTitle(3, I18n::trw("common.status"));
+                if (built) layoutPage();
             }
             Addons::Source sourceOf() const {
                 return Control<exui::ComboBox>(SOURCE).GetSelectedIndex() == 1 ? Addons::Source::CurseForge : Addons::Source::Modrinth;
