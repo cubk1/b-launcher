@@ -19,6 +19,7 @@
 #include "ui/exui/windows/AccountsWindow.h"
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/DownloadsWindow.h"
+#include "ui/exui/windows/LoginFailedDialog.h"
 #include "ui/exui/windows/LogWindow.h"
 #include "ui/exui/windows/NoticesWindow.h"
 #include "ui/exui/windows/MultiplayerWindow.h"
@@ -70,6 +71,7 @@ namespace ForgottenMelody {
         constexpr UINT OPEN_MODPACK = WM_APP + 4;
         constexpr UINT OPEN_NOTICES = WM_APP + 5;
         constexpr UINT SHOW_CRASH = WM_APP + 6;
+        constexpr UINT SHOW_LOGIN_FAILED = WM_APP + 7;
         constexpr size_t CRASH_LINE = 60;
 
         std::string shortened(std::string_view text) {
@@ -367,6 +369,17 @@ namespace ForgottenMelody {
             presentCrash();
             return 0;
         }
+        if (msg == SHOW_LOGIN_FAILED) {
+            if (!showingLoginFailed) {
+                if (std::optional<LoginCheck::Problem> problem = std::exchange(loginProblem, {})) {
+                    showingLoginFailed = true;
+                    Platform::raiseWindow();
+                    ForgottenMelody::showLoginFailed(modalWindow(GetHwnd()), *problem);
+                    showingLoginFailed = false;
+                }
+            }
+            return 0;
+        }
         if (msg == OPEN_NOTICES) {
             if (!showingNotices && !showingFailures && modalWindow(nullptr) == nullptr &&
                 !noticeHistory.entries().empty()) {
@@ -398,7 +411,7 @@ namespace ForgottenMelody {
     }
 
     bool MainWindow::takesDrops() const {
-        return modalWindow(nullptr) == nullptr && !showingFailures;
+        return modalWindow(nullptr) == nullptr && !showingFailures && !showingLoginFailed;
     }
 
     void MainWindow::openModpack(const std::filesystem::path& file,
@@ -412,6 +425,13 @@ namespace ForgottenMelody {
             PostMessageW(GetHwnd(), SHOW_CRASH, 0, 0);
         }
         crash = std::move(report);
+    }
+
+    void MainWindow::showLoginFailed(const LoginCheck::Problem& problem) {
+        if (!loginProblem) {
+            PostMessageW(GetHwnd(), SHOW_LOGIN_FAILED, 0, 0);
+        }
+        loginProblem = problem;
     }
 
     void MainWindow::presentCrash() {

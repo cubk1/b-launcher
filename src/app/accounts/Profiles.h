@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,7 +48,8 @@ namespace Profiles {
 
     const Profile& of(const std::string& key);
     void reload(const std::string& key);
-    void uploadSkin(const std::string& key, const std::filesystem::path& file);
+    void uploadSkin(const std::string& key, const std::filesystem::path& file,
+                    std::optional<bool> slimOverride = std::nullopt);
     void resetSkin(const std::string& key);
     void setCape(const std::string& key, const std::string& capeId);
     void checkOptiFine(const std::string& key);
@@ -59,6 +61,7 @@ namespace Profiles {
     void rename(const std::string& key, const std::string& name);
 
     std::shared_ptr<const Pixels> capeFront(const std::string& url);
+    std::shared_ptr<const Pixels> capeFront(const Pixels& source);
     bool capeFrontFailed(const std::string& url);
 
     void poll();

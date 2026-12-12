@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/launch/LoginCheck.h"
 #include "app/system/Notices.h"
 #include "ui/exui/Form.h"
 #include "ui/exui/windows/NoticeHistory.h"
@@ -40,6 +41,7 @@ namespace ForgottenMelody {
         // from a poll.
         void openModpack(const std::filesystem::path& file, const b_launcher_base::modpack::pack_manifest& manifest);
         void showCrash(std::shared_ptr<const Crashes::Report> report);
+        void showLoginFailed(const LoginCheck::Problem& problem);
 
     protected:
         LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp) override;
@@ -65,6 +67,8 @@ namespace ForgottenMelody {
         std::optional<std::pair<std::filesystem::path, b_launcher_base::modpack::pack_manifest>> droppedPack;
 
         std::shared_ptr<const Crashes::Report> crash;
+        std::optional<LoginCheck::Problem> loginProblem;
+        bool showingLoginFailed = false;
         bool layoutDirty = true;
         bool launchFontDirty = true;
 

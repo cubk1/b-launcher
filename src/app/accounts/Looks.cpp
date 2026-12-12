@@ -158,7 +158,7 @@ namespace Looks {
         return found == looks.end() ? none : found->second;
     }
 
-    std::string setSkin(const std::string& key, const std::filesystem::path& file) {
+    std::string setSkin(const std::string& key, const std::filesystem::path& file, Model model) {
         load();
         std::string data;
         std::string problem = readImage(file, data);
@@ -173,9 +173,20 @@ namespace Looks {
         Look& look = looks[key];
         look.skinFile = linked(file, data);
         look.skin = std::move(data);
-        look.model = SkinRender::looksSlim(*pixels) ? Model::Slim : Model::Classic;
+        look.model = model == Model::Auto
+                ? (SkinRender::looksSlim(*pixels) ? Model::Slim : Model::Classic)
+                : model;
         save();
         return std::string();
+    }
+
+    void setModel(const std::string& key, Model model) {
+        load();
+        auto found = looks.find(key);
+        if (found != looks.end() && found->second.model != model) {
+            found->second.model = model;
+            save();
+        }
     }
 
     std::string setCape(const std::string& key, const std::filesystem::path& file) {

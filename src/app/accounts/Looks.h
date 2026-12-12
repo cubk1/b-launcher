@@ -18,7 +18,8 @@ namespace Looks {
     };
 
     const Look& of(const std::string& key);
-    std::string setSkin(const std::string& key, const std::filesystem::path& file);
+    std::string setSkin(const std::string& key, const std::filesystem::path& file, Model model = Model::Auto);
+    void setModel(const std::string& key, Model model);
     std::string setCape(const std::string& key, const std::filesystem::path& file);
     void clearSkin(const std::string& key);
     void clearCape(const std::string& key);

@@ -493,7 +493,7 @@ namespace Profiles {
         }
     }
 
-    void uploadSkin(const std::string& key, const std::filesystem::path& file) {
+    void uploadSkin(const std::string& key, const std::filesystem::path& file, std::optional<bool> slimOverride) {
         auto data = blb::fs::read_file(file);
         if (!data) {
             Notices::add(Notices::Kind::Failed, I18n::trf("accounts.profile.read_skin_failed", data.err().message),
@@ -505,10 +505,15 @@ namespace Profiles {
             Notices::add(Notices::Kind::Failed, std::string(I18n::tr("accounts.profile.invalid_skin_size")), 5000);
             return;
         }
-        bool slim = decoded->height == 64;
-        for (int y = 20; y < 32 && slim; y++) {
-            for (int x = 54; x < 56 && slim; x++) {
-                slim = at(*decoded, x, y)[3] == 0;
+        bool slim = false;
+        if (slimOverride.has_value()) {
+            slim = *slimOverride;
+        } else {
+            slim = decoded->height == 64;
+            for (int y = 20; y < 32 && slim; y++) {
+                for (int x = 54; x < 56 && slim; x++) {
+                    slim = at(*decoded, x, y)[3] == 0;
+                }
             }
         }
         std::string boundary = "----BLauncher" + blb::random_bytes_hex(12);
@@ -714,6 +719,10 @@ namespace Profiles {
 
     std::shared_ptr<const Pixels> capeFront(const std::string& url) {
         return image("cape:" + url, url, capeImage);
+    }
+
+    std::shared_ptr<const Pixels> capeFront(const Pixels& source) {
+        return capeImage(source);
     }
 
     bool capeFrontFailed(const std::string& url) {
