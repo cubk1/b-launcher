@@ -131,9 +131,8 @@ namespace ForgottenMelody {
                                       false)) {
                     return false;
                 }
-                SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade,
+                SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade,
                                         false);
-                SetControlAnimationsEnabled(false);
                 SetResizable(true, 900, 560);
                 // Escape is handled explicitly so nested project/author views go back before closing.
                 SetEscapeCloses(false);

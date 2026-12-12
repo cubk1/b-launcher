@@ -167,8 +167,7 @@ namespace ForgottenMelody {
                                      0x808080, 7, captionMask, false)) {
             return false;
         }
-        window.SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade);
-        window.SetControlAnimationsEnabled(false);
+        window.SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade, false);
         window.SetWindowAlpha(BACKGROUND_ALPHA);
         window.SetEscapeCloses(true);
         return true;
@@ -349,7 +348,7 @@ namespace ForgottenMelody {
                               frame.captionMask, false)) {
             return false;
         }
-        SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade, false);
+        SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade, false);
         SetEscapeCloses(true);
         sections = std::move(list);
         subject = title;

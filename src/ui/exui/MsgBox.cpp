@@ -210,6 +210,7 @@ namespace exui {
                                      CaptionButtonMask::Title | CaptionButtonMask::Close, false))
             return -1;
         window.SetBackground(background);
+        window.SetWindowAnimationTypes(WindowAnimationKind::ZoomFade, WindowAnimationKind::ZoomFade, false);
         std::vector<Button*> buttonPtrs;
         buttonPtrs.reserve(window.layout.buttons.size());
         for (const auto& spec : window.layout.buttons) {
