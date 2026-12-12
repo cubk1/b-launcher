@@ -12,17 +12,20 @@
 #include "app/system/WebImageCache.h"
 
 #include <core/base/i18n.hpp>
+#include <core/base/strings.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 
 namespace ForgottenMelody {
     using namespace Gdiplus;
 
     namespace {
         constexpr int SCROLL_BAR_W = 10;
-        constexpr ARGB INK_PRIMARY = 0xFF1D242D;
-        constexpr ARGB INK_MUTED = 0xFF566270;
+        constexpr ARGB INK_PRIMARY = 0xFF14181E;
+        constexpr ARGB INK_MUTED = 0xFF4F5A68;
         constexpr ARGB INK_LINK = 0xFF125BA8;
         constexpr ARGB INK_LINK_HOVER = 0xFF0A3E78;
 
@@ -62,14 +65,112 @@ namespace ForgottenMelody {
 
         float measureWord(Graphics& g, const Font& font, const std::wstring& s) {
             if (s.empty()) return 0.f;
-            StringFormat fmt(StringFormatFlagsNoWrap | StringFormatFlagsMeasureTrailingSpaces);
+            StringFormat fmt(StringFormat::GenericTypographic());
+            fmt.SetFormatFlags(fmt.GetFormatFlags() | StringFormatFlagsNoWrap | StringFormatFlagsMeasureTrailingSpaces);
             fmt.SetTrimming(StringTrimmingNone);
-            RectF r;
-            if (g.MeasureString(s.c_str(), static_cast<INT>(s.size()), &font, PointF(0, 0), &fmt, &r) != Ok)
-                return 0.f;
-            return r.Width;
+            return exui::MeasureCrispText(g, s, font, RectF(0, 0, 0, 0), fmt).Width;
+        }
+
+        bool startsWithHttp(std::string_view s) {
+            return (s.size() >= 7 && b_launcher_base::iequals(s.substr(0, 7), "http://")) ||
+                    (s.size() >= 8 && b_launcher_base::iequals(s.substr(0, 8), "https://"));
+        }
+
+        std::string percentDecodeOnce(std::string_view in, bool& changed) {
+            std::string out;
+            out.reserve(in.size());
+            changed = false;
+            auto hexVal = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+                if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+                return -1;
+            };
+            for (size_t i = 0; i < in.size(); ++i) {
+                if (in[i] == '%' && i + 2 < in.size()) {
+                    const int hi = hexVal(in[i + 1]);
+                    const int lo = hexVal(in[i + 2]);
+                    if (hi >= 0 && lo >= 0) {
+                        out.push_back(static_cast<char>((hi << 4) | lo));
+                        i += 2;
+                        changed = true;
+                        continue;
+                    }
+                }
+                out.push_back(in[i]);
+            }
+            return out;
         }
     } // namespace
+
+    std::string RichTextView::ResolveLinkUrl(std::string_view raw) {
+        while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.front()))) raw.remove_prefix(1);
+        while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back()))) raw.remove_suffix(1);
+        if (raw.empty()) return {};
+
+        std::string url(raw);
+
+        // Unwrap CurseForge /linkout?remoteUrl=... (relative or full curseforge.com URL).
+        std::string low = b_launcher_base::to_lower(url);
+        size_t linkoutQuery = std::string::npos;
+        if (low.starts_with("/linkout?")) {
+            linkoutQuery = 9;
+        } else {
+            for (std::string_view prefix :
+                 {"https://www.curseforge.com/linkout?", "http://www.curseforge.com/linkout?",
+                  "https://curseforge.com/linkout?", "http://curseforge.com/linkout?"}) {
+                if (low.starts_with(prefix)) {
+                    linkoutQuery = prefix.size();
+                    break;
+                }
+            }
+        }
+        if (linkoutQuery != std::string::npos) {
+            std::string_view query = std::string_view(url).substr(linkoutQuery);
+            if (size_t hash = query.find('#'); hash != std::string_view::npos) query = query.substr(0, hash);
+            size_t pos = 0;
+            while (pos < query.size()) {
+                size_t amp = query.find('&', pos);
+                std::string_view pair =
+                        query.substr(pos, amp == std::string_view::npos ? std::string_view::npos : amp - pos);
+                if (size_t eq = pair.find('=');
+                    eq != std::string_view::npos && b_launcher_base::iequals(pair.substr(0, eq), "remoteurl")) {
+                    std::string target(pair.substr(eq + 1));
+                    for (int pass = 0; pass < 3 && !startsWithHttp(target); ++pass) {
+                        bool changed = false;
+                        target = percentDecodeOnce(target, changed);
+                        if (!changed) break;
+                    }
+                    if (!target.empty()) {
+                        if (!startsWithHttp(target) && b_launcher_base::to_lower(target).starts_with("www.")) {
+                            target = "https://" + target;
+                        }
+                        url = std::move(target);
+                        low = b_launcher_base::to_lower(url);
+                    }
+                    break;
+                }
+                if (amp == std::string_view::npos) break;
+                pos = amp + 1;
+            }
+        }
+
+        if (url.starts_with("//")) {
+            return "https:" + url;
+        }
+        if (low.starts_with("/minecraft/")) {
+            return "https://www.curseforge.com" + url;
+        }
+        if (low.starts_with("/mod/") || low.starts_with("/modpack/") || low.starts_with("/resourcepack/") ||
+            low.starts_with("/shader/") || low.starts_with("/datapack/") || low.starts_with("/plugin/") ||
+            low.starts_with("/project/") || low.starts_with("/user/") || low.starts_with("/organization/")) {
+            return "https://modrinth.com" + url;
+        }
+        if (low.starts_with("/class/")) {
+            return "https://www.mcmod.cn" + url;
+        }
+        return url;
+    }
 
     RichTextView::RichTextView() {
         SetTabStop(true);
@@ -224,25 +325,25 @@ namespace ForgottenMelody {
                     float targetW = span.width > 0.f ? span.width : bw;
                     if (span.percent > 0.f) targetW = width * (span.percent / 100.f);
                     const float fit = std::min(1.f, std::min(width / std::max(1.f, targetW), 360.f / std::max(1.f, bh)));
-                    imgW = std::max(24.f, targetW * fit);
-                    imgH = std::max(20.f, bh * (imgW / bw));
+                    imgW = std::round(std::max(24.f, targetW * fit));
+                    imgH = std::round(std::max(20.f, bh * (imgW / bw)));
                     if (imgH > 360.f) {
-                        imgW *= 360.f / imgH;
+                        imgW = std::round(imgW * (360.f / imgH));
                         imgH = 360.f;
                     }
                 } else {
-                    imgW = std::min(width, 200.f);
+                    imgW = std::round(std::min(width, 200.f));
                     imgH = 36.f;
                 }
-                m_images.push_back({RectF(left, y + 2.f, imgW, imgH), span.src, span.link});
-                y += imgH + 8.f;
+                m_images.push_back({RectF(std::round(left), std::round(y) + 2.f, imgW, imgH), span.src, span.link});
+                y = std::round(y) + imgH + 8.f;
                 x = left;
                 continue;
             }
 
             const bool isCode = (span.style & Markdown::CODE) != 0;
             const std::wstring family = isCode ? monoFont() : baseFont;
-            const float size = (span.style & Markdown::SMALL) ? std::max(10.5f, baseSize - 1.5f) : baseSize;
+            const float size = (span.style & Markdown::SMALL) ? std::max(11.f, baseSize - 2.f) : baseSize;
             int style = baseStyle;
             if (span.style & Markdown::STRONG) style |= FontStyleBold;
             if (span.style & Markdown::EM) style |= FontStyleItalic;
@@ -252,7 +353,7 @@ namespace ForgottenMelody {
             const ARGB bg = isCode ? 0x22002850 : 0;
 
             Font font(family.c_str(), size, style, UnitPixel);
-            const float runH = std::max(size + 5.f, font.GetHeight(&g) + 2.f);
+            const float runH = std::ceil(std::max(size + 5.f, font.GetHeight(&g) + 2.f));
             const std::wstring wide = Platform::widen(span.text);
             const auto tokens = tokenize(wide);
             for (const auto& tok : tokens) {
@@ -260,9 +361,9 @@ namespace ForgottenMelody {
                     newline();
                     continue;
                 }
-                const float tw = measureWord(g, font, tok) + (isCode ? 6.f : 0.f);
-                if (x > left + 1.f && x + tw > maxX) newline();
-                // Merge adjacent runs on the same line with identical styling for fast painting.
+                if (x <= left + 0.5f && tok == L" ") continue;
+
+                // Try merging into the preceding identical-style run on the same line, measuring the exact combined width.
                 if (!m_runs.empty() && !isCode) {
                     auto& prev = m_runs.back();
                     if (std::fabs(prev.rect.Y - y) < 0.5f && prev.linkIndex == span.link &&
@@ -270,12 +371,23 @@ namespace ForgottenMelody {
                         prev.fontStyle == style && prev.color == color && prev.bgColor == bg &&
                         prev.underline == underline && prev.strike == strike &&
                         std::fabs(prev.rect.GetRight() - x) < 2.5f) {
-                        prev.text += tok;
-                        prev.rect.Width += tw;
-                        x += tw;
-                        lineHeight = std::max(lineHeight, runH);
-                        continue;
+                        std::wstring merged = prev.text + tok;
+                        const float mergedW = measureWord(g, font, merged);
+                        if (prev.rect.X + mergedW <= maxX) {
+                            prev.text = std::move(merged);
+                            prev.rect.Width = mergedW;
+                            x = prev.rect.GetRight();
+                            lineHeight = std::max(lineHeight, runH);
+                            continue;
+                        }
+                        newline();
+                        if (tok == L" ") continue;
                     }
+                }
+                const float tw = measureWord(g, font, tok) + (isCode ? 6.f : 0.f);
+                if (x > left + 1.f && x + tw > maxX) {
+                    newline();
+                    if (tok == L" ") continue;
                 }
                 m_runs.push_back(
                         {RectF(x, y, tw, runH), tok, family, size, style, color, bg, span.link, underline, strike});
@@ -288,7 +400,9 @@ namespace ForgottenMelody {
 
     void RichTextView::LayoutBlocks(Graphics& g, std::list<Markdown::Block>& blocks, float left, float width,
                                     float& y) {
-        const std::wstring bodyFont = exui::DefaultFontFamily();
+        // Use the locale's display font (e.g. Microsoft YaHei in zh-CN) which has a true Bold face
+        // and clean proportional Latin metrics; SimSun 12px synthetic bold smears adjacent letters.
+        const std::wstring bodyFont = exui::DisplayFontFamily();
         const std::wstring headFont = exui::DisplayFontFamily();
         const COLORREF theme = GetWindow() ? GetWindow()->GetBaseColor() : RGB(70, 130, 195);
         const ARGB accentColor = exui::ToArgb(theme, 220);
@@ -297,7 +411,7 @@ namespace ForgottenMelody {
             switch (block.kind) {
                 case Markdown::Block::Kind::Heading: {
                     if (y > float(m_padY) + 1.f) y += 6.f;
-                    const float sz = block.level <= 1 ? 17.f : block.level == 2 ? 15.f : block.level == 3 ? 13.5f : 12.5f;
+                    const float sz = block.level <= 1 ? 18.f : block.level == 2 ? 16.f : block.level == 3 ? 14.f : 13.f;
                     LayoutSpans(g, block.spans, left, width, y, headFont, sz, FontStyleBold, INK_PRIMARY);
                     if (block.level <= 2) {
                         m_lines.push_back({left, y + 2.f, left + width, y + 2.f, 0x2E000000});
@@ -307,7 +421,7 @@ namespace ForgottenMelody {
                     break;
                 }
                 case Markdown::Block::Kind::Paragraph: {
-                    LayoutSpans(g, block.spans, left, width, y, bodyFont, 12.f, FontStyleRegular, INK_PRIMARY);
+                    LayoutSpans(g, block.spans, left, width, y, bodyFont, 13.f, FontStyleRegular, INK_PRIMARY);
                     y += 6.f;
                     break;
                 }
@@ -323,7 +437,7 @@ namespace ForgottenMelody {
                     Markdown::Span codeSpan;
                     codeSpan.kind = Markdown::Span::Kind::Text;
                     codeSpan.text = block.text;
-                    LayoutSpans(g, {codeSpan}, left + 10.f, std::max(24.f, width - 20.f), y, monoFont(), 11.5f,
+                    LayoutSpans(g, {codeSpan}, left + 10.f, std::max(24.f, width - 20.f), y, monoFont(), 12.f,
                                 FontStyleRegular, INK_PRIMARY);
                     y += 5.f;
                     m_boxes.push_back({RectF(left, startY, width, y - startY), 0x16002040, 0x36000000, 0});
@@ -336,7 +450,7 @@ namespace ForgottenMelody {
                     if (!block.children.empty())
                         LayoutBlocks(g, block.children, left + 14.f, std::max(24.f, width - 20.f), y);
                     else if (!block.spans.empty())
-                        LayoutSpans(g, block.spans, left + 14.f, std::max(24.f, width - 20.f), y, bodyFont, 12.f,
+                        LayoutSpans(g, block.spans, left + 14.f, std::max(24.f, width - 20.f), y, bodyFont, 13.f,
                                     FontStyleRegular, INK_MUTED);
                     m_boxes.push_back({RectF(left, startY, width, std::max(20.f, y - startY)), 0x12004080, 0,
                                        accentColor});
@@ -357,10 +471,10 @@ namespace ForgottenMelody {
                         else
                             marker = L"• ";
                         m_runs.push_back(
-                                {RectF(left + 4.f, itemY, 22.f, 18.f), marker, bodyFont, 12.f, FontStyleRegular,
+                                {RectF(left + 4.f, itemY, 22.f, 19.f), marker, bodyFont, 13.f, FontStyleRegular,
                                  INK_MUTED, 0, -1, false, false});
                         if (!item.spans.empty()) {
-                            LayoutSpans(g, item.spans, left + 24.f, std::max(24.f, width - 24.f), y, bodyFont, 12.f,
+                            LayoutSpans(g, item.spans, left + 24.f, std::max(24.f, width - 24.f), y, bodyFont, 13.f,
                                         FontStyleRegular, INK_PRIMARY);
                         }
                         if (!item.children.empty()) {
@@ -379,7 +493,7 @@ namespace ForgottenMelody {
                     const RectF headerRect(left, startY, width, 24.f);
                     m_boxes.push_back({headerRect, 0x1E004080, 0x30000000, 0});
                     m_runs.push_back({RectF(left + 8.f, startY + 3.f, std::max(20.f, width - 16.f), 19.f), label,
-                                      bodyFont, 12.f, FontStyleBold, INK_PRIMARY, 0, -1, false, false});
+                                      bodyFont, 13.f, FontStyleBold, INK_PRIMARY, 0, -1, false, false});
                     m_details.push_back({headerRect, &block, block.open});
                     y += 26.f;
                     if (block.open && !block.children.empty()) {
@@ -394,7 +508,7 @@ namespace ForgottenMelody {
                     size_t cols = 0;
                     for (const auto& r : block.rows) cols = std::max(cols, r.size());
                     if (cols == 0) break;
-                    const float colW = width / float(cols);
+                    const float colW = std::floor(width / float(cols));
                     for (size_t ri = 0; ri < block.rows.size(); ++ri) {
                         const bool isHdr = static_cast<int>(ri) < block.headerRows;
                         const float rowTop = y;
@@ -402,7 +516,7 @@ namespace ForgottenMelody {
                         for (size_t ci = 0; ci < block.rows[ri].size(); ++ci) {
                             float cellY = rowTop + 3.f;
                             LayoutSpans(g, block.rows[ri][ci], left + colW * float(ci) + 6.f,
-                                        std::max(16.f, colW - 12.f), cellY, bodyFont, 11.5f,
+                                        std::max(16.f, colW - 12.f), cellY, bodyFont, 12.f,
                                         isHdr ? FontStyleBold : FontStyleRegular, INK_PRIMARY);
                             rowBottom = std::max(rowBottom, cellY + 3.f);
                         }
@@ -425,7 +539,7 @@ namespace ForgottenMelody {
                         s.kind = Markdown::Span::Kind::Text;
                         s.text = block.url;
                         s.link = linkIdx;
-                        LayoutSpans(g, {s}, left, width, y, bodyFont, 12.f, FontStyleRegular, INK_LINK);
+                        LayoutSpans(g, {s}, left, width, y, bodyFont, 13.f, FontStyleRegular, INK_LINK);
                         y += 6.f;
                     }
                     break;
@@ -433,7 +547,7 @@ namespace ForgottenMelody {
                 case Markdown::Block::Kind::Container:
                 case Markdown::Block::Kind::Item: {
                     if (!block.spans.empty())
-                        LayoutSpans(g, block.spans, left, width, y, bodyFont, 12.f, FontStyleRegular, INK_PRIMARY);
+                        LayoutSpans(g, block.spans, left, width, y, bodyFont, 13.f, FontStyleRegular, INK_PRIMARY);
                     if (!block.children.empty()) LayoutBlocks(g, block.children, left, width, y);
                     break;
                 }
@@ -466,6 +580,7 @@ namespace ForgottenMelody {
         const auto saved = g.Save();
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        g.SetTextContrast(0);
         if (m_layoutDirty || GetWidth() != m_layoutWidth) Layout(g);
 
         const int viewW = std::max(0, GetWidth() - (m_vVisible ? SCROLL_BAR_W + 4 : 2));
@@ -477,10 +592,9 @@ namespace ForgottenMelody {
             StringFormat fmt;
             fmt.SetAlignment(StringAlignmentCenter);
             fmt.SetLineAlignment(StringAlignmentCenter);
-            SolidBrush muted(Color(0xA0303840));
-            g.DrawString(m_emptyText.c_str(), -1, &font, RectF(8.f, 8.f, float(std::max(0, viewW - 16)),
-                                                               float(std::max(0, viewH - 16))),
-                         &fmt, &muted);
+            exui::DrawCrispText(g, m_emptyText, font,
+                                RectF(8.f, 8.f, float(std::max(0, viewW - 16)), float(std::max(0, viewH - 16))), fmt,
+                                0xA0303840);
             g.Restore(saved);
             return;
         }
@@ -531,7 +645,8 @@ namespace ForgottenMelody {
         }
 
         // 4. Text runs
-        StringFormat fmt(StringFormatFlagsNoWrap | StringFormatFlagsMeasureTrailingSpaces);
+        StringFormat fmt(StringFormat::GenericTypographic());
+        fmt.SetFormatFlags(fmt.GetFormatFlags() | StringFormatFlagsNoWrap | StringFormatFlagsMeasureTrailingSpaces);
         fmt.SetTrimming(StringTrimmingNone);
         for (const auto& run : m_runs) {
             if (run.rect.GetBottom() < visTop || run.rect.Y > visBottom) continue;
@@ -546,10 +661,12 @@ namespace ForgottenMelody {
             if (run.underline || hotLink) style |= FontStyleUnderline;
             if (run.strike) style |= FontStyleStrikeout;
             Font font(run.fontFamily.c_str(), run.fontSize, style, UnitPixel);
-            SolidBrush brush(Color(hotLink ? INK_LINK_HOVER : run.color));
             const float xPad = run.bgColor ? 3.f : 0.f;
-            g.DrawString(run.text.c_str(), static_cast<INT>(run.text.size()), &font,
-                         RectF(r.X + xPad, r.Y, std::max(0.f, r.Width - xPad + 4.f), r.Height + 2.f), &fmt, &brush);
+            exui::DrawCrispText(g, run.text, font,
+                                RectF(std::floor(r.X + xPad + 0.5f), std::floor(r.Y + 0.5f),
+                                      std::max(1.f, std::ceil(r.Width) + 8.f),
+                                      std::max(1.f, std::ceil(r.Height) + 4.f)),
+                                fmt, hotLink ? INK_LINK_HOVER : run.color);
         }
 
         g.Restore(saved);
@@ -565,6 +682,7 @@ namespace ForgottenMelody {
     }
 
     void RichTextView::OnMouseCancel() {
+        m_pressedLink = -1;
         OnMouseLeave();
     }
 
@@ -575,7 +693,7 @@ namespace ForgottenMelody {
             m_hoveredLink = link;
             m_hoveredDetails = details;
             if (link >= 0 && link < static_cast<int>(m_doc.links.size())) {
-                SetTooltipText(Platform::widen(m_doc.links[link]));
+                SetTooltipText(Platform::widen(ResolveLinkUrl(m_doc.links[link])));
             } else {
                 SetTooltipText(L"");
             }
@@ -587,6 +705,7 @@ namespace ForgottenMelody {
 
     bool RichTextView::OnMouseDown(int x, int y, UINT button) {
         if (button != VK_LBUTTON || !IsEffectivelyEnabled()) return false;
+        m_pressedLink = -1;
         const int details = HitDetails(x, y);
         if (details >= 0 && m_details[details].block) {
             m_details[details].block->open = !m_details[details].block->open;
@@ -594,14 +713,17 @@ namespace ForgottenMelody {
             Invalidate();
             return true;
         }
-        return HitLink(x, y) >= 0;
+        m_pressedLink = HitLink(x, y);
+        return m_pressedLink >= 0;
     }
 
     bool RichTextView::OnMouseUp(int x, int y, UINT button) {
         if (button != VK_LBUTTON || !IsEffectivelyEnabled()) return false;
+        const int pressed = m_pressedLink;
+        m_pressedLink = -1;
         const int link = HitLink(x, y);
-        if (link >= 0 && link < static_cast<int>(m_doc.links.size())) {
-            const std::string url = m_doc.links[link];
+        if (pressed >= 0 && link == pressed && link < static_cast<int>(m_doc.links.size())) {
+            const std::string url = ResolveLinkUrl(m_doc.links[link]);
             if (OnLinkClick)
                 OnLinkClick(url);
             else

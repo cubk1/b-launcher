@@ -37,6 +37,9 @@ namespace ForgottenMelody {
         // Polls WebImageCache for newly decoded inline images and relayouts if needed.
         void RefreshImages();
 
+        // Unwraps CurseForge /linkout?remoteUrl=... redirects and resolves site-relative links.
+        static std::string ResolveLinkUrl(std::string_view url);
+
         std::function<void(const std::string&)> OnLinkClick;
 
         void OnPaint(Gdiplus::Graphics& g) override;
@@ -107,6 +110,7 @@ namespace ForgottenMelody {
         bool m_layoutDirty = true;
         bool m_vVisible = false;
         int m_hoveredLink = -1;
+        int m_pressedLink = -1;
         int m_hoveredDetails = -1;
         uint64_t m_imageGen = 0;
         bool m_hasPendingImages = false;
