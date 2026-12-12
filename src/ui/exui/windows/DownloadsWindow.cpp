@@ -126,7 +126,9 @@ namespace ForgottenMelody {
                 const exui::Skin skin = exui::Skin::DialogBackground;
                 if (!CreateHostWindow(parent, I18n::trw("system.features.downloads"), 1080, 680, exui::SkinBytes(skin),
                                       skinBaseColor(skin), 7,
-                                      exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close, false)) {
+                                      exui::CaptionButtonMask::Minimize | exui::CaptionButtonMask::Maximize |
+                                              exui::CaptionButtonMask::Close,
+                                      false)) {
                     return false;
                 }
                 SetWindowAnimationTypes(exui::WindowAnimationKind::RevealLeft, exui::WindowAnimationKind::ZoomFade,

@@ -136,6 +136,12 @@ namespace exui {
         bool IsIndependent() const noexcept {
             return m_independent;
         }
+        HWND GetLogicalOwner() const noexcept {
+            return m_logicalOwner;
+        }
+        bool IsDestroying() const noexcept {
+            return m_destroying;
+        }
 
         // Animation
         void SetWindowAnimationTypes(WindowAnimationKind opening, WindowAnimationKind closing,
@@ -296,6 +302,7 @@ namespace exui {
         void RestoreAnimationChildren();
 
         HWND m_hwnd = nullptr;
+        HWND m_logicalOwner = nullptr;
         std::wstring m_title;
         int m_width = 0, m_height = 0;
         int m_physWidth = 0, m_physHeight = 0;

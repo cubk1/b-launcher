@@ -119,10 +119,19 @@ namespace exui {
             return;
         }
         const std::weak_ptr<char> lifetime = m_lifetime;
+        const bool wasActive = (GetForegroundWindow() == m_hwnd || GetActiveWindow() == m_hwnd);
+        const HWND returnOwner = (wasActive && m_logicalOwner && IsWindow(m_logicalOwner) &&
+                                  !IsIconic(m_logicalOwner) && IsWindowVisible(m_logicalOwner) &&
+                                  GetWindow(m_hwnd, GW_OWNER) == nullptr)
+                ? m_logicalOwner
+                : nullptr;
         m_destroying = true;
         StopAnimations();
         if (const auto destroying = std::exchange(OnDestroying, nullptr)) destroying();
-        if (!lifetime.expired() && m_hwnd) DestroyWindow(m_hwnd);
+        if (!lifetime.expired() && m_hwnd) {
+            if (returnOwner) SetForegroundWindow(returnOwner);
+            DestroyWindow(m_hwnd);
+        }
     }
 
     bool Window::WaitForWindowAnimation() {

@@ -795,8 +795,8 @@ namespace ForgottenMelody {
 
             bool create(HWND parent) {
                 if (!createDialog(*this, parent, I18n::trw("ui.exui.accounts.title"), 820, 470,
-                                  exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Maximize |
-                                          exui::CaptionButtonMask::Close)) {
+                                  exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Minimize |
+                                          exui::CaptionButtonMask::Maximize | exui::CaptionButtonMask::Close)) {
                     return false;
                 }
                 SetResizable(true, 680, 380);

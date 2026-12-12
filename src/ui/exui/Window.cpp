@@ -21,17 +21,24 @@ namespace exui {
             return dpiX / 96.f;
         }
 
+        HWND OwnerOf(HWND hwnd) {
+            if (!hwnd) return nullptr;
+            if (HWND owner = GetWindow(hwnd, GW_OWNER)) return owner;
+            if (const Window* w = Window::FromHandle(hwnd)) return w->GetLogicalOwner();
+            return nullptr;
+        }
+
         // The window itself or one it owns, directly or through other owned windows.
         bool OwnedBy(HWND hwnd, HWND owner) {
             if (!hwnd) return false;
-            for (hwnd = GetAncestor(hwnd, GA_ROOT); hwnd; hwnd = GetWindow(hwnd, GW_OWNER))
+            for (hwnd = GetAncestor(hwnd, GA_ROOT); hwnd; hwnd = OwnerOf(hwnd))
                 if (hwnd == owner) return true;
             return false;
         }
 
         // Part of an independent window: in one, or owned by one.
         bool InIndependent(HWND hwnd) {
-            for (hwnd = GetAncestor(hwnd, GA_ROOT); hwnd; hwnd = GetWindow(hwnd, GW_OWNER)) {
+            for (hwnd = GetAncestor(hwnd, GA_ROOT); hwnd; hwnd = OwnerOf(hwnd)) {
                 const Window* window = Window::FromHandle(hwnd);
                 if (window && window->IsIndependent()) return true;
             }
@@ -53,7 +60,7 @@ namespace exui {
                 HWND modal = *it;
                 if (modal && modal != hwnd && IsWindow(modal) && OwnedBy(modal, hwnd)) {
                     Window* w = Window::FromHandle(modal);
-                    if (!w || !w->IsClosing()) return modal;
+                    if (!w || (!w->IsClosing() && !w->IsDestroying())) return modal;
                 }
             }
             return nullptr;
@@ -70,7 +77,7 @@ namespace exui {
             } guard(restoring);
 
             std::vector<HWND> chain;
-            for (HWND h = modalTarget; h && IsWindow(h); h = GetWindow(h, GW_OWNER)) {
+            for (HWND h = modalTarget; h && IsWindow(h); h = OwnerOf(h)) {
                 chain.push_back(h);
             }
             for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
@@ -143,6 +150,7 @@ namespace exui {
                                   COLORREF base, int corner, uint32_t mask, bool show) {
         if (m_hwnd || w <= 0 || h <= 0 || !Initialize()) return false;
         m_destroying = false;
+        m_logicalOwner = parent;
         m_title = title;
         m_width = w;
         m_height = h;
@@ -190,8 +198,12 @@ namespace exui {
             x = std::max<int>(work.left, x);
             y = std::max<int>(work.top, y);
         }
+        // Minimizable windows become unowned top-level taskbar windows so Windows minimizes them
+        // cleanly into the taskbar instead of shrinking an owned popup to the bottom-left corner.
+        // Modal/restore chaining still follows m_logicalOwner via OwnerOf().
+        const HWND win32Owner = (m_captionMask & CaptionButtonMask::Minimize) ? nullptr : parent;
         const HWND hwnd = CreateWindowExW(WS_EX_LAYERED, ClassName, title.c_str(), style, x, y, PhysicalWidth(),
-                                          PhysicalHeight(), parent, nullptr, GetModuleHandleW(nullptr), this);
+                                          PhysicalHeight(), win32Owner, nullptr, GetModuleHandleW(nullptr), this);
         if (!hwnd) return false;
         UpdateIcons();
         RenderFrame();
@@ -701,6 +713,8 @@ namespace exui {
             case WM_ACTIVATE:
                 if (LOWORD(wp) != WA_INACTIVE && !IsClosing()) {
                     if (HWND modal = ActiveModalFor(m_hwnd)) {
+                        // Do not un-minimize a modal sub-window that was just minimized by the user.
+                        if (reinterpret_cast<HWND>(lp) == modal && IsIconic(modal)) break;
                         RestoreOwnedChain(modal);
                         return 0;
                     }
