@@ -199,7 +199,7 @@ namespace exui {
         return true;
     }
 
-    bool Window::CreateSurfaceWindow(HWND owner, RECT bounds, float scale) {
+    bool Window::CreateSurfaceWindow(HWND owner, RECT bounds, float scale, DWORD exStyle) {
         if (m_hwnd || bounds.right <= bounds.left || bounds.bottom <= bounds.top || !Initialize()) return false;
         m_destroying = false;
         m_requestedScale = m_scale = scale > 0 ? scale : 1;
@@ -210,9 +210,9 @@ namespace exui {
         m_cornerRadius = 1;
         m_captionMask = 0;
         LayoutCaption();
-        const HWND hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, ClassName, L"", WS_POPUP,
-                                          bounds.left, bounds.top, bounds.right - bounds.left,
-                                          bounds.bottom - bounds.top, owner, nullptr, GetModuleHandleW(nullptr), this);
+        const HWND hwnd = CreateWindowExW(exStyle, ClassName, L"", WS_POPUP, bounds.left, bounds.top,
+                                          bounds.right - bounds.left, bounds.bottom - bounds.top, owner, nullptr,
+                                          GetModuleHandleW(nullptr), this);
         if (!hwnd) return false;
         RenderFrame();
         return true;

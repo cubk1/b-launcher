@@ -21,7 +21,6 @@
 #include "ui/exui/windows/DownloadsWindow.h"
 #include "ui/exui/windows/LoginFailedDialog.h"
 #include "ui/exui/windows/LogWindow.h"
-#include "ui/exui/windows/NoticesWindow.h"
 #include "ui/exui/windows/MultiplayerWindow.h"
 #include "ui/exui/windows/SettingsWindow.h"
 #include "ui/exui/widgets/ComboBox.h"
@@ -37,7 +36,7 @@ namespace ForgottenMelody {
     namespace {
         using exui::ControlKind;
 
-        enum : uint32_t { LAUNCH = 1, DOWNLOADS, SETTINGS, INSTANCE, FOLDER, CREDIT, ACCOUNT, NOTICE, DROP, MULTIPLAYER };
+        enum : uint32_t { LAUNCH = 1, DOWNLOADS, SETTINGS, INSTANCE, FOLDER, CREDIT, ACCOUNT, DROP, MULTIPLAYER };
 
         constexpr Gdiplus::ARGB CREDIT_COLOR = 0xFEC0C0C0;
 
@@ -65,11 +64,9 @@ namespace ForgottenMelody {
             }
         }
 
-        constexpr UINT SHOW_FAILURES = WM_APP + 1;
         constexpr UINT ASK_FOR_ACCOUNT = WM_APP + 2;
         constexpr UINT OPEN_LOG = WM_APP + 3;
         constexpr UINT OPEN_MODPACK = WM_APP + 4;
-        constexpr UINT OPEN_NOTICES = WM_APP + 5;
         constexpr UINT SHOW_CRASH = WM_APP + 6;
         constexpr UINT SHOW_LOGIN_FAILED = WM_APP + 7;
         constexpr size_t CRASH_LINE = 60;
@@ -124,61 +121,6 @@ namespace ForgottenMelody {
             }
             return Platform::widen(text);
         }
-
-        // Keeps the original white line; hovering and Tab reveal that it opens
-        // the history. Long messages leave room for the count at the end.
-        class NoticeLine : public exui::Hyperlink {
-        public:
-            EXUI_WIDGET_TYPE(NoticeLine, exui::Hyperlink)
-            NoticeLine(int x, int y, int width, int height)
-                : Hyperlink(x, y, width, height, {}, {}, 0xFEFFFFFF) {
-                SetColors(0xFEFFFFFF, 0xFEFFFFFF, 0xFEFFFFFF);
-                SetAlignment(Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
-                SetAutoGlowColor();
-                SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-                SetVisible(false);
-            }
-
-            void resetCache() {
-                fullText.clear();
-                tail.clear();
-            }
-
-            void show(const std::wstring& text, const std::wstring& suffix = {}) {
-                if (text == fullText && suffix == tail) return;
-                fullText = text;
-                tail = suffix;
-                SetTooltipText(text.empty() ? std::wstring() : text + L"\n" + I18n::trw("ui.exui.main.notice_click_all"));
-                std::wstring caption = text.substr(0, 256);
-                for (wchar_t& ch : caption) if (ch == L'\r' || ch == L'\n' || ch == L'\t') ch = L' ';
-                Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
-                Gdiplus::Graphics g(&scratch);
-                if (auto font = exui::widget_detail::MakeFont(*this, GetFontStyle())) {
-                    Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
-                    auto fits = [&](const std::wstring& candidate) {
-                        return exui::widget_detail::MeasureText(g, candidate, *font,
-                                Gdiplus::RectF(0, 0, 10000, (float) GetHeight()), format).Width <= GetWidth() - 4;
-                    };
-                    if (caption.size() < text.size() || !fits(caption + suffix)) {
-                        size_t left = 0, right = caption.size();
-                        while (left < right) {
-                            size_t middle = left + (right - left + 1) / 2;
-                            if (fits(caption.substr(0, middle) + L"…" + suffix)) left = middle;
-                            else right = middle - 1;
-                        }
-                        // Keep a UTF-16 surrogate pair together at the ellipsis.
-                        if (left > 0 && caption[left - 1] >= 0xD800 && caption[left - 1] <= 0xDBFF) --left;
-                        caption.resize(left);
-                        caption += L"…";
-                    }
-                }
-                SetCaption(caption + suffix);
-                SetVisible(!text.empty());
-            }
-
-        private:
-            std::wstring fullText, tail;
-        };
     }
 
     bool MainWindow::create() {
@@ -224,8 +166,7 @@ namespace ForgottenMelody {
         // It opens the account settings rather than a page, so it never turns to the visited color.
         account.SetColors(CREDIT_COLOR, 0xD20060C0, CREDIT_COLOR);
         Control<exui::Hyperlink>(MULTIPLAYER).SetColors(CREDIT_COLOR, 0xD20060C0, CREDIT_COLOR);
-        // Notices go above Launch, centered over it and Downloads; failures get a message box.
-        AddControl(NOTICE, std::make_shared<NoticeLine>(430, 283, 260, 25));
+        notices.attach(GetHwnd());
         // Over everything while files are dragged over the window, saying what dropping them does, as the default
         // interface does.
         auto drop = std::make_shared<exui::Label>(14, 14, 692, 422, std::wstring());
@@ -259,7 +200,7 @@ namespace ForgottenMelody {
         if (listLoading) {
             listLoading = false;
         }
-        Control<NoticeLine>(NOTICE).resetCache();
+        notices.onLanguageChanged();
         refresh();
         InvalidateBackground();
     }
@@ -341,21 +282,11 @@ namespace ForgottenMelody {
         if (drop.IsVisible() != dragging) {
             drop.SetVisible(dragging);
         }
-        refreshNotice();
-
-        // A message box runs a loop of its own, so failures wait for the end of this poll and for a shown window.
-        if (!failures.empty() && !showingFailures && IsWindowVisible(GetHwnd())) {
-            PostMessageW(GetHwnd(), SHOW_FAILURES, 0, 0);
-        }
+        notices.tick();
     }
 
     LRESULT MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
-        if (msg == SHOW_FAILURES) {
-            showFailures();
-            return 0;
-        }
         if (msg == ASK_FOR_ACCOUNT) {
-            showFailures();
             if (std::optional<std::pair<std::string, std::string>> wanted = std::exchange(accountWanted, {})) {
                 showAccounts(GetHwnd(), wanted->first, wanted->second);
             }
@@ -380,19 +311,6 @@ namespace ForgottenMelody {
             }
             return 0;
         }
-        if (msg == OPEN_NOTICES) {
-            if (!showingNotices && !showingFailures && modalWindow(nullptr) == nullptr &&
-                !noticeHistory.entries().empty()) {
-                showingNotices = true;
-                const auto* current = noticeHistory.current();
-                if (showNotices(GetHwnd(), noticeHistory, current != nullptr ? current->id : std::string())) {
-                    failures.clear();
-                }
-                showingNotices = false;
-                clearReadNotices();
-            }
-            return 0;
-        }
         if (msg == OPEN_MODPACK) {
             if (std::optional<std::pair<std::filesystem::path, b_launcher_base::modpack::pack_manifest>> pack =
                         std::exchange(droppedPack, {})) {
@@ -401,6 +319,7 @@ namespace ForgottenMelody {
             return 0;
         }
         if (msg == WM_DESTROY) {
+            notices.shutdown();
             Drops::detach();
         }
         return Form::HandleMessage(msg, wp, lp);
@@ -411,7 +330,7 @@ namespace ForgottenMelody {
     }
 
     bool MainWindow::takesDrops() const {
-        return modalWindow(nullptr) == nullptr && !showingFailures && !showingLoginFailed;
+        return modalWindow(nullptr) == nullptr && !showingLoginFailed;
     }
 
     void MainWindow::openModpack(const std::filesystem::path& file,
@@ -466,27 +385,6 @@ namespace ForgottenMelody {
         }
     }
 
-    void MainWindow::showFailures() {
-        // Failures that arrive meanwhile join the queue rather than open a second box.
-        if (showingFailures) {
-            return;
-        }
-        showingFailures = true;
-        while (!failures.empty() && GetHwnd() != nullptr) {
-            Failure failure = std::move(failures.front());
-            failures.erase(failures.begin());
-            const auto* entry = noticeHistory.find(failure.id);
-            if (entry != nullptr && entry->read) continue;
-            // Over the dialog that is open, if any: one under it would hide behind it and still take its input.
-            if (message(modalWindow(GetHwnd()), failure.text, I18n::trw("common.notice")) == 0) {
-                noticeHistory.markRead(failure.id);
-                if (!showingNotices) clearReadNotices();
-                else refreshNotice();
-            }
-        }
-        showingFailures = false;
-    }
-
     void MainWindow::askForAccount(const std::string& login, const std::string& authServer) {
         // Once, however often the game asks before the manager opens.
         if (!accountWanted) {
@@ -507,7 +405,6 @@ namespace ForgottenMelody {
             case DOWNLOADS: showDownloads(GetHwnd()); break;
             case SETTINGS: showSettings(GetHwnd()); break;
             case MULTIPLAYER: showMultiplayer(GetHwnd()); break;
-            case NOTICE: PostMessageW(GetHwnd(), OPEN_NOTICES, 0, 0); break;
         }
     }
 
@@ -518,49 +415,15 @@ namespace ForgottenMelody {
     }
 
     void MainWindow::showNotice(Notices::Kind kind, const std::wstring& text, long long durationMs) {
-        std::string id = noticeHistory.add(kind, text, durationMs);
-        if (kind == Notices::Kind::Failed) {
-            failures.push_back({std::move(id), text});
-        }
-        refreshNotice();
+        notices.add(kind, text, durationMs);
     }
 
     std::string MainWindow::startNotice(Notices::Kind kind, const std::wstring& text) {
-        std::string id = noticeHistory.live(kind, text);
-        refreshNotice();
-        return id;
+        return notices.live(kind, text);
     }
 
     void MainWindow::finishNotice(const std::string& id, Notices::Kind kind, const std::wstring& text,
                                   long long durationMs) {
-        if (!noticeHistory.finish(id, kind, text, durationMs)) return;
-        if (kind == Notices::Kind::Failed) failures.push_back({id, text});
-        refreshNotice();
-    }
-
-    void MainWindow::refreshNotice() {
-        if (showingNotices) {
-            noticeHistory.markAllRead();
-            // These errors were seen in the open history, including any older
-            // entries evicted by its size limit.
-            failures.clear();
-        }
-        auto& line = Control<NoticeLine>(NOTICE);
-        size_t count = noticeHistory.runningCount() + noticeHistory.unreadCount();
-        if (const auto* current = noticeHistory.current(); current != nullptr && !current->text.empty()) {
-            line.show(current->text,
-                      count > 1 ? I18n::trwf("ui.exui.main.notice_more", count - 1) : std::wstring());
-        } else {
-            line.show(count > 0 ? I18n::trwf("ui.exui.main.notice_history", count) : std::wstring());
-        }
-    }
-
-    void MainWindow::clearReadNotices() {
-        std::erase_if(failures, [&](const Failure& failure) {
-            const auto* entry = noticeHistory.find(failure.id);
-            return entry != nullptr && entry->read;
-        });
-        noticeHistory.clearRead();
-        if (GetHwnd() != nullptr) refreshNotice();
+        notices.finish(id, kind, text, durationMs);
     }
 }

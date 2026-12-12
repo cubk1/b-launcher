@@ -220,9 +220,9 @@ namespace exui {
         std::function<void()> OnDestroying;
 
     protected:
-        // A frameless, captionless topmost tool window at screenBounds (physical
-        // pixels), drawn at scale: the base of popups.
-        bool CreateSurfaceWindow(HWND owner, RECT screenBounds, float scale);
+        // A frameless, captionless tool window at screenBounds (physical pixels), drawn at scale.
+        bool CreateSurfaceWindow(HWND owner, RECT screenBounds, float scale,
+                                 DWORD exStyle = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
         virtual LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
         // Custom background layers, both part of the cached background and under
         // the widgets: Background before the frame lines, Foreground after the title.
