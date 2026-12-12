@@ -30,11 +30,11 @@ namespace ForgottenMelody {
                                  Platform::widen(ModManager::displayName(*mod)),
                                  {{I18n::trw("ui.instances.mods.switch_version"), PAGE}}, frame)) return false;
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {SOURCE_LABEL, ControlKind::Label, {}}, {SOURCE, ControlKind::Combo, {}},
-                        {SEARCH_LABEL, ControlKind::Label, {}}, {SEARCH, ControlKind::Edit, {}},
-                        {LIST, ControlKind::List, {}}, {STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}}, {SELECT, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SOURCE_LABEL, ControlKind::Label}, {SOURCE, ControlKind::Combo},
+                        {SEARCH_LABEL, ControlKind::Label}, {SEARCH, ControlKind::Edit},
+                        {LIST, ControlKind::List}, {STATUS, ControlKind::Label},
+                        {RELOAD, ControlKind::Button}, {SELECT, ControlKind::Button},
                 };
                 AddControls(controls);
                 MoveInto(PAGE, {SOURCE_LABEL, SOURCE, SEARCH_LABEL, SEARCH, LIST, STATUS});

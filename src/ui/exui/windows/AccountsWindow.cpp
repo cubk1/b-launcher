@@ -52,8 +52,7 @@ namespace ForgottenMelody {
         } remembered;
 
         int fitButtonWidth(const exui::Widget* widget, int minW, int pad = 20) {
-            if (!widget) return minW;
-            return std::max(minW, static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*widget))) + pad);
+            return measureButtonWidth(widget, minW, pad);
         }
 
         std::string packServer() {
@@ -84,10 +83,10 @@ namespace ForgottenMelody {
                     return false;
                 }
                 SetResizable(true, 320, 260);
-                const exui::ControlSpec controls[] = {
-                        {SELECT_ALL, ControlKind::Button, {}},
-                        {ADD, ControlKind::Button, {}},
-                        {CANCEL, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SELECT_ALL, ControlKind::Button},
+                        {ADD, ControlKind::Button},
+                        {CANCEL, ControlKind::Button},
                 };
                 AddControls(controls);
                 auto treePtr = std::make_shared<exui::TreeView>(16, 36, 348, 270);
@@ -285,7 +284,7 @@ namespace ForgottenMelody {
                 if (!createDialog(*this, parent, I18n::trw("ui.accounts.login.third_party"), 530, 266)) {
                     return false;
                 }
-                const exui::ControlSpec controls[] = {
+                static const exui::ControlSpec controls[] = {
                         {KIND, ControlKind::Label, {20, 38, 98, 24}},
                         {LITTLESKIN, ControlKind::Radio, {122, 38, 108, 24}},
                         {NIDE8, ControlKind::Radio, {234, 38, 120, 24}},
@@ -580,11 +579,11 @@ namespace ForgottenMelody {
                     return false;
                 }
                 SetResizable(true, 460, 280);
-                const exui::ControlSpec controls[] = {
-                        {SELECT_ALL, ControlKind::Button, {}},
-                        {RESCAN, ControlKind::Button, {}},
-                        {TAKE, ControlKind::Button, {}},
-                        {CLOSE, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SELECT_ALL, ControlKind::Button},
+                        {RESCAN, ControlKind::Button},
+                        {TAKE, ControlKind::Button},
+                        {CLOSE, ControlKind::Button},
                 };
                 AddControls(controls);
                 auto treePtr = std::make_shared<exui::TreeView>(16, 36, 548, 270);
@@ -800,17 +799,18 @@ namespace ForgottenMelody {
                     return false;
                 }
                 SetResizable(true, 680, 380);
-                const exui::ControlSpec controls[] = {
-                        {LIST, ControlKind::List, {16, 36, 788, 376}},
-                        {MICROSOFT, ControlKind::Button, {}},
-                        {OFFLINE, ControlKind::Button, {}},
-                        {EXTERNAL, ControlKind::Button, {}},
-                        {IMPORT, ControlKind::Button, {}},
-                        {PROFILE, ControlKind::Button, {}},
-                        {REMOVE, ControlKind::Button, {}},
-                        {CURRENT, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {LIST, ControlKind::List},
+                        {MICROSOFT, ControlKind::Button},
+                        {OFFLINE, ControlKind::Button},
+                        {EXTERNAL, ControlKind::Button},
+                        {IMPORT, ControlKind::Button},
+                        {PROFILE, ControlKind::Button},
+                        {REMOVE, ControlKind::Button},
+                        {CURRENT, ControlKind::Button},
                 };
                 AddControls(controls);
+                FindControl(LIST)->SetBounds(16, 36, 788, 376);
 
                 auto& list = Control<exui::ListView>(LIST);
                 list.SetRowHeight(32);

@@ -5,7 +5,9 @@
 #include "ui/exui/Skins.h"
 #include "ui/exui/Window.h"
 
+#include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -51,6 +53,14 @@ namespace ForgottenMelody {
     std::string trimmed(const std::wstring& text);
     // Reads plain Unicode text from the Windows clipboard, or returns empty.
     std::wstring readClipboardText(HWND owner = nullptr);
+
+    // Shared EXUI measurement and formatting helpers (out-of-line to avoid per-TU duplication).
+    int measureWidgetWidth(const exui::Widget* widget);
+    int measureButtonWidth(const exui::Widget* widget, int minWidth = 80, int pad = 24);
+    int measureCaptionWidth(const exui::Widget* sample, const std::wstring& text);
+    int measureWrappedHeight(const std::wstring& text, int width);
+    std::string formatBytes(uint64_t bytes);
+    std::string formatSpeed(double bytesPerSecond);
 
     // A window that follows the services while it is open, refreshing ten times a second.
     // Its skin covers the window while preserving the image's aspect ratio.
@@ -122,6 +132,7 @@ namespace ForgottenMelody {
                               const std::wstring& doneCaption);
         // Places common actions before the frame's close button.
         void setFooterActions(std::vector<exui::Layout> actions);
+        void setFooterActions(std::initializer_list<exui::Layout> actions);
         virtual void sectionShown(int) {}
         virtual void frameResized() {}
         // Fills a combo box with options and selects one.
@@ -131,7 +142,11 @@ namespace ForgottenMelody {
                           exui::Layout::Align align = exui::Layout::Align::Center);
         exui::Layout row(uint32_t label, std::vector<exui::Layout> fields, int height = 26, int labelWidth = 95,
                          exui::Layout::Align labelAlign = exui::Layout::Align::Start);
+        exui::Layout row(uint32_t label, std::initializer_list<exui::Layout> fields, int height = 26,
+                         int labelWidth = 95, exui::Layout::Align labelAlign = exui::Layout::Align::Start);
         exui::Layout group(uint32_t id, std::vector<exui::Layout> rows, RECT padding = {20, 25, 20, 12}, int gap = 7);
+        exui::Layout group(uint32_t id, std::initializer_list<exui::Layout> rows, RECT padding = {20, 25, 20, 12},
+                           int gap = 7);
         void revealFocus(exui::ScrollPanel& page);
         void OnResized() override;
         void OnSelection(uint32_t id, int index) override;

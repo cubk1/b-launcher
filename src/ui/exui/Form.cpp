@@ -95,8 +95,8 @@ namespace exui {
         auto widget = MakeWidget(spec.kind);
         if (!widget) return nullptr;
         widget->SetBounds(spec.bounds.X, spec.bounds.Y, spec.bounds.Width, spec.bounds.Height);
-        widget->SetCaption(spec.caption);
-        widget->SetFont(spec.font, spec.fontSize, spec.fontStyle);
+        if (!spec.caption.empty()) widget->SetCaption(std::wstring(spec.caption));
+        widget->SetFont(std::wstring(spec.font), spec.fontSize, spec.fontStyle);
         widget->SetTextColor(spec.textColor);
         widget->SetGlowColor(spec.glowColor);
         widget->SetGlowScale(spec.glowScale);
@@ -111,6 +111,15 @@ namespace exui {
     void Form::AddControls(std::span<const ControlSpec> specs) {
         for (const auto& spec : specs)
             AddControl(spec);
+    }
+
+    void Form::AddControls(std::span<const BasicControl> controls) {
+        for (const auto& entry : controls) {
+            ControlSpec spec{};
+            spec.id = entry.id;
+            spec.kind = entry.kind;
+            AddControl(spec);
+        }
     }
 
     Widget& Form::AddControl(uint32_t id, std::shared_ptr<Widget> widget) {

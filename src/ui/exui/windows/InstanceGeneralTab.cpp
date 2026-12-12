@@ -95,15 +95,7 @@ namespace ForgottenMelody {
         }
 
         int measureTextWidth(const exui::Widget& widget, const std::wstring& text) {
-            if (text.empty()) return 0;
-            Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
-            Gdiplus::Graphics g(&scratch);
-            auto font = exui::widget_detail::MakeFont(widget, widget.GetFontStyle());
-            if (!font) return 0;
-            Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
-            format.SetTrimming(Gdiplus::StringTrimmingNone);
-            return (int) std::ceil(
-                    exui::widget_detail::MeasureText(g, text, *font, Gdiplus::RectF(0, 0, 10000, 100), format).Width);
+            return measureCaptionWidth(&widget, text);
         }
 
         // Visual RAM bar showing system used RAM (right, gray), allocated RAM (left, blue),

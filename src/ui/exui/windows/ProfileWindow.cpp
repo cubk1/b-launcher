@@ -321,13 +321,13 @@ namespace ForgottenMelody {
 
             void buildFooter() {
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}},
-                        {LOGIN, ControlKind::Button, {}},
-                        {LS_AUTH, ControlKind::Button, {}},
-                        {LS_CANCEL, ControlKind::Button, {}},
-                        {LS_REAUTH, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {STATUS, ControlKind::Label},
+                        {RELOAD, ControlKind::Button},
+                        {LOGIN, ControlKind::Button},
+                        {LS_AUTH, ControlKind::Button},
+                        {LS_CANCEL, ControlKind::Button},
+                        {LS_REAUTH, ControlKind::Button},
                 };
                 AddControls(controls);
                 auto& status = Control<exui::Label>(STATUS);
@@ -340,31 +340,31 @@ namespace ForgottenMelody {
 
             void buildMicrosoft() {
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {SKIN_GROUP, ControlKind::Group, {}},
-                        {SKIN_INFO, ControlKind::Label, {}},
-                        {SKIN_MODEL_LABEL, ControlKind::Label, {}},
-                        {SKIN_MODEL, ControlKind::Combo, {}},
-                        {UPLOAD, ControlKind::Button, {}},
-                        {RESET_SKIN, ControlKind::Button, {}},
-                        {SKIN_NOTE, ControlKind::Label, {}},
-                        {CAPE_GROUP, ControlKind::Group, {}},
-                        {CAPE_NOTE, ControlKind::Label, {}},
-                        {CAPES, ControlKind::List, {}},
-                        {APPLY_CAPE, ControlKind::Button, {}},
-                        {OPTIFINE_GROUP, ControlKind::Group, {}},
-                        {OPTIFINE_INFO, ControlKind::Label, {}},
-                        {QUERY_OPTIFINE, ControlKind::Button, {}},
-                        {MANAGE_OPTIFINE, ControlKind::Button, {}},
-                        {BUY_OPTIFINE, ControlKind::Button, {}},
-                        {NAME_GROUP, ControlKind::Group, {}},
-                        {CURRENT_LABEL, ControlKind::Label, {}},
-                        {CURRENT_NAME, ControlKind::Label, {}},
-                        {NEW_LABEL, ControlKind::Label, {}},
-                        {NEW_NAME, ControlKind::Edit, {}},
-                        {CHECK_NAME, ControlKind::Button, {}},
-                        {RENAME, ControlKind::Button, {}},
-                        {NAME_NOTE, ControlKind::Label, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SKIN_GROUP, ControlKind::Group},
+                        {SKIN_INFO, ControlKind::Label},
+                        {SKIN_MODEL_LABEL, ControlKind::Label},
+                        {SKIN_MODEL, ControlKind::Combo},
+                        {UPLOAD, ControlKind::Button},
+                        {RESET_SKIN, ControlKind::Button},
+                        {SKIN_NOTE, ControlKind::Label},
+                        {CAPE_GROUP, ControlKind::Group},
+                        {CAPE_NOTE, ControlKind::Label},
+                        {CAPES, ControlKind::List},
+                        {APPLY_CAPE, ControlKind::Button},
+                        {OPTIFINE_GROUP, ControlKind::Group},
+                        {OPTIFINE_INFO, ControlKind::Label},
+                        {QUERY_OPTIFINE, ControlKind::Button},
+                        {MANAGE_OPTIFINE, ControlKind::Button},
+                        {BUY_OPTIFINE, ControlKind::Button},
+                        {NAME_GROUP, ControlKind::Group},
+                        {CURRENT_LABEL, ControlKind::Label},
+                        {CURRENT_NAME, ControlKind::Label},
+                        {NEW_LABEL, ControlKind::Label},
+                        {NEW_NAME, ControlKind::Edit},
+                        {CHECK_NAME, ControlKind::Button},
+                        {RENAME, ControlKind::Button},
+                        {NAME_NOTE, ControlKind::Label},
                 };
                 AddControls(controls);
                 AddControl(SKIN_IMAGE, std::make_shared<exui::ImageView>());
@@ -443,39 +443,39 @@ namespace ForgottenMelody {
 
             void buildOffline() {
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {SKIN_GROUP, ControlKind::Group, {}},
-                        {SKIN_INFO, ControlKind::Label, {}},
-                        {SKIN_MODEL_LABEL, ControlKind::Label, {}},
-                        {SKIN_MODEL, ControlKind::Combo, {}},
-                        {UPLOAD, ControlKind::Button, {}},
-                        {RESET_SKIN, ControlKind::Button, {}},
-                        {SKIN_NOTE, ControlKind::Label, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SKIN_GROUP, ControlKind::Group},
+                        {SKIN_INFO, ControlKind::Label},
+                        {SKIN_MODEL_LABEL, ControlKind::Label},
+                        {SKIN_MODEL, ControlKind::Combo},
+                        {UPLOAD, ControlKind::Button},
+                        {RESET_SKIN, ControlKind::Button},
+                        {SKIN_NOTE, ControlKind::Label},
 
-                        {CAPE_GROUP, ControlKind::Group, {}},
-                        {CAPE_NOTE, ControlKind::Label, {}},
-                        {UPLOAD_CAPE, ControlKind::Button, {}},
-                        {REMOVE_CAPE, ControlKind::Button, {}},
+                        {CAPE_GROUP, ControlKind::Group},
+                        {CAPE_NOTE, ControlKind::Label},
+                        {UPLOAD_CAPE, ControlKind::Button},
+                        {REMOVE_CAPE, ControlKind::Button},
 
-                        {NAME_GROUP, ControlKind::Group, {}},
-                        {CURRENT_LABEL, ControlKind::Label, {}},
-                        {CURRENT_NAME, ControlKind::Label, {}},
-                        {NEW_LABEL, ControlKind::Label, {}},
-                        {NEW_NAME, ControlKind::Edit, {}},
-                        {RENAME, ControlKind::Button, {}},
-                        {NAME_NOTE, ControlKind::Label, {}},
+                        {NAME_GROUP, ControlKind::Group},
+                        {CURRENT_LABEL, ControlKind::Label},
+                        {CURRENT_NAME, ControlKind::Label},
+                        {NEW_LABEL, ControlKind::Label},
+                        {NEW_NAME, ControlKind::Edit},
+                        {RENAME, ControlKind::Button},
+                        {NAME_NOTE, ControlKind::Label},
 
-                        {UUID_GROUP, ControlKind::Group, {}},
-                        {CURRENT_UUID_LABEL, ControlKind::Label, {}},
-                        {CURRENT_UUID, ControlKind::Label, {}},
-                        {NEW_UUID_LABEL, ControlKind::Label, {}},
-                        {NEW_UUID, ControlKind::Edit, {}},
-                        {APPLY_UUID, ControlKind::Button, {}},
-                        {GEN_UUID_LABEL, ControlKind::Label, {}},
-                        {UUID_STANDARD, ControlKind::Button, {}},
-                        {UUID_PCL, ControlKind::Button, {}},
-                        {UUID_RANDOM, ControlKind::Button, {}},
-                        {UUID_NOTE, ControlKind::Label, {}},
+                        {UUID_GROUP, ControlKind::Group},
+                        {CURRENT_UUID_LABEL, ControlKind::Label},
+                        {CURRENT_UUID, ControlKind::Label},
+                        {NEW_UUID_LABEL, ControlKind::Label},
+                        {NEW_UUID, ControlKind::Edit},
+                        {APPLY_UUID, ControlKind::Button},
+                        {GEN_UUID_LABEL, ControlKind::Label},
+                        {UUID_STANDARD, ControlKind::Button},
+                        {UUID_PCL, ControlKind::Button},
+                        {UUID_RANDOM, ControlKind::Button},
+                        {UUID_NOTE, ControlKind::Label},
                 };
                 AddControls(controls);
                 AddControl(SKIN_IMAGE, std::make_shared<exui::ImageView>());
@@ -546,30 +546,30 @@ namespace ForgottenMelody {
 
             void buildLittleSkin() {
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {SKIN_GROUP, ControlKind::Group, {}},
-                        {SKIN_NOTE, ControlKind::Label, {}},
-                        {LS_SKINS, ControlKind::List, {}},
-                        {APPLY_SKIN, ControlKind::Button, {}},
-                        {LS_UPLOAD_SKIN, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {SKIN_GROUP, ControlKind::Group},
+                        {SKIN_NOTE, ControlKind::Label},
+                        {LS_SKINS, ControlKind::List},
+                        {APPLY_SKIN, ControlKind::Button},
+                        {LS_UPLOAD_SKIN, ControlKind::Button},
 
-                        {CAPE_GROUP, ControlKind::Group, {}},
-                        {CAPE_NOTE, ControlKind::Label, {}},
-                        {CAPES, ControlKind::List, {}},
-                        {APPLY_CAPE, ControlKind::Button, {}},
+                        {CAPE_GROUP, ControlKind::Group},
+                        {CAPE_NOTE, ControlKind::Label},
+                        {CAPES, ControlKind::List},
+                        {APPLY_CAPE, ControlKind::Button},
 
-                        {NAME_GROUP, ControlKind::Group, {}},
-                        {CURRENT_LABEL, ControlKind::Label, {}},
-                        {CURRENT_NAME, ControlKind::Label, {}},
-                        {NEW_LABEL, ControlKind::Label, {}},
-                        {NEW_NAME, ControlKind::Edit, {}},
-                        {RENAME, ControlKind::Button, {}},
-                        {NAME_NOTE, ControlKind::Label, {}},
+                        {NAME_GROUP, ControlKind::Group},
+                        {CURRENT_LABEL, ControlKind::Label},
+                        {CURRENT_NAME, ControlKind::Label},
+                        {NEW_LABEL, ControlKind::Label},
+                        {NEW_NAME, ControlKind::Edit},
+                        {RENAME, ControlKind::Button},
+                        {NAME_NOTE, ControlKind::Label},
 
-                        {LS_GROUP, ControlKind::Group, {}},
-                        {LS_AUTH_INFO, ControlKind::Label, {}},
-                        {LS_UPLOAD, ControlKind::Button, {}},
-                        {LS_SIGNOUT, ControlKind::Button, {}},
+                        {LS_GROUP, ControlKind::Group},
+                        {LS_AUTH_INFO, ControlKind::Label},
+                        {LS_UPLOAD, ControlKind::Button},
+                        {LS_SIGNOUT, ControlKind::Button},
                 };
                 AddControls(controls);
                 AddControl(SKIN_IMAGE, std::make_shared<exui::ImageView>());
@@ -627,8 +627,8 @@ namespace ForgottenMelody {
 
             void buildUnsupported() {
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {UNSUPPORTED_NOTE, ControlKind::Label, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {UNSUPPORTED_NOTE, ControlKind::Label},
                 };
                 AddControls(controls);
                 auto& note = Control<exui::Label>(UNSUPPORTED_NOTE);

@@ -33,27 +33,6 @@ namespace ForgottenMelody {
         constexpr int BUTTON_H = 30;
         constexpr int BUTTON_GAP = 8;
 
-        int measureWrappedHeight(const std::wstring& text, int width) {
-            if (text.empty() || !exui::DefaultFont()) {
-                return 20;
-            }
-            Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
-            Gdiplus::Graphics g(&scratch);
-            Gdiplus::StringFormat format;
-            format.SetTrimming(Gdiplus::StringTrimmingNone);
-            const auto rect = exui::MeasureCrispText(g, text, *exui::DefaultFont(),
-                                                     Gdiplus::RectF(0.f, 0.f, static_cast<float>(std::max(1, width)),
-                                                                    1000.f),
-                                                     format);
-            return std::max(20, static_cast<int>(std::ceil(rect.Height)) + 4);
-        }
-
-        int measureButtonWidth(const exui::Widget* widget, int minWidth) {
-            if (!widget) return minWidth;
-            const float w = exui::widget_detail::UnboundedTextWidth(*widget);
-            return std::max(minWidth, static_cast<int>(std::ceil(w)) + 26);
-        }
-
         std::wstring causeOf(const LoginCheck::Problem& problem) {
             switch (problem.reach) {
                 case LoginCheck::Reach::Offline: return I18n::trw("ui.launch.login.cause_offline");
@@ -104,18 +83,19 @@ namespace ForgottenMelody {
                 }
 
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {CARD, ControlKind::Label, {MARGIN, CARD_TOP, DIALOG_WIDTH - 2 * MARGIN, cardH}},
-                        {CAUSE, ControlKind::Label, {}},
-                        {HINT, ControlKind::Label, {}},
-                        {OFFLINE_NOTE, ControlKind::Label, {}},
-                        {REASON, ControlKind::Edit, {}},
-                        {COPY_ERROR, ControlKind::Button, {}},
-                        {CANCEL, ControlKind::Button, {}},
-                        {LAUNCH_OFFLINE, ControlKind::Button, {}},
-                        {RETRY, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {CARD, ControlKind::Label},
+                        {CAUSE, ControlKind::Label},
+                        {HINT, ControlKind::Label},
+                        {OFFLINE_NOTE, ControlKind::Label},
+                        {REASON, ControlKind::Edit},
+                        {COPY_ERROR, ControlKind::Button},
+                        {CANCEL, ControlKind::Button},
+                        {LAUNCH_OFFLINE, ControlKind::Button},
+                        {RETRY, ControlKind::Button},
                 };
                 AddControls(controls);
+                FindControl(CARD)->SetBounds(MARGIN, CARD_TOP, DIALOG_WIDTH - 2 * MARGIN, cardH);
 
                 auto& card = Control<exui::Label>(CARD);
                 card.SetBackgroundColor(0xD2FFFFFF);
@@ -210,7 +190,7 @@ namespace ForgottenMelody {
 
                 if (!problem.reason.empty()) {
                     y += SECTION_GAP;
-                    const int copyW = measureButtonWidth(FindControl(COPY_ERROR), 96);
+                    const int copyW = measureButtonWidth(FindControl(COPY_ERROR), 96, 26);
                     const int editW = std::max(120, innerW - copyW - BUTTON_GAP);
                     FindControl(REASON)->SetBounds(x, y, editW, 26);
                     FindControl(COPY_ERROR)->SetBounds(x + editW + BUTTON_GAP, y, copyW, 26);
@@ -219,17 +199,17 @@ namespace ForgottenMelody {
                 const int btnY = CARD_TOP + cardH + 12;
                 int rightX = w - MARGIN;
                 if (FindControl(RETRY)->IsVisible()) {
-                    const int retryW = measureButtonWidth(FindControl(RETRY), 84);
+                    const int retryW = measureButtonWidth(FindControl(RETRY), 84, 26);
                     rightX -= retryW;
                     FindControl(RETRY)->SetBounds(rightX, btnY, retryW, BUTTON_H);
                     rightX -= BUTTON_GAP;
                 }
-                const int offlineW = measureButtonWidth(FindControl(LAUNCH_OFFLINE), 96);
+                const int offlineW = measureButtonWidth(FindControl(LAUNCH_OFFLINE), 96, 26);
                 rightX -= offlineW;
                 FindControl(LAUNCH_OFFLINE)->SetBounds(rightX, btnY, offlineW, BUTTON_H);
                 rightX -= BUTTON_GAP;
 
-                const int cancelW = measureButtonWidth(FindControl(CANCEL), 88);
+                const int cancelW = measureButtonWidth(FindControl(CANCEL), 88, 26);
                 rightX -= cancelW;
                 FindControl(CANCEL)->SetBounds(rightX, btnY, cancelW, BUTTON_H);
             }

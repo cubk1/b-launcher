@@ -62,8 +62,7 @@ namespace ForgottenMelody {
         }
 
         int btnW(const exui::Widget* w, int minW) {
-            if (!w) return minW;
-            return std::max(minW, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*w)) + 20);
+            return measureButtonWidth(w, minW, 20);
         }
 
         class InstanceModsTab : public WorkbenchTab {

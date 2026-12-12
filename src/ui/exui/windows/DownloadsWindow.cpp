@@ -685,6 +685,81 @@ namespace ForgottenMelody {
         };
     } // namespace
 
+    namespace DownloadUi {
+        std::string displayTitle(const std::string& title, Addons::Kind kind) {
+            if (!ModNames::applies(kind) || ModNames::original()) return title;
+            std::string zh = ModNames::zh(title);
+            return zh.empty() ? title : zh;
+        }
+
+        std::string secondaryTitle(const std::string& title, Addons::Kind kind) {
+            if (!ModNames::applies(kind)) return {};
+            std::string zh = ModNames::zh(title);
+            if (zh.empty() || zh == title) return {};
+            return ModNames::original() ? zh : title;
+        }
+
+        std::wstring versionTypeLabel(const std::string& type) {
+            std::string low = b_launcher_base::to_lower(type);
+            if (low == "release") return I18n::trw("ui.instances.new.kind_release");
+            if (low == "beta") return I18n::trw("instances.mod_manager.channel_beta");
+            if (low == "alpha") return I18n::trw("ui.downloads.version_type.alpha");
+            return Platform::widen(type);
+        }
+
+        std::wstring formatBytes(uint64_t bytes) {
+            return Platform::widen(ForgottenMelody::formatBytes(bytes));
+        }
+
+        std::wstring formatSpeed(double bytesPerSecond) {
+            return formatBytes(static_cast<uint64_t>(std::max(0.0, bytesPerSecond))) + L"/s";
+        }
+
+        std::wstring formatDuration(double seconds) {
+            int s = static_cast<int>(std::lround(std::max(0.0, seconds)));
+            if (s < 60) return I18n::trwf("launch.crash.duration.seconds", s);
+            if (s < 3600) return I18n::trwf("common.duration_minutes_seconds", s / 60, s % 60);
+            return I18n::trwf("launch.crash.duration.hours", s / 3600, (s / 60) % 60);
+        }
+
+        int measureBtn(const exui::Widget* w, int minW) {
+            return measureButtonWidth(w, minW, 20);
+        }
+
+        std::shared_ptr<Gdiplus::Bitmap> iconBitmap(const std::string& url) {
+            if (url.empty()) return nullptr;
+            if (auto pixels = Addons::icon(url)) {
+                return bitmapFromPixels(*pixels);
+            }
+            auto entry = WebImageCache::get(url);
+            if (entry.pixels) {
+                return bitmapFromPixels(*entry.pixels);
+            }
+            return nullptr;
+        }
+
+        Addons::Query queryForSource(Addons::Source source, const Addons::Query& base) {
+            Addons::Query out = base;
+            out.categories.clear();
+            out.curseCategories.clear();
+            const std::string prefix = source == Addons::Source::CurseForge ? "cf:" : "mr:";
+            for (const std::string& key : base.categories) {
+                if (key.starts_with(prefix)) {
+                    (source == Addons::Source::CurseForge ? out.curseCategories : out.categories)
+                            .push_back(key.substr(3));
+                }
+            }
+            const auto& tags = ProjectBrowser::loaderTags(source, base.kind);
+            out.loaders.clear();
+            for (const std::string& loader : base.loaders) {
+                if (std::find(tags.begin(), tags.end(), loader) != tags.end()) {
+                    out.loaders.push_back(loader);
+                }
+            }
+            return out;
+        }
+    } // namespace DownloadUi
+
     void showDownloads(HWND parent) {
         DownloadsWindow window;
         if (window.create(parent)) {

@@ -73,8 +73,7 @@ namespace ForgottenMelody {
         }
 
         int fitBtnWidth(const exui::Widget* w, int minW) {
-            if (!w) return minW;
-            return std::max(minW, static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*w))) + 20);
+            return measureButtonWidth(w, minW, 20);
         }
 
         std::string maskNumbers(std::string_view text) {
@@ -111,26 +110,6 @@ namespace ForgottenMelody {
 
         bool isBlank(std::string_view text) {
             return text.find_first_not_of(" \t\r") == std::string_view::npos;
-        }
-
-        bool writeClipboard(HWND owner, const std::wstring& text) {
-            HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
-            if (memory == nullptr) return false;
-            auto* data = static_cast<wchar_t*>(GlobalLock(memory));
-            if (data == nullptr) {
-                GlobalFree(memory);
-                return false;
-            }
-            std::copy(text.begin(), text.end(), data);
-            data[text.size()] = L'\0';
-            GlobalUnlock(memory);
-            bool done = false;
-            if (OpenClipboard(owner)) {
-                done = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
-                CloseClipboard();
-            }
-            if (!done) GlobalFree(memory);
-            return done;
         }
 
         class LogView : public exui::Widget {
@@ -1157,21 +1136,24 @@ namespace ForgottenMelody {
                 view->OnContextMenu = [this](POINT pt) { showContextMenu(pt); };
                 AddControl(VIEW, lines);
 
-                const exui::ControlSpec controls[] = {
-                        {.id = CLOSE_TAB, .kind = ControlKind::Button, .bounds = {}, .caption = L"×", .visible = false},
-                        {STATUS, ControlKind::Label, {}},
-                        {WRAP, ControlKind::Check, {}},
-                        {MERGE, ControlKind::Check, {}},
-                        {.id = BOTTOM, .kind = ControlKind::Button, .bounds = {}, .visible = false},
-                        {SEARCH, ControlKind::Edit, {}},
-                        {PREVIOUS, ControlKind::Button, {}},
-                        {NEXT, ControlKind::Button, {}},
-                        {PAUSE, ControlKind::Button, {}},
-                        {COPY, ControlKind::Button, {}},
-                        {EXPORT, ControlKind::Button, {}},
-                        {CLEAR, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {CLOSE_TAB, ControlKind::Button},
+                        {STATUS, ControlKind::Label},
+                        {WRAP, ControlKind::Check},
+                        {MERGE, ControlKind::Check},
+                        {BOTTOM, ControlKind::Button},
+                        {SEARCH, ControlKind::Edit},
+                        {PREVIOUS, ControlKind::Button},
+                        {NEXT, ControlKind::Button},
+                        {PAUSE, ControlKind::Button},
+                        {COPY, ControlKind::Button},
+                        {EXPORT, ControlKind::Button},
+                        {CLEAR, ControlKind::Button},
                 };
                 AddControls(controls);
+                SetText(CLOSE_TAB, L"×");
+                FindControl(CLOSE_TAB)->SetVisible(false);
+                FindControl(BOTTOM)->SetVisible(false);
 
                 Control<exui::Label>(STATUS).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 Control<exui::EditBox>(SEARCH).OnTextChanged = [this](const std::wstring&) {
@@ -1384,10 +1366,8 @@ namespace ForgottenMelody {
 
                 const int pauseW = std::max(
                         fitBtnWidth(FindControl(PAUSE), 64),
-                        std::max(static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(
-                                         exui::Label(0, 0, 0, 0, I18n::trw("ui.launch.log.pause"))))),
-                                 static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(
-                                         exui::Label(0, 0, 0, 0, I18n::trw("ui.launch.log.resume")))))) +
+                        std::max(measureCaptionWidth(FindControl(PAUSE), I18n::trw("ui.launch.log.pause")),
+                                 measureCaptionWidth(FindControl(PAUSE), I18n::trw("ui.launch.log.resume"))) +
                                 20);
                 rightX -= pauseW;
                 FindControl(PAUSE)->SetBounds(rightX, actionY, pauseW, actionH);
@@ -1531,7 +1511,7 @@ namespace ForgottenMelody {
             void copy() {
                 uint64_t lines = 0, chars = 0;
                 const std::wstring text = view->selectedOrAllText(lines, chars);
-                if (!text.empty() && writeClipboard(GetHwnd(), text)) {
+                if (!text.empty() && Platform::setClipboardText(Platform::narrow(text))) {
                     if (chars > 0) {
                         say(I18n::trw("ui.launch.log.copied"));
                     } else {

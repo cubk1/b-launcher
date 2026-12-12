@@ -45,16 +45,12 @@ namespace ForgottenMelody {
         constexpr Gdiplus::ARGB MUTED = 0x96000000;
         constexpr int TAB_COUNT = 7;
 
-        int measureButtonWidth(const exui::Widget* widget, int minW) {
-            if (!widget) return minW;
-            return std::max(minW, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*widget)) + 20);
+        int fitBtnWidth(const exui::Widget* widget, int minW) {
+            return measureButtonWidth(widget, minW, 20);
         }
 
-        int measureCaptionWidth(const exui::Widget* sample, const std::wstring& text) {
-            if (!sample || text.empty()) return 0;
-            exui::Label probe(0, 0, 0, 0, text);
-            probe.SetFont(sample->GetFontFamily(), sample->GetFontSize(), sample->GetFontStyle());
-            return (int) std::ceil(exui::widget_detail::UnboundedTextWidth(probe)) + 20;
+        int fitCaptionWidth(const exui::Widget* sample, const std::wstring& text) {
+            return measureCaptionWidth(sample, text) + (text.empty() ? 0 : 20);
         }
 
         // Modal dialog for managing game folders: add, remove, reorder, hide/show, create .minecraft, open.
@@ -79,16 +75,16 @@ namespace ForgottenMelody {
                     return false;
                 }
                 SetResizable(true, 560, 340);
-                const exui::ControlSpec controls[] = {
-                        {LIST, ControlKind::List, {}},
-                        {ADD, ControlKind::Button, {}},
-                        {REMOVE, ControlKind::Button, {}},
-                        {MOVE_UP, ControlKind::Button, {}},
-                        {MOVE_DOWN, ControlKind::Button, {}},
-                        {TOGGLE_HIDE, ControlKind::Button, {}},
-                        {CREATE_MC, ControlKind::Button, {}},
-                        {OPEN, ControlKind::Button, {}},
-                        {CLOSE, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {LIST, ControlKind::List},
+                        {ADD, ControlKind::Button},
+                        {REMOVE, ControlKind::Button},
+                        {MOVE_UP, ControlKind::Button},
+                        {MOVE_DOWN, ControlKind::Button},
+                        {TOGGLE_HIDE, ControlKind::Button},
+                        {CREATE_MC, ControlKind::Button},
+                        {OPEN, ControlKind::Button},
+                        {CLOSE, ControlKind::Button},
                 };
                 AddControls(controls);
                 auto& list = Control<exui::ListView>(LIST);
@@ -269,18 +265,18 @@ namespace ForgottenMelody {
                 const int y1 = top + listH + 10;
                 const int y2 = y1 + btnH + rowGap;
                 using exui::Layout;
-                Layout::Row({{*FindControl(ADD), measureButtonWidth(FindControl(ADD), 82)},
-                             {*FindControl(REMOVE), measureButtonWidth(FindControl(REMOVE), 82)},
-                             {*FindControl(MOVE_UP), measureButtonWidth(FindControl(MOVE_UP), 58)},
-                             {*FindControl(MOVE_DOWN), measureButtonWidth(FindControl(MOVE_DOWN), 58)},
-                             {*FindControl(TOGGLE_HIDE), measureButtonWidth(FindControl(TOGGLE_HIDE), 88)},
+                Layout::Row({{*FindControl(ADD), fitBtnWidth(FindControl(ADD), 82)},
+                             {*FindControl(REMOVE), fitBtnWidth(FindControl(REMOVE), 82)},
+                             {*FindControl(MOVE_UP), fitBtnWidth(FindControl(MOVE_UP), 58)},
+                             {*FindControl(MOVE_DOWN), fitBtnWidth(FindControl(MOVE_DOWN), 58)},
+                             {*FindControl(TOGGLE_HIDE), fitBtnWidth(FindControl(TOGGLE_HIDE), 88)},
                              Layout::Row({})},
                             6)
                         .Apply({margin, y1, w - margin * 2, btnH});
-                Layout::Row({{*FindControl(CREATE_MC), measureButtonWidth(FindControl(CREATE_MC), 116)},
-                             {*FindControl(OPEN), measureButtonWidth(FindControl(OPEN), 86)},
+                Layout::Row({{*FindControl(CREATE_MC), fitBtnWidth(FindControl(CREATE_MC), 116)},
+                             {*FindControl(OPEN), fitBtnWidth(FindControl(OPEN), 86)},
                              Layout::Row({}),
-                             {*FindControl(CLOSE), measureButtonWidth(FindControl(CLOSE), 74)}},
+                             {*FindControl(CLOSE), fitBtnWidth(FindControl(CLOSE), 74)}},
                             6)
                         .Apply({margin, y2, w - margin * 2, btnH});
             }
@@ -350,17 +346,18 @@ namespace ForgottenMelody {
                 AddControl(BANNER, banner);
 
                 // Left pane controls
-                const exui::ControlSpec leftSpecs[] = {
-                        {FOLDER_COMBO, ControlKind::Combo, {}},
-                        {MANAGE_FOLDERS, ControlKind::Button, {}},
-                        {SEARCH_BOX, ControlKind::Edit, {}},
-                        {INSTANCE_LIST, ControlKind::List, {}},
-                        {.id = CREATE_MC, .kind = ControlKind::Button, .bounds = {}, .visible = false},
-                        {NEW_INSTANCE, ControlKind::Button, {}},
-                        {RENAME_BTN, ControlKind::Button, {}},
-                        {DELETE_BTN, ControlKind::Button, {}},
+                static constexpr exui::BasicControl leftSpecs[] = {
+                        {FOLDER_COMBO, ControlKind::Combo},
+                        {MANAGE_FOLDERS, ControlKind::Button},
+                        {SEARCH_BOX, ControlKind::Edit},
+                        {INSTANCE_LIST, ControlKind::List},
+                        {CREATE_MC, ControlKind::Button},
+                        {NEW_INSTANCE, ControlKind::Button},
+                        {RENAME_BTN, ControlKind::Button},
+                        {DELETE_BTN, ControlKind::Button},
                 };
                 AddControls(leftSpecs);
+                FindControl(CREATE_MC)->SetVisible(false);
 
                 auto& search = Control<exui::EditBox>(SEARCH_BOX);
                 search.OnTextChanged = [this](const std::wstring&) { refresh(); };
@@ -392,11 +389,11 @@ namespace ForgottenMelody {
                 AddControl(INST_SUMMARY, instSummary);
 
                 // All action buttons strictly use DefaultFontFamily() (L"", 12px Regular)
-                const exui::ControlSpec headerBtns[] = {
-                        {LAUNCH_BTN, ControlKind::Button, {}},
-                        {TEST_BTN, ControlKind::Button, {}},
-                        {OPEN_DIR_BTN, ControlKind::Button, {}},
-                        {SET_CURRENT_BTN, ControlKind::Button, {}},
+                static constexpr exui::BasicControl headerBtns[] = {
+                        {LAUNCH_BTN, ControlKind::Button},
+                        {TEST_BTN, ControlKind::Button},
+                        {OPEN_DIR_BTN, ControlKind::Button},
+                        {SET_CURRENT_BTN, ControlKind::Button},
                 };
                 AddControls(headerBtns);
 
@@ -906,16 +903,16 @@ namespace ForgottenMelody {
                 Control<exui::TabBar>(TAB_BAR).SetActive(activeTabIndex, false);
                 shownFolderLabels.clear();
 
-                cachedFolderBtnW = measureButtonWidth(FindControl(MANAGE_FOLDERS), 52);
+                cachedFolderBtnW = fitBtnWidth(FindControl(MANAGE_FOLDERS), 52);
                 const auto* launchSample = FindControl(LAUNCH_BTN);
                 cachedLaunchBtnW =
-                        std::max({68, measureCaptionWidth(launchSample, I18n::trw("ui.shell.instance.launch")),
-                                  measureCaptionWidth(launchSample, I18n::trw("ui.launch.cancel_launch")),
-                                  measureCaptionWidth(launchSample, I18n::trw("ui.exui.workbench.stop_game"))});
-                cachedTestBtnW = measureButtonWidth(FindControl(TEST_BTN), 74);
-                cachedDirBtnW = measureButtonWidth(FindControl(OPEN_DIR_BTN), 76);
-                cachedCurBtnW = measureButtonWidth(FindControl(SET_CURRENT_BTN), 74);
-                cachedCloseBtnW = measureButtonWidth(FindControl(CLOSE_BTN), 80);
+                        std::max({68, fitCaptionWidth(launchSample, I18n::trw("ui.shell.instance.launch")),
+                                  fitCaptionWidth(launchSample, I18n::trw("ui.launch.cancel_launch")),
+                                  fitCaptionWidth(launchSample, I18n::trw("ui.exui.workbench.stop_game"))});
+                cachedTestBtnW = fitBtnWidth(FindControl(TEST_BTN), 74);
+                cachedDirBtnW = fitBtnWidth(FindControl(OPEN_DIR_BTN), 76);
+                cachedCurBtnW = fitBtnWidth(FindControl(SET_CURRENT_BTN), 74);
+                cachedCloseBtnW = fitBtnWidth(FindControl(CLOSE_BTN), 80);
                 if (auto* banner = FindControl(BANNER); banner && !banner->GetCaption().empty()) {
                     cachedBannerTextW = std::max(
                             160, static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*banner))) + 18);

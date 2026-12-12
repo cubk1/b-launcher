@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 namespace ForgottenMelody {
 
@@ -258,6 +259,60 @@ namespace ForgottenMelody {
         return result;
     }
 
+    int measureWidgetWidth(const exui::Widget* widget) {
+        return widget ? static_cast<int>(std::ceil(exui::widget_detail::UnboundedTextWidth(*widget))) : 0;
+    }
+
+    int measureButtonWidth(const exui::Widget* widget, int minWidth, int pad) {
+        if (!widget) return minWidth;
+        return std::max(minWidth, measureWidgetWidth(widget) + pad);
+    }
+
+    int measureCaptionWidth(const exui::Widget* sample, const std::wstring& text) {
+        if (!sample || text.empty()) return 0;
+        Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+        Gdiplus::Graphics g(&scratch);
+        auto font = exui::widget_detail::MakeFont(*sample, sample->GetFontStyle());
+        if (!font) return 0;
+        Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsNoWrap);
+        format.SetTrimming(Gdiplus::StringTrimmingNone);
+        return static_cast<int>(std::ceil(
+                exui::widget_detail::MeasureText(g, text, *font, Gdiplus::RectF(0, 0, 10000, 100), format).Width));
+    }
+
+    int measureWrappedHeight(const std::wstring& text, int width) {
+        if (text.empty() || !exui::DefaultFont()) {
+            return 20;
+        }
+        Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
+        Gdiplus::Graphics g(&scratch);
+        Gdiplus::StringFormat format;
+        format.SetTrimming(Gdiplus::StringTrimmingNone);
+        const auto rect = exui::MeasureCrispText(
+                g, text, *exui::DefaultFont(),
+                Gdiplus::RectF(0.f, 0.f, static_cast<float>(std::max(1, width)), 1000.f), format);
+        return std::max(20, static_cast<int>(std::ceil(rect.Height)) + 4);
+    }
+
+    std::string formatBytes(uint64_t bytes) {
+        char buf[32];
+        if (bytes >= (1ull << 30)) {
+            std::snprintf(buf, sizeof(buf), "%.2f GB", static_cast<double>(bytes) / 1073741824.0);
+        } else if (bytes >= (1ull << 20)) {
+            std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(bytes) / 1048576.0);
+        } else if (bytes >= 1024ull) {
+            std::snprintf(buf, sizeof(buf), "%.0f KB", static_cast<double>(bytes) / 1024.0);
+        } else {
+            std::snprintf(buf, sizeof(buf), "%llu B", static_cast<unsigned long long>(bytes));
+        }
+        return buf;
+    }
+
+    std::string formatSpeed(double bytesPerSecond) {
+        if (bytesPerSecond <= 1.0) return {};
+        return formatBytes(static_cast<uint64_t>(bytesPerSecond)) + "/s";
+    }
+
     LiveForm::LiveForm() {
         SetBackgroundMode(exui::SkinBackgroundMode::Cover);
         SetWindowAlpha(BACKGROUND_ALPHA);
@@ -482,6 +537,13 @@ namespace ForgottenMelody {
         exui::Layout::Row(std::move(actions), 8).Apply({15, bounds.top, GetWidth() - 30, bounds.bottom - bounds.top});
     }
 
+    void SectionedForm::setFooterActions(std::initializer_list<exui::Layout> actions) {
+        std::vector<exui::Layout> list;
+        list.reserve(actions.size() + 1);
+        list.insert(list.end(), actions.begin(), actions.end());
+        setFooterActions(std::move(list));
+    }
+
     void SectionedForm::choose(uint32_t id, const std::vector<std::wstring>& options, int selected) {
         auto& combo = Control<exui::ComboBox>(id);
         for (const std::wstring& option : options) {
@@ -500,8 +562,21 @@ namespace ForgottenMelody {
         return exui::Layout::Row(std::move(fields), 5, height);
     }
 
+    exui::Layout SectionedForm::row(uint32_t label, std::initializer_list<exui::Layout> fields, int height,
+                                   int labelWidth, exui::Layout::Align labelAlign) {
+        std::vector<exui::Layout> list;
+        list.reserve(fields.size() + 1);
+        list.push_back(cell(label, labelWidth, 26, labelAlign));
+        list.insert(list.end(), fields.begin(), fields.end());
+        return exui::Layout::Row(std::move(list), 5, height);
+    }
+
     exui::Layout SectionedForm::group(uint32_t id, std::vector<exui::Layout> rows, RECT padding, int gap) {
         return exui::Layout::Frame(*FindControl(id), exui::Layout::Column(std::move(rows), gap), padding);
+    }
+
+    exui::Layout SectionedForm::group(uint32_t id, std::initializer_list<exui::Layout> rows, RECT padding, int gap) {
+        return exui::Layout::Frame(*FindControl(id), exui::Layout::Column(rows, gap), padding);
     }
 
     void SectionedForm::revealFocus(exui::ScrollPanel& page) {

@@ -41,8 +41,7 @@ namespace ForgottenMelody {
         constexpr Gdiplus::ARGB MUTED = 0x96000000;
 
         int btnW(const exui::Widget* w, int minW) {
-            if (!w) return minW;
-            return std::max(minW, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*w)) + 20);
+            return measureButtonWidth(w, minW, 20);
         }
 
         std::wstring filePurpose(const FileTree::Node& node) {

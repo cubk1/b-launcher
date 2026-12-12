@@ -49,26 +49,6 @@ namespace ForgottenMelody {
         constexpr int BUTTON_H = 30;
         constexpr int BUTTON_GAP = 8;
 
-        int measureWrappedHeight(const std::wstring& text, int width) {
-            if (text.empty() || !exui::DefaultFont()) {
-                return 20;
-            }
-            Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
-            Gdiplus::Graphics g(&scratch);
-            Gdiplus::StringFormat format;
-            format.SetTrimming(Gdiplus::StringTrimmingNone);
-            const auto rect = exui::MeasureCrispText(
-                    g, text, *exui::DefaultFont(),
-                    Gdiplus::RectF(0.f, 0.f, static_cast<float>(std::max(1, width)), 1000.f), format);
-            return std::max(20, static_cast<int>(std::ceil(rect.Height)) + 4);
-        }
-
-        int measureButtonWidth(const exui::Widget* widget, int minWidth) {
-            if (!widget) return minWidth;
-            const float w = exui::widget_detail::UnboundedTextWidth(*widget);
-            return std::max(minWidth, static_cast<int>(std::ceil(w)) + 24);
-        }
-
         std::wstring formatCauses(const Crashes::Report& report) {
             if (report.causes.empty()) {
                 return I18n::trw("ui.launch.crash.no_cause");
@@ -211,21 +191,21 @@ namespace ForgottenMelody {
                 }
 
                 using exui::ControlKind;
-                const exui::ControlSpec controls[] = {
-                        {CAUSE_CARD, ControlKind::Label, {}},
-                        {HINT, ControlKind::Label, {}},
-                        {META, ControlKind::Label, {}},
-                        {CAUSES_HEADING, ControlKind::Label, {}},
-                        {CAUSES_BOX, ControlKind::Edit, {}},
-                        {LINK_CARD, ControlKind::Label, {}},
-                        {LINK_HEADING, ControlKind::Label, {}},
-                        {LINK_URL, ControlKind::Hyperlink, {}},
-                        {LINK_STATUS, ControlKind::Label, {}},
-                        {LINK_ACTION, ControlKind::Button, {}},
-                        {VIEW_LOG, ControlKind::Button, {}},
-                        {ASK_AI, ControlKind::Button, {}},
-                        {EXPORT_REPORT, ControlKind::Button, {}},
-                        {CLOSE_BTN, ControlKind::Button, {}},
+                static constexpr exui::BasicControl controls[] = {
+                        {CAUSE_CARD, ControlKind::Label},
+                        {HINT, ControlKind::Label},
+                        {META, ControlKind::Label},
+                        {CAUSES_HEADING, ControlKind::Label},
+                        {CAUSES_BOX, ControlKind::Edit},
+                        {LINK_CARD, ControlKind::Label},
+                        {LINK_HEADING, ControlKind::Label},
+                        {LINK_URL, ControlKind::Hyperlink},
+                        {LINK_STATUS, ControlKind::Label},
+                        {LINK_ACTION, ControlKind::Button},
+                        {VIEW_LOG, ControlKind::Button},
+                        {ASK_AI, ControlKind::Button},
+                        {EXPORT_REPORT, ControlKind::Button},
+                        {CLOSE_BTN, ControlKind::Button},
                 };
                 AddControls(controls);
 

@@ -102,7 +102,7 @@ namespace ForgottenMelody {
         SetWindowAnimationTypes(exui::WindowAnimationKind::ZoomFade, exui::WindowAnimationKind::ZoomFade, false);
         // The 2014 window, with Downloads in the place of Update and the account across from the credit line,
         // as close to the right edge as the credit is to the left one.
-        const exui::ControlSpec controls[] = {
+        static const exui::ControlSpec controls[] = {
                 {LAUNCH, ControlKind::Button, {430, 310, 150, 75}},
                 {DOWNLOADS, ControlKind::Button, {590, 310, 100, 35}},
                 {SETTINGS, ControlKind::Button, {590, 350, 100, 35}},
@@ -116,7 +116,6 @@ namespace ForgottenMelody {
                 {.id = CREDIT,
                  .kind = ControlKind::Hyperlink,
                  .bounds = {10, 423, 250, 25},
-                 .caption = Platform::widen(std::string(About::NAME) + " " + About::VERSION + " by " + About::AUTHOR),
                  .textColor = CREDIT_COLOR},
                 {.id = ACCOUNT,
                  .kind = ControlKind::Hyperlink,
@@ -128,6 +127,7 @@ namespace ForgottenMelody {
                  .textColor = CREDIT_COLOR},
         };
         AddControls(controls);
+        SetText(CREDIT, Platform::widen(std::string(About::NAME) + " " + About::VERSION + " by " + About::AUTHOR));
         Control<exui::Hyperlink>(CREDIT).SetTargetUrl(Platform::widen(About::REPOSITORY_URL));
         auto& account = Control<exui::Hyperlink>(ACCOUNT);
         account.SetAlignment(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);

@@ -33,12 +33,12 @@ namespace ForgottenMelody {
                 frame.listWidth = 0; frame.done = I18n::trw("common.cancel");
                 std::wstring title = I18n::trw("ui.exui.keys.copy.title");
                 if (!createFrame(parent, title, L"", {{title, PAGE}}, frame)) return false;
-                const exui::ControlSpec controls[] = {
-                        {SOURCE, exui::ControlKind::Label, {}, L""},
-                        {TARGETS, exui::ControlKind::List, {}, L""},
-                        {RESULT, exui::ControlKind::Label, {}, L""},
-                        {SELECT_ALL, exui::ControlKind::Button, {}, L""},
-                        {COPY, exui::ControlKind::Button, {}, L""},
+                static constexpr exui::BasicControl controls[] = {
+                        {SOURCE, exui::ControlKind::Label},
+                        {TARGETS, exui::ControlKind::List},
+                        {RESULT, exui::ControlKind::Label},
+                        {SELECT_ALL, exui::ControlKind::Button},
+                        {COPY, exui::ControlKind::Button},
                 };
                 AddControls(controls);
                 MoveInto(PAGE, {SOURCE, TARGETS, RESULT});

@@ -525,33 +525,6 @@ namespace ForgottenMelody {
             return buf;
         }
 
-        std::string formatBytes(uint64_t bytes) {
-            char buf[32];
-            if (bytes >= 1024ull * 1024ull * 1024ull) {
-                std::snprintf(buf, sizeof(buf), "%.2f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
-            } else if (bytes >= 1024ull * 1024ull) {
-                std::snprintf(buf, sizeof(buf), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
-            } else if (bytes >= 1024ull) {
-                std::snprintf(buf, sizeof(buf), "%.0f KB", static_cast<double>(bytes) / 1024.0);
-            } else {
-                std::snprintf(buf, sizeof(buf), "%llu B", static_cast<unsigned long long>(bytes));
-            }
-            return buf;
-        }
-
-        std::string formatSpeed(double bytesPerSec) {
-            if (bytesPerSec <= 1.0) return {};
-            char buf[32];
-            if (bytesPerSec >= 1024.0 * 1024.0) {
-                std::snprintf(buf, sizeof(buf), "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0));
-            } else if (bytesPerSec >= 1024.0) {
-                std::snprintf(buf, sizeof(buf), "%.0f KB/s", bytesPerSec / 1024.0);
-            } else {
-                std::snprintf(buf, sizeof(buf), "%.0f B/s", bytesPerSec);
-            }
-            return buf;
-        }
-
         std::wstring driveSummaryText() {
             const std::vector<DiskScan::Drive>& all = DiskScan::drives();
             if (all.empty()) {
@@ -685,177 +658,163 @@ namespace ForgottenMelody {
         class SettingsWindow : public SectionedForm {
         public:
             bool create(HWND parent) {
-                const exui::ControlSpec CONTROLS[] = {
+                static constexpr exui::BasicControl CONTROLS[] = {
                         // Top search & footer
-                        {SEARCH_BOX, ControlKind::Edit, {}},
-                        {SEARCH_RESULTS, ControlKind::List, {}},
-                        {OPEN_WORKBENCH, ControlKind::Button, {}},
+                        {SEARCH_BOX, ControlKind::Edit},
+                        {SEARCH_RESULTS, ControlKind::List},
+                        {OPEN_WORKBENCH, ControlKind::Button},
                         // Game Settings: Folders & Disk Scan
-                        {INSTANCES, ControlKind::Group, {}},
-                        {ISOLATION_LABEL, ControlKind::Label, {}},
-                        {ISOLATION, ControlKind::Combo, {}},
-                        {INHERIT, ControlKind::Check, {}},
-                        {COUNT_LABEL, ControlKind::Label, {}},
-                        {COUNT, ControlKind::Label, {}},
-                        {REFRESH, ControlKind::Button, {}},
-                        {MANAGE, ControlKind::Button, {}},
-                        {SCAN_GROUP, ControlKind::Group, {}},
-                        {FOLDERS_DRIVES_BTN, ControlKind::Button, {}},
-                        {FOLDERS_SCAN_BTN, ControlKind::Button, {}},
-                        {FOLDERS_SCAN_NOTE, ControlKind::Label, {}},
-                        {FOLDERS_SCAN_BAR, ControlKind::Progress, {}},
-                        {FOLDERS_FOUND_LIST, ControlKind::List, {}},
-                        {FOLDERS_ADD_FOUND, ControlKind::Button, {}},
+                        {INSTANCES, ControlKind::Group},
+                        {ISOLATION_LABEL, ControlKind::Label},
+                        {ISOLATION, ControlKind::Combo},
+                        {INHERIT, ControlKind::Check},
+                        {COUNT_LABEL, ControlKind::Label},
+                        {COUNT, ControlKind::Label},
+                        {REFRESH, ControlKind::Button},
+                        {MANAGE, ControlKind::Button},
+                        {SCAN_GROUP, ControlKind::Group},
+                        {FOLDERS_DRIVES_BTN, ControlKind::Button},
+                        {FOLDERS_SCAN_BTN, ControlKind::Button},
+                        {FOLDERS_SCAN_NOTE, ControlKind::Label},
+                        {FOLDERS_SCAN_BAR, ControlKind::Progress},
+                        {FOLDERS_FOUND_LIST, ControlKind::List},
+                        {FOLDERS_ADD_FOUND, ControlKind::Button},
                         // Game Settings: Launch
-                        {LAUNCH, ControlKind::Group, {}},
-                        {LANGUAGE_LABEL, ControlKind::Label, {}},
-                        {LANGUAGE, ControlKind::Combo, {}},
-                        {GC_LABEL, ControlKind::Label, {}},
-                        {GC, ControlKind::Combo, {}},
-                        {JVM_LABEL, ControlKind::Label, {}},
-                        {JVM, ControlKind::Edit, {}},
-                        {GAME_ARGS_LABEL, ControlKind::Label, {}},
-                        {GAME_ARGS, ControlKind::Edit, {}},
-                        {LOGS, ControlKind::Check, {}},
-                        {CRASH_UPLOAD, ControlKind::Check, {}},
-                        {ASK_AI_LABEL, ControlKind::Label, {}},
-                        {ASK_AI, ControlKind::Combo, {}},
-                        {PRE_LAUNCH_LABEL, ControlKind::Label, {}},
-                        {PRE_LAUNCH, ControlKind::Edit, {}},
-                        {GAME_OPTIONS_GROUP, ControlKind::Group, {}},
-                        {GAME_SOURCE_LABEL, ControlKind::Label, {}},
-                        {GAME_SOURCE, ControlKind::Combo, {}},
-                        {KEYS_SOURCE_LABEL, ControlKind::Label, {}},
-                        {KEYS_SOURCE, ControlKind::Combo, {}},
+                        {LAUNCH, ControlKind::Group},
+                        {LANGUAGE_LABEL, ControlKind::Label},
+                        {LANGUAGE, ControlKind::Combo},
+                        {GC_LABEL, ControlKind::Label},
+                        {GC, ControlKind::Combo},
+                        {JVM_LABEL, ControlKind::Label},
+                        {JVM, ControlKind::Edit},
+                        {GAME_ARGS_LABEL, ControlKind::Label},
+                        {GAME_ARGS, ControlKind::Edit},
+                        {LOGS, ControlKind::Check},
+                        {CRASH_UPLOAD, ControlKind::Check},
+                        {ASK_AI_LABEL, ControlKind::Label},
+                        {ASK_AI, ControlKind::Combo},
+                        {PRE_LAUNCH_LABEL, ControlKind::Label},
+                        {PRE_LAUNCH, ControlKind::Edit},
+                        {GAME_OPTIONS_GROUP, ControlKind::Group},
+                        {GAME_SOURCE_LABEL, ControlKind::Label},
+                        {GAME_SOURCE, ControlKind::Combo},
+                        {KEYS_SOURCE_LABEL, ControlKind::Label},
+                        {KEYS_SOURCE, ControlKind::Combo},
                         // Patches
-                        {ENABLE, ControlKind::Group, {}},
-                        {ALL, ControlKind::Check, {}},
-                        {SKINS, ControlKind::Group, {}},
-                        {SKIN_LEGACY, ControlKind::Check, {}},
-                        {SKIN_AUTHLIB, ControlKind::Check, {}},
-                        {SKIN_MODE_LABEL, ControlKind::Label, {}},
-                        {SKIN_MODE, ControlKind::Combo, {}},
-                        {SKIN_SOURCE_LABEL, ControlKind::Label, {}},
-                        {SKIN_SOURCE, ControlKind::Combo, {}},
-                        {SKIN_IMAGE_LABEL, ControlKind::Label, {}},
-                        {SKIN_IMAGE, ControlKind::Edit, {}},
-                        {SKIN_IMAGE_PICK, ControlKind::Button, {}},
-                        {CAPE_IMAGE_LABEL, ControlKind::Label, {}},
-                        {CAPE_IMAGE, ControlKind::Edit, {}},
-                        {CAPE_IMAGE_PICK, ControlKind::Button, {}},
-                        {PLAYER_LABEL, ControlKind::Label, {}},
-                        {PLAYER, ControlKind::Edit, {}},
-                        {SKIN_TRUSTED, ControlKind::Check, {}},
-                        {FIXES, ControlKind::Group, {}},
-                        {LOG4J, ControlKind::Check, {}},
-                        {IME, ControlKind::Check, {}},
-                        {LWJGL, ControlKind::Check, {}},
-                        {GAME_WINDOW, ControlKind::Group, {}},
-                        {WINDOW_TITLE_LABEL, ControlKind::Label, {}},
-                        {WINDOW_TITLE, ControlKind::Edit, {}},
-                        {WINDOW_ICON_LABEL, ControlKind::Label, {}},
-                        {WINDOW_ICON, ControlKind::Edit, {}},
-                        {WINDOW_ICON_PICK, ControlKind::Button, {}},
-                        {LAN_GROUP, ControlKind::Group, {}},
-                        {LAN_OFFLINE_JOIN, ControlKind::Check, {}},
-                        {DEBUGGING, ControlKind::Group, {}},
-                        {DEBUG_LOG, ControlKind::Check, {}},
+                        {ENABLE, ControlKind::Group},
+                        {ALL, ControlKind::Check},
+                        {SKINS, ControlKind::Group},
+                        {SKIN_LEGACY, ControlKind::Check},
+                        {SKIN_AUTHLIB, ControlKind::Check},
+                        {SKIN_MODE_LABEL, ControlKind::Label},
+                        {SKIN_MODE, ControlKind::Combo},
+                        {SKIN_SOURCE_LABEL, ControlKind::Label},
+                        {SKIN_SOURCE, ControlKind::Combo},
+                        {SKIN_IMAGE_LABEL, ControlKind::Label},
+                        {SKIN_IMAGE, ControlKind::Edit},
+                        {SKIN_IMAGE_PICK, ControlKind::Button},
+                        {CAPE_IMAGE_LABEL, ControlKind::Label},
+                        {CAPE_IMAGE, ControlKind::Edit},
+                        {CAPE_IMAGE_PICK, ControlKind::Button},
+                        {PLAYER_LABEL, ControlKind::Label},
+                        {PLAYER, ControlKind::Edit},
+                        {SKIN_TRUSTED, ControlKind::Check},
+                        {FIXES, ControlKind::Group},
+                        {LOG4J, ControlKind::Check},
+                        {IME, ControlKind::Check},
+                        {LWJGL, ControlKind::Check},
+                        {GAME_WINDOW, ControlKind::Group},
+                        {WINDOW_TITLE_LABEL, ControlKind::Label},
+                        {WINDOW_TITLE, ControlKind::Edit},
+                        {WINDOW_ICON_LABEL, ControlKind::Label},
+                        {WINDOW_ICON, ControlKind::Edit},
+                        {WINDOW_ICON_PICK, ControlKind::Button},
+                        {LAN_GROUP, ControlKind::Group},
+                        {LAN_OFFLINE_JOIN, ControlKind::Check},
+                        {DEBUGGING, ControlKind::Group},
+                        {DEBUG_LOG, ControlKind::Check},
                         // Launcher Options
-                        {LOOK, ControlKind::Group, {}},
-                        {UI_LANGUAGE_LABEL, ControlKind::Label, {}},
-                        {UI_LANGUAGE, ControlKind::Combo, {}},
-                        {STYLE_LABEL, ControlKind::Label, {}},
-                        {STYLE, ControlKind::Combo, {}},
-                        {STYLE_HINT, ControlKind::Label, {}},
-                        {RESTART, ControlKind::Button, {}},
-                        {MOD_NAMES_LABEL, ControlKind::Label, {}},
-                        {MOD_NAMES, ControlKind::Combo, {}},
-                        {AVATAR_LABEL, ControlKind::Label, {}},
-                        {AVATAR, ControlKind::Combo, {}},
-                        {ALLOW_MULTI, ControlKind::Check, {}},
-                        {NETWORK_GROUP, ControlKind::Group, {}},
-                        {SOURCES_GROUP, ControlKind::Group, {}},
-                        {SYSTEM_PROXY, ControlKind::Check, {}},
-                        {OFFLINE_LAUNCH, ControlKind::Check, {}},
-                        {SOURCE_MINECRAFT_LABEL, ControlKind::Label, {}, L"Minecraft"},
-                        {SOURCE_MINECRAFT, ControlKind::Combo, {}},
-                        {SOURCE_ASSETS_LABEL, ControlKind::Label, {}},
-                        {SOURCE_ASSETS, ControlKind::Combo, {}},
-                        {SOURCE_MODRINTH_LABEL, ControlKind::Label, {}, L"Modrinth"},
-                        {SOURCE_MODRINTH, ControlKind::Combo, {}},
-                        {SOURCE_CURSEFORGE_LABEL, ControlKind::Label, {}, L"CurseForge"},
-                        {SOURCE_CURSEFORGE, ControlKind::Combo, {}},
-                        {DELETION_GROUP, ControlKind::Group, {}},
-                        {DELETE_MODE_LABEL, ControlKind::Label, {}},
-                        {DELETE_MODE, ControlKind::Combo, {}},
-                        {DELETE_CONFIRM, ControlKind::Check, {}},
-                        {RESET_GROUP, ControlKind::Group, {}},
-                        {RESET_LABEL, ControlKind::Label, {}},
-                        {RESET_SETTINGS, ControlKind::Button, {}},
+                        {LOOK, ControlKind::Group},
+                        {UI_LANGUAGE_LABEL, ControlKind::Label},
+                        {UI_LANGUAGE, ControlKind::Combo},
+                        {STYLE_LABEL, ControlKind::Label},
+                        {STYLE, ControlKind::Combo},
+                        {STYLE_HINT, ControlKind::Label},
+                        {RESTART, ControlKind::Button},
+                        {MOD_NAMES_LABEL, ControlKind::Label},
+                        {MOD_NAMES, ControlKind::Combo},
+                        {AVATAR_LABEL, ControlKind::Label},
+                        {AVATAR, ControlKind::Combo},
+                        {ALLOW_MULTI, ControlKind::Check},
+                        {NETWORK_GROUP, ControlKind::Group},
+                        {SOURCES_GROUP, ControlKind::Group},
+                        {SYSTEM_PROXY, ControlKind::Check},
+                        {OFFLINE_LAUNCH, ControlKind::Check},
+                        {SOURCE_MINECRAFT_LABEL, ControlKind::Label},
+                        {SOURCE_MINECRAFT, ControlKind::Combo},
+                        {SOURCE_ASSETS_LABEL, ControlKind::Label},
+                        {SOURCE_ASSETS, ControlKind::Combo},
+                        {SOURCE_MODRINTH_LABEL, ControlKind::Label},
+                        {SOURCE_MODRINTH, ControlKind::Combo},
+                        {SOURCE_CURSEFORGE_LABEL, ControlKind::Label},
+                        {SOURCE_CURSEFORGE, ControlKind::Combo},
+                        {DELETION_GROUP, ControlKind::Group},
+                        {DELETE_MODE_LABEL, ControlKind::Label},
+                        {DELETE_MODE, ControlKind::Combo},
+                        {DELETE_CONFIRM, ControlKind::Check},
+                        {RESET_GROUP, ControlKind::Group},
+                        {RESET_LABEL, ControlKind::Label},
+                        {RESET_SETTINGS, ControlKind::Button},
                         // Features Visibility
-                        {FEATURES_PAGES_GROUP, ControlKind::Group, {}},
-                        {FEATURES_ACTIONS_GROUP, ControlKind::Group, {}},
-                        {FEATURES_SECTIONS_GROUP, ControlKind::Group, {}},
+                        {FEATURES_PAGES_GROUP, ControlKind::Group},
+                        {FEATURES_ACTIONS_GROUP, ControlKind::Group},
+                        {FEATURES_SECTIONS_GROUP, ControlKind::Group},
                         // Java Manager
-                        {INSTALLED, ControlKind::Group, {}},
-                        {JAVA_LIST, ControlKind::List, {}},
-                        {ADD_JAVA, ControlKind::Button, {}},
-                        {REMOVE_JAVA, ControlKind::Button, {}},
-                        {JAVA_FOLDER, ControlKind::Button, {}},
-                        {JAVA_COUNT, ControlKind::Label, {}},
-                        {RESCAN, ControlKind::Button, {}},
-                        {JAVA_DRIVES_BTN, ControlKind::Button, {}},
-                        {JAVA_FULL_SCAN, ControlKind::Button, {}},
-                        {JAVA_SCAN_NOTE, ControlKind::Label, {}},
-                        {JAVA_SCAN_BAR, ControlKind::Progress, {}},
-                        {DOWNLOADS, ControlKind::Group, {}},
-                        {DOWNLOAD_LIST, ControlKind::List, {}},
-                        {MAJOR_LABEL, ControlKind::Label, {}},
-                        {MAJOR, ControlKind::Combo, {}},
-                        {DOWNLOAD_STATUS, ControlKind::Label, {}},
-                        {RELOAD, ControlKind::Button, {}},
-                        {INSTALL, ControlKind::Button, {}},
+                        {INSTALLED, ControlKind::Group},
+                        {JAVA_LIST, ControlKind::List},
+                        {ADD_JAVA, ControlKind::Button},
+                        {REMOVE_JAVA, ControlKind::Button},
+                        {JAVA_FOLDER, ControlKind::Button},
+                        {JAVA_COUNT, ControlKind::Label},
+                        {RESCAN, ControlKind::Button},
+                        {JAVA_DRIVES_BTN, ControlKind::Button},
+                        {JAVA_FULL_SCAN, ControlKind::Button},
+                        {JAVA_SCAN_NOTE, ControlKind::Label},
+                        {JAVA_SCAN_BAR, ControlKind::Progress},
+                        {DOWNLOADS, ControlKind::Group},
+                        {DOWNLOAD_LIST, ControlKind::List},
+                        {MAJOR_LABEL, ControlKind::Label},
+                        {MAJOR, ControlKind::Combo},
+                        {DOWNLOAD_STATUS, ControlKind::Label},
+                        {RELOAD, ControlKind::Button},
+                        {INSTALL, ControlKind::Button},
                         // Toolbox
-                        {FILE_DOWNLOAD, ControlKind::Group, {}},
-                        {URL_LABEL, ControlKind::Label, {}},
-                        {URL, ControlKind::Edit, {}},
-                        {FOLDER_LABEL, ControlKind::Label, {}},
-                        {FOLDER, ControlKind::Edit, {}},
-                        {PICK_FOLDER, ControlKind::Button, {}},
-                        {NAME_LABEL, ControlKind::Label, {}},
-                        {NAME, ControlKind::Edit, {}},
-                        {DOWNLOAD_NOTE, ControlKind::Label, {}},
-                        {TOOL_PROGRESS_BAR, ControlKind::Progress, {}},
-                        {TOOL_PROGRESS_TEXT, ControlKind::Label, {}},
-                        {START_DOWNLOAD, ControlKind::Button, {}},
-                        {OPEN_FOLDER, ControlKind::Button, {}},
-                        {PCL_GROUP, ControlKind::Group, {}},
-                        {PCL_NOTE, ControlKind::Label, {}},
-                        {UNLOCK_PCL, ControlKind::Button, {}},
-                        {PCL_RESULT, ControlKind::Label, {}},
+                        {FILE_DOWNLOAD, ControlKind::Group},
+                        {URL_LABEL, ControlKind::Label},
+                        {URL, ControlKind::Edit},
+                        {FOLDER_LABEL, ControlKind::Label},
+                        {FOLDER, ControlKind::Edit},
+                        {PICK_FOLDER, ControlKind::Button},
+                        {NAME_LABEL, ControlKind::Label},
+                        {NAME, ControlKind::Edit},
+                        {DOWNLOAD_NOTE, ControlKind::Label},
+                        {TOOL_PROGRESS_BAR, ControlKind::Progress},
+                        {TOOL_PROGRESS_TEXT, ControlKind::Label},
+                        {START_DOWNLOAD, ControlKind::Button},
+                        {OPEN_FOLDER, ControlKind::Button},
+                        {PCL_GROUP, ControlKind::Group},
+                        {PCL_NOTE, ControlKind::Label},
+                        {UNLOCK_PCL, ControlKind::Button},
+                        {PCL_RESULT, ControlKind::Label},
                         // About
-                        {.id = PRODUCT,
-                         .kind = ControlKind::Label,
-                         .bounds = {},
-                         .caption = Platform::widen(About::BRAND),
-                         .font = exui::DisplayFontFamily(),
-                         .fontSize = 22,
-                         .fontStyle = Gdiplus::FontStyleBold},
-                        {.id = PRODUCT_VERSION,
-                         .kind = ControlKind::Label,
-                         .bounds = {},
-                         .caption = Platform::widen(About::versionLabel()),
-                         .textColor = MUTED},
-                        {.id = TAGLINE,
-                         .kind = ControlKind::Label,
-                         .bounds = {},
-                         .caption = L"an open-source minecraft launcher",
-                         .textColor = MUTED},
-                        {.id = UPDATE_STATUS, .kind = ControlKind::Label, .bounds = {}, .textColor = 0xD2C00000},
-                        {UPDATE, ControlKind::Button, {}},
-                        {PROJECT, ControlKind::Group, {}},
-                        {THANKS, ControlKind::Group, {}},
-                        {CREDITS, ControlKind::Group, {}},
+                        {PRODUCT, ControlKind::Label},
+                        {PRODUCT_VERSION, ControlKind::Label},
+                        {TAGLINE, ControlKind::Label},
+                        {UPDATE_STATUS, ControlKind::Label},
+                        {UPDATE, ControlKind::Button},
+                        {PROJECT, ControlKind::Group},
+                        {THANKS, ControlKind::Group},
+                        {CREDITS, ControlKind::Group},
                 };
 
                 std::vector<Section> initialSections;
@@ -880,6 +839,16 @@ namespace ForgottenMelody {
                     return false;
                 }
                 AddControls(CONTROLS);
+                SetText(SOURCE_MINECRAFT_LABEL, L"Minecraft");
+                SetText(SOURCE_MODRINTH_LABEL, L"Modrinth");
+                SetText(SOURCE_CURSEFORGE_LABEL, L"CurseForge");
+                SetText(PRODUCT, Platform::widen(About::BRAND));
+                FindControl(PRODUCT)->SetFont(exui::DisplayFontFamily(), 22, Gdiplus::FontStyleBold);
+                SetText(PRODUCT_VERSION, Platform::widen(About::versionLabel()));
+                FindControl(PRODUCT_VERSION)->SetTextColor(MUTED);
+                SetText(TAGLINE, L"an open-source minecraft launcher");
+                FindControl(TAGLINE)->SetTextColor(MUTED);
+                FindControl(UPDATE_STATUS)->SetTextColor(0xD2C00000);
 
                 // Search controls (added after section panels so SEARCH_RESULTS renders cleanly on top).
                 auto& searchBox = Control<exui::EditBox>(SEARCH_BOX);
@@ -1506,16 +1475,11 @@ namespace ForgottenMelody {
             }
 
             int textWidth(uint32_t id) const {
-                const exui::Widget* widget = FindControl(id);
-                return widget ? (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*widget)) : 0;
+                return measureWidgetWidth(FindControl(id));
             }
 
             int captionWidth(uint32_t fontSampleId, const std::wstring& sample) const {
-                const exui::Widget* widget = FindControl(fontSampleId);
-                if (!widget || sample.empty()) return 0;
-                exui::Label probe(0, 0, 0, 0, sample);
-                probe.SetFont(widget->GetFontFamily(), widget->GetFontSize(), widget->GetFontStyle());
-                return (int) std::ceil(exui::widget_detail::UnboundedTextWidth(probe));
+                return measureCaptionWidth(FindControl(fontSampleId), sample);
             }
 
             int labelWidthFor(std::initializer_list<uint32_t> ids, int minWidth = 95, int maxWidth = 220) const {
@@ -1527,15 +1491,15 @@ namespace ForgottenMelody {
             }
 
             int buttonWidthFor(uint32_t id, int minWidth = 80) const {
-                return std::max(minWidth, textWidth(id) + 24);
+                return measureButtonWidth(FindControl(id), minWidth, 24);
             }
 
             exui::Layout field(uint32_t id, int width, int height = 26) {
                 return cell(id, width, height, exui::Layout::Align::Start);
             }
 
-            exui::Layout setting(uint32_t label, std::vector<exui::Layout> fields, int labelWidth = 95) {
-                return row(label, std::move(fields), 30, labelWidth, exui::Layout::Align::Center);
+            exui::Layout setting(uint32_t label, std::initializer_list<exui::Layout> fields, int labelWidth = 95) {
+                return row(label, fields, 30, labelWidth, exui::Layout::Align::Center);
             }
 
             exui::Layout toggle(uint32_t id, int width = 270) {
@@ -1546,8 +1510,16 @@ namespace ForgottenMelody {
                 return group(id, std::move(rows), {20, 25, 20, 15}, 5);
             }
 
+            exui::Layout formGroup(uint32_t id, std::initializer_list<exui::Layout> rows) {
+                return group(id, rows, {20, 25, 20, 15}, 5);
+            }
+
             exui::Layout patchGroup(uint32_t id, std::vector<exui::Layout> rows) {
                 return group(id, std::move(rows), {15, 25, 15, 15}, 5);
+            }
+
+            exui::Layout patchGroup(uint32_t id, std::initializer_list<exui::Layout> rows) {
+                return group(id, rows, {15, 25, 15, 15}, 5);
             }
 
             void setPageLayout(uint32_t id, exui::Layout layout) {

@@ -5,6 +5,7 @@
 #include <map>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 
 namespace exui {
 
@@ -23,13 +24,19 @@ namespace exui {
         List,
     };
 
-    // One control of a window built from a table.
+    // Minimal 8-byte entry for controls that use default bounds, font, colors and flags.
+    struct BasicControl {
+        uint32_t id;
+        ControlKind kind;
+    };
+
+    // One control of a window built from a table. Trivially copyable so static tables live in .rdata.
     struct ControlSpec {
         uint32_t id;
         ControlKind kind;
-        Gdiplus::Rect bounds;
-        std::wstring caption;
-        std::wstring font = L"宋体";
+        Gdiplus::Rect bounds{};
+        std::wstring_view caption{};
+        std::wstring_view font = L"宋体";
         float fontSize = 12;
         int fontStyle = 0;
         Gdiplus::ARGB textColor = 0xEC000000;
@@ -76,6 +83,7 @@ namespace exui {
         // Creates the widget for spec, or returns null for ControlKind::None.
         Widget* AddControl(const ControlSpec& spec);
         void AddControls(std::span<const ControlSpec> specs);
+        void AddControls(std::span<const BasicControl> controls);
         Widget& AddControl(uint32_t id, std::shared_ptr<Widget> widget);
         // Makes the controls children of parent; they keep their place in the window.
         void MoveInto(uint32_t parent, std::initializer_list<uint32_t> ids);
