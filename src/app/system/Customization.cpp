@@ -27,7 +27,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
@@ -113,20 +112,79 @@ namespace Customization {
         }
 #endif
 
+        struct BinaryFile {
+            std::FILE* handle = nullptr;
+
+            BinaryFile(const std::filesystem::path& path, const char* mode) {
+#if defined(_WIN32)
+                wchar_t wideMode[8] = {};
+                for (size_t i = 0; i + 1 < std::size(wideMode) && mode[i] != '\0'; i++) {
+                    wideMode[i] = (wchar_t) (unsigned char) mode[i];
+                }
+                handle = _wfopen(path.c_str(), wideMode);
+#else
+                handle = std::fopen(path.c_str(), mode);
+#endif
+            }
+            ~BinaryFile() { close(); }
+            BinaryFile(const BinaryFile&) = delete;
+            BinaryFile& operator=(const BinaryFile&) = delete;
+
+            explicit operator bool() const { return handle != nullptr; }
+
+            bool seek(std::uint64_t offset, int origin = SEEK_SET) {
+                if (handle == nullptr) {
+                    return false;
+                }
+#if defined(_WIN32)
+                return _fseeki64(handle, (long long) offset, origin) == 0;
+#else
+                return fseeko(handle, (off_t) offset, origin) == 0;
+#endif
+            }
+
+            std::uint64_t tell() const {
+                if (handle == nullptr) {
+                    return 0;
+                }
+#if defined(_WIN32)
+                long long pos = _ftelli64(handle);
+#else
+                off_t pos = ftello(handle);
+#endif
+                return pos > 0 ? (std::uint64_t) pos : 0;
+            }
+
+            size_t read(void* dst, size_t count) {
+                return handle != nullptr ? std::fread(dst, 1, count, handle) : 0;
+            }
+
+            bool write(const void* src, size_t count) {
+                return handle != nullptr && std::fwrite(src, 1, count, handle) == count;
+            }
+
+            bool close() {
+                if (handle == nullptr) {
+                    return true;
+                }
+                int rc = std::fclose(handle);
+                handle = nullptr;
+                return rc == 0;
+            }
+        };
+
         bool trailerOf(const std::filesystem::path& file, std::uint64_t& offset, std::uint64_t& length,
                        std::string* digest) {
-            std::ifstream in(file, std::ios::binary | std::ios::ate);
-            if (!in) {
+            BinaryFile in(file, "rb");
+            if (!in || !in.seek(0, SEEK_END)) {
                 return false;
             }
-            std::uint64_t size = (std::uint64_t) in.tellg();
+            std::uint64_t size = in.tell();
             if (size < TRAILER) {
                 return false;
             }
             unsigned char tail[TRAILER];
-            in.seekg((std::streamoff)(size - TRAILER));
-            in.read((char*) tail, TRAILER);
-            if (!in || std::memcmp(tail, MAGIC, 8) != 0) {
+            if (!in.seek(size - TRAILER) || in.read(tail, TRAILER) != TRAILER || std::memcmp(tail, MAGIC, 8) != 0) {
                 return false;
             }
             offset = readU64(tail + 8);
@@ -145,18 +203,16 @@ namespace Customization {
             if (length > ((std::uint64_t) 256 << 20)) {
                 return false;
             }
-            std::ifstream in(exe, std::ios::binary);
-            if (!in) {
+            BinaryFile in(exe, "rb");
+            if (!in || !in.seek(offset)) {
                 return false;
             }
-            in.seekg((std::streamoff) offset);
             blb::sha256 hasher;
             char buffer[64 * 1024];
             std::uint64_t left = length;
             while (left > 0) {
                 size_t chunk = (size_t) std::min<std::uint64_t>(left, sizeof(buffer));
-                in.read(buffer, (std::streamsize) chunk);
-                if (!in) {
+                if (in.read(buffer, chunk) != chunk) {
                     return false;
                 }
                 hasher.update(buffer, chunk);
@@ -175,11 +231,12 @@ namespace Customization {
             if (length > ((std::uint64_t) 256 << 20)) {
                 return std::nullopt;
             }
-            std::ifstream in(exe, std::ios::binary);
-            in.seekg((std::streamoff) offset);
+            BinaryFile in(exe, "rb");
+            if (!in || !in.seek(offset)) {
+                return std::nullopt;
+            }
             std::string bytes((size_t) length, '\0');
-            in.read(bytes.data(), (std::streamsize) length);
-            if (!in) {
+            if (in.read(bytes.data(), (size_t) length) != (size_t) length) {
                 return std::nullopt;
             }
             return bytes;
@@ -397,19 +454,17 @@ namespace Customization {
         }
 
 #if !defined(__APPLE__)
-        bool copyBytes(std::ifstream& in, std::ofstream& out, std::uint64_t count, blb::sha256* sum) {
+        bool copyBytes(BinaryFile& in, BinaryFile& out, std::uint64_t count, blb::sha256* sum) {
             std::string buffer(1 << 20, '\0');
             while (count > 0) {
-                std::streamsize chunk = (std::streamsize) std::min<std::uint64_t>(count, buffer.size());
-                in.read(buffer.data(), chunk);
-                if (in.gcount() != chunk) {
+                size_t chunk = (size_t) std::min<std::uint64_t>(count, buffer.size());
+                if (in.read(buffer.data(), chunk) != chunk) {
                     return false;
                 }
                 if (sum != nullptr) {
-                    sum->update(buffer.data(), (size_t) chunk);
+                    sum->update(buffer.data(), chunk);
                 }
-                out.write(buffer.data(), chunk);
-                if (!out) {
+                if (!out.write(buffer.data(), chunk)) {
                     return false;
                 }
                 count -= (std::uint64_t) chunk;
@@ -420,10 +475,9 @@ namespace Customization {
 
 #if defined(_WIN32)
         bool upxPacked(const std::filesystem::path& exe) {
-            std::ifstream in(exe, std::ios::binary);
+            BinaryFile in(exe, "rb");
             std::string head(4096, '\0');
-            in.read(head.data(), (std::streamsize) head.size());
-            head.resize((size_t) std::max<std::streamsize>(in.gcount(), 0));
+            head.resize(in.read(head.data(), head.size()));
             return head.find("UPX!") != std::string::npos;
         }
 
@@ -555,9 +609,9 @@ namespace Customization {
                 size = offset;
             }
             {
-                std::ifstream in(exe, std::ios::binary);
-                std::ofstream out(output, std::ios::binary | std::ios::trunc);
-                if (!in || !out || !copyBytes(in, out, size, nullptr)) {
+                BinaryFile in(exe, "rb");
+                BinaryFile out(output, "wb");
+                if (!in || !out || !copyBytes(in, out, size, nullptr) || !out.close()) {
                     error = I18n::trf("common.write_file_failed", blb::path_to_utf8(output));
                     return false;
                 }
@@ -651,9 +705,7 @@ namespace Customization {
             }
             std::filesystem::create_directories(folder, ec);
             std::filesystem::path file = folder / blb::path_from_utf8(target);
-            std::ofstream out(file, std::ios::binary | std::ios::trunc);
-            out.write(data->data(), (std::streamsize) data->size());
-            return out ? blb::path_to_utf8(file) : std::string();
+            return blb::fs::write_file(file, *data) ? blb::path_to_utf8(file) : std::string();
         };
         if (!state.logo.empty()) {
             std::string ext = blb::path_to_utf8(blb::path_from_utf8(state.logo).extension());
@@ -705,10 +757,21 @@ namespace Customization {
             args.push_back(list[i]);
         }
 #else
-        std::ifstream in("/proc/self/cmdline", std::ios::binary);
-        std::string arg;
-        while (std::getline(in, arg, '\0')) {
-            args.push_back(arg);
+        if (std::FILE* in = std::fopen("/proc/self/cmdline", "rb")) {
+            std::string arg;
+            int ch = 0;
+            while ((ch = std::fgetc(in)) != EOF) {
+                if (ch == '\0') {
+                    args.push_back(std::move(arg));
+                    arg.clear();
+                } else {
+                    arg.push_back((char) ch);
+                }
+            }
+            if (!arg.empty()) {
+                args.push_back(std::move(arg));
+            }
+            std::fclose(in);
         }
 #endif
         auto at = std::find(args.begin(), args.end(), "--make-pack");
@@ -932,8 +995,8 @@ namespace Customization {
         std::uint64_t base = (std::uint64_t) std::filesystem::file_size(partial, ec);
         blb::sha256 sum;
         {
-            std::ifstream in(pack, std::ios::binary);
-            std::ofstream out(partial, std::ios::binary | std::ios::app);
+            BinaryFile in(pack, "rb");
+            BinaryFile out(partial, "ab");
             if (!in || !out || !copyBytes(in, out, packSize, &sum)) {
                 out.close();
                 return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
@@ -943,9 +1006,8 @@ namespace Customization {
             writeU64(trailer, base);
             writeU64(trailer, packSize);
             trailer.append((const char*) digest.data(), digest.size());
-            out.write(trailer.data(), (std::streamsize) trailer.size());
-            out.close();
-            if (!out) {
+            bool wrote = out.write(trailer.data(), trailer.size());
+            if (!out.close() || !wrote) {
                 return fail(I18n::trf("common.write_file_failed", blb::path_to_utf8(output)));
             }
         }

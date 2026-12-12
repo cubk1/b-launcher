@@ -10,6 +10,7 @@
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiTheme.h"
 
+#include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
@@ -34,8 +35,6 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -279,9 +278,9 @@ namespace Logo {
         }
 #else
         bool decodeRaster(const std::filesystem::path& file, Level& out, I18n::key_id& error) {
-            std::ifstream in(file, std::ios::binary);
-            std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            std::shared_ptr<const Pixels> pixels = Pixels::decode(data.data(), data.size());
+            auto data = b_launcher_base::fs::read_file(file);
+            std::shared_ptr<const Pixels> pixels =
+                    data ? Pixels::decode(data->data(), data->size()) : nullptr;
             if (!pixels || pixels->width <= 0 || pixels->height <= 0) {
                 error = I18n::key("ui.shell.image.read_failed");
                 return false;
@@ -302,12 +301,12 @@ namespace Logo {
 #endif
 
         bool decodeVector(const std::filesystem::path& file, Level& out, I18n::key_id& error) {
-            std::ifstream in(file, std::ios::binary);
-            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            if (!in.good() && !in.eof()) {
+            auto loaded = b_launcher_base::fs::read_file(file);
+            if (!loaded) {
                 error = I18n::key("ui.shell.image.read_failed");
                 return false;
             }
+            std::string text = std::move(*loaded);
             NSVGimage* svg = text.empty() ? nullptr : nsvgParse(text.data(), "px", 96.0f);
             if (svg == nullptr || svg->width <= 0.0f || svg->height <= 0.0f || svg->shapes == nullptr) {
                 if (svg != nullptr) {

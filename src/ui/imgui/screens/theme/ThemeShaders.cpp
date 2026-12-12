@@ -9,12 +9,12 @@
 #include "ui/imgui/screens/theme/ThemeRuntime.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 
+#include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <system_error>
@@ -61,8 +61,8 @@ namespace ThemeShaders {
         void writeSentinel(const Entry& entry) {
             std::error_code ec;
             std::filesystem::create_directories(ThemeStore::folder(), ec);
-            std::ofstream out(sentinel(), std::ios::binary | std::ios::trunc);
-            out << ThemeRuntime::current() << "\n" << entry.source << "\n" << entry.hash << "\n";
+            std::string payload = ThemeRuntime::current() + "\n" + entry.source + "\n" + entry.hash + "\n";
+            (void) b_launcher_base::fs::write_file(sentinel(), payload);
             armed = true;
             safeFrames = 0;
         }

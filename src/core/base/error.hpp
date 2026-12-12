@@ -52,11 +52,7 @@ struct error
   std::string to_string () const;
 };
 
-inline error
-make_error (errc code, std::string message = {})
-{
-  return error { code, std::move (message) };
-}
+error make_error (errc code, std::string_view message = {});
 
 template <typename T>
 class [[nodiscard]] result
@@ -75,7 +71,7 @@ public:
   {
   }
 
-  result (T &&value)
+  result (T &&value) noexcept (std::is_nothrow_move_constructible_v<T>)
       : m_data (std::in_place_index<0>, std::move (value))
   {
   }
@@ -90,7 +86,7 @@ public:
   {
   }
 
-  result (error err)
+  result (error err) noexcept
       : m_data (std::in_place_index<1>, std::move (err))
   {
   }
@@ -108,51 +104,51 @@ public:
   }
 
   T &
-  value () &
+  value () & noexcept
   {
-    return std::get<0> (m_data);
+    return *std::get_if<0> (&m_data);
   }
 
   const T &
-  value () const &
+  value () const & noexcept
   {
-    return std::get<0> (m_data);
+    return *std::get_if<0> (&m_data);
   }
 
   T
-  value () &&
+  value () && noexcept (std::is_nothrow_move_constructible_v<T>)
   {
-    return std::get<0> (std::move (m_data));
+    return std::move (*std::get_if<0> (&m_data));
   }
 
   T &
-  operator* () &
+  operator* () & noexcept
   {
     return value ();
   }
 
   const T &
-  operator* () const &
+  operator* () const & noexcept
   {
     return value ();
   }
 
   T
-  operator* () &&
+  operator* () && noexcept (std::is_nothrow_move_constructible_v<T>)
   {
     return std::move (*this).value ();
   }
 
   T *
-  operator->()
+  operator->() noexcept
   {
-    return &value ();
+    return std::get_if<0> (&m_data);
   }
 
   const T *
-  operator->() const
+  operator->() const noexcept
   {
-    return &value ();
+    return std::get_if<0> (&m_data);
   }
 
   template <typename U>
@@ -164,15 +160,15 @@ public:
   }
 
   const error &
-  err () const &
+  err () const & noexcept
   {
-    return std::get<1> (m_data);
+    return *std::get_if<1> (&m_data);
   }
 
   error
-  err () &&
+  err () && noexcept
   {
-    return std::get<1> (std::move (m_data));
+    return std::move (*std::get_if<1> (&m_data));
   }
 
 private:
@@ -187,7 +183,7 @@ public:
 
   result () = default;
 
-  result (error err)
+  result (error err) noexcept
       : m_error (std::move (err))
   {
   }
@@ -205,13 +201,13 @@ public:
   }
 
   const error &
-  err () const &
+  err () const & noexcept
   {
     return *m_error;
   }
 
   error
-  err () &&
+  err () && noexcept
   {
     return std::move (*m_error);
   }
@@ -221,7 +217,7 @@ private:
 };
 
 inline result<void>
-ok ()
+ok () noexcept
 {
   return {};
 }

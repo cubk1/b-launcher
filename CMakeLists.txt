@@ -19,8 +19,8 @@ if (MSVC)
     string(REGEX REPLACE "(^| )/GR($| )" " " CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
     set(CMAKE_C_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
     set(CMAKE_C_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /DNDEBUG")
-    set(CMAKE_CXX_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /DNDEBUG")
-    set(CMAKE_CXX_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /DNDEBUG")
+    set(CMAKE_CXX_FLAGS_RELEASE "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /Zc:throwingNew /DNDEBUG")
+    set(CMAKE_CXX_FLAGS_MINSIZEREL "/O1 /Ob1 /Gy /Gw /GL /Zc:inline /Zc:throwingNew /DNDEBUG")
     foreach (kind EXE SHARED MODULE)
         set(CMAKE_${kind}_LINKER_FLAGS_RELEASE "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF=10")
         set(CMAKE_${kind}_LINKER_FLAGS_MINSIZEREL "/INCREMENTAL:NO /LTCG /OPT:REF /OPT:ICF=10")
@@ -191,12 +191,12 @@ else ()
             ${FREETYPE_DIR}/src/base/ftsynth.c
             ${FREETYPE_SYSTEM_SOURCES}
             ${FREETYPE_DIR}/src/autofit/autofit.c
-            ${FREETYPE_DIR}/src/gzip/ftgzip.c
             ${FREETYPE_DIR}/src/sfnt/sfnt.c
             ${FREETYPE_DIR}/src/smooth/smooth.c
             ${FREETYPE_DIR}/src/truetype/truetype.c)
     target_include_directories(freetype SYSTEM PUBLIC ${FREETYPE_DIR}/include)
-    target_include_directories(freetype PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freetype-config)
+    target_include_directories(freetype PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/freetype-config)
+    target_compile_definitions(freetype PUBLIC "FT_CONFIG_OPTIONS_H=<b-launcher-ftoption.h>")
     target_compile_definitions(freetype PRIVATE FT2_BUILD_LIBRARY FT_CONFIG_OPTION_SUBPIXEL_RENDERING
             "FT_CONFIG_MODULES_H=<b-launcher-ftmodule.h>" _CRT_NONSTDC_NO_WARNINGS)
     if (MSVC)
@@ -223,7 +223,9 @@ add_library(imgui STATIC
         ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
 blb_disable_rtti(imgui)
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT IMGUI_ENABLE_FREETYPE)
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT
+        IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_FILE_FUNCTIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
+        IMGUI_ENABLE_FREETYPE)
 if (MSVC)
     target_compile_options(imgui PRIVATE /w)
 else ()
@@ -316,8 +318,24 @@ embed_files(${BLB_EMBED_COMPRESS_ARG} OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generat
         page assets/sounds/page.wav
         pulse assets/sounds/pulse.wav)
 
-embed_files(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.cpp HEADER app/launch/EmbeddedAgent.h NAMESPACE EmbeddedAgent FILES
-        launcherAgent assets/launcher-agent.jar)
+set(GENERATED_AGENT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.cpp)
+set(APP_GENERATED_AGENT ${GENERATED_AGENT})
+if (LOCALE_PYTHON)
+    set(GENERATED_AGENT_STAMP ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.stamp)
+    add_custom_command(OUTPUT ${GENERATED_AGENT_STAMP}
+            BYPRODUCTS ${GENERATED_AGENT}
+            COMMAND ${LOCALE_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_agent.py
+                    ${GENERATED_AGENT} ${GENERATED_AGENT_STAMP} ${BLB_FONT_COMPRESS_ARG}
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_agent.py
+                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher-agent.jar
+            COMMENT "Repacking embedded launcher agent"
+            VERBATIM)
+    list(APPEND APP_GENERATED_AGENT ${GENERATED_AGENT_STAMP})
+else ()
+    embed_files(${BLB_EMBED_COMPRESS_ARG} OUTPUT ${GENERATED_AGENT}
+            HEADER app/launch/EmbeddedAgent.h NAMESPACE EmbeddedAgent FILES
+            launcherAgent assets/launcher-agent.jar)
+endif ()
 
 embed_tree(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp HEADER ui/imgui/screens/theme/EmbeddedThemes.h
         NAMESPACE EmbeddedThemes ROOT assets/themes)
@@ -395,7 +413,7 @@ else ()
 endif ()
 add_executable(b-launcher WIN32 src/main.cpp ${APP_SOURCES} ${APP_RESOURCES}
         ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedIcons.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedSounds.cpp
-        ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedAgent.cpp ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp)
+        ${APP_GENERATED_AGENT} ${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedThemes.cpp)
 blb_disable_rtti(b-launcher)
 target_include_directories(b-launcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(b-launcher SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nanosvg)

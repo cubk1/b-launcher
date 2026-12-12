@@ -30,9 +30,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cwchar>
 #include <cwctype>
-#include <fstream>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -378,10 +378,13 @@ namespace DiskScan {
         }
 
         void readProgress(const std::filesystem::path& file) {
-            std::ifstream in(file);
+            auto text = blb::fs::read_file(file);
+            if (!text) {
+                return;
+            }
             float value = 0.0f;
             int letter = 0;
-            if (in >> value >> letter) {
+            if (std::sscanf(text->c_str(), "%f %d", &value, &letter) == 2) {
                 fraction = std::max(fraction.load(), std::clamp(value, 0.0f, 1.0f));
                 reading = letter;
             }
@@ -476,9 +479,8 @@ namespace DiskScan {
 
         Found readOutput(const std::filesystem::path& file) {
             Found found;
-            std::ifstream in(file, std::ios::binary);
-            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
+            auto text = blb::fs::read_file(file);
+            nlohmann::json doc = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json();
             if (doc.is_discarded() || !doc.is_object()) {
                 found.error = I18n::tr("system.disk_scan.read_result_failed");
                 return found;
@@ -716,9 +718,7 @@ namespace DiskScan {
         }
         doc["java"] = std::move(javas);
         doc["minecraft"] = std::move(folders);
-        std::ofstream out(std::filesystem::path(output), std::ios::binary | std::ios::trunc);
-        out << doc.dump();
-        return out.good() ? 0 : 1;
+        return blb::fs::write_file(std::filesystem::path(output), doc.dump()) ? 0 : 1;
     }
 
     void poll() {

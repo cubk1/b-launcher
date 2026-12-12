@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <fstream>
 #include <string_view>
 #include <system_error>
 
@@ -230,8 +229,9 @@ namespace ThemeStore {
                 std::filesystem::path out =
                         target / blb::path_from_utf8(std::string(path.substr(embeddedPrefix.size())));
                 std::filesystem::create_directories(out.parent_path(), ec);
-                std::ofstream file(out, std::ios::binary);
-                file.write((const char*) EmbeddedThemes::files[i].data, EmbeddedThemes::files[i].size);
+                (void) blb::fs::write_file(
+                        out, std::string_view((const char*) EmbeddedThemes::files[i].data,
+                                              EmbeddedThemes::files[i].size));
             }
         } else if (!zip.empty()) {
             auto reader = blb::zip_reader::open(zip);
@@ -260,8 +260,7 @@ namespace ThemeStore {
         nlohmann::json doc = text ? nlohmann::json::parse(*text, nullptr, false, true) : nlohmann::json();
         if (doc.is_object()) {
             doc["name"] = I18n::trf("ui.theme.store.duplicate_name", name);
-            std::ofstream file(target / "theme.json", std::ios::binary | std::ios::trunc);
-            file << doc.dump(1);
+            (void) blb::fs::write_file(target / "theme.json", doc.dump(1));
         }
         rescan();
         return next;

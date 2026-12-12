@@ -17,7 +17,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -639,14 +638,17 @@ namespace GameLog {
     }
 
     bool exportTo(const std::filesystem::path& file) {
-        std::ofstream out(file, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            return false;
+        const auto& snapshot = lines();
+        size_t total = 0;
+        for (const Line& entry : snapshot) {
+            total += entry.text.size() + 1;
         }
-        for (const Line& entry : lines()) {
-            out << entry.text << '\n';
+        std::string out;
+        out.reserve(total);
+        for (const Line& entry : snapshot) {
+            out += entry.text;
+            out.push_back('\n');
         }
-        out.close();
-        return (bool) out;
+        return (bool) b_launcher_base::fs::write_file(file, out);
     }
 }

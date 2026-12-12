@@ -78,4 +78,10 @@ error::to_string () const
   return text;
 }
 
+error
+make_error (errc code, std::string_view message)
+{
+  return error { code, std::string (message) };
+}
+
 }

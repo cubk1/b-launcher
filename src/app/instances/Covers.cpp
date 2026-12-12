@@ -22,7 +22,6 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -211,9 +210,14 @@ namespace Covers {
                 return false;
             }
             std::set<std::string> known;
-            std::istringstream lines(*text);
-            for (std::string line; std::getline(lines, line);) {
-                known.insert(line);
+            for (size_t pos = 0; pos < text->size();) {
+                size_t end = text->find('\n', pos);
+                if (end == std::string::npos) {
+                    known.emplace(text->substr(pos));
+                    break;
+                }
+                known.emplace(text->substr(pos, end - pos));
+                pos = end + 1;
             }
             return std::includes(known.begin(), known.end(), absent.begin(), absent.end());
         }
@@ -256,11 +260,17 @@ namespace Covers {
             } else if (!absent.empty() && !checkedRecently(dir / MISSING, absent) && update(dir, absent, token) >= 0) {
                 std::set<std::string> known;
                 if (auto existing = blb::fs::read_file(dir / MISSING)) {
-                    std::istringstream lines(*existing);
-                    for (std::string line; std::getline(lines, line);) {
+                    for (size_t pos = 0; pos < existing->size();) {
+                        size_t end = existing->find('\n', pos);
+                        std::string line = end == std::string::npos ? existing->substr(pos)
+                                                                    : existing->substr(pos, end - pos);
                         if (!line.empty() && !present(dir / line)) {
-                            known.insert(line);
+                            known.insert(std::move(line));
                         }
+                        if (end == std::string::npos) {
+                            break;
+                        }
+                        pos = end + 1;
                     }
                 }
                 for (const std::string& name : absent) {

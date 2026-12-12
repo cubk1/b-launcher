@@ -2,6 +2,7 @@
 #include "app/system/Config.h"
 #include "app/system/Platform.h"
 #include "app/launch/EmbeddedAgent.h"
+#include "ui/imgui/panel/UiGzip.h"
 
 #include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
@@ -72,7 +73,17 @@ namespace Patches {
         }
 
         std::string_view embedded() {
-            return std::string_view((const char*) EmbeddedAgent::launcherAgent, EmbeddedAgent::launcherAgentSize);
+            if (!UiGzip::isGzip(EmbeddedAgent::launcherAgent, EmbeddedAgent::launcherAgentSize)) {
+                return std::string_view((const char*) EmbeddedAgent::launcherAgent, EmbeddedAgent::launcherAgentSize);
+            }
+            static const std::string decoded = [] {
+                std::vector<unsigned char> inflated;
+                if (!UiGzip::inflate(EmbeddedAgent::launcherAgent, EmbeddedAgent::launcherAgentSize, inflated)) {
+                    return std::string();
+                }
+                return std::string((const char*) inflated.data(), inflated.size());
+            }();
+            return decoded;
         }
 
         void put(Plan& plan, const std::string& key, const std::string& text) {

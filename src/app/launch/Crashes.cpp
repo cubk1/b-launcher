@@ -20,7 +20,6 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
-#include <fstream>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -100,31 +99,72 @@ namespace Crashes {
             return std::string(text.substr(0, cut)) + "…";
         }
 
+        std::FILE* openBinary(const std::filesystem::path& file) {
+#if defined(_WIN32)
+            return _wfopen(file.c_str(), L"rb");
+#else
+            return std::fopen(file.c_str(), "rb");
+#endif
+        }
+
         std::string readHead(const std::filesystem::path& file, size_t limit) {
-            if (file.empty()) {
+            if (file.empty() || limit == 0) {
                 return {};
             }
-            std::ifstream in(file, std::ios::binary);
+            std::FILE* in = openBinary(file);
+            if (in == nullptr) {
+                return {};
+            }
             std::string out(limit, '\0');
-            in.read(out.data(), (std::streamsize) limit);
-            out.resize((size_t) std::max<std::streamsize>(0, in.gcount()));
+            size_t got = std::fread(out.data(), 1, limit, in);
+            std::fclose(in);
+            out.resize(got);
             return out;
         }
 
         std::string readTail(const std::filesystem::path& file, size_t limit) {
-            std::ifstream in(file, std::ios::binary | std::ios::ate);
-            if (!in) {
+            if (file.empty() || limit == 0) {
                 return {};
             }
-            std::streamoff size = in.tellg();
+            std::FILE* in = openBinary(file);
+            if (in == nullptr) {
+                return {};
+            }
+#if defined(_WIN32)
+            if (_fseeki64(in, 0, SEEK_END) != 0) {
+                std::fclose(in);
+                return {};
+            }
+            long long size = _ftelli64(in);
             if (size <= 0) {
+                std::fclose(in);
                 return {};
             }
-            std::streamoff from = size > (std::streamoff) limit ? size - (std::streamoff) limit : 0;
-            in.seekg(from);
+            long long from = size > (long long) limit ? size - (long long) limit : 0;
+            if (_fseeki64(in, from, SEEK_SET) != 0) {
+                std::fclose(in);
+                return {};
+            }
+#else
+            if (fseeko(in, 0, SEEK_END) != 0) {
+                std::fclose(in);
+                return {};
+            }
+            off_t size = ftello(in);
+            if (size <= 0) {
+                std::fclose(in);
+                return {};
+            }
+            off_t from = size > (off_t) limit ? size - (off_t) limit : 0;
+            if (fseeko(in, from, SEEK_SET) != 0) {
+                std::fclose(in);
+                return {};
+            }
+#endif
             std::string out((size_t) (size - from), '\0');
-            in.read(out.data(), (std::streamsize) out.size());
-            out.resize((size_t) std::max<std::streamsize>(0, in.gcount()));
+            size_t got = std::fread(out.data(), 1, out.size(), in);
+            std::fclose(in);
+            out.resize(got);
             return out;
         }
 

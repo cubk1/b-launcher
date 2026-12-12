@@ -21,7 +21,6 @@
 #include <algorithm>
 #include <map>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <utility>
 
@@ -126,10 +125,29 @@ namespace Catalog {
                 return blb::make_error(blb::errc::parse,
                                        std::string(I18n::tr("system.catalog.fabric_range_invalid")));
             }
-            std::istringstream input(value.get<std::string>());
+            const std::string& raw = value.get_ref<const std::string&>();
+            size_t pos = 0;
+            auto nextToken = [&](std::string& out) -> bool {
+                while (pos < raw.size() &&
+                       (raw[pos] == ' ' || raw[pos] == '\t' || raw[pos] == '\r' || raw[pos] == '\n' ||
+                        raw[pos] == '\f' || raw[pos] == '\v')) {
+                    pos++;
+                }
+                if (pos >= raw.size()) {
+                    return false;
+                }
+                size_t start = pos;
+                while (pos < raw.size() &&
+                       !(raw[pos] == ' ' || raw[pos] == '\t' || raw[pos] == '\r' || raw[pos] == '\n' ||
+                         raw[pos] == '\f' || raw[pos] == '\v')) {
+                    pos++;
+                }
+                out.assign(raw, start, pos - start);
+                return true;
+            };
             std::vector<std::string> predicates;
             std::string token;
-            while (input >> token) {
+            while (nextToken(token)) {
                 if (token == "*" || token == "x" || token == "X") {
                     predicates.push_back("*");
                     continue;
@@ -142,7 +160,7 @@ namespace Catalog {
                         break;
                     }
                 }
-                if (token.empty() && !(input >> token)) {
+                if (token.empty() && !nextToken(token)) {
                     return blb::make_error(blb::errc::parse,
                                            std::string(I18n::tr("system.catalog.fabric_range_incomplete")));
                 }

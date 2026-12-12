@@ -6,7 +6,6 @@
 #include <core/base/strings.hpp>
 
 #include <cstdlib>
-#include <sstream>
 
 namespace LaunchDefaults {
 
@@ -142,12 +141,17 @@ namespace LaunchDefaults {
             return;
         }
         std::string content = existing ? std::move(*existing) : std::string();
-        std::istringstream lines(content);
-        std::string line;
-        while (std::getline(lines, line)) {
-            if (line.rfind("lang:", 0) == 0) {
+        std::string_view view(content);
+        for (size_t pos = 0; pos < view.size();) {
+            size_t end = view.find('\n', pos);
+            std::string_view line = end == std::string_view::npos ? view.substr(pos) : view.substr(pos, end - pos);
+            if (line.starts_with("lang:")) {
                 return;
             }
+            if (end == std::string_view::npos) {
+                break;
+            }
+            pos = end + 1;
         }
         if (!content.empty() && content.back() != '\n') {
             content += '\n';

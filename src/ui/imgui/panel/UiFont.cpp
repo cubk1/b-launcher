@@ -12,6 +12,7 @@
 #include "misc/freetype/imgui_freetype.h"
 #endif
 
+#include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
 
 #include <algorithm>
@@ -21,7 +22,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <string_view>
 #include <vector>
 
@@ -625,12 +625,17 @@ namespace UiFont {
 #else
         std::filesystem::path fsPath(path);
 #endif
-        std::ifstream probe(fsPath, std::ios::binary);
-        if (!probe) {
+        auto bytes = b_launcher_base::fs::read_file(fsPath);
+        if (!bytes || bytes->empty() || bytes->size() > (size_t) INT_MAX) {
             return result;
         }
-        probe.close();
-        result.font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), 16.0f, &config);
+        void* copy = IM_ALLOC(bytes->size());
+        if (copy == nullptr) {
+            return result;
+        }
+        std::memcpy(copy, bytes->data(), bytes->size());
+        config.FontDataOwnedByAtlas = true;
+        result.font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(copy, (int) bytes->size(), 16.0f, &config);
         return result;
     }
 
