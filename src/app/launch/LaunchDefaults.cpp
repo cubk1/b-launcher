@@ -109,6 +109,15 @@ namespace LaunchDefaults {
         Config::save();
     }
 
+    bool discordRpc() {
+        return blb::json_bool(Config::data(), "discordRpc", false);
+    }
+
+    void setDiscordRpc(bool on) {
+        Config::data()["discordRpc"] = on;
+        Config::save();
+    }
+
     bool mergeLogRepeats() {
         return blb::json_bool(Config::data(), "logMergeRepeats", true);
     }

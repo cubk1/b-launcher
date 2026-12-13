@@ -115,6 +115,7 @@ namespace ForgottenMelody {
             GAME_ARGS_LABEL,
             GAME_ARGS,
             LOGS,
+            DISCORD_RPC,
             CRASH_UPLOAD,
             ASK_AI_LABEL,
             ASK_AI,
@@ -376,6 +377,7 @@ namespace ForgottenMelody {
                 {JVM_LABEL, I18n::key("ui.instances.page.jvm_args")},
                 {GAME_ARGS_LABEL, I18n::key("ui.instances.page.game_args")},
                 {LOGS, I18n::key("ui.instances.page.show_game_log")},
+                {DISCORD_RPC, I18n::key("ui.settings.game.launch.discord_rpc")},
                 {CRASH_UPLOAD, I18n::key("ui.settings.game.launch.crash_upload")},
                 {ASK_AI_LABEL, I18n::key("ui.settings.game.launch.ask_ai")},
                 {PRE_LAUNCH_LABEL, I18n::key("ui.settings.game.launch.pre_launch")},
@@ -472,6 +474,7 @@ namespace ForgottenMelody {
                 {SEC_LAUNCH, "ui.instances.page.jvm_args", "ui.settings.screen.kw.jvm_args", nullptr},
                 {SEC_LAUNCH, "ui.instances.page.game_args", nullptr, nullptr},
                 {SEC_LAUNCH, "ui.instances.page.show_game_log", nullptr, nullptr},
+                {SEC_LAUNCH, "ui.settings.game.launch.discord_rpc", nullptr, "Discord RPC Rich Presence"},
                 {SEC_LAUNCH, "ui.settings.game.launch.crash_upload", "ui.settings.screen.kw.crash_upload", nullptr},
                 {SEC_LAUNCH, "ui.settings.game.launch.ask_ai", nullptr, "ChatGPT Claude Gemini Grok DeepSeek Kimi"},
                 {SEC_LAUNCH, "ui.settings.game.launch.pre_launch", "ui.settings.screen.kw.pre_launch", nullptr},
@@ -717,6 +720,7 @@ namespace ForgottenMelody {
                         {GAME_ARGS_LABEL, ControlKind::Label},
                         {GAME_ARGS, ControlKind::Edit},
                         {LOGS, ControlKind::Check},
+                        {DISCORD_RPC, ControlKind::Check},
                         {CRASH_UPLOAD, ControlKind::Check},
                         {ASK_AI_LABEL, ControlKind::Label},
                         {ASK_AI, ControlKind::Combo},
@@ -902,7 +906,7 @@ namespace ForgottenMelody {
 
                 MoveInto(pages.at(GAME)->GetContent(),
                          {LAUNCH, LANGUAGE_LABEL, LANGUAGE, GC_LABEL, GC, JVM_LABEL, JVM, GAME_ARGS_LABEL, GAME_ARGS,
-                          LOGS, CRASH_UPLOAD, ASK_AI_LABEL, ASK_AI, PRE_LAUNCH_LABEL, PRE_LAUNCH});
+                          LOGS, DISCORD_RPC, CRASH_UPLOAD, ASK_AI_LABEL, ASK_AI, PRE_LAUNCH_LABEL, PRE_LAUNCH});
                 MoveInto(pages.at(FOLDERS_PAGE)->GetContent(),
                          {INSTANCES, ISOLATION_LABEL, ISOLATION, INHERIT, COUNT_LABEL, COUNT, REFRESH, MANAGE,
                           SCAN_GROUP, FOLDERS_DRIVES_BTN, FOLDERS_SCAN_BTN, FOLDERS_SCAN_NOTE, FOLDERS_SCAN_BAR,
@@ -1135,6 +1139,7 @@ namespace ForgottenMelody {
                     case OPEN_FOLDER:
                     case UNLOCK_PCL: toolAction(id); break;
                     case LOGS: LaunchDefaults::setShowLogs(Checked(LOGS)); break;
+                    case DISCORD_RPC: LaunchDefaults::setDiscordRpc(Checked(DISCORD_RPC)); break;
                     case CRASH_UPLOAD: Crashes::setAutoUpload(Checked(CRASH_UPLOAD)); break;
                     case INHERIT: Instances::setInheritVanilla(Checked(INHERIT)); break;
                     case ALL: Patches::setAll(Checked(ALL)); break;
@@ -1607,6 +1612,7 @@ namespace ForgottenMelody {
                                                                 setting(JVM_LABEL, {field(JVM, 0)}, lw),
                                                                 setting(GAME_ARGS_LABEL, {field(GAME_ARGS, 0)}, lw),
                                                                 toggle(LOGS, 300),
+                                                                toggle(DISCORD_RPC, 300),
                                                                 toggle(CRASH_UPLOAD, 300),
                                                                 setting(ASK_AI_LABEL, {field(ASK_AI, 200, 28)}, lw),
                                                                 setting(PRE_LAUNCH_LABEL, {field(PRE_LAUNCH, 0)}, lw),
@@ -1994,6 +2000,7 @@ namespace ForgottenMelody {
                 text(GAME_ARGS, LaunchDefaults::gameArgs(), LaunchDefaults::setGameArgs);
                 text(PRE_LAUNCH, LaunchDefaults::preLaunch(), LaunchDefaults::setPreLaunch);
                 SetChecked(LOGS, LaunchDefaults::showLogs());
+                SetChecked(DISCORD_RPC, LaunchDefaults::discordRpc());
                 SetChecked(CRASH_UPLOAD, Crashes::autoUpload());
 
                 Control<exui::Label>(FOLDERS_SCAN_NOTE).SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
