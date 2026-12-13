@@ -23,6 +23,11 @@ struct zip_entry
   bool directory = false;
 };
 
+// Decode a raw ZIP entry name to valid UTF-8, honoring the Info-ZIP Unicode Path
+// extra field (0x7075) and falling back to legacy codepages (e.g. GB18030/GBK).
+std::string decode_zip_name (std::string_view raw, std::uint16_t flags,
+                             std::string_view extra = {});
+
 class zip_reader
 {
 public:

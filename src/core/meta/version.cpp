@@ -757,7 +757,8 @@ validate_paths (const version &value)
 std::string
 serialize_version (const version &value)
 {
-  return detail::version_to_json (value).dump (2);
+  return detail::version_to_json (value).dump (
+      2, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 version

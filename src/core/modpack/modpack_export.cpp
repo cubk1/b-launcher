@@ -407,7 +407,9 @@ export_modpack (const install::game_installer &installer,
   } remove_temp { temp };
   {
     BLB_TRY_ASSIGN (auto zip, zip_writer::create (temp));
-    BLB_TRY (zip.add_buffer ("modrinth.index.json", index.dump (2)));
+    BLB_TRY (zip.add_buffer (
+        "modrinth.index.json",
+        index.dump (2, ' ', false, json::error_handler_t::replace)));
     progress_tracker writing (sink, "export:write");
     writing.add_total (0, files.size ());
     for (std::size_t i = 0; i < files.size (); ++i)
@@ -518,7 +520,7 @@ serialize_export_options (const export_options &o)
                { "pickFiles", o.pick_files },
                { "picks", std::move (picks) },
                { "extraFiles", std::move (extra) } };
-  return doc.dump (2);
+  return doc.dump (2, ' ', false, json::error_handler_t::replace);
 }
 
 result<export_options>

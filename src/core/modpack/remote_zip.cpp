@@ -1,6 +1,7 @@
 #include <core/base/format.hpp>
 #include <core/base/fs.hpp>
 #include <core/base/strings.hpp>
+#include <core/base/zip.hpp>
 #include <core/modpack/remote_zip.hpp>
 #include <core/network/http_client.hpp>
 
@@ -341,6 +342,7 @@ remote_zip::load_directory (cancellation_token token)
          && directory.compare (p, 4, "PK\x01\x02") == 0)
     {
       remote_entry entry;
+      std::uint16_t flags = u16 (directory, p + 8);
       entry.method = u16 (directory, p + 10);
       entry.crc = u32 (directory, p + 16);
       entry.compressed = u32 (directory, p + 20);
@@ -352,11 +354,12 @@ remote_zip::load_directory (cancellation_token token)
       std::size_t next = p + 46 + name_length + extra_length + comment_length;
       if (next > directory.size ())
         break;
-      entry.name = replace_all (
-          std::string_view (directory).substr (p + 46, name_length), "\\",
-          "/");
+      std::string_view raw_name
+          = std::string_view (directory).substr (p + 46, name_length);
       std::string_view extra = std::string_view (directory).substr (
           p + 46 + name_length, extra_length);
+      entry.name
+          = replace_all (decode_zip_name (raw_name, flags, extra), "\\", "/");
       std::size_t e = 0;
       while (e + 4 <= extra.size ())
         {

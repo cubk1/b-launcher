@@ -354,8 +354,10 @@ instance_manager::save_settings (std::string_view id,
   if (!exists (id))
     return make_error (errc::version_not_found,
                        sformat ("instance '{}' does not exist", id));
-  return fs::write_file_atomic (m_layout.version_dir (id) / settings_file,
-                                settings_to_json (settings).dump (2));
+  return fs::write_file_atomic (
+      m_layout.version_dir (id) / settings_file,
+      settings_to_json (settings).dump (2, ' ', false,
+                                        json::error_handler_t::replace));
 }
 
 result<void>

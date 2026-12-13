@@ -458,7 +458,9 @@ detail::write_pack_info (const std::filesystem::path &directory,
     }
   if (!owned.empty ())
     info["files"] = std::move (files);
-  return fs::write_file_atomic (directory / info_file, info.dump (2));
+  return fs::write_file_atomic (
+      directory / info_file,
+      info.dump (2, ' ', false, json::error_handler_t::replace));
 }
 
 result<pack_info>

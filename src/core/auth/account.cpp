@@ -110,7 +110,8 @@ serialize_accounts (std::span<const account> accounts)
                       { "serverName", a.server_name },
                       { "username", a.username },
                       { "clientToken", a.client_token } });
-  return json { { "accounts", std::move (list) } }.dump (2);
+  return json { { "accounts", std::move (list) } }.dump (
+      2, ' ', false, json::error_handler_t::replace);
 }
 
 result<std::vector<account>>
