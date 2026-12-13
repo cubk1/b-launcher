@@ -298,6 +298,9 @@ namespace NewUi {
         UiFont::ensureBaseFonts();
         mouseX = io.MousePos.x / UiRender::unit() / UiRender::uiScale;
         mouseY = io.MousePos.y / UiRender::unit() / UiRender::uiScale;
+        if ((io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && rawHit(0.0f, 0.0f, limitX(), limitY())) {
+            UiSound::warmup();
+        }
         float layoutUnit = UiRender::unit() * UiRender::uiScale;
         if (layoutUnit <= 0.0f) {
             layoutUnit = 1.0f;
@@ -1070,6 +1073,9 @@ namespace NewUi {
     }
 
     bool onMouseClick(int button, int action) {
+        if (action == 1) {
+            UiSound::warmup();
+        }
         if (button == 0) {
             if (action == 1) {
                 pendingClick = true;

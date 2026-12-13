@@ -73,6 +73,7 @@ namespace Appearance {
         UiSound::load(UiSound::PAGE, EmbeddedSounds::page, EmbeddedSounds::pageSize, volume);
         UiSound::load(UiSound::PULSE, EmbeddedSounds::pulse, EmbeddedSounds::pulseSize, volume);
         UiSound::enabled = uiSounds();
+        UiSound::warmup();
     }
 
     const Theme& theme() {
