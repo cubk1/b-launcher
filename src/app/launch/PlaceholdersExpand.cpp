@@ -1,3 +1,5 @@
+// Pure placeholder expansion, kept apart from Placeholders.cpp (which needs Accounts/Instances/Config) so the
+// unit test in tests/test_placeholders.cpp can link it on its own. Do not merge it back.
 #include "app/launch/Placeholders.h"
 
 #include <cstdio>

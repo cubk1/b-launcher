@@ -487,7 +487,7 @@ if (WIN32)
             VERBATIM)
 endif ()
 
-option(BLB_BUILD_TESTS "Build unit tests" ON)
+option(BLB_BUILD_TESTS "Build unit tests (ctest)" OFF)
 if (BLB_BUILD_TESTS)
     enable_testing()
     add_executable(test_placeholders tests/test_placeholders.cpp src/app/launch/PlaceholdersExpand.cpp)
