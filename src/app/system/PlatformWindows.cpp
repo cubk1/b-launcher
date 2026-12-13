@@ -165,12 +165,21 @@ namespace Platform {
     }
 
     std::filesystem::path executablePath() {
-        wchar_t buffer[32768];
-        DWORD length = GetModuleFileNameW(nullptr, buffer, (DWORD) (sizeof(buffer) / sizeof(buffer[0])));
-        if (length == 0) {
-            return {};
+        std::wstring buffer(MAX_PATH, L'\0');
+        for (;;) {
+            DWORD length = GetModuleFileNameW(nullptr, buffer.data(), (DWORD) buffer.size());
+            if (length == 0) {
+                return {};
+            }
+            if (length < buffer.size()) {
+                buffer.resize(length);
+                return std::filesystem::path(std::move(buffer));
+            }
+            if (buffer.size() >= 65536) {
+                return {};
+            }
+            buffer.resize(buffer.size() * 2);
         }
-        return std::filesystem::path(std::wstring(buffer, length));
     }
 
     std::filesystem::path exeDirectory() {

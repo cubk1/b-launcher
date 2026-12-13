@@ -741,6 +741,9 @@ namespace Game {
         Placeholders::Context placeholders = Placeholders::forInstance(*entry, &player);
         live.placeholders = placeholders;
         std::vector<std::string> rawWrapper = settings.wrapper;
+        // On systems that run Java probes through the wrapper (e.g. NixOS without nix-ld), expand
+        // path placeholders ahead of resolve_java(); on_prepare_context re-expands from rawWrapper
+        // once Java, refreshed account info, and launch timestamp are known.
         if (!blb::runs_generic_binaries()) {
             for (std::string& arg : settings.wrapper) {
                 arg = Placeholders::replace(arg, placeholders);

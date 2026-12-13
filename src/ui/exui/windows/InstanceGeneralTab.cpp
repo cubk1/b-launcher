@@ -352,28 +352,11 @@ namespace ForgottenMelody {
                 if (!entry) return;
                 items = Placeholders::preview(*entry);
                 for (const Placeholders::Item& item : items) {
-                    std::string tag = item.tag;
-                    if (item.alias != nullptr && item.alias[0] != '\0') {
-                        tag += " / ";
-                        tag += item.alias;
-                    }
-                    std::wstring value;
-                    bool mutedValue = false;
-                    if (item.isVariable) {
-                        value = I18n::trw("ui.instances.placeholders.variable_hint");
-                        mutedValue = true;
-                    } else if (item.resolvedOnLaunch && item.value.empty()) {
-                        value = I18n::trw("ui.instances.placeholders.auto_java");
-                        mutedValue = true;
-                    } else if (item.value.empty()) {
-                        value = I18n::trw("ui.instances.placeholders.empty_value");
-                        mutedValue = true;
-                    } else {
-                        value = Platform::widen(item.value);
-                    }
-                    int row = list.InsertRow({I18n::trw(Placeholders::groupTitle(item.group)), Platform::widen(tag),
-                                              I18n::trw(item.description), std::move(value)});
-                    if (mutedValue) {
+                    Placeholders::DisplayValue display = Placeholders::displayValue(item);
+                    int row = list.InsertRow({I18n::trw(Placeholders::groupTitle(item.group)),
+                                              Platform::widen(Placeholders::displayTag(item)),
+                                              I18n::trw(item.description), Platform::widen(display.text)});
+                    if (display.muted) {
                         list.SetCellTextColor(row, 3, MUTED);
                     }
                 }
@@ -403,10 +386,18 @@ namespace ForgottenMelody {
                 if (auto* listWidget = FindControl(LIST)) {
                     listWidget->SetBounds(pad, listY, innerW, listH);
                     auto& list = Control<exui::ListView>(LIST);
-                    constexpr int col0 = 88;
-                    constexpr int col1 = 192;
-                    constexpr int col2 = 156;
-                    const int col3 = std::max(120, innerW - col0 - col1 - col2 - 20);
+                    int groupW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_group"));
+                    int tagW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_tag"));
+                    for (const Placeholders::Item& item : items) {
+                        groupW = std::max(groupW,
+                                          measureTextWidth(list, I18n::trw(Placeholders::groupTitle(item.group))));
+                        tagW = std::max(tagW, measureTextWidth(list, Platform::widen(Placeholders::displayTag(item))));
+                    }
+                    const int col0 = std::clamp(groupW + 24, 72, std::max(72, innerW * 20 / 100));
+                    const int col1 = std::clamp(tagW + 24, 140, std::max(140, innerW * 35 / 100));
+                    const int remain = std::max(200, innerW - col0 - col1 - 20);
+                    const int col2 = std::clamp(remain * 46 / 100, 120, std::max(120, remain - 120));
+                    const int col3 = std::max(120, remain - col2);
                     list.SetColumnWidth(0, col0);
                     list.SetColumnWidth(1, col1);
                     list.SetColumnWidth(2, col2);

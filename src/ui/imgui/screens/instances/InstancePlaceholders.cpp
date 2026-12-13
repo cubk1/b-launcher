@@ -90,21 +90,10 @@ namespace InstancePlaceholders {
 
             float valueY = rowY + 28.0f;
             float valueRoom = std::max(0.0f, contentRight - (left + 16.0f));
-            std::string fullValue;
-            uint32_t valueColor = UiTheme::textMuted();
-            if (item.isVariable) {
-                fullValue = std::string(I18n::tr("ui.instances.placeholders.variable_hint"));
-                valueColor = UiTheme::textFaint();
-            } else if (item.resolvedOnLaunch && item.value.empty()) {
-                fullValue = std::string(I18n::tr("ui.instances.placeholders.auto_java"));
-                valueColor = UiTheme::textFaint();
-            } else if (item.value.empty()) {
-                fullValue = std::string(I18n::tr("ui.instances.placeholders.empty_value"));
-                valueColor = UiTheme::textFaint();
-            } else {
-                fullValue = item.value;
-            }
-            std::string shownValue = item.isPath
+            Placeholders::DisplayValue display = Placeholders::displayValue(item);
+            const std::string& fullValue = display.text;
+            uint32_t valueColor = display.muted ? UiTheme::textFaint() : UiTheme::textMuted();
+            std::string shownValue = item.isPath && !display.muted
                     ? UiFont::fitStart(fullValue, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, valueRoom)
                     : UiFont::fitEnd(fullValue, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, valueRoom);
             UiRender::textY(shownValue, left + 16.0f, valueY, 16.0f, valueColor, UiFont::MEDIUM, UiWidgets::TEXT_SMALL);

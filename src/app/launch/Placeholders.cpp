@@ -8,8 +8,6 @@
 #include <core/base/strings.hpp>
 #include <core/meta/game_layout.hpp>
 
-#include <cstdio>
-#include <ctime>
 #include <system_error>
 
 namespace Placeholders {
@@ -17,85 +15,6 @@ namespace Placeholders {
     namespace blb = b_launcher_base;
 
     namespace {
-        std::string replaceTag(std::string_view text, std::string_view token, std::string_view value) {
-            if (token.empty() || text.find(token) == std::string_view::npos) {
-                return std::string(text);
-            }
-            std::string out;
-            out.reserve(text.size());
-            size_t pos = 0;
-            while (pos < text.size()) {
-                size_t found = text.find(token, pos);
-                if (found == std::string_view::npos) {
-                    out.append(text.data() + pos, text.size() - pos);
-                    break;
-                }
-                if (found > 0 && text[found - 1] == '$') {
-                    out.append(text.data() + pos, found + token.size() - pos);
-                    pos = found + token.size();
-                    continue;
-                }
-                out.append(text.data() + pos, found - pos);
-                out.append(value.data(), value.size());
-                pos = found + token.size();
-            }
-            return out;
-        }
-
-        std::string replaceVariables(std::string_view text,
-                                     const std::map<std::string, std::string, std::less<>>& variables) {
-            constexpr std::string_view PREFIX = "{variable:";
-            if (text.find(PREFIX) == std::string_view::npos) {
-                return std::string(text);
-            }
-            std::string out;
-            out.reserve(text.size());
-            size_t pos = 0;
-            while (pos < text.size()) {
-                size_t start = text.find(PREFIX, pos);
-                if (start == std::string_view::npos) {
-                    out.append(text.data() + pos, text.size() - pos);
-                    break;
-                }
-                if (start > 0 && text[start - 1] == '$') {
-                    out.append(text.data() + pos, start + PREFIX.size() - pos);
-                    pos = start + PREFIX.size();
-                    continue;
-                }
-                size_t bodyStart = start + PREFIX.size();
-                size_t end = text.find('}', bodyStart);
-                if (end == std::string_view::npos) {
-                    out.append(text.data() + pos, text.size() - pos);
-                    break;
-                }
-                size_t nested = text.find('{', bodyStart);
-                if (nested != std::string_view::npos && nested < end) {
-                    out.append(text.data() + pos, start + 1 - pos);
-                    pos = start + 1;
-                    continue;
-                }
-                std::string_view body = text.substr(bodyStart, end - bodyStart);
-                size_t colon = body.find(':');
-                std::string_view name = colon == std::string_view::npos ? body : body.substr(0, colon);
-                std::string_view fallback =
-                        colon == std::string_view::npos ? std::string_view() : body.substr(colon + 1);
-                if (name.empty()) {
-                    out.append(text.data() + pos, end + 1 - pos);
-                    pos = end + 1;
-                    continue;
-                }
-                out.append(text.data() + pos, start - pos);
-                auto found = variables.find(name);
-                if (found != variables.end()) {
-                    out.append(found->second);
-                } else {
-                    out.append(fallback.data(), fallback.size());
-                }
-                pos = end + 1;
-            }
-            return out;
-        }
-
         std::filesystem::path normalizedAbsolute(const std::filesystem::path& path) {
             if (path.empty()) {
                 return {};
@@ -163,22 +82,6 @@ namespace Placeholders {
         return Platform::display(full);
     }
 
-    void stampNow(Context& context) {
-        std::time_t now = std::time(nullptr);
-        std::tm local{};
-#if defined(_WIN32)
-        localtime_s(&local, &now);
-#else
-        localtime_r(&now, &local);
-#endif
-        char date[32];
-        std::snprintf(date, sizeof(date), "%d/%d/%d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
-        char time[32];
-        std::snprintf(time, sizeof(time), "%02d:%02d:%02d", local.tm_hour, local.tm_min, local.tm_sec);
-        context.date = date;
-        context.time = time;
-    }
-
     void setJava(Context& context, const std::filesystem::path& executable) {
         context.java = folderPath(javaBinFolder(executable));
     }
@@ -239,60 +142,6 @@ namespace Placeholders {
         setAccount(out, account);
         out.variables = loadVariables();
         return out;
-    }
-
-    std::string replace(std::string_view text, const Context& context) {
-        if (text.find('{') == std::string_view::npos) {
-            return std::string(text);
-        }
-        struct Entry {
-            std::string_view token;
-            const std::string& value;
-        };
-        const Entry entries[] = {
-                {"{launcher_version}", context.launcherVersion},
-                {"{launcher_name}", context.launcherName},
-                {"{path}", context.path},
-                {"{path_with_name}", context.pathWithName},
-                {"{path_temp}", context.pathTemp},
-                {"{date}", context.date},
-                {"{time}", context.time},
-                {"{java}", context.java},
-                {"{minecraft}", context.minecraft},
-                {"{version_path}", context.versionPath},
-                {"{verpath}", context.versionPath},
-                {"{version_indie}", context.versionIndie},
-                {"{verindie}", context.versionIndie},
-                {"{name}", context.name},
-                {"{version}", context.version},
-                {"{forge}", context.forge},
-                {"{fabric}", context.fabric},
-                {"{neoforge}", context.neoforge},
-                {"{quilt}", context.quilt},
-                {"{optifine}", context.optifine},
-                {"{cleanroom}", context.cleanroom},
-                {"{legacy_fabric}", context.legacyFabric},
-                {"{liteloader}", context.liteloader},
-                {"{user}", context.user},
-                {"{uuid}", context.uuid},
-                {"{login}", context.login},
-        };
-        std::string out(text);
-        for (const Entry& entry : entries) {
-            out = replaceTag(out, entry.token, entry.value);
-        }
-        return replaceVariables(out, context.variables);
-    }
-
-    I18n::key_id groupTitle(Group group) {
-        switch (group) {
-            case Group::Basic: return I18n::key("launch.placeholders.group.basic");
-            case Group::Time: return I18n::key("launch.placeholders.group.time");
-            case Group::Minecraft: return I18n::key("launch.placeholders.group.minecraft");
-            case Group::Login: return I18n::key("launch.placeholders.group.login");
-            case Group::Advanced: return I18n::key("launch.placeholders.group.advanced");
-        }
-        return I18n::key("launch.placeholders.group.basic");
     }
 
     std::vector<Item> preview(const Instances::Entry& entry) {

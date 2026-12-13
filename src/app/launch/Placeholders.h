@@ -6,7 +6,6 @@
 #include <core/base/i18n.hpp>
 
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -59,6 +58,11 @@ namespace Placeholders {
         bool isVariable = false;
     };
 
+    struct DisplayValue {
+        std::string text;
+        bool muted = false;
+    };
+
     std::string folderPath(const std::filesystem::path& path);
     std::string filePath(const std::filesystem::path& path);
 
@@ -69,9 +73,12 @@ namespace Placeholders {
     Context forInstance(const Instances::Entry& entry, const b_launcher_base::auth::account* account = nullptr,
                         const std::filesystem::path& javaExecutable = std::filesystem::path());
 
-    // Sequential top-to-bottom replacement matching PCL's placeholder order; skips ${...} tokens.
+    // Single-pass replacement: expands known tags and {variable:name[:default]} without re-scanning
+    // substituted values, skips ${...} tokens, preserves unknown tags, and performs no shell escaping.
     std::string replace(std::string_view text, const Context& context);
 
     I18n::key_id groupTitle(Group group);
+    std::string displayTag(const Item& item);
+    DisplayValue displayValue(const Item& item);
     std::vector<Item> preview(const Instances::Entry& entry);
 }
