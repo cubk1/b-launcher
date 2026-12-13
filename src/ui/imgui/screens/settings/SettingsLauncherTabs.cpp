@@ -14,6 +14,7 @@
 #include "ui/imgui/screens/shell/Page.h"
 #include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/screens/theme/ThemeRuntime.h"
+#include "ui/imgui/screens/theme/ThemeSounds.h"
 #include "app/accounts/Avatars.h"
 #include "app/downloads/DownloadSources.h"
 #include "app/downloads/ModNames.h"
@@ -40,9 +41,11 @@
 #include "ui/imgui/panel/UiTheme.h"
 #include "ui/imgui/panel/UiWidgets.h"
 #include "ui/imgui/value/Bind.h"
+#include "ui/imgui/widget/SliderWidget.h"
 #include "ui/imgui/widget/SwatchWidget.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -151,8 +154,201 @@ namespace SettingsScreen::detail {
                          y, blocked);
         }
 
+        constexpr float SOUND_TRACK_W = 160.0f;
+        constexpr float SOUND_BAR_H = 4.0f;
+
+        bool soundsExpanded = false;
+        bool soundVolumeDragging = false;
+        int soundVolumeDragStart = 100;
+
+        struct SoundSlot {
+            UiSound::Kind kind;
+            const char* id;
+            I18n::key_id label;
+        };
+
+        constexpr SoundSlot SOUND_SLOTS[UiSound::KIND_COUNT] = {
+                {UiSound::PRESS, "press", I18n::key("ui.settings.launcher.sound_press")},
+                {UiSound::TICK, "tick", I18n::key("ui.settings.launcher.sound_tick")},
+                {UiSound::RELEASE, "release", I18n::key("ui.settings.launcher.sound_release")},
+                {UiSound::PAGE, "page", I18n::key("ui.settings.launcher.sound_page")},
+                {UiSound::PULSE, "pulse", I18n::key("ui.settings.launcher.sound_pulse")},
+        };
+
+        void customSoundsHeaderRow(float y, int rowIndex, int totalRows, bool blocked) {
+            const std::string label(I18n::tr("ui.settings.launcher.custom_sounds"));
+            float arrowX = Page::controlRight() - 6.0f;
+            bool hasCustom = Appearance::hasCustomSoundSettings();
+            float resetX = arrowX - 38.0f;
+            bool resetHovered = hasCustom && !blocked && NewUi::hit(resetX, y + 6.0f, 28.0f, 28.0f);
+            bool rowHovered = !blocked && !resetHovered && NewUi::hit(mainX(), y, mainW(), Page::ROW_H);
+            float hoverAmount = UiState::motion("settings#customSounds#hover", rowHovered ? 1.0f : 0.0f, 20.0f);
+            if (hoverAmount > 0.001f) {
+                UiRender::roundRect(mainX(), y, mainW(), Page::ROW_H, Page::CARD_RADIUS,
+                                    UiTheme::overlay(Ui::round(14 * hoverAmount)),
+                                    Page::rowCorners(rowIndex, totalRows));
+            }
+            Page::label(label, y);
+
+            float textRight = arrowX - 14.0f;
+            if (hasCustom) {
+                if (Page::iconButton("settings#customSoundsResetAll", 0xf2ea,
+                                     std::string(I18n::tr("ui.settings.launcher.reset_all_sounds")), resetX, y + 6.0f,
+                                     blocked)) {
+                    Appearance::resetCustomSounds();
+                    UiSound::request(UiSound::RELEASE);
+                }
+                textRight = resetX - 8.0f;
+            }
+
+            UiWidgets::icon(Ui::glyph(soundsExpanded ? 0xf078 : 0xf054), arrowX, y + Page::ROW_H * 0.5f,
+                            UiRender::mix(UiTheme::textMuted(), UiTheme::textPrimary(), hoverAmount), 9.0f);
+
+            int customCount = Appearance::customSoundCount();
+            int volume = Appearance::uiSoundVolume();
+            std::string summary;
+            if (customCount > 0 && volume != 100) {
+                summary = I18n::trf("ui.settings.launcher.custom_sounds_count", customCount) + " · " +
+                        std::to_string(volume) + "%";
+            } else if (customCount > 0) {
+                summary = I18n::trf("ui.settings.launcher.custom_sounds_count", customCount);
+            } else if (volume != 100) {
+                summary = std::to_string(volume) + "%";
+            } else {
+                summary = std::string(I18n::tr("ui.settings.launcher.sound_summary_default"));
+            }
+            float labelRight = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float room = std::max(0.0f, textRight - labelRight);
+            std::string shown = UiFont::fitEnd(summary, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL, room);
+            float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(shown, textRight - shownW, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+
+            if (!blocked && !resetHovered && NewUi::click(mainX(), y, mainW(), Page::ROW_H)) {
+                soundsExpanded = !soundsExpanded;
+                UiSound::request(UiSound::TICK);
+            }
+        }
+
+        void soundVolumeRow(float y, bool blocked) {
+            const std::string label(I18n::tr("ui.settings.launcher.sound_volume"));
+            UiRender::textY(label, mainX() + 28.0f, y, Page::ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+            float trackX = Page::controlRight() - SOUND_TRACK_W;
+            const std::string id = "settings#soundVolume";
+            bool wasDragging = soundVolumeDragging;
+            if (!wasDragging) {
+                soundVolumeDragStart = Appearance::uiSoundVolume();
+            }
+            auto value = std::make_shared<NumberBinding>(
+                    id, [] { return (double) Appearance::uiSoundVolume(); },
+                    [](double picked) { Appearance::setUiSoundVolume((int) std::lround(picked)); }, 0.0, 200.0, 5.0,
+                    "%");
+            SliderWidget widget(id, value);
+            widget.compactTrack(trackX, y + (Page::ROW_H - SOUND_BAR_H) * 0.5f, SOUND_TRACK_W);
+            widget.block(blocked);
+            widget.paint();
+
+            bool nowDragging = NewUi::draggingSlider == id;
+            if (!nowDragging && wasDragging && Appearance::uiSoundVolume() != soundVolumeDragStart) {
+                UiSound::request(UiSound::TICK);
+            }
+            soundVolumeDragging = nowDragging;
+
+            int volume = Appearance::uiSoundVolume();
+            std::string percentText = std::to_string(volume) + "%";
+            float percentW = UiFont::width(percentText, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            float percentX = trackX - 12.0f - percentW;
+            UiRender::textY(percentText, percentX, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+            if (volume != 100) {
+                float resetX = percentX - 34.0f;
+                if (Page::iconButton("settings#soundVolumeReset", 0xf2ea,
+                                     std::string(I18n::tr("ui.settings.launcher.reset_sound_volume")), resetX, y + 6.0f,
+                                     blocked)) {
+                    Appearance::setUiSoundVolume(100);
+                    UiSound::request(UiSound::TICK);
+                }
+            }
+        }
+
+        void soundSlotRow(const SoundSlot& slot, float y, bool blocked) {
+            const std::string label(I18n::tr(slot.label));
+            const std::string id = std::string("settings#sound#") + slot.id;
+            std::string path = Appearance::customSound(slot.kind);
+            UiRender::textY(label, mainX() + 28.0f, y, Page::ROW_H, UiTheme::textPrimary(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+
+            float pickX = Page::controlRight() - 27.0f;
+            float playX = pickX - 30.0f;
+            float right = playX - 8.0f;
+            if (!path.empty()) {
+                float resetX = playX - 30.0f;
+                if (Page::iconButton(id + "Reset", 0xf2ea,
+                                     std::string(I18n::tr("ui.settings.launcher.reset_sound")), resetX, y + 6.0f,
+                                     blocked)) {
+                    Appearance::setCustomSound(slot.kind, std::string());
+                    UiSound::request(ThemeSounds::themeSilences(slot.kind) ? UiSound::RELEASE : slot.kind);
+                    path.clear();
+                }
+                right = resetX - 8.0f;
+            }
+
+            bool silenced = path.empty() && ThemeSounds::themeSilences(slot.kind);
+            float savedAlpha = UiRender::alphaMul;
+            if (silenced) {
+                UiRender::alphaMul = savedAlpha * 0.45f;
+            }
+            if (Page::iconButton(id + "Play", 0xf04b, std::string(I18n::tr("ui.settings.launcher.preview_sound")),
+                                 playX, y + 6.0f, blocked || silenced)) {
+                UiSound::request(slot.kind);
+            }
+            UiRender::alphaMul = savedAlpha;
+
+            if (Page::iconButton(id + "Pick", 0xf07c, std::string(I18n::tr("ui.settings.launcher.pick_sound")), pickX,
+                                 y + 6.0f, blocked)) {
+                std::filesystem::path start =
+                        path.empty() ? Platform::userDirectory() : blb::path_from_utf8(path);
+                if (std::optional<std::filesystem::path> picked = Platform::pickSound(start)) {
+                    std::string error;
+                    if (Appearance::setCustomSound(slot.kind, blb::path_to_utf8(*picked), &error)) {
+                        UiSound::request(slot.kind);
+                        path = Appearance::customSound(slot.kind);
+                    } else if (!error.empty()) {
+                        Notices::add(Notices::Kind::Failed, error, 5000);
+                    }
+                }
+            }
+
+            float labelRight = mainX() + 28.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 16.0f;
+            float room = std::max(0.0f, right - labelRight);
+            std::string full;
+            std::string shown;
+            if (path.empty()) {
+                I18n::key_id fallbackKey = ThemeSounds::themeSilences(slot.kind)
+                        ? I18n::key("ui.settings.launcher.sound_theme_silent")
+                        : ThemeSounds::themeOverrides(slot.kind) ? I18n::key("ui.settings.launcher.sound_theme")
+                                                                 : I18n::key("ui.settings.launcher.sound_default");
+                shown = UiFont::fitEnd(std::string(I18n::tr(fallbackKey)), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL,
+                                       room);
+            } else {
+                full = Platform::display(blb::path_from_utf8(path));
+                shown = fitTail(full, room);
+            }
+            float shownW = UiFont::width(shown, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            UiRender::textY(shown, right - shownW, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                            UiWidgets::TEXT_CONTROL);
+            if (!full.empty() && shown != full && !blocked && NewUi::hit(right - shownW, y, shownW, Page::ROW_H)) {
+                Page::tooltip(full, right - shownW, y + 6.0f, shownW, 28.0f);
+            }
+        }
+
         int lookCount() {
-            return Appearance::backgroundImage() ? 8 : 7;
+            int rows = Appearance::backgroundImage() ? 8 : 7;
+            if (Appearance::uiSounds()) {
+                rows += soundsExpanded ? 7 : 1;
+            }
+            return rows;
         }
 
         int windowCount() {
@@ -279,6 +475,22 @@ namespace SettingsScreen::detail {
             toggle(
                     "settings#sounds", [] { return Appearance::uiSounds(); },
                     [](bool on) { Appearance::setUiSounds(on); }, y, blocked);
+            if (Appearance::uiSounds()) {
+                int headerIndex = Appearance::backgroundImage() ? 8 : 7;
+                int totalRows = lookCount();
+                y += Page::ROW_H;
+                customSoundsHeaderRow(y, headerIndex, totalRows, blocked);
+                if (soundsExpanded) {
+                    y += Page::ROW_H;
+                    UiRender::roundRect(mainX() + 16.0f, y + 8.0f, 2.0f, 6 * Page::ROW_H - 16.0f, 1.0f,
+                                        UiTheme::outlineSoft());
+                    soundVolumeRow(y, blocked);
+                    for (const SoundSlot& slot : SOUND_SLOTS) {
+                        y += Page::ROW_H;
+                        soundSlotRow(slot, y, blocked);
+                    }
+                }
+            }
         }
 
         void compactRow(float y, bool blocked) {

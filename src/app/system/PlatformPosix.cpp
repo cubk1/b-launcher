@@ -530,6 +530,13 @@ namespace Platform {
                         {std::string(I18n::tr("system.platform.filter.all_files")), "*"}});
     }
 
+    std::optional<std::filesystem::path> pickSound(const std::filesystem::path& initial) {
+        return pickOne(SDL_FILEDIALOG_OPENFILE, std::string(I18n::tr("system.platform.dialog.pick_sound")),
+                       folderOf(initial),
+                       {{std::string(I18n::tr("system.platform.filter.wav_files")), "wav"},
+                        {std::string(I18n::tr("system.platform.filter.all_files")), "*"}});
+    }
+
     std::optional<std::string> loadValue(const std::string& name) {
         std::filesystem::path file = storeFile(name);
         if (file.empty()) {

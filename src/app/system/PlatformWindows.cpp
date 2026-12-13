@@ -999,6 +999,14 @@ namespace Platform {
         return pickFile(initial, title.c_str(), filters, 2);
     }
 
+    std::optional<std::filesystem::path> pickSound(const std::filesystem::path& initial) {
+        std::wstring title = I18n::trw("system.platform.dialog.pick_sound");
+        std::wstring wavLabel = I18n::trw("system.platform.filter.wav_files");
+        std::wstring allFiles = I18n::trw("system.platform.filter.all_files");
+        const COMDLG_FILTERSPEC filters[] = {{wavLabel.c_str(), L"*.wav"}, {allFiles.c_str(), L"*.*"}};
+        return pickFile(initial, title.c_str(), filters, 2);
+    }
+
     std::optional<std::string> loadValue(const std::string& name) {
         HKEY key = nullptr;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, STORE_KEY, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {

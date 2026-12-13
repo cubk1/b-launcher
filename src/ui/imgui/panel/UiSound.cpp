@@ -1,6 +1,5 @@
 #include "UiSound.h"
 #include "UiGzip.h"
-#include "../theme/ThemeStyle.h"
 
 #include <core/base/strings.hpp>
 
@@ -76,9 +75,21 @@ namespace UiSound {
         uint64_t triggerSeq = 0;
         int triggerKind = -1;
         bool warmPending = false;
+        bool closePending = false;
         bool stopping = false;
         std::atomic<bool> deviceOpen{false};
+        std::atomic<bool> deviceClosing{false};
         std::atomic<uint64_t> lastWarmMs{0};
+        std::atomic<float> masterGain{1.0f};
+
+        bool hasAnySoundLocked() {
+            for (int kind = 0; kind < KIND_COUNT; kind++) {
+                if (sounds[kind] && !sounds[kind]->empty()) {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         int16_t clampSample(int value) {
             return (int16_t) std::max(-32768, std::min(32767, value));
@@ -291,6 +302,7 @@ namespace UiSound {
             double keepaliveAmp = KEEPALIVE_MIN_AMP;
             int keepaliveRamp = 0;
             bool fadingOut = false;
+            bool forceClose = false;
 
             auto nextKeepalive = [&]() -> int {
                 double env = 1.0;
@@ -336,6 +348,7 @@ namespace UiSound {
                     endpoint = nullptr;
                 }
                 deviceOpen.store(false, std::memory_order_release);
+                deviceClosing.store(false, std::memory_order_release);
                 bufferFrames = 0;
                 primeFrames = 0;
                 silentFrames = 0;
@@ -410,6 +423,7 @@ namespace UiSound {
                 keepalivePhase = 0.0;
                 keepaliveRamp = 0;
                 fadingOut = false;
+                forceClose = false;
                 fillKeepalive(reinterpret_cast<int16_t*>(initial), bufferFrames);
                 hr = render->ReleaseBuffer(bufferFrames, 0);
                 if (FAILED(hr)) {
@@ -425,6 +439,7 @@ namespace UiSound {
                     return false;
                 }
                 deviceOpen.store(true, std::memory_order_release);
+                deviceClosing.store(false, std::memory_order_release);
                 lastWarmMs.store(GetTickCount64(), std::memory_order_relaxed);
                 return true;
             };
@@ -452,6 +467,7 @@ namespace UiSound {
                 const size_t activeSize = activePcm ? activePcm->size() : 0;
                 const int16_t* fadeData = fadePcm ? fadePcm->data() : nullptr;
                 const size_t fadeSize = fadePcm ? fadePcm->size() : 0;
+                const float gain = masterGain.load(std::memory_order_relaxed);
 
                 if (offset < frames) {
                     if (playPos >= activeSize && fadeFramesLeft <= 0) {
@@ -465,16 +481,16 @@ namespace UiSound {
                             int left = ka;
                             int right = ka;
                             if (playPos + 1 < activeSize) {
-                                left += activeData[playPos];
-                                right += activeData[playPos + 1];
+                                left += (int) std::lround((float) activeData[playPos] * gain);
+                                right += (int) std::lround((float) activeData[playPos + 1] * gain);
                                 playPos += 2;
                                 anyAudio = true;
                             }
                             if (fadeFramesLeft > 0) {
                                 if (fadePos + 1 < fadeSize) {
-                                    int num = fadeFramesLeft;
-                                    left += (fadeData[fadePos] * num) / FADE_FRAMES;
-                                    right += (fadeData[fadePos + 1] * num) / FADE_FRAMES;
+                                    float fadeScale = gain * (float) fadeFramesLeft / (float) FADE_FRAMES;
+                                    left += (int) std::lround((float) fadeData[fadePos] * fadeScale);
+                                    right += (int) std::lround((float) fadeData[fadePos + 1] * fadeScale);
                                     fadePos += 2;
                                     anyAudio = true;
                                 }
@@ -506,6 +522,7 @@ namespace UiSound {
                         if (stopping) {
                             break;
                         }
+                        closePending = false;
                         if (triggerSeq != handledSeq) {
                             handledSeq = triggerSeq;
                             activePcm = (triggerKind >= 0 && triggerKind < KIND_COUNT) ? sounds[triggerKind] : nullptr;
@@ -517,7 +534,7 @@ namespace UiSound {
                             shouldOpen = activePcm != nullptr && !activePcm->empty();
                         } else if (warmPending) {
                             warmPending = false;
-                            shouldOpen = true;
+                            shouldOpen = hasAnySoundLocked();
                         }
                     }
                     if (shouldOpen && !openDevice()) {
@@ -535,6 +552,22 @@ namespace UiSound {
                     std::lock_guard<std::mutex> lock(stateMutex);
                     if (stopping) {
                         quit = true;
+                    } else if (closePending) {
+                        closePending = false;
+                        warmPending = false;
+                        handledSeq = triggerSeq;
+                        if (activePcm && playPos < activePcm->size()) {
+                            fadePcm = std::move(activePcm);
+                            fadePos = playPos;
+                            fadeFramesLeft = FADE_FRAMES;
+                        } else {
+                            activePcm.reset();
+                        }
+                        playPos = 0;
+                        primeFrames = 0;
+                        forceClose = true;
+                        fadingOut = true;
+                        keepaliveRamp = std::min(keepaliveRamp, KEEPALIVE_RAMP_FRAMES);
                     } else if (triggerSeq != handledSeq) {
                         handledSeq = triggerSeq;
                         warmPending = false;
@@ -549,11 +582,15 @@ namespace UiSound {
                             activePcm = std::move(next);
                             playPos = 0;
                             silentFrames = 0;
+                            forceClose = false;
+                            deviceClosing.store(false, std::memory_order_release);
                             fadingOut = false;
                         }
                     } else if (warmPending) {
                         warmPending = false;
                         silentFrames = 0;
+                        forceClose = false;
+                        deviceClosing.store(false, std::memory_order_release);
                         fadingOut = false;
                     }
                 }
@@ -586,7 +623,12 @@ namespace UiSound {
                     continue;
                 }
 
-                if (silentFrames >= IDLE_CLOSE_FRAMES && !activePcm && fadeFramesLeft <= 0 && primeFrames == 0) {
+                if (forceClose) {
+                    if (keepaliveRamp <= 0 && fadeFramesLeft <= 0) {
+                        forceClose = false;
+                        closeDevice();
+                    }
+                } else if (silentFrames >= IDLE_CLOSE_FRAMES && !activePcm && fadeFramesLeft <= 0 && primeFrames == 0) {
                     uint64_t nowMs = GetTickCount64();
                     uint64_t warmedAt = lastWarmMs.load(std::memory_order_relaxed);
                     if (nowMs >= warmedAt && nowMs - warmedAt < 15000) {
@@ -648,6 +690,7 @@ namespace UiSound {
         std::vector<unsigned char> samples[KIND_COUNT];
         SDL_AudioStream* stream = nullptr;
         bool unavailable = false;
+        float masterGain = 1.0f;
 
         bool scale(std::vector<unsigned char>& wav, float volume) {
             if (wav.size() < 12 || std::memcmp(wav.data(), "RIFF", 4) != 0 ||
@@ -687,20 +730,33 @@ namespace UiSound {
                     std::memcmp(data.data() + 8, "WAVE", 4) == 0;
         }
 
+        bool decodeWav(const unsigned char* wav, size_t size, SDL_AudioSpec& spec, std::vector<unsigned char>& out) {
+            if (wav == nullptr || size < 12 || std::memcmp(wav, "RIFF", 4) != 0 ||
+                std::memcmp(wav + 8, "WAVE", 4) != 0) {
+                return false;
+            }
+            Uint8* buffer = nullptr;
+            Uint32 length = 0;
+            SDL_IOStream* io = SDL_IOFromConstMem(wav, size);
+            if (io == nullptr || !SDL_LoadWAV_IO(io, true, &spec, &buffer, &length)) {
+                return false;
+            }
+            int frameBytes = SDL_AUDIO_FRAMESIZE(spec);
+            bool ok = length > 0 && spec.freq > 0 && frameBytes > 0 &&
+                    (uint64_t) length <= (uint64_t) spec.freq * (uint64_t) frameBytes * 30u;
+            if (ok) {
+                out.assign(buffer, buffer + length);
+            }
+            SDL_free(buffer);
+            return ok;
+        }
+
         bool decode(Kind kind) {
             samples[kind].clear();
             if (sounds[kind].empty()) {
                 return false;
             }
-            Uint8* buffer = nullptr;
-            Uint32 length = 0;
-            SDL_IOStream* io = SDL_IOFromConstMem(sounds[kind].data(), sounds[kind].size());
-            if (io == nullptr || !SDL_LoadWAV_IO(io, true, &specs[kind], &buffer, &length)) {
-                return false;
-            }
-            samples[kind].assign(buffer, buffer + length);
-            SDL_free(buffer);
-            return true;
+            return decodeWav(sounds[kind].data(), sounds[kind].size(), specs[kind], samples[kind]);
         }
 
         bool openStream(const SDL_AudioSpec& spec) {
@@ -719,6 +775,7 @@ namespace UiSound {
                 unavailable = true;
                 return false;
             }
+            SDL_SetAudioStreamGain(stream, masterGain);
             SDL_ResumeAudioStreamDevice(stream);
             int primeBytes = (spec.freq / 20) * SDL_AUDIO_FRAMESIZE(spec);
             if (primeBytes > 0) {
@@ -790,6 +847,9 @@ namespace UiSound {
         activate(kind, std::move(decoded));
         return true;
 #else
+        if (wav == nullptr || size < 12) {
+            return false;
+        }
         std::vector<unsigned char> data(wav, wav + size);
         if (!wave(data)) {
             return false;
@@ -797,9 +857,75 @@ namespace UiSound {
         if (volume != 1.0f) {
             scale(data, volume);
         }
+        SDL_AudioSpec spec = {};
+        std::vector<unsigned char> decoded;
+        if (!decodeWav(data.data(), data.size(), spec, decoded)) {
+            return false;
+        }
         themed[kind] = true;
-        activate(kind, data);
+        sounds[kind] = std::move(data);
+        specs[kind] = spec;
+        samples[kind] = std::move(decoded);
         return true;
+#endif
+    }
+
+    bool validWav(const unsigned char* wav, unsigned int size) {
+#if defined(_WIN32)
+        return decodeWav(wav, size, 1.0f) != nullptr;
+#else
+        SDL_AudioSpec spec = {};
+        std::vector<unsigned char> decoded;
+        return decodeWav(wav, size, spec, decoded);
+#endif
+    }
+
+    void setVolume(float gain) {
+        float clamped = std::isfinite(gain) ? std::clamp(gain, 0.0f, 2.0f) : 1.0f;
+#if defined(_WIN32)
+        masterGain.store(clamped, std::memory_order_relaxed);
+#else
+        masterGain = clamped;
+        if (stream != nullptr && clamped > 0.0001f) {
+            SDL_SetAudioStreamGain(stream, masterGain);
+        }
+#endif
+        if (clamped <= 0.0001f) {
+            stopPlayback();
+        }
+    }
+
+    bool hasAnySound() {
+#if defined(_WIN32)
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return hasAnySoundLocked();
+#else
+        for (int kind = 0; kind < KIND_COUNT; kind++) {
+            if (!samples[kind].empty()) {
+                return true;
+            }
+        }
+        return false;
+#endif
+    }
+
+    void stopPlayback() {
+#if defined(_WIN32)
+        std::lock_guard<std::mutex> lock(stateMutex);
+        warmPending = false;
+        triggerKind = -1;
+        if (worker.joinable()) {
+            closePending = true;
+            deviceClosing.store(true, std::memory_order_release);
+            if (wakeEvent != nullptr) {
+                SetEvent(wakeEvent);
+            }
+        }
+#else
+        if (stream != nullptr) {
+            SDL_DestroyAudioStream(stream);
+            stream = nullptr;
+        }
 #endif
     }
 
@@ -835,21 +961,28 @@ namespace UiSound {
     }
 
     void warmup() {
-        if (!enabled || !ThemeStyle::sounds()) {
+        if (!enabled) {
             return;
         }
 #if defined(_WIN32)
+        if (masterGain.load(std::memory_order_relaxed) <= 0.0001f) {
+            return;
+        }
         lastWarmMs.store(GetTickCount64(), std::memory_order_relaxed);
-        if (deviceOpen.load(std::memory_order_acquire)) {
+        if (deviceOpen.load(std::memory_order_acquire) && !deviceClosing.load(std::memory_order_acquire)) {
             return;
         }
         std::lock_guard<std::mutex> lock(stateMutex);
+        if (!hasAnySoundLocked()) {
+            return;
+        }
         if (ensureWorkerLocked()) {
+            closePending = false;
             warmPending = true;
             SetEvent(wakeEvent);
         }
 #else
-        if (stream != nullptr) {
+        if (masterGain <= 0.0001f || stream != nullptr) {
             return;
         }
         for (int kind = 0; kind < KIND_COUNT; kind++) {
@@ -865,21 +998,25 @@ namespace UiSound {
         int kind = requested;
         requested = -1;
         requestedOwn = false;
-        if (!enabled || !ThemeStyle::sounds() || kind < 0 || kind >= KIND_COUNT) {
+        if (!enabled || kind < 0 || kind >= KIND_COUNT) {
             return;
         }
 #if defined(_WIN32)
+        if (masterGain.load(std::memory_order_relaxed) <= 0.0001f) {
+            return;
+        }
         std::lock_guard<std::mutex> lock(stateMutex);
         if (!sounds[kind] || sounds[kind]->empty()) {
             return;
         }
         if (ensureWorkerLocked()) {
+            closePending = false;
             triggerKind = kind;
             ++triggerSeq;
             SetEvent(wakeEvent);
         }
 #else
-        if (sounds[kind].empty()) {
+        if (masterGain <= 0.0001f || samples[kind].empty()) {
             return;
         }
         play((Kind) kind);
@@ -912,6 +1049,8 @@ namespace UiSound {
                 sounds[kind].reset();
                 defaults[kind].reset();
             }
+            closePending = false;
+            warmPending = false;
             stopping = false;
         }
 #else

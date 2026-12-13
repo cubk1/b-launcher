@@ -30,6 +30,14 @@ namespace Appearance {
 
     bool uiSounds();
     void setUiSounds(bool on);
+    int uiSoundVolume();
+    void setUiSoundVolume(int percent);
+    std::string customSound(int kind);
+    bool setCustomSound(int kind, const std::string& path, std::string* error = nullptr);
+    int customSoundCount();
+    bool hasCustomSoundSettings();
+    void resetCustomSounds();
+    uint64_t customSoundRevision();
     bool rememberWindow();
     void setRememberWindow(bool on);
     bool systemFrame();

@@ -4,12 +4,17 @@
 #include "app/system/Customization.h"
 #include "ui/imgui/screens/shell/EmbeddedSounds.h"
 #include "ui/imgui/screens/theme/ThemeRuntime.h"
+#include "ui/imgui/screens/theme/ThemeSounds.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
 
 #include "ui/imgui/panel/UiSound.h"
 
+#include <core/base/fs.hpp>
+#include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
+#include <core/base/strings.hpp>
+#include <algorithm>
 #include <cstdio>
 #include <charconv>
 
@@ -17,11 +22,14 @@ namespace Appearance {
 
     namespace {
         constexpr uint32_t DEFAULT_ACCENT = 0xFF4F7DFFu;
+        constexpr size_t MAX_CUSTOM_SOUND_BYTES = (size_t) 4 << 20;
+        constexpr const char* SOUND_KEYS[UiSound::KIND_COUNT] = {"press", "tick", "release", "page", "pulse"};
 
         const char* const DEFAULT_THEME = "plain";
 
         std::vector<Theme> listed;
         Theme shown;
+        uint64_t soundRevision = 1;
 
         std::string text(const char* key, const std::string& fallback) {
             return b_launcher_base::json_text(Config::data(), key, fallback);
@@ -73,6 +81,8 @@ namespace Appearance {
         UiSound::load(UiSound::PAGE, EmbeddedSounds::page, EmbeddedSounds::pageSize, volume);
         UiSound::load(UiSound::PULSE, EmbeddedSounds::pulse, EmbeddedSounds::pulseSize, volume);
         UiSound::enabled = uiSounds();
+        UiSound::setVolume((float) uiSoundVolume() / 100.0f);
+        ThemeSounds::sync();
         UiSound::warmup();
     }
 
@@ -149,6 +159,126 @@ namespace Appearance {
         UiSound::enabled = on;
         Config::data()["uiSounds"] = on;
         Config::save();
+        if (!on) {
+            UiSound::stopPlayback();
+        } else {
+            UiSound::warmup();
+        }
+    }
+
+    int uiSoundVolume() {
+        const nlohmann::json& doc = Config::data();
+        auto value = doc.find("uiSoundVolume");
+        int percent = value != doc.end() && value->is_number_integer() ? value->get<int>() : 100;
+        return std::clamp(percent, 0, 200);
+    }
+
+    void setUiSoundVolume(int percent) {
+        percent = std::clamp(percent, 0, 200);
+        if (percent == uiSoundVolume()) {
+            return;
+        }
+        if (percent == 100) {
+            Config::data().erase("uiSoundVolume");
+        } else {
+            Config::data()["uiSoundVolume"] = percent;
+        }
+        UiSound::setVolume((float) percent / 100.0f);
+        Config::save();
+    }
+
+    std::string customSound(int kind) {
+        if (kind < 0 || kind >= UiSound::KIND_COUNT) {
+            return {};
+        }
+        const nlohmann::json& doc = Config::data();
+        auto it = doc.find("uiCustomSounds");
+        if (it == doc.end() || !it->is_object()) {
+            return {};
+        }
+        return b_launcher_base::json_text(*it, SOUND_KEYS[kind], "");
+    }
+
+    bool setCustomSound(int kind, const std::string& path, std::string* error) {
+        if (kind < 0 || kind >= UiSound::KIND_COUNT) {
+            return false;
+        }
+        if (!path.empty()) {
+            auto bytes = b_launcher_base::fs::read_file(b_launcher_base::path_from_utf8(path));
+            if (!bytes) {
+                if (error != nullptr) {
+                    *error = std::string(I18n::tr("ui.settings.launcher.sound_read_failed"));
+                }
+                return false;
+            }
+            if (bytes->size() > MAX_CUSTOM_SOUND_BYTES) {
+                if (error != nullptr) {
+                    *error = std::string(I18n::tr("ui.settings.launcher.sound_too_large"));
+                }
+                return false;
+            }
+            if (!UiSound::validWav((const unsigned char*) bytes->data(), (unsigned int) bytes->size())) {
+                if (error != nullptr) {
+                    *error = std::string(I18n::tr("ui.settings.launcher.sound_invalid_wav"));
+                }
+                return false;
+            }
+        }
+        nlohmann::json& doc = Config::data();
+        if (path.empty()) {
+            if (auto it = doc.find("uiCustomSounds"); it != doc.end() && it->is_object()) {
+                it->erase(SOUND_KEYS[kind]);
+                if (it->empty()) {
+                    doc.erase(it);
+                }
+            }
+        } else {
+            if (!doc.contains("uiCustomSounds") || !doc["uiCustomSounds"].is_object()) {
+                doc["uiCustomSounds"] = nlohmann::json::object();
+            }
+            doc["uiCustomSounds"][SOUND_KEYS[kind]] = path;
+        }
+        Config::save();
+        ++soundRevision;
+        ThemeSounds::sync();
+        return true;
+    }
+
+    int customSoundCount() {
+        int count = 0;
+        for (int kind = 0; kind < UiSound::KIND_COUNT; kind++) {
+            if (!customSound(kind).empty()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    bool hasCustomSoundSettings() {
+        return uiSoundVolume() != 100 || customSoundCount() > 0;
+    }
+
+    void resetCustomSounds() {
+        nlohmann::json& doc = Config::data();
+        bool changed = false;
+        if (doc.contains("uiCustomSounds")) {
+            doc.erase("uiCustomSounds");
+            changed = true;
+        }
+        if (doc.contains("uiSoundVolume")) {
+            doc.erase("uiSoundVolume");
+            changed = true;
+        }
+        UiSound::setVolume(1.0f);
+        if (changed) {
+            Config::save();
+        }
+        ++soundRevision;
+        ThemeSounds::sync();
+    }
+
+    uint64_t customSoundRevision() {
+        return soundRevision;
     }
 
     bool rememberWindow() {

@@ -1,10 +1,14 @@
 #include "ui/imgui/screens/theme/ThemeSounds.h"
 
 #include "ui/imgui/panel/UiSound.h"
+#include "ui/imgui/screens/shell/Appearance.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
+#include "ui/imgui/theme/ThemeStyle.h"
 
+#include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
+#include <core/base/strings.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -14,6 +18,7 @@ namespace ThemeSounds {
 
     namespace {
         constexpr size_t MAX_BYTES = (size_t) 1 << 20;
+        constexpr size_t MAX_CUSTOM_BYTES = (size_t) 4 << 20;
         static_assert(ThemePaintSpec::SOUND_KINDS == UiSound::KIND_COUNT);
 
         struct Issue {
@@ -24,14 +29,26 @@ namespace ThemeSounds {
 
         ThemePaintSpec::SoundSpec last[ThemePaintSpec::SOUND_KINDS];
         float lastVolume = -1.0f;
+        bool lastThemeSounds = true;
+        uint64_t lastCustomRevision = 0;
         bool synced = false;
         std::vector<Issue> rawIssues;
         std::vector<std::string> issues;
         std::uint64_t issuesGeneration = 0;
         bool issuesDirty = true;
 
-        void apply(UiSound::Kind kind, const ThemePaintSpec::SoundSpec& sound, float volume) {
-            if (sound.silent) {
+        void apply(UiSound::Kind kind, const ThemePaintSpec::SoundSpec& sound, float volume, bool themeSoundsOn) {
+            std::string custom = Appearance::customSound(kind);
+            if (!custom.empty()) {
+                if (auto bytes = b_launcher_base::fs::read_file(b_launcher_base::path_from_utf8(custom))) {
+                    if (bytes->size() <= MAX_CUSTOM_BYTES &&
+                        UiSound::theme(kind, (const unsigned char*) bytes->data(), (unsigned int) bytes->size(),
+                                       1.0f)) {
+                        return;
+                    }
+                }
+            }
+            if (!themeSoundsOn || sound.silent) {
                 UiSound::silence(kind);
                 return;
             }
@@ -61,18 +78,41 @@ namespace ThemeSounds {
 
     void sync() {
         const ThemePaintSpec::Spec& spec = ThemePaintSpec::current();
-        if (synced && lastVolume == spec.soundVolume &&
+        bool themeSoundsOn = ThemeStyle::sounds();
+        uint64_t customRevision = Appearance::customSoundRevision();
+        if (synced && lastThemeSounds == themeSoundsOn && lastCustomRevision == customRevision &&
+            lastVolume == spec.soundVolume &&
             std::equal(std::begin(last), std::end(last), std::begin(spec.sounds))) {
             return;
         }
         synced = true;
+        lastThemeSounds = themeSoundsOn;
+        lastCustomRevision = customRevision;
         lastVolume = spec.soundVolume;
         std::copy(std::begin(spec.sounds), std::end(spec.sounds), std::begin(last));
         rawIssues.clear();
         issuesDirty = true;
         for (int kind = 0; kind < ThemePaintSpec::SOUND_KINDS; kind++) {
-            apply((UiSound::Kind) kind, spec.sounds[kind], spec.soundVolume);
+            apply((UiSound::Kind) kind, spec.sounds[kind], spec.soundVolume, themeSoundsOn);
         }
+        if (!UiSound::hasAnySound()) {
+            UiSound::stopPlayback();
+        }
+    }
+
+    bool themeOverrides(int kind) {
+        if (kind < 0 || kind >= ThemePaintSpec::SOUND_KINDS) {
+            return false;
+        }
+        const ThemePaintSpec::SoundSpec& sound = ThemePaintSpec::current().sounds[kind];
+        return ThemeStyle::sounds() && !sound.silent && !sound.source.empty();
+    }
+
+    bool themeSilences(int kind) {
+        if (kind < 0 || kind >= ThemePaintSpec::SOUND_KINDS) {
+            return false;
+        }
+        return !ThemeStyle::sounds() || ThemePaintSpec::current().sounds[kind].silent;
     }
 
     const std::vector<std::string>& problems() {

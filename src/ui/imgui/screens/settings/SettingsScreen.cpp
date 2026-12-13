@@ -299,6 +299,8 @@ namespace SettingsScreen {
                 {SECTION_LOOK, I18n::trKey("ui.settings.launcher.background_file").data(), nullptr},
                 {SECTION_LOOK, I18n::trKey("ui.settings.launcher.ui_sounds").data(),
                  I18n::trKey("ui.settings.screen.kw.ui_sounds").data()},
+                {SECTION_LOOK, I18n::trKey("ui.settings.launcher.custom_sounds").data(),
+                 I18n::trKey("ui.settings.screen.kw.custom_sounds").data()},
 #if defined(_WIN32)
                 {SECTION_THEMES, nullptr, I18n::trKey("ui.settings.screen.kw.themes").data()},
 #endif
