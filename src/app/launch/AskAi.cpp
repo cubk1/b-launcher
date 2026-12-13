@@ -107,7 +107,7 @@ namespace AskAi {
         }
         if (service->prefill) {
             std::string url = urlOf(key, prompt);
-            if (url.size() <= service->limit) {
+            if (!url.empty() && url.size() <= service->limit) {
                 open(url);
                 return {};
             }

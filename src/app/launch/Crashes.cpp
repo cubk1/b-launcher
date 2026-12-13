@@ -971,6 +971,7 @@ namespace Crashes {
             std::string prompt = question(*waiting.report, result, AskAi::budget(waiting.key));
             waiting.open = AskAi::ask(waiting.key, prompt);
             if (waiting.open) {
+                waiting.dialogOpen = nullptr;
                 waiting.openAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
             } else {
                 cancelAsk();
@@ -1117,7 +1118,7 @@ namespace Crashes {
     }
 
     void poll() {
-        if (asking() && !waiting.dialogOpen()) {
+        if (asking() && !waiting.open && !waiting.dialogOpen()) {
             cancelAsk();
         }
         tasks.poll();

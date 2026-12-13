@@ -252,7 +252,14 @@ namespace CrashDialog {
                 }
             }
             std::string text = askText();
-            if (!Page::button("crash#ask", text, x, top, w, false, Crashes::asking(), 0xf544)) {
+            bool busy = Crashes::asking();
+            float savedAlpha = UiRender::alphaMul;
+            if (busy) {
+                UiRender::alphaMul = savedAlpha * 0.55f;
+            }
+            bool pressed = Page::button("crash#ask", text, x, top, w, false, busy, 0xf544);
+            UiRender::alphaMul = savedAlpha;
+            if (!pressed) {
                 return;
             }
             if (!chosen.empty()) {
