@@ -50,6 +50,10 @@ settings_to_json (const instance_settings &s)
     out["height"] = *s.height;
   if (s.fullscreen)
     out["fullscreen"] = true;
+  if (!s.window_title.empty ())
+    out["windowTitle"] = s.window_title;
+  if (!s.custom_info.empty ())
+    out["customInfo"] = s.custom_info;
   if (!s.server.empty ())
     out["server"] = s.server;
   if (!s.login.empty ())
@@ -139,6 +143,10 @@ settings_from_json (const json &doc)
   BLB_TRY_ASSIGN (s.width, dimension_from_json (doc, "width"));
   BLB_TRY_ASSIGN (s.height, dimension_from_json (doc, "height"));
   s.fullscreen = doc.value ("fullscreen", false);
+  if (auto it = doc.find ("windowTitle"); it != doc.end () && it->is_string ())
+    s.window_title = it->get<std::string> ();
+  if (auto it = doc.find ("customInfo"); it != doc.end () && it->is_string ())
+    s.custom_info = it->get<std::string> ();
   s.server = doc.value ("server", std::string ());
   s.login = doc.value ("login", std::string ());
   s.auth_server = doc.value ("authServer", std::string ());
@@ -523,6 +531,7 @@ instance_manager::launch_settings_for (const instance &value) const
   out.width = value.settings.width;
   out.height = value.settings.height;
   out.fullscreen = value.settings.fullscreen;
+  out.version_type = value.settings.custom_info;
   out.server = value.settings.server;
   out.wrapper = split_arguments (value.settings.wrapper);
   out.environment = value.settings.environment;

@@ -219,7 +219,9 @@ build_launch_command (const launch_context &ctx)
       = sformat ("token:{}:{}", account.access_token, account.uuid);
   values["user_type"] = account.user_type ();
   values["version_type"]
-      = version.type.empty () ? settings.launcher_name : version.type;
+      = !settings.version_type.empty ()
+            ? settings.version_type
+            : (version.type.empty () ? settings.launcher_name : version.type);
   values["user_properties"] = "{}";
   values["clientid"] = account.client_id;
   values["auth_xuid"] = account.xuid;

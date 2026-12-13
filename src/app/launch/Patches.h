@@ -45,6 +45,8 @@ namespace Patches {
     };
 
     Plan plan();
+    Plan windowTitlePlan(const std::string& title);
+    void setPlanValue(Plan& plan, const std::string& key, const std::string& value);
     std::string resolve(Plan& plan, b_launcher_base::cancellation_token token);
     std::filesystem::path jarIn(const std::filesystem::path& directory);
     std::vector<std::string> arguments(const std::filesystem::path& jar, const Plan& plan);

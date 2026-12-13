@@ -19,6 +19,7 @@ namespace Platform {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 "
             "Safari/537.36";
 
+    std::filesystem::path executablePath();
     std::filesystem::path exeDirectory();
     // exeDirectory() when it is writable, else the home folder (e.g. a package in /nix/store or /usr/bin).
     std::filesystem::path userDirectory();

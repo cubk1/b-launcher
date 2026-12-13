@@ -47,6 +47,7 @@ struct launch_settings
   std::string quick_play_world;
   std::string launcher_name = "b-launcher-base";
   std::string launcher_version = "0.7.0";
+  std::string version_type;
   bool check_integrity = true;
   bool default_jvm_tuning = true;
   gc_mode gc = gc_mode::tuned_g1;
