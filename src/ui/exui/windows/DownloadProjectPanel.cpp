@@ -403,7 +403,9 @@ namespace ForgottenMelody {
 
                 const auto& versions = Addons::versions(route.source, route.hit.id);
                 if (selectedVersionId.empty() && !versions.list.empty()) {
-                    auto matched = ProjectBrowser::matching(versions.list, versionFilter, loaderFilter);
+                    const std::string activeLoader =
+                            ProjectBrowser::hasLoaders(route.source, route.kind) ? loaderFilter : std::string();
+                    auto matched = ProjectBrowser::matching(versions.list, versionFilter, activeLoader);
                     selectedVersionId = !matched.empty() ? matched.front()->id : versions.list.front().id;
                 }
 
@@ -1123,7 +1125,9 @@ namespace ForgottenMelody {
             }
 
             std::vector<const Addons::Version*> filteredVersions(const Addons::Versions& versions) const {
-                auto matched = ProjectBrowser::matching(versions.list, versionFilter, loaderFilter);
+                const std::string activeLoader =
+                        ProjectBrowser::hasLoaders(route.source, route.kind) ? loaderFilter : std::string();
+                auto matched = ProjectBrowser::matching(versions.list, versionFilter, activeLoader);
                 if (typeFilter == 0) return matched;
                 std::vector<const Addons::Version*> out;
                 for (const auto* v : matched) {

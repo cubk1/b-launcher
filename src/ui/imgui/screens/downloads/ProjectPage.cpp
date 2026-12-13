@@ -183,10 +183,16 @@ namespace ProjectPage {
             DownloadsParts::openAuthor(kind, id, member.name, member.avatar, source);
         }
 
-        std::vector<const Addons::Version*> filtered(const Addons::Versions& versions, const State& st) {
+        std::string activeLoader(const Route& route) {
+            return ProjectBrowser::hasLoaders(route.source, route.kind) ? DownloadsParts::loaderFilter()
+                                                                        : std::string();
+        }
+
+        std::vector<const Addons::Version*> filtered(const Route& route, const Addons::Versions& versions,
+                                                     const State& st) {
             std::vector<const Addons::Version*> out;
-            for (const Addons::Version* version : ProjectBrowser::matching(
-                         versions.list, DownloadsParts::versionFilter(), DownloadsParts::loaderFilter())) {
+            for (const Addons::Version* version :
+                 ProjectBrowser::matching(versions.list, DownloadsParts::versionFilter(), activeLoader(route))) {
                 if (st.typeFilter.empty() || version->type == st.typeFilter) {
                     out.push_back(version);
                 }
@@ -1088,7 +1094,7 @@ namespace ProjectPage {
             if (!versionsReady(route, versions, listTop, bottom, covered)) {
                 return;
             }
-            std::vector<const Addons::Version*> list = filtered(versions, st);
+            std::vector<const Addons::Version*> list = filtered(route, versions, st);
             if (list.empty()) {
                 DownloadsParts::message(std::string(I18n::tr("ui.downloads.versions.empty")), UiTheme::textMuted(),
                                         listTop, bottom, false);
@@ -1155,7 +1161,7 @@ namespace ProjectPage {
             if (!versionsReady(route, versions, listTop, bottom, covered)) {
                 return;
             }
-            std::vector<const Addons::Version*> list = filtered(versions, st);
+            std::vector<const Addons::Version*> list = filtered(route, versions, st);
             if (list.empty()) {
                 DownloadsParts::message(std::string(I18n::tr("ui.downloads.versions.empty")), UiTheme::textMuted(),
                                         listTop, bottom, false);
@@ -1345,8 +1351,7 @@ namespace ProjectPage {
         const Addons::Versions& versions = Addons::versions(route.source, route.hit.id);
         std::vector<const Addons::Version*> matching;
         if (versions.status == Status::Ready) {
-            matching = ProjectBrowser::matching(versions.list, DownloadsParts::versionFilter(),
-                                                DownloadsParts::loaderFilter());
+            matching = ProjectBrowser::matching(versions.list, DownloadsParts::versionFilter(), activeLoader(route));
         }
         if (!header(route, d, mcmod, versions.status == Status::Ready ? best(matching) : nullptr, covered)) {
             return;
@@ -1389,7 +1394,7 @@ namespace ProjectPage {
             case CONTENTS:
             case DEPENDENCIES: {
                 if (versionsReady(route, versions, top, bottom, covered)) {
-                    std::vector<const Addons::Version*> list = filtered(versions, st);
+                    std::vector<const Addons::Version*> list = filtered(route, versions, st);
                     if (list.empty()) {
                         for (const Addons::Version& version : versions.list) {
                             list.push_back(&version);

@@ -161,6 +161,50 @@ namespace CurseForge {
             return found != names.end() ? found->second : std::string();
         }
 
+        std::string inferLoader(const json& item, const std::string& filename) {
+            std::string lower = blb::to_lower(filename);
+            if (lower.ends_with(".litemod")) {
+                return "liteloader";
+            }
+            bool hasLite = false;
+            bool hasFabric = false;
+            bool hasQuilt = false;
+            bool hasMcmod = false;
+            bool hasManifest = false;
+            if (auto modules = item.find("modules"); modules != item.end() && modules->is_array()) {
+                for (const json& mod : *modules) {
+                    if (!mod.is_object()) {
+                        continue;
+                    }
+                    std::string name = blb::to_lower(blb::json_text(mod, "name"));
+                    if (name == "litemod.json") {
+                        hasLite = true;
+                    } else if (name == "fabric.mod.json") {
+                        hasFabric = true;
+                    } else if (name == "quilt.mod.json") {
+                        hasQuilt = true;
+                    } else if (name == "mcmod.info") {
+                        hasMcmod = true;
+                    } else if (name == "manifest.json") {
+                        hasManifest = true;
+                    }
+                }
+            }
+            if (hasLite) {
+                return "liteloader";
+            }
+            if (hasFabric) {
+                return "fabric";
+            }
+            if (hasQuilt) {
+                return "quilt";
+            }
+            if (hasMcmod || lower.ends_with(".jar") || hasManifest) {
+                return "forge";
+            }
+            return std::string();
+        }
+
         bool numeric(const std::string& value) {
             return !value.empty() && value.size() < 18 &&
                     std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; });
@@ -214,8 +258,17 @@ namespace CurseForge {
             }
             std::set<std::string> seen;
             if (auto files = item.find("latestFilesIndexes"); files != item.end() && files->is_array()) {
+                bool modOrPack = primary == classOf(Kind::Mod) || primary == classOf(Kind::Modpack);
                 for (const json& file : *files) {
                     std::string tag = loaderTag(number(file, "modLoader"));
+                    if (tag.empty() && modOrPack) {
+                        std::string fname = blb::to_lower(blb::json_text(file, "filename"));
+                        if (fname.ends_with(".litemod")) {
+                            tag = "liteloader";
+                        } else if (fname.ends_with(".jar") || primary == classOf(Kind::Modpack)) {
+                            tag = "forge";
+                        }
+                    }
                     if (!tag.empty() && seen.insert(tag).second) {
                         hit.loaders.push_back(tag);
                     }
@@ -362,6 +415,11 @@ namespace CurseForge {
             File file;
             file.url = blb::json_text(item, "downloadUrl");
             file.filename = blb::json_text(item, "fileName");
+            if (version.loaders.empty()) {
+                if (std::string inferred = inferLoader(item, file.filename); !inferred.empty()) {
+                    version.loaders.push_back(std::move(inferred));
+                }
+            }
             file.size = number(item, "fileLength");
             file.primary = true;
             if (file.url.empty() && numeric(version.id) && !file.filename.empty()) {
@@ -562,10 +620,11 @@ namespace CurseForge {
     Fetched fetchProjectVersions(const std::string& projectId, const std::string& gameVersion,
                                  const std::string& loader, blb::cancellation_token token) {
         Fetched out;
-        std::string filter;
+        std::string gameFilter;
         if (!gameVersion.empty()) {
-            filter += "&gameVersion=" + blb::url_encode(gameVersion);
+            gameFilter += "&gameVersion=" + blb::url_encode(gameVersion);
         }
+        std::string filter = gameFilter;
         if (int type = loaderType(loader)) {
             filter += "&modLoaderType=" + std::to_string(type);
         }
@@ -574,8 +633,28 @@ namespace CurseForge {
             out.error = list.err().message;
             return out;
         }
+        auto matchesLoader = [&](const Version& v) {
+            return loader.empty() || v.loaders.empty() ||
+                    std::find(v.loaders.begin(), v.loaders.end(), loader) != v.loaders.end();
+        };
+        std::vector<Version> filtered;
+        for (Version& v : *list) {
+            if (matchesLoader(v)) {
+                filtered.push_back(std::move(v));
+            }
+        }
+        if (filtered.empty() && loader == "liteloader") {
+            auto fallback = allFiles(projectId, gameFilter, token);
+            if (fallback) {
+                for (Version& v : *fallback) {
+                    if (std::find(v.loaders.begin(), v.loaders.end(), loader) != v.loaders.end()) {
+                        filtered.push_back(std::move(v));
+                    }
+                }
+            }
+        }
         out.ok = true;
-        out.versions = std::move(*list);
+        out.versions = std::move(filtered);
         return out;
     }
 
