@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -66,6 +67,11 @@ struct launch_context
   std::filesystem::path natives_directory;
   meta::rule_context rules;
   launch_settings settings;
+  // Optional single-pass expander applied only to literal segments of user jvm_args / game_args
+  // (never to ${...} Mojang variable values, and its output is never re-passed to substitute()).
+  std::function<std::string (std::string_view)> expand_arg;
+  // Verbatim JVM args (e.g. launcher-agent) inserted before user jvm_args without ${...} substitution.
+  std::vector<std::string> extra_jvm_args;
 };
 
 struct launch_command

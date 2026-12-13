@@ -94,6 +94,48 @@ substitute (std::string_view text, const value_map &values)
   return out;
 }
 
+namespace
+{
+
+std::string
+substitute_and_expand (
+    std::string_view text, const value_map &values,
+    const std::function<std::string (std::string_view)> &expand)
+{
+  if (!expand)
+    return substitute (text, values);
+  std::string out;
+  out.reserve (text.size ());
+  std::size_t pos = 0;
+  while (pos < text.size ())
+    {
+      auto start = text.find ("${", pos);
+      if (start == std::string_view::npos)
+        {
+          out += expand (text.substr (pos));
+          break;
+        }
+      auto end = text.find ('}', start + 2);
+      if (end == std::string_view::npos)
+        {
+          out += expand (text.substr (pos));
+          break;
+        }
+      if (start > pos)
+        out += expand (text.substr (pos, start - pos));
+      auto key = text.substr (start + 2, end - start - 2);
+      auto it = values.find (key);
+      if (it != values.end ())
+        out += it->second;
+      else
+        out += text.substr (start, end - start + 1);
+      pos = end + 1;
+    }
+  return out;
+}
+
+}
+
 std::vector<std::filesystem::path>
 build_classpath (const meta::version &resolved,
                  const meta::game_layout &layout,
@@ -315,8 +357,15 @@ build_launch_command (const launch_context &ctx)
       if (current_platform ().os == os_type::windows)
         jvm.emplace_back ("-Djdk.lang.Process.allowAmbiguousCommands=true");
     }
+  jvm.insert (jvm.end (), ctx.extra_jvm_args.begin (),
+              ctx.extra_jvm_args.end ());
   for (const auto &arg : settings.jvm_args)
-    jvm.push_back (substitute (arg, values));
+    {
+      std::string expanded
+          = substitute_and_expand (arg, values, ctx.expand_arg);
+      if (!expanded.empty ())
+        jvm.push_back (std::move (expanded));
+    }
 
   if (version.logging && !version.logging->argument.empty ()
       && !version.logging->file_id.empty ())
@@ -334,7 +383,11 @@ build_launch_command (const launch_context &ctx)
       auto first = jvm.size ();
       append_arguments (jvm, version.jvm_arguments, rules, values);
       constexpr std::string_view shadow_pages = "-XX:StackShadowPages=";
-      if (contains_prefix (settings.jvm_args, shadow_pages))
+      if (std::any_of (jvm.begin (),
+                       jvm.begin () + static_cast<std::ptrdiff_t> (first),
+                       [&] (const std::string &arg) {
+                         return arg.starts_with (shadow_pages);
+                       }))
         jvm.erase (std::remove_if (jvm.begin () + first, jvm.end (),
                                    [&] (const std::string &arg) {
                                      return arg.starts_with (shadow_pages);
@@ -408,7 +461,13 @@ build_launch_command (const launch_context &ctx)
       game.push_back (port);
     }
   for (const auto &arg : settings.game_args)
-    game.push_back (substitute (arg, values));
+    {
+      std::string expanded
+          = substitute_and_expand (arg, values, ctx.expand_arg);
+      if (expanded.empty () && !arg.empty ())
+        continue;
+      game.push_back (std::move (expanded));
+    }
   return cmd;
 }
 

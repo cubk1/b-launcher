@@ -1942,7 +1942,7 @@
   "ui.instances.placeholders.copy_tag": "Copy tag",
   "ui.instances.placeholders.empty_value": "Empty",
   "ui.instances.placeholders.exui_hint": "Window title, custom info, args, commands, and env vars support placeholders",
-  "ui.instances.placeholders.intro": "Supported in window title, custom info, game/JVM args, pre-launch / wrapper / post-exit commands, and environment variables; window title also supports {title} for the original title. Tags expand in a single pass without shell escaping—quote paths or external account names (or use INST_* env vars) in pre-launch / post-exit commands. Click an entry to copy.",
+  "ui.instances.placeholders.intro": "Supported in window title, custom info, game/JVM args, pre-launch / wrapper / post-exit commands, and environment variables; window title also supports {title} for the original title. Tags expand in a single pass without shell escaping—in pre-launch / post-exit commands, prefer INST_* env vars or quote values with spaces (on Windows, folder tags end with \\, so quote a bare folder as \"{verindie}.\" to avoid escaping the closing quote). Click an entry to copy.",
   "ui.instances.placeholders.title": "Placeholders",
   "ui.instances.placeholders.variable_hint": "Reads custom homepage variables; falls back to empty or the default after \":\"",
   "ui.instances.screenshots.count": "{0} screenshots",

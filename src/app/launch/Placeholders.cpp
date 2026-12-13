@@ -124,12 +124,7 @@ namespace Placeholders {
             switch (loader.type) {
                 case blb::install::loader_type::forge: out.forge = loader.version; break;
                 case blb::install::loader_type::fabric: out.fabric = loader.version; break;
-                case blb::install::loader_type::legacy_fabric:
-                    out.legacyFabric = loader.version;
-                    if (out.fabric.empty()) {
-                        out.fabric = loader.version;
-                    }
-                    break;
+                case blb::install::loader_type::legacy_fabric: out.legacyFabric = loader.version; break;
                 case blb::install::loader_type::neoforge: out.neoforge = loader.version; break;
                 case blb::install::loader_type::quilt: out.quilt = loader.version; break;
                 case blb::install::loader_type::optifine: out.optifine = loader.version; break;

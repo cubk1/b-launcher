@@ -252,9 +252,9 @@ namespace ForgottenMelody {
             bool dragging = false;
         };
 
-        class PlaceholdersDialog : public exui::Form {
+        class PlaceholdersDialog : public LiveForm {
         public:
-            enum : uint32_t { NOTE = 1, LIST, COPY_BTN, CLOSE_BTN };
+            enum : uint32_t { NOTE = 1, LIST, COPY_BTN, COPY_ALIAS_BTN, CLOSE_BTN };
 
             explicit PlaceholdersDialog(std::string instanceKey) : key(std::move(instanceKey)) {}
 
@@ -271,9 +271,11 @@ namespace ForgottenMelody {
                         {NOTE, exui::ControlKind::Label},
                         {LIST, exui::ControlKind::List},
                         {COPY_BTN, exui::ControlKind::Button},
+                        {COPY_ALIAS_BTN, exui::ControlKind::Button},
                         {CLOSE_BTN, exui::ControlKind::Button},
                 };
                 AddControls(controls);
+                FindControl(COPY_ALIAS_BTN)->SetVisible(false);
                 auto& note = Control<exui::Label>(NOTE);
                 note.SetMultiline(true);
                 note.SetTextColor(MUTED);
@@ -286,48 +288,91 @@ namespace ForgottenMelody {
                 list.InsertColumn(L"", 156);
                 list.InsertColumn(L"", 220);
                 list.OnSelectionChanged = [this](int row) {
-                    if (auto* btn = FindControl(COPY_BTN)) {
-                        btn->SetEnabled(row >= 0 && row < (int) items.size());
-                    }
+                    updateSelectionButtons(row);
+                    layout();
                 };
-                list.OnDoubleClick = [this](int row) { copyRow(row); };
+                list.OnDoubleClick = [this](int row) { copyRow(row, false); };
                 SetEscapeCloses(true);
                 applyLanguage();
-                populate();
+                populate(true);
+                updateMetrics();
                 layout();
+                startRefreshing();
                 return true;
             }
 
         protected:
             void OnResized() override {
-                exui::Form::OnResized();
+                LiveForm::OnResized();
                 layout();
             }
 
             void OnLanguageChanged() override {
                 applyLanguage();
-                populate();
+                populate(true);
+                updateMetrics();
                 layout();
                 InvalidateBackground();
+            }
+
+            void refresh() override {
+                const auto now = std::chrono::steady_clock::now();
+                if (now < nextRefresh) return;
+                nextRefresh = now + std::chrono::seconds(1);
+                populate(false);
             }
 
             void OnAction(uint32_t id) override {
                 if (id == CLOSE_BTN) {
                     CloseWindow();
                 } else if (id == COPY_BTN) {
-                    copyRow(Control<exui::ListView>(LIST).GetSelectedRow());
+                    copyRow(Control<exui::ListView>(LIST).GetSelectedRow(), false);
+                } else if (id == COPY_ALIAS_BTN) {
+                    copyRow(Control<exui::ListView>(LIST).GetSelectedRow(), true);
                 }
             }
 
         private:
             std::string key;
             std::vector<Placeholders::Item> items;
+            std::vector<std::wstring> shownValues;
+            std::vector<bool> shownMuted;
+            std::chrono::steady_clock::time_point nextRefresh{};
+            int cachedGroupW = 72;
+            int cachedTagW = 140;
+            int cachedCopyW = 96;
+            int cachedAliasW = 0;
+            int cachedCloseW = 76;
+            int cachedNoteW = -1;
+            int cachedNoteH = 20;
 
-            void copyRow(int row) {
+            void copyRow(int row, bool alias) {
                 if (row < 0 || row >= (int) items.size()) return;
-                std::string tag = items[(size_t) row].tag;
+                const Placeholders::Item& item = items[(size_t) row];
+                const char* raw = alias ? item.alias : item.tag;
+                if (raw == nullptr || raw[0] == '\0') return;
+                std::string tag = raw;
                 if (Platform::setClipboardText(tag)) {
                     Notices::add(Notices::Kind::Info, I18n::trf("ui.instances.placeholders.copied", tag), 1800);
+                }
+            }
+
+            void updateSelectionButtons(int row) {
+                const bool valid = row >= 0 && row < (int) items.size();
+                if (auto* btn = FindControl(COPY_BTN)) {
+                    btn->SetEnabled(valid);
+                }
+                if (auto* aliasBtn = FindControl(COPY_ALIAS_BTN)) {
+                    const bool hasAlias = valid && items[(size_t) row].alias != nullptr &&
+                            items[(size_t) row].alias[0] != '\0';
+                    aliasBtn->SetVisible(hasAlias);
+                    if (hasAlias) {
+                        UpdateText(COPY_ALIAS_BTN,
+                                   I18n::trwf("ui.instances.placeholders.click_copy", items[(size_t) row].alias));
+                        cachedAliasW = measureButtonWidth(aliasBtn, 110);
+                    } else {
+                        cachedAliasW = 0;
+                    }
                 }
             }
 
@@ -341,31 +386,70 @@ namespace ForgottenMelody {
                 list.SetColumnTitle(1, I18n::trw("ui.instances.placeholders.col_tag"));
                 list.SetColumnTitle(2, I18n::trw("ui.instances.placeholders.col_desc"));
                 list.SetColumnTitle(3, I18n::trw("ui.instances.placeholders.col_value"));
+                cachedNoteW = -1;
             }
 
-            void populate() {
-                auto& list = Control<exui::ListView>(LIST);
-                int prev = list.GetSelectedRow();
-                list.ClearRows();
-                items.clear();
+            void populate(bool rebuildAll) {
                 const Instances::Entry* entry = Instances::find(key);
                 if (!entry) return;
-                items = Placeholders::preview(*entry);
+                std::vector<Placeholders::Item> next = Placeholders::preview(*entry);
+                auto& list = Control<exui::ListView>(LIST);
+                if (!rebuildAll && next.size() == items.size() && next.size() == shownValues.size()) {
+                    for (size_t i = 0; i < next.size(); ++i) {
+                        Placeholders::DisplayValue display = Placeholders::displayValue(next[i]);
+                        std::wstring wide = Platform::widen(display.text);
+                        if (wide != shownValues[i]) {
+                            list.SetCellText((int) i, 3, wide);
+                            shownValues[i] = std::move(wide);
+                        }
+                        if (display.muted != shownMuted[i]) {
+                            list.SetCellTextColor((int) i, 3, display.muted ? MUTED : 0);
+                            shownMuted[i] = display.muted;
+                        }
+                    }
+                    items = std::move(next);
+                    return;
+                }
+                int prev = list.GetSelectedRow();
+                list.ClearRows();
+                items = std::move(next);
+                shownValues.clear();
+                shownMuted.clear();
+                shownValues.reserve(items.size());
+                shownMuted.reserve(items.size());
                 for (const Placeholders::Item& item : items) {
                     Placeholders::DisplayValue display = Placeholders::displayValue(item);
+                    std::wstring wide = Platform::widen(display.text);
                     int row = list.InsertRow({I18n::trw(Placeholders::groupTitle(item.group)),
                                               Platform::widen(Placeholders::displayTag(item)),
-                                              I18n::trw(item.description), Platform::widen(display.text)});
+                                              I18n::trw(item.description), wide});
                     if (display.muted) {
                         list.SetCellTextColor(row, 3, MUTED);
                     }
+                    shownValues.push_back(std::move(wide));
+                    shownMuted.push_back(display.muted);
                 }
                 if (!items.empty()) {
                     list.SetSelectedRow(prev >= 0 && prev < (int) items.size() ? prev : 0);
                 }
-                if (auto* btn = FindControl(COPY_BTN)) {
-                    btn->SetEnabled(list.GetSelectedRow() >= 0 && list.GetSelectedRow() < (int) items.size());
+                updateSelectionButtons(list.GetSelectedRow());
+                nextRefresh = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            }
+
+            void updateMetrics() {
+                auto& list = Control<exui::ListView>(LIST);
+                int groupW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_group"));
+                int tagW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_tag"));
+                for (const Placeholders::Item& item : items) {
+                    groupW = std::max(groupW,
+                                      measureTextWidth(list, I18n::trw(Placeholders::groupTitle(item.group))));
+                    tagW = std::max(tagW, measureTextWidth(list, Platform::widen(Placeholders::displayTag(item))));
                 }
+                cachedGroupW = groupW + 24;
+                cachedTagW = tagW + 24;
+                cachedCopyW = measureButtonWidth(FindControl(COPY_BTN), 96);
+                cachedCloseW = measureButtonWidth(FindControl(CLOSE_BTN), 76);
+                cachedNoteW = -1;
             }
 
             void layout() {
@@ -375,26 +459,21 @@ namespace ForgottenMelody {
                 const int w = GetWidth();
                 const int h = GetHeight();
                 const int innerW = std::max(160, w - pad * 2);
-                const int noteH =
-                        std::max(20, measureWrappedHeight(I18n::trw("ui.instances.placeholders.intro"), innerW));
+                if (innerW != cachedNoteW) {
+                    cachedNoteW = innerW;
+                    cachedNoteH = std::max(20, measureWrappedHeight(Text(NOTE), innerW));
+                }
                 if (auto* note = FindControl(NOTE)) {
-                    note->SetBounds(pad, top, innerW, noteH);
+                    note->SetBounds(pad, top, innerW, cachedNoteH);
                 }
                 const int btnY = h - pad - btnH;
-                const int listY = top + noteH + 8;
+                const int listY = top + cachedNoteH + 8;
                 const int listH = std::max(100, btnY - listY - 10);
                 if (auto* listWidget = FindControl(LIST)) {
                     listWidget->SetBounds(pad, listY, innerW, listH);
                     auto& list = Control<exui::ListView>(LIST);
-                    int groupW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_group"));
-                    int tagW = measureTextWidth(list, I18n::trw("ui.instances.placeholders.col_tag"));
-                    for (const Placeholders::Item& item : items) {
-                        groupW = std::max(groupW,
-                                          measureTextWidth(list, I18n::trw(Placeholders::groupTitle(item.group))));
-                        tagW = std::max(tagW, measureTextWidth(list, Platform::widen(Placeholders::displayTag(item))));
-                    }
-                    const int col0 = std::clamp(groupW + 24, 72, std::max(72, innerW * 20 / 100));
-                    const int col1 = std::clamp(tagW + 24, 140, std::max(140, innerW * 35 / 100));
+                    const int col0 = std::clamp(cachedGroupW, 72, std::max(72, innerW * 20 / 100));
+                    const int col1 = std::clamp(cachedTagW, 140, std::max(140, innerW * 35 / 100));
                     const int remain = std::max(200, innerW - col0 - col1 - 20);
                     const int col2 = std::clamp(remain * 46 / 100, 120, std::max(120, remain - 120));
                     const int col3 = std::max(120, remain - col2);
@@ -404,12 +483,15 @@ namespace ForgottenMelody {
                     list.SetColumnWidth(3, col3);
                 }
                 if (auto* copy = FindControl(COPY_BTN)) {
-                    const int copyW = measureButtonWidth(copy, 96);
-                    copy->SetBounds(pad, btnY, copyW, btnH);
+                    copy->SetBounds(pad, btnY, cachedCopyW, btnH);
                 }
                 if (auto* close = FindControl(CLOSE_BTN)) {
-                    const int closeW = measureButtonWidth(close, 76);
-                    close->SetBounds(w - pad - closeW, btnY, closeW, btnH);
+                    close->SetBounds(w - pad - cachedCloseW, btnY, cachedCloseW, btnH);
+                }
+                if (auto* aliasBtn = FindControl(COPY_ALIAS_BTN); aliasBtn && aliasBtn->IsVisible()) {
+                    const int aliasX = pad + cachedCopyW + 8;
+                    const int maxAliasW = std::max(80, w - pad - cachedCloseW - 8 - aliasX);
+                    aliasBtn->SetBounds(aliasX, btnY, std::min(cachedAliasW, maxAliasW), btnH);
                 }
             }
         };

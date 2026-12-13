@@ -1942,7 +1942,7 @@
   "ui.instances.placeholders.copy_tag": "複製標記",
   "ui.instances.placeholders.empty_value": "空",
   "ui.instances.placeholders.exui_hint": "視窗標題、自訂資訊、啟動參數、自訂命令與環境變數均支援替換標記",
-  "ui.instances.placeholders.intro": "可在視窗標題、自訂資訊、遊戲參數、JVM 參數、啟動前/包裝/退出後命令及環境變數中使用；視窗標題亦可用 {title} 表示原版標題。標記按原文單次替換不做跳脫處理，在啟動前/退出後命令中使用含空格路徑或外部帳戶名稱時請自行加上引號或改用 INST_* 環境變數。點擊項目即可複製標記。",
+  "ui.instances.placeholders.intro": "可在視窗標題、自訂資訊、遊戲參數、JVM 參數、啟動前/包裝/退出後命令及環境變數中使用；視窗標題亦可用 {title} 表示原版標題。標記按原文單次替換不做跳脫處理，在啟動前/退出後命令中使用含空格路徑或外部帳戶名稱時，請改用 INST_* 環境變數或自行加上引號（Windows 上資料夾標記以 \\ 結尾，單獨傳遞目錄請寫如 \"{verindie}.\" 以免跳脫引號）。點擊項目即可複製標記。",
   "ui.instances.placeholders.title": "替換標記",
   "ui.instances.placeholders.variable_hint": "讀取主頁自訂變數；未設定時替換為空或冒號後的預設值",
   "ui.instances.screenshots.count": "{0} 張",

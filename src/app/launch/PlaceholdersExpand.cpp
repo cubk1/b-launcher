@@ -35,6 +35,107 @@ namespace Placeholders {
             if (token == "login") return &context.login;
             return nullptr;
         }
+        constexpr int MAX_RECURSION_DEPTH = 16;
+
+        std::string replaceImpl(std::string_view text, const Context& context, int recursionDepth) {
+            if (text.find('{') == std::string_view::npos) {
+                return std::string(text);
+            }
+            constexpr std::string_view VAR_PREFIX = "variable:";
+            std::string out;
+            out.reserve(text.size());
+            size_t pos = 0;
+            while (pos < text.size()) {
+                size_t open = text.find('{', pos);
+                if (open == std::string_view::npos) {
+                    out.append(text.data() + pos, text.size() - pos);
+                    break;
+                }
+                out.append(text.data() + pos, open - pos);
+                if (open > 0 && text[open - 1] == '$') {
+                    out.push_back('{');
+                    pos = open + 1;
+                    continue;
+                }
+                if (text.substr(open + 1).starts_with(VAR_PREFIX)) {
+                    size_t bodyStart = open + 1 + VAR_PREFIX.size();
+                    size_t nameEnd = bodyStart;
+                    while (nameEnd < text.size() && text[nameEnd] != ':' && text[nameEnd] != '}' &&
+                           text[nameEnd] != '{') {
+                        ++nameEnd;
+                    }
+                    if (nameEnd < text.size() && (text[nameEnd] == '}' || text[nameEnd] == ':')) {
+                        std::string_view name = text.substr(bodyStart, nameEnd - bodyStart);
+                        size_t close = nameEnd;
+                        bool hasFallback = text[nameEnd] == ':';
+                        size_t firstInnerOpen = std::string_view::npos;
+                        if (hasFallback) {
+                            int braceDepth = 1;
+                            close = nameEnd + 1;
+                            while (close < text.size() && braceDepth > 0) {
+                                if (text[close] == '{') {
+                                    if (firstInnerOpen == std::string_view::npos) {
+                                        firstInnerOpen = close;
+                                    }
+                                    ++braceDepth;
+                                } else if (text[close] == '}') {
+                                    --braceDepth;
+                                    if (braceDepth == 0) {
+                                        break;
+                                    }
+                                }
+                                ++close;
+                            }
+                            if (braceDepth > 0) {
+                                if (firstInnerOpen != std::string_view::npos) {
+                                    out.append(text.data() + open, firstInnerOpen - open);
+                                    pos = firstInnerOpen;
+                                    continue;
+                                }
+                                out.append(text.data() + open, text.size() - open);
+                                break;
+                            }
+                        }
+                        if (name.empty()) {
+                            out.append(text.data() + open, close - open + 1);
+                        } else if (auto found = context.variables.find(name); found != context.variables.end()) {
+                            out.append(found->second);
+                        } else if (hasFallback) {
+                            std::string_view fallback = text.substr(nameEnd + 1, close - (nameEnd + 1));
+                            if (recursionDepth < MAX_RECURSION_DEPTH &&
+                                fallback.find('{') != std::string_view::npos) {
+                                out.append(replaceImpl(fallback, context, recursionDepth + 1));
+                            } else {
+                                out.append(fallback.data(), fallback.size());
+                            }
+                        }
+                        pos = close + 1;
+                        continue;
+                    }
+                }
+                size_t scan = open + 1;
+                while (scan < text.size() && text[scan] != '}' && text[scan] != '{') {
+                    ++scan;
+                }
+                if (scan >= text.size()) {
+                    out.append(text.data() + open, text.size() - open);
+                    break;
+                }
+                if (text[scan] == '{') {
+                    out.append(text.data() + open, scan - open);
+                    pos = scan;
+                    continue;
+                }
+                std::string_view token = text.substr(open + 1, scan - open - 1);
+                if (const std::string* value = lookupToken(token, context)) {
+                    out.append(*value);
+                } else {
+                    out.append(text.data() + open, scan - open + 1);
+                }
+                pos = scan + 1;
+            }
+            return out;
+        }
     }
 
     void stampNow(Context& context) {
@@ -54,60 +155,7 @@ namespace Placeholders {
     }
 
     std::string replace(std::string_view text, const Context& context) {
-        if (text.find('{') == std::string_view::npos) {
-            return std::string(text);
-        }
-        constexpr std::string_view VAR_PREFIX = "variable:";
-        std::string out;
-        out.reserve(text.size());
-        size_t pos = 0;
-        while (pos < text.size()) {
-            size_t open = text.find('{', pos);
-            if (open == std::string_view::npos) {
-                out.append(text.data() + pos, text.size() - pos);
-                break;
-            }
-            out.append(text.data() + pos, open - pos);
-            if (open > 0 && text[open - 1] == '$') {
-                out.push_back('{');
-                pos = open + 1;
-                continue;
-            }
-            size_t scan = open + 1;
-            while (scan < text.size() && text[scan] != '}' && text[scan] != '{') {
-                ++scan;
-            }
-            if (scan >= text.size()) {
-                out.append(text.data() + open, text.size() - open);
-                break;
-            }
-            if (text[scan] == '{') {
-                out.append(text.data() + open, scan - open);
-                pos = scan;
-                continue;
-            }
-            std::string_view token = text.substr(open + 1, scan - open - 1);
-            if (token.starts_with(VAR_PREFIX)) {
-                std::string_view body = token.substr(VAR_PREFIX.size());
-                size_t colon = body.find(':');
-                std::string_view name = colon == std::string_view::npos ? body : body.substr(0, colon);
-                std::string_view fallback =
-                        colon == std::string_view::npos ? std::string_view() : body.substr(colon + 1);
-                if (name.empty()) {
-                    out.append(text.data() + open, scan - open + 1);
-                } else if (auto found = context.variables.find(name); found != context.variables.end()) {
-                    out.append(found->second);
-                } else {
-                    out.append(fallback.data(), fallback.size());
-                }
-            } else if (const std::string* value = lookupToken(token, context)) {
-                out.append(*value);
-            } else {
-                out.append(text.data() + open, scan - open + 1);
-            }
-            pos = scan + 1;
-        }
-        return out;
+        return replaceImpl(text, context, 0);
     }
 
     I18n::key_id groupTitle(Group group) {

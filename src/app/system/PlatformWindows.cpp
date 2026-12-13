@@ -220,9 +220,7 @@ namespace Platform {
         }
 
         std::wstring selfPath() {
-            wchar_t buffer[32768];
-            DWORD length = GetModuleFileNameW(nullptr, buffer, (DWORD) (sizeof(buffer) / sizeof(buffer[0])));
-            return std::wstring(buffer, length);
+            return executablePath().wstring();
         }
 
         std::wstring processPath(DWORD pid) {

@@ -655,16 +655,23 @@ namespace Game {
         std::filesystem::path patchJar;
         Patches::Plan patchPlan;
         bool fullPatch = false;
+        bool expandSkinTemplates = false;
         std::string optionsFile;
         if (Patches::enabled(options.patch)) {
             fullPatch = true;
+            expandSkinTemplates = Patches::value("skin.source") == "custom";
             patchJar = Patches::jarIn(blb::meta::game_layout(root).cache());
             patchPlan = Patches::plan();
             if (!options.window_title.empty()) {
                 Patches::setPlanValue(patchPlan, "window.title", options.window_title);
             }
             if (account->type == blb::auth::account_type::offline || offlineOnly || Network::offlineLaunch()) {
-                Looks::apply(Accounts::keyOf(*account), patchPlan);
+                const std::string accountKey = Accounts::keyOf(*account);
+                const Looks::Look& look = Looks::of(accountKey);
+                if (!look.skin.empty() || !look.cape.empty()) {
+                    expandSkinTemplates = false;
+                }
+                Looks::apply(accountKey, patchPlan);
             }
             optionsFile = options.options_file;
             if (!optionsFile.empty()) {
@@ -740,23 +747,33 @@ namespace Game {
         Platform::Environment commandVariables = live.variables;
         Placeholders::Context placeholders = Placeholders::forInstance(*entry, &player);
         live.placeholders = placeholders;
+        auto expandNonEmpty = [](const std::vector<std::string>& src, const Placeholders::Context& ctx) {
+            std::vector<std::string> out;
+            out.reserve(src.size());
+            for (const std::string& arg : src) {
+                std::string expanded = Placeholders::replace(arg, ctx);
+                if (!expanded.empty()) {
+                    out.push_back(std::move(expanded));
+                }
+            }
+            return out;
+        };
         std::vector<std::string> rawWrapper = settings.wrapper;
         // On systems that run Java probes through the wrapper (e.g. NixOS without nix-ld), expand
         // path placeholders ahead of resolve_java(); on_prepare_context re-expands from rawWrapper
         // once Java, refreshed account info, and launch timestamp are known.
         if (!blb::runs_generic_binaries()) {
-            for (std::string& arg : settings.wrapper) {
-                arg = Placeholders::replace(arg, placeholders);
-            }
+            settings.wrapper = expandNonEmpty(rawWrapper, placeholders);
         }
         std::filesystem::path directory = live.commandDirectory;
         Live* self = &live;
         auto javaOptions = Catalog::javaScanOptions();
         auto javaKnown = Catalog::javaCandidates();
         lives.push_back(std::move(made));
-        self->preparer = std::thread([self, log, root, settings, rawWrapper, player, authenticator, token, preLaunch,
-                                      priority, commandVariables, placeholders, directory, language, minecraft,
-                                      patchJar, patchPlan, fullPatch, javaOptions, javaKnown, optionsFile]() mutable {
+        self->preparer = std::thread([self, log, root, settings, rawWrapper, expandNonEmpty, player, authenticator,
+                                      token, preLaunch, priority, commandVariables, placeholders, directory, language,
+                                      minecraft, patchJar, patchPlan, fullPatch, expandSkinTemplates, javaOptions,
+                                      javaKnown, optionsFile]() mutable {
             std::optional<blb::process> game_;
             std::string error;
             blb::errc code = blb::errc::unknown;
@@ -794,24 +811,19 @@ namespace Game {
                     std::lock_guard<std::mutex> guard(self->lock);
                     self->refreshedAccount = account;
                 };
-                callbacks.on_prepare_context = [&placeholders, &rawWrapper, &commandVariables, &patchJar, &patchPlan,
-                                                fullPatch](blb::launch::launch_context& ctx) {
+                callbacks.on_prepare_context = [&placeholders, &rawWrapper, &expandNonEmpty, &commandVariables,
+                                                &patchJar, &patchPlan, fullPatch,
+                                                expandSkinTemplates](blb::launch::launch_context& ctx) {
                     Placeholders::setJava(placeholders, ctx.java.executable);
                     Placeholders::setAccount(placeholders, &ctx.account);
                     Placeholders::stampNow(placeholders);
                     if (!ctx.settings.version_type.empty()) {
                         ctx.settings.version_type = Placeholders::replace(ctx.settings.version_type, placeholders);
                     }
-                    for (std::string& arg : ctx.settings.jvm_args) {
-                        arg = Placeholders::replace(arg, placeholders);
-                    }
-                    for (std::string& arg : ctx.settings.game_args) {
-                        arg = Placeholders::replace(arg, placeholders);
-                    }
-                    ctx.settings.wrapper = rawWrapper;
-                    for (std::string& arg : ctx.settings.wrapper) {
-                        arg = Placeholders::replace(arg, placeholders);
-                    }
+                    ctx.expand_arg = [&placeholders](std::string_view arg) {
+                        return Placeholders::replace(arg, placeholders);
+                    };
+                    ctx.settings.wrapper = expandNonEmpty(rawWrapper, placeholders);
                     for (auto& entry : ctx.settings.environment) {
                         entry.second = Placeholders::replace(entry.second, placeholders);
                     }
@@ -821,8 +833,8 @@ namespace Game {
                         Patches::Plan expanded = patchPlan;
                         bool hasWindowTitle = false;
                         for (auto& [key, value] : expanded.values) {
-                            if (key == "window.title" || key == "window.icon" || key == "skin.template.skin" ||
-                                key == "skin.template.cape") {
+                            if (key == "window.title" || key == "window.icon" ||
+                                (expandSkinTemplates && (key == "skin.template.skin" || key == "skin.template.cape"))) {
                                 value = Placeholders::replace(value, placeholders);
                             }
                             if (key == "window.title" && !value.empty()) {
@@ -830,8 +842,7 @@ namespace Game {
                             }
                         }
                         if (fullPatch || hasWindowTitle) {
-                            std::vector<std::string> agent = Patches::arguments(patchJar, expanded);
-                            ctx.settings.jvm_args.insert(ctx.settings.jvm_args.begin(), agent.begin(), agent.end());
+                            ctx.extra_jvm_args = Patches::arguments(patchJar, expanded);
                         }
                     }
                 };
@@ -850,7 +861,7 @@ namespace Game {
                     GameLog::note(log, I18n::trf("launch.game.java_used", java, ready->java.version));
                     ready->command.environment.insert(ready->command.environment.begin(), {"INST_JAVA", java});
                     // The Java list is also for loader installs, which do not use the instance wrapper.
-                    bool standalone = settings.wrapper.empty() || blb::runs_generic_binaries() ||
+                    bool standalone = ready->command.wrapper.empty() || blb::runs_generic_binaries() ||
                             blb::java::probe_java(ready->java.home, true, token);
                     {
                         std::lock_guard<std::mutex> guard(self->lock);

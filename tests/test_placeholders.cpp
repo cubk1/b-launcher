@@ -2,6 +2,7 @@
 
 #include <core/base/fs.hpp>
 #include <core/base/i18n.hpp>
+#include <core/base/strings.hpp>
 #include <core/instance/instance_manager.hpp>
 #include <core/launcher/arguments.hpp>
 
@@ -116,6 +117,27 @@ namespace {
                 "https://example.com:8080/x", "var_default_with_colons");
         checkEq(Placeholders::replace("{variable:}", ctx), "{variable:}", "var_empty_name");
         checkEq(Placeholders::replace("{variable::def}", ctx), "{variable::def}", "var_empty_name_with_default");
+        checkEq(Placeholders::replace("{variable:missing:{user}}", ctx), "Steve", "var_nested_default_tag");
+        checkEq(Placeholders::replace("{variable:pack:{user}}", ctx), "SkyBlock", "var_present_nested_default");
+        checkEq(Placeholders::replace("{variable:missing:{variable:pack:fallback}}", ctx), "SkyBlock",
+                "var_nested_default_var_hit");
+        checkEq(Placeholders::replace("{variable:missing:{variable:also_missing:{version}}}", ctx), "1.21.4",
+                "var_nested_default_chain");
+        checkEq(Placeholders::replace("{variable:missing:prefix-{user}-{version}}", ctx), "prefix-Steve-1.21.4",
+                "var_nested_default_mixed");
+        checkEq(Placeholders::replace("{variable:missing:${version_name}}", ctx), "${version_name}",
+                "var_nested_default_dollar_preserved");
+        checkEq(Placeholders::replace("{variable:missing:{title}}", ctx), "{title}",
+                "var_nested_default_unknown_preserved");
+        checkEq(Placeholders::replace("{variable:nested_val:fallback}", ctx), "Hello {user} {variable:pack}",
+                "var_value_still_not_reexpanded_with_fallback");
+        checkEq(Placeholders::replace("{variable:missing:hi {user}", ctx), "{variable:missing:hi Steve",
+                "var_unclosed_resyncs_inner_tag");
+        std::string deep = "{user}";
+        for (int i = 0; i < 24; ++i) {
+            deep = "{variable:missing:" + deep + "}";
+        }
+        check(!Placeholders::replace(deep, ctx).empty(), "var_deep_nesting_bounded");
     }
 
     void testNestedAndUnclosedBraces() {
@@ -283,6 +305,64 @@ namespace {
             if (cmdDefault) {
                 auto vt = argsAfter(cmdDefault->game_args, "--versionType");
                 check(vt.size() == 1 && vt[0] == "release", "modern_version_type_fallback");
+            }
+
+            // Verify extra_jvm_args and expand_arg prevent cross-expansion with ${...} and drop empty expanded args.
+            blb::launch::launch_context secCtx;
+            secCtx.version = &*modernResolved;
+            secCtx.layout = &layout;
+            secCtx.account.name = "Steve";
+            secCtx.account.uuid = "00000000000000000000000000000001";
+            secCtx.account.access_token = "SECRET_TOKEN_12345";
+            secCtx.java.executable = dir.path / "java";
+            secCtx.java.major = 21;
+            secCtx.game_directory = dir.path / "{user}";
+            secCtx.natives_directory = dir.path / "natives";
+            secCtx.settings.version_id = "ModernInst";
+            secCtx.settings.default_jvm_tuning = false;
+            secCtx.settings.jvm_args = {
+                    "{variable:missing}",
+                    "-Ddir={path}",
+                    "-Dgd=${game_directory}",
+                    "-Dmix=${version_name}-{user}",
+            };
+            secCtx.settings.game_args = {
+                    "{variable:missing}",
+                    "--keep-empty",
+                    "",
+                    "--tag",
+                    "${version_name}-{user}",
+            };
+            secCtx.extra_jvm_args = {
+                    "-Dlauncheragent.window.title=${auth_access_token} {title}",
+            };
+            Placeholders::Context tricky = ctx;
+            tricky.path = "D:\\${auth_access_token}\\";
+            secCtx.expand_arg = [&tricky](std::string_view arg) { return Placeholders::replace(arg, tricky); };
+
+            auto secCmd = blb::launch::build_launch_command(secCtx);
+            check(bool(secCmd), "build_security_cmd");
+            if (secCmd) {
+                auto hasArg = [](const std::vector<std::string>& args, const std::string& target) {
+                    for (const auto& a : args) {
+                        if (a == target) return true;
+                    }
+                    return false;
+                };
+                check(!hasArg(secCmd->jvm_args, ""), "empty_expanded_jvm_arg_dropped");
+                check(hasArg(secCmd->jvm_args, "-Dlauncheragent.window.title=${auth_access_token} {title}"),
+                      "extra_jvm_args_not_substituted");
+                check(hasArg(secCmd->jvm_args, "-Ddir=D:\\${auth_access_token}\\"),
+                      "expanded_placeholder_not_resubstituted_with_mojang");
+                check(hasArg(secCmd->jvm_args, "-Dgd=" + blb::path_to_native(secCtx.game_directory)),
+                      "mojang_var_not_resubstituted_with_placeholder");
+                check(hasArg(secCmd->jvm_args, "-Dmix=ModernInst-Steve"), "mixed_mojang_and_placeholder");
+
+                check(hasArg(secCmd->game_args, "--keep-empty"), "game_args_explicit_empty_flag");
+                check(hasArg(secCmd->game_args, ""), "game_args_explicit_empty_value_preserved");
+                check(hasArg(secCmd->game_args, "ModernInst-Steve"), "game_args_mixed_expanded");
+                // 6 version args + 4 kept user args (--keep-empty, "", --tag, ModernInst-Steve) = 10
+                check(secCmd->game_args.size() == 10, "empty_expanded_game_arg_dropped");
             }
         }
 

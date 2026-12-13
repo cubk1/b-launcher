@@ -17,6 +17,8 @@
 #include <core/base/i18n.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <ctime>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -105,7 +107,9 @@ namespace InstancePlaceholders {
                 if (aliasHovered) {
                     Page::tooltip(I18n::trf("ui.instances.placeholders.click_copy", aliasText), aliasX, topY, aliasW,
                                   PILL_H);
-                } else if (shownValue != fullValue && !item.value.empty()) {
+                } else if (shownDesc != desc && NewUi::hit(x, topY - 1.0f, descRoom, PILL_H + 2.0f)) {
+                    Page::tooltip(desc, x, topY - 1.0f, descRoom, PILL_H + 2.0f);
+                } else if (shownValue != fullValue) {
                     Page::tooltip(fullValue, left + 16.0f, valueY, valueRoom, 16.0f);
                 }
             }
@@ -113,6 +117,41 @@ namespace InstancePlaceholders {
             if (!blocked && NewUi::click(left, rowY, width, ITEM_H)) {
                 copyTag(aliasHovered ? aliasText : tagText);
             }
+        }
+        struct PreviewCache {
+            std::string key;
+            uint64_t revision = 0;
+            std::string locale;
+            std::time_t second = 0;
+            std::vector<Placeholders::Item> items;
+        };
+
+        const std::vector<Placeholders::Item>& cachedPreview(const Instances::Entry& entry) {
+            static PreviewCache cache;
+            const std::time_t now = std::time(nullptr);
+            const std::string_view locale = I18n::current_locale();
+            if (cache.items.empty() || cache.key != entry.key || cache.revision != entry.settingsRevision ||
+                cache.locale != locale || cache.second != now) {
+                cache.key = entry.key;
+                cache.revision = entry.settingsRevision;
+                cache.locale = std::string(locale);
+                cache.second = now;
+                cache.items = Placeholders::preview(entry);
+            }
+            return cache.items;
+        }
+
+        const std::vector<std::string>& cachedNoteLines(float wrapWidth) {
+            static std::string lastText;
+            static float lastWidth = -1.0f;
+            static std::vector<std::string> lines;
+            std::string_view intro = I18n::tr("ui.instances.placeholders.intro");
+            if (lastText != intro || std::fabs(lastWidth - wrapWidth) > 0.5f) {
+                lastText = std::string(intro);
+                lastWidth = wrapWidth;
+                lines = UiFont::wrap(lastText, UiFont::MEDIUM, UiWidgets::TEXT_SMALL, wrapWidth);
+            }
+            return lines;
         }
     }
 
@@ -122,10 +161,8 @@ namespace InstancePlaceholders {
                                Page::top() - 2.0f, covered);
         Page::title(std::string(I18n::tr("ui.instances.placeholders.title")), Page::left() + 30.0f, Page::top());
 
-        std::vector<Placeholders::Item> items = Placeholders::preview(entry);
-        std::vector<std::string> noteLines =
-                UiFont::wrap(std::string(I18n::tr("ui.instances.placeholders.intro")), UiFont::MEDIUM,
-                             UiWidgets::TEXT_SMALL, std::max(120.0f, Page::width() - 4.0f));
+        const std::vector<Placeholders::Item>& items = cachedPreview(entry);
+        const std::vector<std::string>& noteLines = cachedNoteLines(std::max(120.0f, Page::width() - 4.0f));
         float noteH = noteLines.empty() ? 0.0f : (float) noteLines.size() * NOTE_LINE_H + 12.0f;
 
         float contentH = noteH;
