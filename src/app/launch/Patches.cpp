@@ -227,11 +227,22 @@ namespace Patches {
 
     Plan windowTitlePlan(const std::string& title) {
         Plan out;
-        out.values = {
-                {"skin.authlib", "false"},    {"skin.legacy", "false"},  {"log4j.enabled", "false"},
-                {"input.enabled", "false"},   {"lwjgl.unsafe", "false"}, {"lan.enabled", "false"},
-                {"lan.offlineJoin", "false"}, {"debug", "false"},        {"window.title", title},
-        };
+        for (const Default& entry : DEFAULTS) {
+            if (!entry.passed) {
+                continue;
+            }
+            std::string_view def(entry.value);
+            if (def == "true" || def == "false") {
+                out.values.emplace_back(entry.key, "false");
+            } else if (std::string_view(entry.key) == "window.icon") {
+                out.values.emplace_back(entry.key, "");
+            } else {
+                out.values.emplace_back(entry.key, entry.value);
+            }
+        }
+        // AgentConfig enables lan.enabled by default even though DEFAULTS omits it.
+        put(out, "lan.enabled", "false");
+        put(out, "window.title", title);
         return out;
     }
 
