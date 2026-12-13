@@ -276,7 +276,12 @@ namespace NewUi {
     void fieldAction(const std::string& id, int index);
     bool onMouseClick(int button, int action);
     bool onMouseScroll(double amount);
+    bool onMouseScrollPixels(float amount);
+    void setPreciseWheel(float x, float y);
+    bool hasPendingPreciseWheel();
     float wheel();
+    float wheelPixels();
+    float wheelPixelsX();
     bool takeEscape();
     void pollInput();
     float limitX();

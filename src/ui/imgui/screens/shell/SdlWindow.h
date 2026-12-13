@@ -67,12 +67,15 @@ public:
     void initImGui();
     void newFrame();
     void shutdownImGui();
+    void addPreciseWheel(float dx, float dy);
 
 private:
     void refreshSize();
     void handle(SDL_Event& event);
 
     bool closing = false;
+    float pendingPreciseWheelX = 0.0f;
+    float pendingPreciseWheelY = 0.0f;
     std::vector<std::filesystem::path> dropping;
     std::string droppingText;
 };

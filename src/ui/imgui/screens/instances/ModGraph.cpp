@@ -991,16 +991,17 @@ namespace ModGraph {
                 detail::cardGestures(view, card, fitArea, pick < 0.001f, blocked || view.selected.empty());
                 if (pick < 0.001f && !blocked &&
                     NewUi::rawHit(card.x, card.y + CARD_HEAD, card.w, card.h - CARD_HEAD)) {
-                    float wheel = NewUi::wheel();
-                    if (wheel != 0.0f) {
-                        view.card.scroll = std::clamp(view.card.scroll - wheel * 60.0f, 0.0f,
+                    float scrollDelta = NewUi::wheel() * 60.0f + NewUi::wheelPixels();
+                    if (scrollDelta != 0.0f) {
+                        view.card.scroll = std::clamp(view.card.scroll - scrollDelta, 0.0f,
                                                       std::max(0.0f, info.height - card.h));
                     }
                 }
             }
 
-            if (canvasHover && NewUi::wheel() != 0.0f) {
-                detail::zoomAt(view, view.zoomTarget * std::pow(1.15f, NewUi::wheel()), mx - originX, my - originY);
+            float zoomWheel = NewUi::wheel() + NewUi::wheelPixels() / 60.0f;
+            if (canvasHover && zoomWheel != 0.0f) {
+                detail::zoomAt(view, view.zoomTarget * std::pow(1.15f, zoomWheel), mx - originX, my - originY);
                 view.touched = true;
             }
             if (canvasHover && NewUi::pendingClick && !NewUi::clickConsumed) {

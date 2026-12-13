@@ -31,6 +31,7 @@ namespace UiOverlays {
     void closeAll();
     bool dismiss(float x, float y);
     bool scroll(double amount);
+    bool scrollPixels(float amount);
     void drawAll();
     void draw(Overlay* layer);
     Overlay* enter(Overlay* layer);

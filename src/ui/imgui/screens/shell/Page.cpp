@@ -374,8 +374,16 @@ namespace Page {
         ScrollState& state = scrolls[this->id];
         touched.insert(this->id);
         maxScroll = std::max(0.0f, contentHeight - (bottom - top));
-        if (NewUi::hit(left - 16.0f, top, width + 32.0f, bottom - top) && NewUi::wheel() != 0.0f) {
-            state.target -= NewUi::wheel() * ROW_H * 1.5f;
+        if (NewUi::hit(left - 16.0f, top, width + 32.0f, bottom - top)) {
+            float wheel = NewUi::wheel();
+            if (wheel != 0.0f) {
+                state.target -= wheel * ROW_H * 1.5f;
+            }
+            float pixels = NewUi::wheelPixels();
+            if (pixels != 0.0f) {
+                state.target = UiRender::clamp(state.shown - pixels, 0.0f, maxScroll);
+                state.shown = state.target;
+            }
         }
         state.target = UiRender::clamp(state.target, 0.0f, maxScroll);
         state.shown = UiRender::clamp(UiRender::approach(state.shown, state.target, 18.0f), 0.0f, maxScroll);

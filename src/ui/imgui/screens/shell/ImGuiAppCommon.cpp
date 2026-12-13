@@ -57,7 +57,7 @@ namespace ImGuiAppCommon {
     bool interacted() {
         ImGuiIO& io = ImGui::GetIO();
         if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f ||
-            io.InputQueueCharacters.Size > 0) {
+            NewUi::hasPendingPreciseWheel() || io.InputQueueCharacters.Size > 0) {
             return true;
         }
         for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; key++) {

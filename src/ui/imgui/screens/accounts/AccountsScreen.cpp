@@ -1337,8 +1337,15 @@ namespace AccountsScreen {
             float view = gridView();
             float maxScroll = std::max(0.0f, gridHeight() - view);
             bool reachable = NewUi::hit(left, cy, width, view);
-            if (reachable && NewUi::wheel() != 0.0f) {
-                pickScroll -= NewUi::wheel() * 60.0f;
+            if (reachable) {
+                if (NewUi::wheel() != 0.0f) {
+                    pickScroll -= NewUi::wheel() * 60.0f;
+                }
+                if (NewUi::wheelPixels() != 0.0f) {
+                    float current = UiState::getOrDefault("accounts#login#pickScroll", pickScroll);
+                    pickScroll = std::clamp(current - NewUi::wheelPixels(), 0.0f, maxScroll);
+                    UiState::put("accounts#login#pickScroll", pickScroll);
+                }
             }
             pickScroll = std::clamp(pickScroll, 0.0f, maxScroll);
             float shown = UiRender::snapLayout(UiState::motion("accounts#login#pickScroll", pickScroll, 18.0f));

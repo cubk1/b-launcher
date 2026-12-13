@@ -2,6 +2,8 @@
 #include "../panel/NewUi.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 namespace UiOverlays {
 
@@ -170,6 +172,35 @@ namespace UiOverlays {
         }
         for (int i = (int) stack.size() - 1; i >= 0; i--) {
             if (stack[i]->scroll(amount)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool scrollPixels(float amount) {
+        static float colorAccum = 0.0f;
+        static std::string colorChannel;
+        sync();
+        if (NewUi::hoveredColor != nullptr && NewUi::hoveredColor->available()) {
+            std::string key = NewUi::hoveredColor->owner + "#" + NewUi::hoveredColorChannel;
+            if (key != colorChannel || (colorAccum != 0.0f && (colorAccum > 0.0f) != (amount > 0.0f))) {
+                colorChannel = std::move(key);
+                colorAccum = 0.0f;
+            }
+            colorAccum += amount;
+            constexpr float STEP_PIXELS = 30.0f;
+            while (std::fabs(colorAccum) >= STEP_PIXELS) {
+                float dir = colorAccum > 0.0f ? 1.0f : -1.0f;
+                NewUi::scrollColor(dir);
+                colorAccum -= dir * STEP_PIXELS;
+            }
+            return true;
+        }
+        colorAccum = 0.0f;
+        colorChannel.clear();
+        for (int i = (int) stack.size() - 1; i >= 0; i--) {
+            if (stack[i]->scrollPixels(amount)) {
                 return true;
             }
         }

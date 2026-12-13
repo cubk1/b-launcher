@@ -911,8 +911,14 @@ namespace MainWindow {
                     listSmooth = listScroll;
                 }
             }
-            if (NewUi::hit(0, listTop, sideW, viewH) && NewUi::wheel() != 0.0f) {
-                listScroll -= NewUi::wheel() * ITEM_STEP;
+            if (NewUi::hit(0, listTop, sideW, viewH)) {
+                if (NewUi::wheel() != 0.0f) {
+                    listScroll -= NewUi::wheel() * ITEM_STEP;
+                }
+                if (NewUi::wheelPixels() != 0.0f) {
+                    listScroll = UiRender::clamp(listSmooth - NewUi::wheelPixels(), 0.0f, maxScroll);
+                    listSmooth = listScroll;
+                }
             }
             if (dragging) {
                 float step = 10.0f * ImGui::GetIO().DeltaTime;

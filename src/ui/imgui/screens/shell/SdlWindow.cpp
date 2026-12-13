@@ -1,6 +1,10 @@
 #include "ui/imgui/screens/shell/SdlWindow.h"
 #include "ui/imgui/gl/ShaderUtil.h"
+#include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiIme.h"
+#if defined(__APPLE__)
+#include "ui/imgui/screens/shell/SdlScrollMac.h"
+#endif
 
 #include <core/base/strings.hpp>
 
@@ -84,6 +88,35 @@ namespace {
             default: break;
         }
     }
+
+#if defined(__APPLE__)
+    bool scrollWatchAdded = false;
+
+    bool SDLCALL watchMacScroll(void*, SDL_Event* event) {
+        if (event == nullptr || event->type != SDL_EVENT_MOUSE_WHEEL) {
+            return true;
+        }
+        float dx = 0.0f;
+        float dy = 0.0f;
+        if (!SdlScrollMac::readPreciseDelta(dx, dy)) {
+            return true;
+        }
+        if (dx != 0.0f || dy != 0.0f) {
+            if (event->wheel.windowID == 0) {
+                for (SdlWindow* window : windows) {
+                    window->addPreciseWheel(dx, dy);
+                }
+            } else if (SdlWindow* target = windowOf(event->wheel.windowID)) {
+                target->addPreciseWheel(dx, dy);
+            }
+        }
+        // Keep the event queued so SDL_WaitEventTimeout wakes up, while zeroing
+        // the notch deltas so ImGui does not also apply discrete wheel scrolling.
+        event->wheel.x = 0.0f;
+        event->wheel.y = 0.0f;
+        return true;
+    }
+#endif
 }
 
 SdlWindow::~SdlWindow() {
@@ -131,6 +164,11 @@ bool SdlWindow::create(const std::string& title, int clientWidth, int clientHeig
     }
     SDL_SetWindowHitTest(window, hitTest, this);
     windows.push_back(this);
+#if defined(__APPLE__)
+    if (!scrollWatchAdded) {
+        scrollWatchAdded = SDL_AddEventWatch(watchMacScroll, nullptr);
+    }
+#endif
     refreshSize();
     return true;
 }
@@ -180,6 +218,14 @@ void SdlWindow::destroy() {
     }
     SDL_DestroyWindow(window);
     window = nullptr;
+    pendingPreciseWheelX = 0.0f;
+    pendingPreciseWheelY = 0.0f;
+#if defined(__APPLE__)
+    if (windows.empty() && scrollWatchAdded) {
+        SDL_RemoveEventWatch(watchMacScroll, nullptr);
+        scrollWatchAdded = false;
+    }
+#endif
     if (quitOnDestroy) {
         quitting = true;
     }
@@ -333,6 +379,9 @@ void SdlWindow::handle(SDL_Event& event) {
     if (imguiContext == nullptr) {
         return;
     }
+    if (event.type == SDL_EVENT_MOUSE_WHEEL && event.wheel.x == 0.0f && event.wheel.y == 0.0f) {
+        return;
+    }
     ImGuiContext* previous = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext((ImGuiContext*) imguiContext);
     scale(event, density());
@@ -464,6 +513,15 @@ void SdlWindow::newFrame() {
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2((float) width, (float) height);
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+    NewUi::setPreciseWheel(pendingPreciseWheelX, pendingPreciseWheelY);
+    pendingPreciseWheelX = 0.0f;
+    pendingPreciseWheelY = 0.0f;
+}
+
+void SdlWindow::addPreciseWheel(float dx, float dy) {
+    float ratio = density();
+    pendingPreciseWheelX += dx * ratio;
+    pendingPreciseWheelY += dy * ratio;
 }
 
 void SdlWindow::shutdownImGui() {

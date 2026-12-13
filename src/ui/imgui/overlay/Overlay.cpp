@@ -31,6 +31,10 @@ bool Overlay::scroll(double amount) {
     return false;
 }
 
+bool Overlay::scrollPixels(float amount) {
+    return scroll((double) amount / 60.0);
+}
+
 bool Overlay::stepBack() {
     return false;
 }
@@ -104,6 +108,12 @@ void PopupOverlay::draw() {
 
 bool PopupOverlay::scroll(double amount) {
     NewUi::popupScroll = NewUi::popupScroll - (float) amount * 32.0f;
+    return true;
+}
+
+bool PopupOverlay::scrollPixels(float amount) {
+    NewUi::popupScroll = NewUi::popupScrollSmooth - amount;
+    NewUi::popupScrollSmooth = NewUi::popupScroll;
     return true;
 }
 

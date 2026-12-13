@@ -1041,16 +1041,43 @@ namespace LogWindow {
 
             ImGuiIO& io = ImGui::GetIO();
             bool over = NewUi::hit(left, top, right - left, bottom - top);
-            if (over && io.MouseWheel != 0.0f) {
-                if (io.KeyShift && layoutColumns == 0) {
-                    columnsAside = std::max(0, columnsAside - (int) std::lround(io.MouseWheel * 8.0f));
-                } else {
-                    scroll -= io.MouseWheel * ROW_H * 3.0f;
-                    following = io.MouseWheel < 0.0f && scroll >= maxScroll;
-                }
+            static float horizontalRemainder = 0.0f;
+            if (layoutColumns != 0) {
+                horizontalRemainder = 0.0f;
             }
-            if (over && io.MouseWheelH != 0.0f && layoutColumns == 0) {
-                columnsAside = std::max(0, columnsAside + (int) std::lround(io.MouseWheelH * 8.0f));
+            if (over) {
+                if (io.MouseWheel != 0.0f) {
+                    if (io.KeyShift && layoutColumns == 0) {
+                        columnsAside = std::max(0, columnsAside - (int) std::lround(io.MouseWheel * 8.0f));
+                    } else {
+                        scroll -= io.MouseWheel * ROW_H * 3.0f;
+                        following = io.MouseWheel < 0.0f && scroll >= maxScroll;
+                    }
+                }
+                if (io.MouseWheelH != 0.0f && layoutColumns == 0) {
+                    columnsAside = std::max(0, columnsAside + (int) std::lround(io.MouseWheelH * 8.0f));
+                }
+                float pxY = NewUi::wheelPixels();
+                if (pxY != 0.0f) {
+                    if (io.KeyShift && layoutColumns == 0) {
+                        horizontalRemainder -= pxY / charW;
+                    } else {
+                        scroll -= pxY;
+                        following = pxY < 0.0f && scroll >= maxScroll;
+                    }
+                }
+                float pxX = NewUi::wheelPixelsX();
+                if (pxX != 0.0f && layoutColumns == 0) {
+                    horizontalRemainder -= pxX / charW;
+                }
+                if (layoutColumns == 0 && std::fabs(horizontalRemainder) >= 1.0f) {
+                    int step = (int) std::trunc(horizontalRemainder);
+                    horizontalRemainder -= (float) step;
+                    columnsAside = std::max(0, columnsAside + step);
+                    if (columnsAside == 0 && horizontalRemainder < 0.0f) {
+                        horizontalRemainder = 0.0f;
+                    }
+                }
             }
             if (following) {
                 scroll = maxScroll;
@@ -1664,6 +1691,7 @@ namespace LogWindow {
         ImGui::NewFrame();
         ImGuiIO& logIo = ImGui::GetIO();
         if (logIo.MouseDelta.x != 0.0f || logIo.MouseDelta.y != 0.0f || logIo.MouseWheel != 0.0f ||
+            logIo.MouseWheelH != 0.0f || NewUi::hasPendingPreciseWheel() ||
             logIo.InputQueueCharacters.Size > 0 || ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             UiState::keepAnimating();
         }

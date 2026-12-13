@@ -21,6 +21,7 @@ public:
     virtual void release();
     virtual void draw();
     virtual bool scroll(double amount);
+    virtual bool scrollPixels(float amount);
     virtual bool stepBack();
     virtual bool bounded();
     virtual bool contains(float x, float y);
@@ -42,6 +43,7 @@ public:
     void release() override;
     void draw() override;
     bool scroll(double amount) override;
+    bool scrollPixels(float amount) override;
 };
 
 class PickerOverlay final : public Overlay {

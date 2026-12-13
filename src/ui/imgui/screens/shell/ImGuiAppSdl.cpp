@@ -297,6 +297,9 @@ namespace ImGuiApp {
         SDL_SetHint(SDL_HINT_APP_ID, "b-launcher");
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
         SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+#if defined(__APPLE__) && defined(SDL_HINT_MAC_SCROLL_MOMENTUM)
+        SDL_SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1");
+#endif
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
             return 1;
         }

@@ -56,6 +56,12 @@ namespace NewUi {
     bool drawingOverlay;
     bool drawingDialog;
     bool wheelTaken;
+    static float pendingWheelPixelsX = 0.0f;
+    static float pendingWheelPixelsY = 0.0f;
+    static float frameWheelPixelsX = 0.0f;
+    static float frameWheelPixelsY = 0.0f;
+    static float sliderScrollAccum = 0.0f;
+    static std::string sliderScrollOwner;
     bool overlayActive;
     float overlayX;
     float overlayY;
@@ -216,6 +222,9 @@ namespace NewUi {
         if (io.MouseWheel != 0.0f) {
             onMouseScroll(io.MouseWheel);
         }
+        if (frameWheelPixelsY != 0.0f) {
+            onMouseScrollPixels(frameWheelPixelsY);
+        }
     }
 
     bool onMouseScroll(double amount) {
@@ -230,8 +239,50 @@ namespace NewUi {
         return false;
     }
 
+    bool onMouseScrollPixels(float amount) {
+        if (UiOverlays::scrollPixels(amount)) {
+            wheelTaken = true;
+            return true;
+        }
+        if (hoveredSlider != nullptr) {
+            if (hoveredSlider->owner != sliderScrollOwner ||
+                (sliderScrollAccum != 0.0f && (sliderScrollAccum > 0.0f) != (amount > 0.0f))) {
+                sliderScrollOwner = hoveredSlider->owner;
+                sliderScrollAccum = 0.0f;
+            }
+            sliderScrollAccum += amount;
+            constexpr float STEP_PIXELS = 30.0f;
+            while (std::fabs(sliderScrollAccum) >= STEP_PIXELS) {
+                float dir = sliderScrollAccum > 0.0f ? 1.0f : -1.0f;
+                hoveredSlider->nudge(dir);
+                sliderScrollAccum -= dir * STEP_PIXELS;
+            }
+            return true;
+        }
+        sliderScrollAccum = 0.0f;
+        sliderScrollOwner.clear();
+        return false;
+    }
+
+    void setPreciseWheel(float x, float y) {
+        pendingWheelPixelsX = x;
+        pendingWheelPixelsY = y;
+    }
+
+    bool hasPendingPreciseWheel() {
+        return pendingWheelPixelsX != 0.0f || pendingWheelPixelsY != 0.0f;
+    }
+
     float wheel() {
         return wheelTaken && !drawingOverlay && !drawingDialog ? 0.0f : ImGui::GetIO().MouseWheel;
+    }
+
+    float wheelPixels() {
+        return wheelTaken && !drawingOverlay && !drawingDialog ? 0.0f : frameWheelPixelsY;
+    }
+
+    float wheelPixelsX() {
+        return wheelTaken && !drawingOverlay && !drawingDialog ? 0.0f : frameWheelPixelsX;
     }
 
     bool takeEscape() {
@@ -247,11 +298,23 @@ namespace NewUi {
         UiFont::ensureBaseFonts();
         mouseX = io.MousePos.x / UiRender::unit() / UiRender::uiScale;
         mouseY = io.MousePos.y / UiRender::unit() / UiRender::uiScale;
+        float layoutUnit = UiRender::unit() * UiRender::uiScale;
+        if (layoutUnit <= 0.0f) {
+            layoutUnit = 1.0f;
+        }
+        frameWheelPixelsX = pendingWheelPixelsX / layoutUnit;
+        frameWheelPixelsY = pendingWheelPixelsY / layoutUnit;
+        pendingWheelPixelsX = 0.0f;
+        pendingWheelPixelsY = 0.0f;
         pollInput();
         frameCounter++;
         caretTimer += UiRender::deltaTime();
         docHoverNext.clear();
         docHoverNextText.clear();
+        if (hoveredSlider == nullptr) {
+            sliderScrollAccum = 0.0f;
+            sliderScrollOwner.clear();
+        }
         hoveredSlider = nullptr;
         hoveredColor = nullptr;
         hoveredColorChannel.clear();
@@ -399,6 +462,8 @@ namespace NewUi {
         releaseConsumed = false;
         rightClick = false;
         middleClick = false;
+        frameWheelPixelsX = 0.0f;
+        frameWheelPixelsY = 0.0f;
         UiRender::flush();
         UiCursor::apply();
         UiSound::flush();
