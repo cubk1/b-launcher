@@ -12,7 +12,9 @@
 #include "app/launch/GameOptions.h"
 #include "app/launch/LaunchDefaults.h"
 #include "app/launch/Patches.h"
+#include "app/launch/Placeholders.h"
 #include "app/system/Catalog.h"
+#include "app/system/Notices.h"
 #include "app/system/Platform.h"
 #include "ui/exui/Layout.h"
 #include "ui/exui/widgets/Button.h"
@@ -21,6 +23,7 @@
 #include "ui/exui/widgets/EditBox.h"
 #include "ui/exui/widgets/GroupBox.h"
 #include "ui/exui/widgets/Label.h"
+#include "ui/exui/widgets/ListView.h"
 #include "ui/exui/widgets/ScrollPanel.h"
 #include "ui/exui/windows/Dialogs.h"
 #include "ui/exui/windows/GameOptionsPanel.h"
@@ -249,6 +252,177 @@ namespace ForgottenMelody {
             bool dragging = false;
         };
 
+        class PlaceholdersDialog : public exui::Form {
+        public:
+            enum : uint32_t { NOTE = 1, LIST, COPY_BTN, CLOSE_BTN };
+
+            explicit PlaceholdersDialog(std::string instanceKey) : key(std::move(instanceKey)) {}
+
+            bool create(HWND parent) {
+                constexpr int width = 720;
+                constexpr int height = 470;
+                SetResizable(true, 560, 380);
+                if (!createDialog(*this, parent, I18n::trw("ui.instances.placeholders.title"), width, height,
+                                  exui::CaptionButtonMask::Title | exui::CaptionButtonMask::Maximize |
+                                          exui::CaptionButtonMask::Close)) {
+                    return false;
+                }
+                static constexpr exui::BasicControl controls[] = {
+                        {NOTE, exui::ControlKind::Label},
+                        {LIST, exui::ControlKind::List},
+                        {COPY_BTN, exui::ControlKind::Button},
+                        {CLOSE_BTN, exui::ControlKind::Button},
+                };
+                AddControls(controls);
+                auto& note = Control<exui::Label>(NOTE);
+                note.SetMultiline(true);
+                note.SetTextColor(MUTED);
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetSingleSelection(true);
+                list.SetRowHeight(26);
+                list.SetThemeColor(skinBaseColor(exui::Skin::DialogBackground));
+                list.InsertColumn(L"", 92);
+                list.InsertColumn(L"", 196);
+                list.InsertColumn(L"", 156);
+                list.InsertColumn(L"", 220);
+                list.OnSelectionChanged = [this](int row) {
+                    if (auto* btn = FindControl(COPY_BTN)) {
+                        btn->SetEnabled(row >= 0 && row < (int) items.size());
+                    }
+                };
+                list.OnDoubleClick = [this](int row) { copyRow(row); };
+                SetEscapeCloses(true);
+                applyLanguage();
+                populate();
+                layout();
+                return true;
+            }
+
+        protected:
+            void OnResized() override {
+                exui::Form::OnResized();
+                layout();
+            }
+
+            void OnLanguageChanged() override {
+                applyLanguage();
+                populate();
+                layout();
+                InvalidateBackground();
+            }
+
+            void OnAction(uint32_t id) override {
+                if (id == CLOSE_BTN) {
+                    CloseWindow();
+                } else if (id == COPY_BTN) {
+                    copyRow(Control<exui::ListView>(LIST).GetSelectedRow());
+                }
+            }
+
+        private:
+            std::string key;
+            std::vector<Placeholders::Item> items;
+
+            void copyRow(int row) {
+                if (row < 0 || row >= (int) items.size()) return;
+                std::string tag = items[(size_t) row].tag;
+                if (Platform::setClipboardText(tag)) {
+                    Notices::add(Notices::Kind::Info, I18n::trf("ui.instances.placeholders.copied", tag), 1800);
+                }
+            }
+
+            void applyLanguage() {
+                SetTitle(I18n::trw("ui.instances.placeholders.title"));
+                UpdateText(NOTE, I18n::trw("ui.instances.placeholders.intro"));
+                UpdateText(COPY_BTN, I18n::trw("ui.instances.placeholders.copy_tag"));
+                UpdateText(CLOSE_BTN, I18n::trw("common.close_action"));
+                auto& list = Control<exui::ListView>(LIST);
+                list.SetColumnTitle(0, I18n::trw("ui.instances.placeholders.col_group"));
+                list.SetColumnTitle(1, I18n::trw("ui.instances.placeholders.col_tag"));
+                list.SetColumnTitle(2, I18n::trw("ui.instances.placeholders.col_desc"));
+                list.SetColumnTitle(3, I18n::trw("ui.instances.placeholders.col_value"));
+            }
+
+            void populate() {
+                auto& list = Control<exui::ListView>(LIST);
+                int prev = list.GetSelectedRow();
+                list.ClearRows();
+                items.clear();
+                const Instances::Entry* entry = Instances::find(key);
+                if (!entry) return;
+                items = Placeholders::preview(*entry);
+                for (const Placeholders::Item& item : items) {
+                    std::string tag = item.tag;
+                    if (item.alias != nullptr && item.alias[0] != '\0') {
+                        tag += " / ";
+                        tag += item.alias;
+                    }
+                    std::wstring value;
+                    bool mutedValue = false;
+                    if (item.isVariable) {
+                        value = I18n::trw("ui.instances.placeholders.variable_hint");
+                        mutedValue = true;
+                    } else if (item.resolvedOnLaunch && item.value.empty()) {
+                        value = I18n::trw("ui.instances.placeholders.auto_java");
+                        mutedValue = true;
+                    } else if (item.value.empty()) {
+                        value = I18n::trw("ui.instances.placeholders.empty_value");
+                        mutedValue = true;
+                    } else {
+                        value = Platform::widen(item.value);
+                    }
+                    int row = list.InsertRow({I18n::trw(Placeholders::groupTitle(item.group)), Platform::widen(tag),
+                                              I18n::trw(item.description), std::move(value)});
+                    if (mutedValue) {
+                        list.SetCellTextColor(row, 3, MUTED);
+                    }
+                }
+                if (!items.empty()) {
+                    list.SetSelectedRow(prev >= 0 && prev < (int) items.size() ? prev : 0);
+                }
+                if (auto* btn = FindControl(COPY_BTN)) {
+                    btn->SetEnabled(list.GetSelectedRow() >= 0 && list.GetSelectedRow() < (int) items.size());
+                }
+            }
+
+            void layout() {
+                constexpr int pad = 15;
+                constexpr int top = 38;
+                constexpr int btnH = 30;
+                const int w = GetWidth();
+                const int h = GetHeight();
+                const int innerW = std::max(160, w - pad * 2);
+                const int noteH =
+                        std::max(20, measureWrappedHeight(I18n::trw("ui.instances.placeholders.intro"), innerW));
+                if (auto* note = FindControl(NOTE)) {
+                    note->SetBounds(pad, top, innerW, noteH);
+                }
+                const int btnY = h - pad - btnH;
+                const int listY = top + noteH + 8;
+                const int listH = std::max(100, btnY - listY - 10);
+                if (auto* listWidget = FindControl(LIST)) {
+                    listWidget->SetBounds(pad, listY, innerW, listH);
+                    auto& list = Control<exui::ListView>(LIST);
+                    constexpr int col0 = 88;
+                    constexpr int col1 = 192;
+                    constexpr int col2 = 156;
+                    const int col3 = std::max(120, innerW - col0 - col1 - col2 - 20);
+                    list.SetColumnWidth(0, col0);
+                    list.SetColumnWidth(1, col1);
+                    list.SetColumnWidth(2, col2);
+                    list.SetColumnWidth(3, col3);
+                }
+                if (auto* copy = FindControl(COPY_BTN)) {
+                    const int copyW = measureButtonWidth(copy, 96);
+                    copy->SetBounds(pad, btnY, copyW, btnH);
+                }
+                if (auto* close = FindControl(CLOSE_BTN)) {
+                    const int closeW = measureButtonWidth(close, 76);
+                    close->SetBounds(w - pad - closeW, btnY, closeW, btnH);
+                }
+            }
+        };
+
         class InstanceGeneralTab : public WorkbenchTab {
         public:
             InstanceGeneralTab() {
@@ -274,6 +448,7 @@ namespace ForgottenMelody {
                 addLabel(logsLabel); addCombo(logsCombo);
                 addLabel(patchLabel); addCombo(patchCombo);
                 addLabel(optionsLabel); addEdit(optionsEdit); addButton(optionsPresetBtn);
+                addLabel(customInfoLabel); addEdit(customInfoEdit); addButton(customInfoPlaceholdersBtn);
                 addLabel(folderLabel); addButton(openGameDirBtn); addButton(openVerDirBtn);
 
                 // Game options group
@@ -303,6 +478,7 @@ namespace ForgottenMelody {
                 sizeHintLabel->SetTextColor(MUTED);
                 sizeHintLabel->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 addCheck(fullscreenCheck);
+                addLabel(windowTitleLabel); addEdit(windowTitleEdit); addButton(windowPlaceholdersBtn);
 
                 // Account & server group
                 addGroup(serverGroup);
@@ -324,6 +500,10 @@ namespace ForgottenMelody {
                 addLabel(preLaunchLabel); addEdit(preLaunchEdit); addButton(preLaunchPickBtn);
                 addLabel(wrapperLabel); addEdit(wrapperEdit); addButton(wrapperPickBtn);
                 addLabel(postExitLabel); addEdit(postExitEdit); addButton(postExitPickBtn);
+                addLabel(placeholdersHintLabel);
+                placeholdersHintLabel->SetTextColor(MUTED);
+                placeholdersHintLabel->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+                addButton(placeholdersBtn);
 
                 // JVM group
                 addGroup(jvmGroup);
@@ -368,6 +548,10 @@ namespace ForgottenMelody {
                 optionsEdit->SetEnabled(patchOn);
                 const std::string named = InstanceSettings::versionOptionsFile(entry->info.minecraft_version);
                 optionsPresetBtn->SetEnabled(patchOn && !named.empty());
+                std::string globalTitle = patchOn ? Patches::value("window.title") : std::string();
+                std::wstring titlePlaceholder = globalTitle.empty() ? I18n::trw("ui.settings.game.patch.unchanged")
+                                                                    : Platform::widen(globalTitle);
+                windowTitleEdit->SetPlaceholder(titlePlaceholder);
 
                 // Live memory readout (throttled to 1s)
                 auto now = std::chrono::steady_clock::now();
@@ -433,6 +617,9 @@ namespace ForgottenMelody {
                 optionsLabel->SetCaption(I18n::trw("ui.instances.page.options_file"));
                 optionsEdit->SetPlaceholder(L"options.txt");
                 optionsPresetBtn->SetCaption(I18n::trw("ui.instances.page.name_by_version"));
+                customInfoLabel->SetCaption(I18n::trw("ui.instances.page.custom_info"));
+                customInfoEdit->SetPlaceholder(I18n::trw("ui.instances.page.custom_info_hint"));
+                customInfoPlaceholdersBtn->SetCaption(I18n::trw("ui.instances.placeholders.title"));
                 folderLabel->SetCaption(I18n::trw("ui.exui.workbench.general.folders_row"));
                 openGameDirBtn->SetCaption(I18n::trw("ui.shell.instance.open_game_dir"));
                 openVerDirBtn->SetCaption(I18n::trw("ui.instances.page.menu_open_version_dir"));
@@ -450,6 +637,9 @@ namespace ForgottenMelody {
                 heightEdit->SetPlaceholder(I18n::trw("common.default_label"));
                 sizeHintLabel->SetCaption(I18n::trw("ui.exui.version.window_size_hint"));
                 fullscreenCheck->SetCaption(I18n::trw("ui.instances.page.fullscreen"));
+                windowTitleLabel->SetCaption(I18n::trw("ui.settings.builder.window_title"));
+                windowTitleEdit->SetPlaceholder(I18n::trw("ui.settings.game.patch.unchanged"));
+                windowPlaceholdersBtn->SetCaption(I18n::trw("ui.instances.placeholders.title"));
 
                 serverGroup->SetCaption(I18n::trw("ui.settings.server.tab_server"));
                 loginLabel->SetCaption(I18n::trw("ui.instances.page.login_method"));
@@ -470,6 +660,8 @@ namespace ForgottenMelody {
                 preLaunchPickBtn->SetCaption(browse);
                 wrapperPickBtn->SetCaption(browse);
                 postExitPickBtn->SetCaption(browse);
+                placeholdersHintLabel->SetCaption(I18n::trw("ui.instances.placeholders.exui_hint"));
+                placeholdersBtn->SetCaption(I18n::trw("ui.instances.placeholders.title"));
 
                 jvmGroup->SetCaption(I18n::trw("ui.instances.page.section_jvm"));
                 jvmLabel->SetCaption(I18n::trw("ui.instances.page.jvm_args"));
@@ -506,6 +698,7 @@ namespace ForgottenMelody {
             int presetWidth = 128;
             int optPresetWidth = 104;
             int browseWidth = 64;
+            int placeholdersWidth = 96;
 
             Platform::Memory cachedMem = Platform::memory();
             std::chrono::steady_clock::time_point nextMemRead{};
@@ -520,22 +713,25 @@ namespace ForgottenMelody {
                            *windowGroup = nullptr, *serverGroup = nullptr, *otherGroup = nullptr,
                            *commandsGroup = nullptr, *jvmGroup = nullptr, *compatGroup = nullptr;
             exui::Label *dirLabel = nullptr, *javaLabel = nullptr, *visLabel = nullptr, *prioLabel = nullptr,
-                        *logsLabel = nullptr, *patchLabel = nullptr, *optionsLabel = nullptr, *folderLabel = nullptr,
-                        *memStatusLabel = nullptr, *maxMemLabel = nullptr, *maxMemUnit = nullptr, *sizeLabel = nullptr,
-                        *timesLabel = nullptr, *sizeHintLabel = nullptr, *loginLabel = nullptr,
+                        *logsLabel = nullptr, *patchLabel = nullptr, *optionsLabel = nullptr,
+                        *customInfoLabel = nullptr, *folderLabel = nullptr, *memStatusLabel = nullptr,
+                        *maxMemLabel = nullptr, *maxMemUnit = nullptr, *sizeLabel = nullptr, *timesLabel = nullptr,
+                        *sizeHintLabel = nullptr, *windowTitleLabel = nullptr, *loginLabel = nullptr,
                         *accountLabelW = nullptr, *authLabel = nullptr, *joinLabel = nullptr, *notesLabel = nullptr,
                         *gameArgsLabel = nullptr, *preLaunchLabel = nullptr, *wrapperLabel = nullptr,
-                        *postExitLabel = nullptr, *jvmLabel = nullptr, *mainClassLabel = nullptr,
-                        *minMemLabel = nullptr, *minMemUnit = nullptr, *envLabel = nullptr;
+                        *postExitLabel = nullptr, *placeholdersHintLabel = nullptr, *jvmLabel = nullptr,
+                        *mainClassLabel = nullptr, *minMemLabel = nullptr, *minMemUnit = nullptr, *envLabel = nullptr;
             exui::ComboBox *dirCombo = nullptr, *javaCombo = nullptr, *visCombo = nullptr, *prioCombo = nullptr,
                            *logsCombo = nullptr, *patchCombo = nullptr, *loginCombo = nullptr, *accountCombo = nullptr;
-            exui::EditBox *optionsEdit = nullptr, *maxMemEdit = nullptr, *widthEdit = nullptr, *heightEdit = nullptr,
-                          *authEdit = nullptr, *joinEdit = nullptr, *notesEdit = nullptr, *gameArgsEdit = nullptr,
+            exui::EditBox *optionsEdit = nullptr, *customInfoEdit = nullptr, *maxMemEdit = nullptr,
+                          *widthEdit = nullptr, *heightEdit = nullptr, *windowTitleEdit = nullptr, *authEdit = nullptr,
+                          *joinEdit = nullptr, *notesEdit = nullptr, *gameArgsEdit = nullptr,
                           *preLaunchEdit = nullptr, *wrapperEdit = nullptr, *postExitEdit = nullptr, *jvmEdit = nullptr,
                           *mainClassEdit = nullptr, *minMemEdit = nullptr, *envEdit = nullptr;
-            exui::Button *optionsPresetBtn = nullptr, *openGameDirBtn = nullptr, *openVerDirBtn = nullptr,
-                         *authPresetBtn = nullptr, *preLaunchPickBtn = nullptr, *wrapperPickBtn = nullptr,
-                         *postExitPickBtn = nullptr;
+            exui::Button *optionsPresetBtn = nullptr, *customInfoPlaceholdersBtn = nullptr, *openGameDirBtn = nullptr,
+                         *openVerDirBtn = nullptr, *windowPlaceholdersBtn = nullptr, *authPresetBtn = nullptr,
+                         *preLaunchPickBtn = nullptr, *wrapperPickBtn = nullptr, *postExitPickBtn = nullptr,
+                         *placeholdersBtn = nullptr;
             exui::CheckBox *autoMemCheck = nullptr, *fullscreenCheck = nullptr, *noDefaultJvmCheck = nullptr,
                            *noIntegrityCheck = nullptr;
             GameOptionsPanel* gameOptions = nullptr;
@@ -556,6 +752,15 @@ namespace ForgottenMelody {
                 std::string path = Platform::display(files.front());
                 if (path.find(' ') != std::string::npos) path = "\"" + path + "\"";
                 box->SetText(Platform::widen(path), true);
+            }
+
+            void openPlaceholders() {
+                if (key.empty() || Instances::find(key) == nullptr) return;
+                HWND owner = GetWindow() ? GetWindow()->GetHwnd() : nullptr;
+                PlaceholdersDialog dialog(key);
+                if (dialog.create(owner)) {
+                    runModal(dialog);
+                }
             }
 
             void wireEvents() {
@@ -593,6 +798,10 @@ namespace ForgottenMelody {
                         if (!named.empty()) optionsEdit->SetText(Platform::widen(named), true);
                     }
                 };
+                customInfoEdit->OnTextChanged = [this](const std::wstring& typed) {
+                    edit([&](Settings& s) { s.custom_info = trimmed(typed); });
+                };
+                customInfoPlaceholdersBtn->OnClick = [this] { openPlaceholders(); };
                 openGameDirBtn->OnClick = [this] {
                     if (const Instances::Entry* entry = Instances::find(key)) Platform::open(entry->gameDirectory);
                 };
@@ -630,6 +839,10 @@ namespace ForgottenMelody {
                     bool on = fullscreenCheck->IsChecked();
                     edit([on](Settings& s) { s.fullscreen = on; });
                 };
+                windowTitleEdit->OnTextChanged = [this](const std::wstring& typed) {
+                    edit([&](Settings& s) { s.window_title = trimmed(typed); });
+                };
+                windowPlaceholdersBtn->OnClick = [this] { openPlaceholders(); };
 
                 loginCombo->OnSelectionChanged = [this](int idx) {
                     if (idx >= 0 && idx < (int) InstanceSettings::LOGIN_OPTIONS.size()) {
@@ -687,6 +900,7 @@ namespace ForgottenMelody {
                 preLaunchPickBtn->OnClick = [this] { pickCommand(preLaunchEdit); };
                 wrapperPickBtn->OnClick = [this] { pickCommand(wrapperEdit); };
                 postExitPickBtn->OnClick = [this] { pickCommand(postExitEdit); };
+                placeholdersBtn->OnClick = [this] { openPlaceholders(); };
 
                 jvmEdit->OnTextChanged = [this](const std::wstring& typed) {
                     edit([&](Settings& s) { s.jvm_args = blb::split_arguments(Platform::narrow(typed)); });
@@ -827,11 +1041,13 @@ namespace ForgottenMelody {
 
                 suppressEdit = true;
                 optionsEdit->SetText(Platform::widen(s.options_file));
+                customInfoEdit->SetText(Platform::widen(s.custom_info));
                 autoMemCheck->SetChecked(s.max_memory_mb == 0);
                 maxMemEdit->SetText(s.max_memory_mb != 0 ? std::to_wstring(s.max_memory_mb) : L"");
                 widthEdit->SetText(s.width ? std::to_wstring(*s.width) : L"");
                 heightEdit->SetText(s.height ? std::to_wstring(*s.height) : L"");
                 fullscreenCheck->SetChecked(s.fullscreen);
+                windowTitleEdit->SetText(Platform::widen(s.window_title));
                 authEdit->SetText(Platform::widen(s.auth_server));
                 joinEdit->SetText(Platform::widen(s.server));
                 notesEdit->SetText(Platform::widen(s.notes));
@@ -857,9 +1073,9 @@ namespace ForgottenMelody {
             void updateMetrics() {
                 int lw = 98;
                 for (auto* lbl : {dirLabel, javaLabel, visLabel, prioLabel, logsLabel, patchLabel, optionsLabel,
-                                  folderLabel, maxMemLabel, sizeLabel, loginLabel, accountLabelW, joinLabel, notesLabel,
-                                  gameArgsLabel, preLaunchLabel, wrapperLabel, postExitLabel, jvmLabel, mainClassLabel,
-                                  minMemLabel, envLabel}) {
+                                  customInfoLabel, folderLabel, maxMemLabel, sizeLabel, windowTitleLabel, loginLabel,
+                                  accountLabelW, joinLabel, notesLabel, gameArgsLabel, preLaunchLabel, wrapperLabel,
+                                  postExitLabel, jvmLabel, mainClassLabel, minMemLabel, envLabel}) {
                     if (lbl) lw = std::max(lw, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*lbl)) + 10);
                 }
                 lw = std::max(lw, measureTextWidth(*authLabel, I18n::trw("ui.accounts.login.server_id")) + 10);
@@ -871,6 +1087,8 @@ namespace ForgottenMelody {
                 presetWidth = std::max(120, preset + 22);
                 optPresetWidth = std::max(96, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*optionsPresetBtn)) + 20);
                 browseWidth = std::max(60, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*preLaunchPickBtn)) + 20);
+                placeholdersWidth =
+                        std::max(88, (int) std::ceil(exui::widget_detail::UnboundedTextWidth(*placeholdersBtn)) + 22);
             }
 
             void layoutContent(bool server) {
@@ -911,6 +1129,9 @@ namespace ForgottenMelody {
                                     fieldRow(patchLabel, {{*patchCombo, 260, 26}}),
                                     fieldRow(optionsLabel,
                                              {{*optionsEdit, 220, 26}, {*optionsPresetBtn, optPresetWidth, 26}}),
+                                    fieldRow(customInfoLabel,
+                                             {{*customInfoEdit, 0, 26},
+                                              {*customInfoPlaceholdersBtn, placeholdersWidth, 26}}),
                                     fieldRow(folderLabel,
                                              {{*openGameDirBtn, openGameW, 26}, {*openVerDirBtn, openVerW, 26}}),
                             }),
@@ -925,18 +1146,28 @@ namespace ForgottenMelody {
                         grp(windowGroup,
                             {
                                     fieldRow(sizeLabel,
-                                             {{*widthEdit, 72, 26}, {*timesLabel, 16, 26}, {*heightEdit, 72, 26},
+                                             {{*widthEdit, 72, 26},
+                                              {*timesLabel, 16, 26},
+                                              {*heightEdit, 72, 26},
                                               {*sizeHintLabel, 0, 26}}),
                                     Layout::Row({{*fullscreenCheck, checkWidth(fullscreenCheck, 160), 26}}, 0, 26),
+                                    fieldRow(windowTitleLabel,
+                                             {{*windowTitleEdit, 0, 26},
+                                              {*windowPlaceholdersBtn, placeholdersWidth, 26}}),
                             }),
                         grp(serverGroup, std::move(serverRows)),
                         grp(otherGroup, {fieldRow(notesLabel, {{*notesEdit}}, 68)}),
                         grp(commandsGroup,
                             {
                                     fieldRow(gameArgsLabel, {{*gameArgsEdit, 0, 26}}),
-                                    fieldRow(preLaunchLabel, {{*preLaunchEdit, 0, 26}, {*preLaunchPickBtn, browseWidth, 26}}),
+                                    fieldRow(preLaunchLabel,
+                                             {{*preLaunchEdit, 0, 26}, {*preLaunchPickBtn, browseWidth, 26}}),
                                     fieldRow(wrapperLabel, {{*wrapperEdit, 0, 26}, {*wrapperPickBtn, browseWidth, 26}}),
-                                    fieldRow(postExitLabel, {{*postExitEdit, 0, 26}, {*postExitPickBtn, browseWidth, 26}}),
+                                    fieldRow(postExitLabel,
+                                             {{*postExitEdit, 0, 26}, {*postExitPickBtn, browseWidth, 26}}),
+                                    Layout::Row({{*placeholdersHintLabel, 0, 26, Layout::Align::Center},
+                                                 {*placeholdersBtn, placeholdersWidth, 26}},
+                                                6, 28),
                             }),
                         grp(jvmGroup,
                             {

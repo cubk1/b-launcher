@@ -24,6 +24,7 @@ struct launch_callbacks
 {
   output_callback on_output;
   std::function<void (const auth::account &)> on_account_refreshed;
+  std::function<void (launch_context &)> on_prepare_context;
   progress_sink *progress = nullptr;
 };
 

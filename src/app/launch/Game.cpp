@@ -11,6 +11,7 @@
 #include "app/instances/ModManager.h"
 #include "app/launch/LaunchDefaults.h"
 #include "app/launch/Patches.h"
+#include "app/launch/Placeholders.h"
 #include "app/multiplayer/Multiplayer.h"
 #include "app/system/Platform.h"
 #include "app/system/Interface.h"
@@ -111,6 +112,7 @@ namespace Game {
             std::string visibility;
             std::string postExit;
             Platform::Environment variables;
+            Placeholders::Context placeholders;
             std::filesystem::path commandDirectory;
             std::filesystem::path optionsFile;
             std::vector<std::string> loaders;
@@ -442,7 +444,9 @@ namespace Game {
             live.game = blb::process();
             GameLog::finish(live.log);
             if (!live.postExit.empty()) {
-                std::string problem = Platform::startCommand(live.postExit, live.variables, live.commandDirectory);
+                Placeholders::stampNow(live.placeholders);
+                std::string command = Placeholders::replace(live.postExit, live.placeholders);
+                std::string problem = Platform::startCommand(command, live.variables, live.commandDirectory);
                 if (!problem.empty()) {
                     Notices::add(Notices::Kind::Failed, I18n::trf("launch.game.post_exit_failed", problem), 5000);
                 }
@@ -650,10 +654,15 @@ namespace Game {
         std::vector<std::string> jvm = blb::split_arguments(LaunchDefaults::jvmArgs());
         std::filesystem::path patchJar;
         Patches::Plan patchPlan;
+        bool fullPatch = false;
         std::string optionsFile;
         if (Patches::enabled(options.patch)) {
+            fullPatch = true;
             patchJar = Patches::jarIn(blb::meta::game_layout(root).cache());
             patchPlan = Patches::plan();
+            if (!options.window_title.empty()) {
+                Patches::setPlanValue(patchPlan, "window.title", options.window_title);
+            }
             if (account->type == blb::auth::account_type::offline || offlineOnly || Network::offlineLaunch()) {
                 Looks::apply(Accounts::keyOf(*account), patchPlan);
             }
@@ -661,6 +670,9 @@ namespace Game {
             if (!optionsFile.empty()) {
                 patchPlan.values.emplace_back("options.file", optionsFile);
             }
+        } else if (!options.window_title.empty()) {
+            patchJar = Patches::jarIn(blb::meta::game_layout(root).cache());
+            patchPlan = Patches::windowTitlePlan(options.window_title);
         }
         jvm.insert(jvm.end(), settings.jvm_args.begin(), settings.jvm_args.end());
         settings.jvm_args = jvm;
@@ -688,7 +700,6 @@ namespace Game {
         live.optionsFile = blb::fs::absolute(GameOptions::fileOf(*entry));
         live.loaders = loadersOf(*entry);
         live.launched = blb::fs::mtime_now();
-        settings.environment.insert(settings.environment.begin(), live.variables.begin(), live.variables.end());
 
         int log = GameLog::begin(I18n::trf("common.paren_note", live.name, account->name), logFor(target));
         live.log = log;
@@ -696,7 +707,7 @@ namespace Game {
         GameLog::note(log,
                       I18n::trf("launch.game.starting_log", live.name, entry->info.minecraft_version, account->name,
                                 Accounts::kindOf(*account)));
-        if (!patchJar.empty()) {
+        if (fullPatch) {
             GameLog::note(log,
                           optionsFile.empty() ? std::string(I18n::tr("launch.game.patch_enabled"))
                                               : I18n::trf("launch.game.patch_enabled_options", optionsFile));
@@ -727,14 +738,22 @@ namespace Game {
         }
         std::shared_ptr<blb::auth::microsoft_authenticator> authenticator = Accounts::authenticator(player);
         Platform::Environment commandVariables = live.variables;
+        Placeholders::Context placeholders = Placeholders::forInstance(*entry, &player);
+        live.placeholders = placeholders;
+        std::vector<std::string> rawWrapper = settings.wrapper;
+        if (!blb::runs_generic_binaries()) {
+            for (std::string& arg : settings.wrapper) {
+                arg = Placeholders::replace(arg, placeholders);
+            }
+        }
         std::filesystem::path directory = live.commandDirectory;
         Live* self = &live;
         auto javaOptions = Catalog::javaScanOptions();
         auto javaKnown = Catalog::javaCandidates();
         lives.push_back(std::move(made));
-        self->preparer = std::thread([self, log, root, settings, player, authenticator, token, preLaunch, priority,
-                                      commandVariables, directory, language, minecraft, patchJar, patchPlan,
-                                      javaOptions, javaKnown, optionsFile]() mutable {
+        self->preparer = std::thread([self, log, root, settings, rawWrapper, player, authenticator, token, preLaunch,
+                                      priority, commandVariables, placeholders, directory, language, minecraft,
+                                      patchJar, patchPlan, fullPatch, javaOptions, javaKnown, optionsFile]() mutable {
             std::optional<blb::process> game_;
             std::string error;
             blb::errc code = blb::errc::unknown;
@@ -749,8 +768,6 @@ namespace Game {
                     if (!warning.empty()) {
                         GameLog::note(log, warning);
                     }
-                    std::vector<std::string> agent = Patches::arguments(patchJar, patchPlan);
-                    settings.jvm_args.insert(settings.jvm_args.begin(), agent.begin(), agent.end());
                 }
                 blb::install::install_options options;
                 options.mirror = DownloadSources::provider();
@@ -773,6 +790,47 @@ namespace Game {
                 callbacks.on_account_refreshed = [self](const blb::auth::account& account) {
                     std::lock_guard<std::mutex> guard(self->lock);
                     self->refreshedAccount = account;
+                };
+                callbacks.on_prepare_context = [&placeholders, &rawWrapper, &commandVariables, &patchJar, &patchPlan,
+                                                fullPatch](blb::launch::launch_context& ctx) {
+                    Placeholders::setJava(placeholders, ctx.java.executable);
+                    Placeholders::setAccount(placeholders, &ctx.account);
+                    Placeholders::stampNow(placeholders);
+                    if (!ctx.settings.version_type.empty()) {
+                        ctx.settings.version_type = Placeholders::replace(ctx.settings.version_type, placeholders);
+                    }
+                    for (std::string& arg : ctx.settings.jvm_args) {
+                        arg = Placeholders::replace(arg, placeholders);
+                    }
+                    for (std::string& arg : ctx.settings.game_args) {
+                        arg = Placeholders::replace(arg, placeholders);
+                    }
+                    ctx.settings.wrapper = rawWrapper;
+                    for (std::string& arg : ctx.settings.wrapper) {
+                        arg = Placeholders::replace(arg, placeholders);
+                    }
+                    for (auto& entry : ctx.settings.environment) {
+                        entry.second = Placeholders::replace(entry.second, placeholders);
+                    }
+                    ctx.settings.environment.insert(ctx.settings.environment.begin(), commandVariables.begin(),
+                                                    commandVariables.end());
+                    if (!patchJar.empty()) {
+                        Patches::Plan expanded = patchPlan;
+                        bool hasWindowTitle = false;
+                        for (auto& [key, value] : expanded.values) {
+                            if (key == "window.title" || key == "window.icon" || key == "skin.template.skin" ||
+                                key == "skin.template.cape") {
+                                value = Placeholders::replace(value, placeholders);
+                            }
+                            if (key == "window.title" && !value.empty()) {
+                                hasWindowTitle = true;
+                            }
+                        }
+                        if (fullPatch || hasWindowTitle) {
+                            std::vector<std::string> agent = Patches::arguments(patchJar, expanded);
+                            ctx.settings.jvm_args.insert(ctx.settings.jvm_args.begin(), agent.begin(), agent.end());
+                        }
+                    }
                 };
                 auto ready = launcher.prepare(settings, player, callbacks, token);
                 if (!ready) {
@@ -802,13 +860,15 @@ namespace Game {
                         self->javaBits = blb::arch_bits(ready->java.arch);
                         self->memoryMb = heapOf(ready->command.jvm_args);
                         self->token = ready->account.access_token;
+                        self->placeholders = placeholders;
                     }
                     LaunchDefaults::applyLanguage(language, directory, minecraft, optionsFile);
                     if (!preLaunch.empty()) {
                         commandVariables.emplace_back("INST_JAVA", java);
                         sink.on_stage("command", "start");
                         for (const std::string& command : preLaunch) {
-                            error = Platform::runCommand(command, commandVariables, directory,
+                            std::string resolved = Placeholders::replace(command, placeholders);
+                            error = Platform::runCommand(resolved, commandVariables, directory,
                                                          [token] { return token.is_cancelled(); });
                             if (!error.empty() || token.is_cancelled()) {
                                 break;

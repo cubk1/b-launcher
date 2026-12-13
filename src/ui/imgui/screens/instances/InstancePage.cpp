@@ -9,6 +9,7 @@
 #include "ui/imgui/screens/instances/InstanceExport.h"
 #include "ui/imgui/screens/instances/InstancePackUpdate.h"
 #include "ui/imgui/screens/instances/InstanceMods.h"
+#include "ui/imgui/screens/instances/InstancePlaceholders.h"
 #include "ui/imgui/screens/instances/InstanceScreenshots.h"
 #include "app/instances/Exports.h"
 #include "app/instances/PackUpdates.h"
@@ -98,9 +99,16 @@ namespace InstancePage {
         constexpr int SECTION_SCREENSHOTS = 5;
         constexpr int SECTION_KEYS = 6;
         constexpr int SECTION_PACK = 7;
+        constexpr int SECTION_PLACEHOLDERS = 8;
         PageTransition sections(SECTION_MAIN);
         std::string sectionKey;
         bool screenshotsFromHome = false;
+        int placeholdersReturn = SECTION_MAIN;
+
+        void openPlaceholders(int returnTo) {
+            placeholdersReturn = returnTo;
+            sections.go(SECTION_PLACEHOLDERS);
+        }
 
         std::string renaming;
         std::string renameText;
@@ -322,6 +330,21 @@ namespace InstancePage {
             TextFieldWidget field(value);
             field.box(x, y, w, FIELD_H).bounds(x, y, w, FIELD_H).block(blocked);
             field.paint();
+        }
+
+        void placeholderTextRow(const std::string& id, const char* field, const std::string& label,
+                                const std::shared_ptr<TextValue>& value, float rowY, bool blocked) {
+            Page::label(label, rowY);
+            float labelEnd =
+                    Page::left() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
+            float fieldW = std::min(WIDE_FIELD, std::max(120.0f, Page::controlRight() - labelEnd - 34.0f));
+            float fieldX = Page::controlRight() - fieldW;
+            if (Page::iconButton(owner(id, field) + "#placeholders", 0xf02b,
+                                 std::string(I18n::tr("ui.instances.placeholders.title")), fieldX - 34.0f,
+                                 rowY + (Page::ROW_H - 28.0f) * 0.5f, blocked)) {
+                openPlaceholders(SECTION_MAIN);
+            }
+            textField(value, fieldX, rowY, fieldW, blocked);
         }
 
         void select(const std::string& id, const std::shared_ptr<Choice>& choice, float x, float rowY, float w,
@@ -810,6 +833,14 @@ namespace InstancePage {
             rowY += Page::ROW_H;
 
             optionsRow(entry, rowY, blocked);
+            rowY += Page::ROW_H;
+
+            placeholderTextRow(id, "customInfo", std::string(I18n::tr("ui.instances.page.custom_info")),
+                               textSettingKey(
+                                       id, "customInfo", "ui.instances.page.custom_info_hint",
+                                       [](const Settings& s) { return s.custom_info; },
+                                       [](Settings& s, const std::string& value) { s.custom_info = Ui::trim(value); }),
+                               rowY, blocked);
         }
 
         void windowRows(const Instances::Entry& entry, float y, bool blocked) {
@@ -840,6 +871,20 @@ namespace InstancePage {
             toggle(
                     id, "fullscreen", [](const Settings& s) { return s.fullscreen; },
                     [](Settings& s, bool value) { s.fullscreen = value; }, rowY, blocked);
+            rowY += Page::ROW_H;
+
+            std::string globalTitle =
+                    Patches::enabled(entry.info.settings.patch) ? Patches::value("window.title") : std::string();
+            auto titleValue = globalTitle.empty()
+                    ? textSettingKey(
+                              id, "windowTitle", "ui.settings.game.patch.unchanged",
+                              [](const Settings& s) { return s.window_title; },
+                              [](Settings& s, const std::string& value) { s.window_title = Ui::trim(value); })
+                    : textSetting(
+                              id, "windowTitle", globalTitle, [](const Settings& s) { return s.window_title; },
+                              [](Settings& s, const std::string& value) { s.window_title = Ui::trim(value); });
+            placeholderTextRow(id, "windowTitle", std::string(I18n::tr("ui.settings.builder.window_title")), titleValue,
+                               rowY, blocked);
         }
 
         bool needsAuthServer(const Instances::Entry& entry) {
@@ -1031,6 +1076,12 @@ namespace InstancePage {
                       Page::controlRight() - WIDE_FIELD, rowY, WIDE_FIELD, blocked);
             rowY += Page::ROW_H;
 
+            if (Page::navRow("instance#placeholders#nav", std::string(I18n::tr("ui.instances.placeholders.title")), "",
+                             rowY, blocked, Page::rowCorners(1, 3), 0xf02b)) {
+                openPlaceholders(SECTION_MAIN);
+            }
+            rowY += Page::ROW_H;
+
             bool hovered = !blocked && NewUi::hit(Page::left(), rowY, Page::width(), Page::ROW_H);
             float hover = UiState::motion("instance#advanced#hover", hovered ? 1.0f : 0.0f, 20.0f);
             if (hover > 0.001f) {
@@ -1144,11 +1195,11 @@ namespace InstancePage {
             header(entry);
 
             const int manage = manageCount(entry);
-            const int gameCount = 7;
+            const int gameCount = 8;
             const int memoryCount = 2;
-            const int windowCount = 2;
+            const int windowCount = 3;
             const int serverRowCount = serverCount(entry);
-            const int otherCount = 2;
+            const int otherCount = 3;
             const int optionCount = GameOptions::ownFile(entry) ? GameOptionRows::COUNT : 0;
             float contentH = 6 * Page::CAPTION_H +
                     (manage + gameCount + memoryCount + windowCount + serverRowCount + otherCount) * Page::ROW_H +
@@ -1327,6 +1378,12 @@ namespace InstancePage {
                 sections.go(SECTION_MAIN);
             }
             Page::title(std::string(I18n::tr("ui.instances.page.advanced")), Page::left() + 30.0f, Page::top());
+            std::string tagsLabel(I18n::tr("ui.instances.placeholders.title"));
+            float tagsW = Page::buttonWidth(tagsLabel, 0xf02b);
+            if (Page::button("instance#placeholders", tagsLabel, Page::right() - tagsW, Page::top(), tagsW, false,
+                             covered, 0xf02b, Page::FIELD_H, UiSound::PAGE)) {
+                openPlaceholders(SECTION_ADVANCED);
+            }
 
             const int commandCount = 4;
             const int jvmCount = 4;
@@ -1419,6 +1476,7 @@ namespace InstancePage {
         sections.page = SECTION_MAIN;
         sections.mix = 1.0f;
         screenshotsFromHome = false;
+        placeholdersReturn = SECTION_MAIN;
     }
 
     void draw(const std::string& id) {
@@ -1431,11 +1489,16 @@ namespace InstancePage {
             sections.page = SECTION_MAIN;
             sections.mix = 1.0f;
             screenshotsFromHome = false;
+            placeholdersReturn = SECTION_MAIN;
         }
         Instances::Entry entry = *found;
         sections.begin();
         if (sections.page == SECTION_ADVANCED) {
             advancedSection(entry);
+        } else if (sections.page == SECTION_PLACEHOLDERS) {
+            if (InstancePlaceholders::draw(entry)) {
+                sections.go(placeholdersReturn);
+            }
         } else if (sections.page == SECTION_MODS) {
             if (InstanceMods::draw(entry)) {
                 sections.go(SECTION_MAIN);

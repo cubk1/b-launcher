@@ -370,6 +370,8 @@ game_launcher::prepare (const launch_settings &settings,
   ctx.natives_directory = natives_used;
   ctx.rules = java_rules;
   ctx.settings = settings;
+  if (callbacks.on_prepare_context)
+    callbacks.on_prepare_context (ctx);
   BLB_TRY_ASSIGN (out.command, build_launch_command (ctx));
   out.command.jvm_args.insert (out.command.jvm_args.begin (), agent.begin (),
                                agent.end ());

@@ -225,6 +225,20 @@ namespace Patches {
         return out;
     }
 
+    Plan windowTitlePlan(const std::string& title) {
+        Plan out;
+        out.values = {
+                {"skin.authlib", "false"},    {"skin.legacy", "false"},  {"log4j.enabled", "false"},
+                {"input.enabled", "false"},   {"lwjgl.unsafe", "false"}, {"lan.enabled", "false"},
+                {"lan.offlineJoin", "false"}, {"debug", "false"},        {"window.title", title},
+        };
+        return out;
+    }
+
+    void setPlanValue(Plan& plan, const std::string& key, const std::string& value) {
+        put(plan, key, value);
+    }
+
     std::string resolve(Plan& plan, blb::cancellation_token token) {
         if (plan.player.empty()) {
             return {};

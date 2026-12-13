@@ -35,6 +35,8 @@ struct instance_settings
   std::optional<int> width;
   std::optional<int> height;
   bool fullscreen = false;
+  std::string window_title;
+  std::string custom_info;
   std::string server;
   std::string login;
   std::string auth_server;
