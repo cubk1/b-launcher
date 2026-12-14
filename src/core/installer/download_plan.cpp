@@ -63,6 +63,11 @@ native_matches_arch (const meta::library &lib,
     required = cpu_arch::arm64;
   else if (classifier.ends_with ("-arm32") || classifier.ends_with ("-arm"))
     required = cpu_arch::arm32;
+  else if (classifier.ends_with ("-loongarch64")
+           || classifier.ends_with ("-loong64"))
+    required = cpu_arch::loongarch64;
+  else if (classifier.ends_with ("-riscv64"))
+    required = cpu_arch::riscv64;
   return required == context.arch;
 }
 

@@ -207,7 +207,7 @@ else()
   endif()
 endif()
 
-if(NOT WIN32)
+if(NOT (WIN32 AND BLB_WIN_X64 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libzt/zt.lib"))
   blb_force(BUILD_STATIC_LIB ON)
   blb_force(BUILD_SHARED_LIB OFF)
   blb_force(BUILD_HOST_SELFTEST OFF)

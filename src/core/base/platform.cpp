@@ -229,6 +229,10 @@ arch_name (cpu_arch arch) noexcept
       return "arm32";
     case cpu_arch::arm64:
       return "arm64";
+    case cpu_arch::loongarch64:
+      return "loongarch64";
+    case cpu_arch::riscv64:
+      return "riscv64";
     case cpu_arch::unknown:
       break;
     }
@@ -250,6 +254,10 @@ parse_arch (std::string_view text) noexcept
   if (lower == "arm" || lower == "arm32" || lower == "aarch32"
       || lower.starts_with ("armv7"))
     return cpu_arch::arm32;
+  if (lower == "loongarch64" || lower == "loong64")
+    return cpu_arch::loongarch64;
+  if (lower == "riscv64")
+    return cpu_arch::riscv64;
   return std::nullopt;
 }
 
@@ -403,6 +411,8 @@ runs_generic_binaries ()
   std::filesystem::path loader = "/lib64/ld-linux-x86-64.so.2";
 #elif defined(__riscv) && __riscv_xlen == 64
   std::filesystem::path loader = "/lib/ld-linux-riscv64-lp64d.so.1";
+#elif defined(__loongarch64)
+  std::filesystem::path loader = "/lib64/ld-linux-loongarch-lp64d.so.1";
 #elif defined(__arm__) && defined(__ARM_PCS_VFP)
   std::filesystem::path loader = "/lib/ld-linux-armhf.so.3";
 #elif defined(__arm__)

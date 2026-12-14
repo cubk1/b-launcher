@@ -27,6 +27,8 @@ enum class cpu_arch : std::uint8_t
   x86_64,
   arm32,
   arm64,
+  loongarch64,
+  riscv64,
   unknown,
 };
 

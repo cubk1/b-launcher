@@ -303,6 +303,16 @@
 #endif
 #endif  /* __riscv */
 
+/* LoongArch */
+#if defined(__loongarch__)
+#define DUK_F_LOONGARCH
+#if defined(__loongarch64) || (defined(__loongarch_grlen) && (__loongarch_grlen == 64))
+#define DUK_F_LOONGARCH64
+#else
+#define DUK_F_LOONGARCH32
+#endif
+#endif  /* __loongarch__ */
+
 /* SuperH */
 #if defined(__sh__) || \
     defined(__sh1__) || defined(__SH1__) || \
@@ -988,6 +998,12 @@
 #elif defined(DUK_F_RISCV64)
 /* --- RISC-V 64-bit --- */
 #define DUK_USE_ARCH_STRING "riscv64"
+#define DUK_USE_BYTEORDER 1
+#undef DUK_USE_PACKED_TVAL
+#define DUK_F_PACKED_TVAL_PROVIDED
+#elif defined(DUK_F_LOONGARCH64)
+/* --- LoongArch 64-bit --- */
+#define DUK_USE_ARCH_STRING "loongarch64"
 #define DUK_USE_BYTEORDER 1
 #undef DUK_USE_PACKED_TVAL
 #define DUK_F_PACKED_TVAL_PROVIDED

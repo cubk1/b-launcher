@@ -103,6 +103,8 @@ namespace JavaVendors {
             case blb::cpu_arch::x86_64: return "x64";
             case blb::cpu_arch::arm32: return "ARM32";
             case blb::cpu_arch::arm64: return "ARM64";
+            case blb::cpu_arch::loongarch64: return "LoongArch64";
+            case blb::cpu_arch::riscv64: return "RISC-V 64";
             default: return "";
         }
     }

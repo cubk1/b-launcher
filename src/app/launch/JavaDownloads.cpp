@@ -59,7 +59,14 @@ namespace JavaDownloads {
 #endif
 
         const char* archName() {
-            return blb::current_platform().arch == blb::cpu_arch::arm64 ? "aarch64" : "x86_64";
+            switch (blb::current_platform().arch) {
+                case blb::cpu_arch::arm64: return "aarch64";
+                case blb::cpu_arch::loongarch64: return "loongarch64";
+                case blb::cpu_arch::riscv64: return "riscv64";
+                case blb::cpu_arch::x86: return "x86";
+                case blb::cpu_arch::arm32: return "arm32";
+                default: return "x86_64";
+            }
         }
         constexpr float DOWNLOAD_SHARE = 0.85f;
 

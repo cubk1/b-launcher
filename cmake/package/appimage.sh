@@ -3,6 +3,7 @@ set -eu
 binary=$(realpath "$1")
 output=$(realpath -m "$2")
 tool=$3
+runtime=${4:-}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 appdir=$(mktemp -d)/b-launcher.AppDir
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/icons/hicolor/scalable/apps"
@@ -26,5 +27,9 @@ sys.exit("ic08 PNG icon not found in " + sys.argv[1])
 PY
 cp "$root/assets/b-launcher.desktop" "$appdir/b-launcher.desktop"
 ln -s usr/bin/b-launcher "$appdir/AppRun"
-ARCH=${ARCH:-x86_64} APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$output"
+if [ -n "$runtime" ]; then
+    ARCH=${ARCH:-x86_64} APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream --runtime-file "$runtime" "$appdir" "$output"
+else
+    ARCH=${ARCH:-x86_64} APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream "$appdir" "$output"
+fi
 rm -rf "$(dirname "$appdir")"

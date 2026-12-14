@@ -26,34 +26,50 @@ env:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            msvc_arch: amd64
+            use_upx: true
+          - arch: arm64
+            runner: windows-11-arm
+            msvc_arch: arm64
+            use_upx: false
     env:
       USE_LTO: ${{ (github.event_name == 'workflow_dispatch' && inputs.lto) || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
       - name: Cache tools
         uses: actions/cache@v6
         with:
           path: |
             ${{ runner.temp }}/upx
             ${{ runner.temp }}/pydeps
-          key: windows-tools-v1-${{ runner.os }}
+          key: windows-tools-v1-${{ runner.os }}-${{ matrix.arch }}
       - name: Install tools
         run: |
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
             choco install ninja -y --no-progress
           }
-          $upxDir = "$env:RUNNER_TEMP\upx"
-          if (-not (Test-Path "$upxDir\upx.exe")) {
-            choco install upx -y --no-progress
-            $chocoLib = if ($env:ChocolateyInstall) { "$env:ChocolateyInstall\lib\upx" } else { "C:\ProgramData\chocolatey\lib\upx" }
-            $realUpx = Get-ChildItem $chocoLib -Recurse -Filter "upx.exe" |
-              Select-Object -First 1 -ExpandProperty FullName
-            New-Item -ItemType Directory -Force $upxDir | Out-Null
-            Copy-Item $realUpx "$upxDir\upx.exe"
+          if ('${{ matrix.use_upx }}' -eq 'true') {
+            $upxDir = "$env:RUNNER_TEMP\upx"
+            if (-not (Test-Path "$upxDir\upx.exe")) {
+              choco install upx -y --no-progress
+              $chocoLib = if ($env:ChocolateyInstall) { "$env:ChocolateyInstall\lib\upx" } else { "C:\ProgramData\chocolatey\lib\upx" }
+              $realUpx = Get-ChildItem $chocoLib -Recurse -Filter "upx.exe" |
+                Select-Object -First 1 -ExpandProperty FullName
+              New-Item -ItemType Directory -Force $upxDir | Out-Null
+              Copy-Item $realUpx "$upxDir\upx.exe"
+            }
+            Add-Content $env:GITHUB_PATH $upxDir
           }
-          Add-Content $env:GITHUB_PATH $upxDir
           $pyDeps = "$env:RUNNER_TEMP\pydeps"
           if (-not (Test-Path "$pyDeps\fontTools")) {
             python -m pip install --disable-pip-version-check --quiet --target $pyDeps fonttools
@@ -64,13 +80,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/_deps/*-src
-          key: deps-v1-windows-${{ hashFiles('cmake/dependencies.cmake', 'cmake/patch_*.cmake') }}
+          key: deps-v1-windows-${{ matrix.arch }}-${{ hashFiles('cmake/dependencies.cmake', 'cmake/patch_*.cmake') }}
       # Reuse object files from earlier runs so only changed sources are compiled.
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ env.USE_LTO == 'true' && 'windows-x86_64-lto' || 'windows-x86_64-fast' }}
-          max-size: ${{ env.USE_LTO == 'true' && '3G' || '1G' }}
+          key: ${{ env.USE_LTO == 'true' && format('windows-{0}-lto', matrix.arch) || format('windows-{0}-fast', matrix.arch) }}
+          max-size: ${{ env.USE_LTO == 'true' && '2G' || '1G' }}
       - name: Configure
         run: |
           $lto = if ($env:USE_LTO -eq 'true') { 'ON' } else { 'OFF' }
@@ -84,32 +100,65 @@ jobs:
             @extra
       - name: Build
         run: cmake --build build --config MinSizeRel
+      - name: Package
+        run: Copy-Item build/MinSizeRel/b-launcher.exe "build/b-launcher-windows-${{ matrix.arch }}.exe"
       - uses: actions/upload-artifact@v7
         with:
-          name: b-launcher-windows-x86_64
-          path: build/MinSizeRel/b-launcher.exe
+          name: b-launcher-windows-${{ matrix.arch }}
+          path: build/b-launcher-windows-${{ matrix.arch }}.exe
 
   linux:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            deb_arch: amd64
+            toolchain: zig-linux-x86_64.cmake
+            package: appimage
+            appimage_arch: x86_64
+            artifact: b-launcher-linux-x86_64.AppImage
+          - arch: aarch64
+            deb_arch: arm64
+            toolchain: zig-linux-aarch64.cmake
+            package: appimage
+            appimage_arch: aarch64
+            runtime_url: https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64
+            artifact: b-launcher-linux-aarch64.AppImage
+          - arch: riscv64
+            deb_arch: riscv64
+            toolchain: zig-linux-riscv64.cmake
+            package: tarball
+            artifact: b-launcher-linux-riscv64.tar.gz
+          - arch: loongarch64
+            deb_arch: loong64
+            toolchain: zig-linux-loongarch64.cmake
+            package: tarball
+            artifact: b-launcher-linux-loongarch64.tar.gz
     env:
       # Checkout gives the zig wrappers a new mtime on every run; hash their content instead.
       CCACHE_COMPILERCHECK: content
       USE_LTO: ${{ (github.event_name == 'workflow_dispatch' && inputs.lto) || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v7
-      # The zig toolchain, appimagetool and the sysroot are pinned, so they are fetched only once.
+      - name: Cache Zig
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/zig-x86_64-linux-${{ env.ZIG_VERSION }}
+          key: ubuntu-zig-v1-${{ env.ZIG_SHA256 }}
       # ~/.cache/zig keeps the runtime that zig builds for every -m flag combination the
       # configure probes use; without it each probe costs ~18s on the runner.
-      - name: Cache toolchain
+      - name: Cache target tools
         uses: actions/cache@v6
         with:
           path: |
             ~/.cache/zig
-            ${{ runner.temp }}/zig-x86_64-linux-${{ env.ZIG_VERSION }}
             ${{ runner.temp }}/appimagetool
+            ${{ runner.temp }}/appimage-runtime
             ${{ runner.temp }}/sysroot
-          key: linux-tools-v2-${{ env.ZIG_SHA256 }}-${{ hashFiles('cmake/package/linux-sysroot.sh') }}
-          restore-keys: linux-tools-v2-
+          key: linux-target-v1-${{ matrix.arch }}-${{ env.ZIG_SHA256 }}-${{ hashFiles('cmake/package/linux-sysroot.sh') }}
+          restore-keys: linux-target-v1-${{ matrix.arch }}-
       - name: Cache fonttools
         uses: actions/cache@v6
         with:
@@ -129,15 +178,20 @@ jobs:
             tar xJf zig.tar.xz -C "$RUNNER_TEMP"
             rm -f zig.tar.xz
           fi
-          if [ ! -x "$RUNNER_TEMP/appimagetool" ]; then
-            curl -sSfL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-            chmod +x "$RUNNER_TEMP/appimagetool"
+          if [ "${{ matrix.package }}" = "appimage" ]; then
+            if [ ! -x "$RUNNER_TEMP/appimagetool" ]; then
+              curl -sSfL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+              chmod +x "$RUNNER_TEMP/appimagetool"
+            fi
+            if [ -n "${{ matrix.runtime_url }}" ] && [ ! -f "$RUNNER_TEMP/appimage-runtime" ]; then
+              curl -sSfL -o "$RUNNER_TEMP/appimage-runtime" "${{ matrix.runtime_url }}"
+            fi
           fi
           echo "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
       - name: Prepare sysroot
         run: |
           if [ ! -d "$RUNNER_TEMP/sysroot/usr/include" ]; then
-            cmake/package/linux-sysroot.sh "$RUNNER_TEMP/sysroot"
+            sh cmake/package/linux-sysroot.sh "$RUNNER_TEMP/sysroot" "${{ matrix.deb_arch }}"
           fi
       - name: Cache dependencies
         id: deps-cache
@@ -148,7 +202,7 @@ jobs:
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ env.USE_LTO == 'true' && format('linux-x86_64-zig-{0}-lto', env.ZIG_VERSION) || format('linux-x86_64-zig-{0}-fast', env.ZIG_VERSION) }}
+          key: ${{ env.USE_LTO == 'true' && format('linux-{0}-zig-{1}-lto', matrix.arch, env.ZIG_VERSION) || format('linux-{0}-zig-{1}-fast', matrix.arch, env.ZIG_VERSION) }}
           max-size: 1G
       - name: Configure
         run: |
@@ -161,20 +215,30 @@ jobs:
             extra="-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DBLB_LTO="$lto" \
-            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/zig-linux-x86_64.cmake -DBLB_SYSROOT="$RUNNER_TEMP/sysroot" \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/${{ matrix.toolchain }} -DBLB_SYSROOT="$RUNNER_TEMP/sysroot" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache $extra
       - name: Build
         run: cmake --build build --target b-launcher
       - name: Package
-        run: cmake/package/appimage.sh build/b-launcher build/B_Launcher-x86_64.AppImage "$RUNNER_TEMP/appimagetool"
+        run: |
+          if [ "${{ matrix.package }}" = "appimage" ]; then
+            if [ -f "$RUNNER_TEMP/appimage-runtime" ]; then
+              ARCH="${{ matrix.appimage_arch }}" sh cmake/package/appimage.sh build/b-launcher "build/${{ matrix.artifact }}" "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/appimage-runtime"
+            else
+              ARCH="${{ matrix.appimage_arch }}" sh cmake/package/appimage.sh build/b-launcher "build/${{ matrix.artifact }}" "$RUNNER_TEMP/appimagetool"
+            fi
+          else
+            sh cmake/package/linux-tarball.sh build/b-launcher "build/${{ matrix.artifact }}"
+          fi
       - uses: actions/upload-artifact@v7
         with:
-          name: b-launcher-linux-x86_64
-          path: build/B_Launcher-x86_64.AppImage
+          name: b-launcher-linux-${{ matrix.arch }}
+          path: build/${{ matrix.artifact }}
 
   macos:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: arm64
@@ -186,7 +250,12 @@ jobs:
       CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@v7
-      # The zig toolchain, rcodesign and the macOS SDK are pinned, so they are fetched only once.
+      - name: Cache Zig
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/zig-x86_64-linux-${{ env.ZIG_VERSION }}
+          key: ubuntu-zig-v1-${{ env.ZIG_SHA256 }}
+      # The rcodesign binary and the macOS SDK are pinned, so they are fetched only once.
       # ~/.cache/zig keeps the runtime that zig builds for every -m flag combination the
       # configure probes use; without it each probe costs ~18s on the runner.
       - name: Cache toolchain
@@ -194,11 +263,10 @@ jobs:
         with:
           path: |
             ~/.cache/zig
-            ${{ runner.temp }}/zig-x86_64-linux-${{ env.ZIG_VERSION }}
             ${{ runner.temp }}/apple-codesign-${{ env.APPLE_CODESIGN_VERSION }}-x86_64-unknown-linux-musl
             ${{ runner.temp }}/MacOSX${{ env.MACOS_SDK_VERSION }}.sdk
-          key: macos-tools-v2-${{ matrix.arch }}-${{ env.ZIG_SHA256 }}-${{ env.MACOS_SDK_SHA256 }}-${{ env.APPLE_CODESIGN_SHA256 }}
-          restore-keys: macos-tools-v2-${{ matrix.arch }}-
+          key: macos-tools-v3-${{ matrix.arch }}-${{ env.ZIG_SHA256 }}-${{ env.MACOS_SDK_SHA256 }}-${{ env.APPLE_CODESIGN_SHA256 }}
+          restore-keys: macos-tools-v3-${{ matrix.arch }}-
       - name: Cache fonttools
         uses: actions/cache@v6
         with:
@@ -260,8 +328,8 @@ jobs:
       - name: Package
         run: |
           cmake/package/macos-app.sh build/b-launcher build/app "$(sed -n 's/^project(b-launcher VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
-          cd build/app && zip -qry ../B_Launcher-macos-${{ matrix.arch }}.zip "B Launcher.app"
+          cd build/app && zip -qry ../b-launcher-macos-${{ matrix.arch }}.zip "B Launcher.app"
       - uses: actions/upload-artifact@v7
         with:
           name: b-launcher-macos-${{ matrix.arch }}
-          path: build/B_Launcher-macos-${{ matrix.arch }}.zip
+          path: build/b-launcher-macos-${{ matrix.arch }}.zip
