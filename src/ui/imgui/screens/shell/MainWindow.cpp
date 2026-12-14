@@ -602,7 +602,16 @@ namespace MainWindow {
             Homepage::column(columnTop, columnBottom) && columnBottom + 8.0f > height() - Notifications::clearance()) {
             inset = Notifications::insetAbove(height(), columnTop);
         }
-        Notifications::render(width(), height(), inset, underTitle, detail::titleH + 6.0f);
+        // Clip the slide-in to the content area so it stays clear of the scrollbar.
+        bool besideList = detail::pages.page == detail::PAGE_NEW_INSTANCE && !underTitle && Notifications::active();
+        float right = besideList ? Page::right() : width();
+        if (besideList) {
+            UiRender::scissor(0.0f, 0.0f, right, height());
+        }
+        Notifications::render(right, height(), inset, underTitle, detail::titleH + 6.0f);
+        if (besideList) {
+            UiRender::unscissor();
+        }
         detail::drawWindowButtons(true);
     }
 
