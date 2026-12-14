@@ -381,6 +381,7 @@ namespace ImGuiApp {
                 }
             }
             MainWindow::setSize(window.width / scale, window.height / scale, window.maximized());
+            MainWindow::setFocused(window.focused());
             bool opaque = window.framed || window.maximized() || panel.opaque();
             MainWindow::cornerRadius = opaque ? 0.0f : ThemeStyle::current().windowRadius;
 

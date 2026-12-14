@@ -57,6 +57,7 @@ namespace ModManager {
         bool checking = false;
         bool cancellable = false;
         bool ready = false;
+        bool forceReady = false;
         int errors = 0;
         int warnings = 0;
         std::vector<Issue> issues;
@@ -118,7 +119,7 @@ namespace ModManager {
     std::string changeDetail(const Change& change);
     std::string phaseText(Phase phase, size_t count = 0);
 
-    bool apply(const std::string& key);
+    bool apply(const std::string& key, bool force = false);
     void cancel(const std::string& key);
     bool busy(const std::string& key);
     bool busy();

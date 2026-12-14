@@ -1,5 +1,6 @@
 #include "ui/imgui/screens/instances/ModChanges.h"
 #include "app/instances/ModManager.h"
+#include "ui/imgui/screens/shell/MainWindow.h"
 #include "ui/imgui/screens/shell/Page.h"
 
 #include "ui/imgui/panel/NewUi.h"
@@ -216,12 +217,21 @@ namespace ModChanges {
             return;
         }
 
-        std::string apply(I18n::tr("ui.instances.mods.changes_apply"));
+        bool force = !blocked && MainWindow::focused() && ImGui::GetIO().KeyShift && layout.summary.forceReady;
+        bool canApply = force || layout.summary.ready;
+        std::string apply(I18n::tr(force ? "ui.instances.mods.changes_force_apply"
+                                         : "ui.instances.mods.changes_apply"));
         float applyW = Page::buttonWidth(apply, 0xf00c);
         float applyX = right - applyW;
-        if (Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, true, blocked || !layout.summary.ready,
-                         0xf00c)) {
-            ModManager::apply(key);
+        float savedAlpha = UiRender::alphaMul;
+        if (!canApply) {
+            UiRender::alphaMul = savedAlpha * 0.55f;
+        }
+        bool applyPressed = Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, canApply,
+                                         blocked || !canApply, 0xf00c);
+        UiRender::alphaMul = savedAlpha;
+        if (applyPressed) {
+            ModManager::apply(key, force);
         }
         std::string discard(I18n::tr("ui.instances.mods.changes_discard"));
         float discardW = Page::buttonWidth(discard);

@@ -18,6 +18,8 @@ namespace MainWindow {
 
     void init();
     void setSize(float width, float height, bool maximized);
+    void setFocused(bool isFocused);
+    bool focused();
     float width();
     float sidebarWidth();
     float height();

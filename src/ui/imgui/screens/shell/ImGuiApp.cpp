@@ -254,6 +254,7 @@ namespace ImGuiApp {
         FramePacer pacer(refreshMs(window.hwnd));
 
         bool inFrame = false;
+        bool wasFocused = false;
         auto frame = [&]() {
             if (inFrame) {
                 return;
@@ -281,12 +282,18 @@ namespace ImGuiApp {
                 }
             }
             MainWindow::setSize(window.width / scale, window.height / scale, window.maximized());
+            bool windowFocused = GetForegroundWindow() == window.hwnd;
+            MainWindow::setFocused(windowFocused);
 
             ImGui_ImplOpenGL3_NewFrame();
             ImGui_ImplWin32_NewFrame();
             if (window.preparingResize()) {
                 ImGui::GetIO().DisplaySize = ImVec2((float) window.width, (float) window.height);
             }
+            if (windowFocused && !wasFocused) {
+                ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, (GetKeyState(VK_SHIFT) & 0x8000) != 0);
+            }
+            wasFocused = windowFocused;
             ImGui::NewFrame();
             UiState::beginFrame();
             pacer.noteInput();

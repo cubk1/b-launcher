@@ -156,7 +156,25 @@ namespace ForgottenMelody {
                 return L"(" + std::to_wstring(mods.mods.size()) + L")";
             }
 
-            bool HandleMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) override {
+            bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override {
+                if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && wp == VK_SHIFT && showChangesPanel && !changesBusy &&
+                    !key.empty()) {
+                    if (msg == WM_KEYUP || (lp & 0x40000000) == 0) {
+                        refreshChanges();
+                    }
+                    return false;
+                }
+                if ((msg == WM_ACTIVATE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS) && showChangesPanel &&
+                    !changesBusy && !key.empty()) {
+                    const bool focused = msg == WM_ACTIVATE ? LOWORD(wp) != WA_INACTIVE : msg == WM_SETFOCUS;
+                    refreshChanges(focused);
+                    return false;
+                }
+                if (msg == WM_LBUTTONDOWN && showChangesPanel && !changesBusy && !key.empty() && windowFocused() &&
+                    (GetKeyState(VK_SHIFT) & 0x8000) != 0 && !applyBtn->IsEnabled()) {
+                    refreshChanges(true);
+                    return false;
+                }
                 if (msg == WM_DROPFILES) {
                     handleDrop(reinterpret_cast<HDROP>(wp));
                     result = 0;
@@ -421,6 +439,11 @@ namespace ForgottenMelody {
 
             HWND hostHwnd() const { return GetWindow() ? GetWindow()->GetHwnd() : nullptr; }
 
+            bool windowFocused() const {
+                HWND hwnd = hostHwnd();
+                return hwnd != nullptr && GetForegroundWindow() == hwnd;
+            }
+
             bool canEditFiles() const {
                 return Instances::find(key) != nullptr && !ModManager::busy(key) && !Mods::of(key).loading &&
                         Game::state(key) == Game::State::Idle;
@@ -596,7 +619,8 @@ namespace ForgottenMelody {
                     Refresh();
                 };
                 applyBtn->OnClick = [this] {
-                    ModManager::apply(key);
+                    const bool force = windowFocused() && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                    ModManager::apply(key, force);
                     Refresh();
                 };
                 cancelBtn->OnClick = [this] {
@@ -765,7 +789,7 @@ namespace ForgottenMelody {
                 Refresh();
             }
 
-            void refreshChanges() {
+            void refreshChanges(std::optional<bool> focusedOverride = std::nullopt) {
                 ModManager::Summary sum = ModManager::summary(key);
                 if (!sum.busy) cancelling = false;
                 const auto& changes = ModManager::changes(key);
@@ -824,7 +848,15 @@ namespace ForgottenMelody {
                                                        : I18n::key("ui.instances.mods.add_dependency")));
                 discardBtn->SetEnabled(!sum.busy);
                 const bool gameRunning = Game::state(key) != Game::State::Idle;
-                applyBtn->SetEnabled(sum.ready && !gameRunning);
+                const bool focused = focusedOverride.value_or(windowFocused());
+                const bool force = focused && (GetKeyState(VK_SHIFT) & 0x8000) != 0 && sum.forceReady && !gameRunning;
+                const std::wstring applyLabel = I18n::trw(force ? I18n::key("ui.instances.mods.changes_force_apply")
+                                                                : I18n::key("ui.instances.mods.changes_apply"));
+                const bool captionChanged = applyBtn->GetCaption() != applyLabel;
+                if (captionChanged) {
+                    applyBtn->SetCaption(applyLabel);
+                }
+                applyBtn->SetEnabled((force || sum.ready) && !gameRunning);
                 cancelBtn->SetEnabled(sum.cancellable && !cancelling);
                 cancelBtn->SetCaption(I18n::trw(cancelling ? I18n::key("common.cancelling") : I18n::key("common.cancel")));
 
@@ -853,10 +885,12 @@ namespace ForgottenMelody {
                 if (progressBar->GetPosition() != pos) progressBar->SetPosition(pos);
 
                 int nextShape = (int) sum.active | ((int) sum.busy << 1);
-                if (nextShape != layoutShape) {
-                    layoutShape = nextShape;
-                    showChangesPanel = sum.active;
-                    changesBusy = sum.busy;
+                if (nextShape != layoutShape || captionChanged) {
+                    if (nextShape != layoutShape) {
+                        layoutShape = nextShape;
+                        showChangesPanel = sum.active;
+                        changesBusy = sum.busy;
+                    }
                     relayout();
                 }
             }

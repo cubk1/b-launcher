@@ -789,7 +789,7 @@ namespace ModManager {
 
         Outcome transact(const std::vector<Step>& steps, const std::vector<blb::modpack::mod_info>& before,
                          const std::filesystem::path& folder, const std::shared_ptr<Shared>& shared,
-                         blb::cancellation_token token) {
+                         blb::cancellation_token token, bool force) {
             Outcome out;
             std::filesystem::path staging = folder.parent_path() / (".blb-mod-update-" + blb::random_bytes_hex(4));
             std::filesystem::path fresh = staging / "new";
@@ -841,47 +841,51 @@ namespace ModManager {
             }
 
             enter(shared, Phase::Verifying);
-            std::vector<blb::modpack::mod_info> added;
             std::set<std::filesystem::path> replaced;
             for (const Step& step : steps) {
                 if (!step.old.empty()) {
                     replaced.insert(blb::fs::path_key(step.old));
                 }
-                auto info = blb::modpack::read_mod(fresh / blb::path_from_utf8(step.file.filename));
-                if (!info) {
-                    out.problems.push_back(
-                            I18n::trf("instances.mod_manager.read_mod_failed", step.file.filename, info.err().message));
-                    continue;
-                }
-                info->enabled = !step.disabled;
-                if (info->name.empty()) {
-                    info->name = info->id.empty() ? step.name : info->id;
-                }
-                added.push_back(std::move(*info));
             }
-            std::vector<blb::modpack::mod_info> after;
-            for (const blb::modpack::mod_info& mod : before) {
-                if (replaced.count(blb::fs::path_key(mod.file)) == 0) {
-                    after.push_back(mod);
+            if (!force) {
+                std::vector<blb::modpack::mod_info> added;
+                for (const Step& step : steps) {
+                    auto info = blb::modpack::read_mod(fresh / blb::path_from_utf8(step.file.filename));
+                    if (!info) {
+                        out.problems.push_back(
+                                I18n::trf("instances.mod_manager.read_mod_failed", step.file.filename, info.err().message));
+                        continue;
+                    }
+                    info->enabled = !step.disabled;
+                    if (info->name.empty()) {
+                        info->name = info->id.empty() ? step.name : info->id;
+                    }
+                    added.push_back(std::move(*info));
                 }
-            }
-            after.insert(after.end(), added.begin(), added.end());
-            std::set<std::string> lacking;
-            for (const blb::modpack::mod_issue& issue : blb::modpack::check_dependencies(before, {})) {
-                lacking.insert(issue.mod_id + "\n" + issue.missing);
-            }
-            for (const blb::modpack::mod_issue& issue : blb::modpack::check_dependencies(after, {})) {
-                if (lacking.count(issue.mod_id + "\n" + issue.missing) != 0) {
-                    continue;
+                std::vector<blb::modpack::mod_info> after;
+                for (const blb::modpack::mod_info& mod : before) {
+                    if (replaced.count(blb::fs::path_key(mod.file)) == 0) {
+                        after.push_back(mod);
+                    }
                 }
-                const blb::modpack::mod_info* mod = blb::modpack::find_mod(after, issue.mod_id);
-                out.problems.push_back(I18n::trf("instances.mod_manager.missing_dependency",
-                                                 mod != nullptr ? mod->name : issue.mod_id, issue.missing));
-            }
-            std::map<std::string, std::string> earlier = rangeIssues(before);
-            for (const auto& item : rangeIssues(after)) {
-                if (earlier.count(item.first) == 0) {
-                    out.problems.push_back(item.second);
+                after.insert(after.end(), added.begin(), added.end());
+                std::set<std::string> lacking;
+                for (const blb::modpack::mod_issue& issue : blb::modpack::check_dependencies(before, {})) {
+                    lacking.insert(issue.mod_id + "\n" + issue.missing);
+                }
+                for (const blb::modpack::mod_issue& issue : blb::modpack::check_dependencies(after, {})) {
+                    if (lacking.count(issue.mod_id + "\n" + issue.missing) != 0) {
+                        continue;
+                    }
+                    const blb::modpack::mod_info* mod = blb::modpack::find_mod(after, issue.mod_id);
+                    out.problems.push_back(I18n::trf("instances.mod_manager.missing_dependency",
+                                                     mod != nullptr ? mod->name : issue.mod_id, issue.missing));
+                }
+                std::map<std::string, std::string> earlier = rangeIssues(before);
+                for (const auto& item : rangeIssues(after)) {
+                    if (earlier.count(item.first) == 0) {
+                        out.problems.push_back(item.second);
+                    }
                 }
             }
             for (const Step& step : steps) {
@@ -1485,7 +1489,7 @@ namespace ModManager {
         return !state.adding.empty();
     }
 
-    bool apply(const std::string& key) {
+    bool apply(const std::string& key, bool force) {
         Instance& state = sync(key);
         if (state.busy || state.changes.empty() || checking(key)) {
             return false;
@@ -1498,9 +1502,11 @@ namespace ModManager {
             Notices::add(Notices::Kind::Failed, std::string(I18n::tr("instances.mod_manager.close_game_first")), 4000);
             return false;
         }
-        for (const Issue& issue : check(key)) {
-            if (issue.severity == Severity::Error) {
-                return false;
+        if (!force) {
+            for (const Issue& issue : check(key)) {
+                if (issue.severity == Severity::Error) {
+                    return false;
+                }
             }
         }
         std::vector<Step> steps;
@@ -1536,8 +1542,8 @@ namespace ModManager {
         shared->transfer = Transfers::begin(std::move(spec));
         Transfers::stage(shared->transfer, std::string(I18n::tr("instances.mod_manager.stage_downloading_updates")));
         applying.run(
-                [key, steps, before, folder, shared, source, count](blb::cancellation_token) -> Continuation {
-                    Outcome outcome = transact(steps, before, folder, shared, source->token());
+                [key, steps, before, folder, shared, source, count, force](blb::cancellation_token) -> Continuation {
+                    Outcome outcome = transact(steps, before, folder, shared, source->token(), force);
                     return [key, outcome, count, shared] {
                         Transfers::finish(shared->transfer,
                                           outcome.cancelled    ? Transfers::State::Cancelled
@@ -1623,6 +1629,7 @@ namespace ModManager {
             }
         }
         out.ready = !staged.empty() && !out.checking && out.errors == 0;
+        out.forceReady = !staged.empty() && !out.checking;
         return out;
     }
 

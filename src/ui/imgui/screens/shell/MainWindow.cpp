@@ -68,6 +68,7 @@ namespace MainWindow {
         float layoutWidth = MIN_WIDTH;
         float layoutHeight = MIN_HEIGHT;
         bool layoutMaximized = false;
+        bool windowFocused = false;
         ShellLayout::Spec spec;
         bool topbarShown = false;
         bool launchColumn = false;
@@ -462,6 +463,14 @@ namespace MainWindow {
 
     bool maximized() {
         return detail::layoutMaximized;
+    }
+
+    void setFocused(bool isFocused) {
+        detail::windowFocused = isFocused;
+    }
+
+    bool focused() {
+        return detail::windowFocused;
     }
 
     bool launchColumnShown() {
