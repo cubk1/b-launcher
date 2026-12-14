@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       lto:
-        description: "Enable Windows /GL + /LTCG link-time optimization (smaller binary, slower link)"
+        description: "Enable link-time optimization (Windows /GL + /LTCG, Linux -flto)"
         type: boolean
         default: true
 
@@ -94,6 +94,7 @@ jobs:
     env:
       # Checkout gives the zig wrappers a new mtime on every run; hash their content instead.
       CCACHE_COMPILERCHECK: content
+      USE_LTO: ${{ (github.event_name == 'workflow_dispatch' && inputs.lto) || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v7
       # The zig toolchain, appimagetool and the sysroot are pinned, so they are fetched only once.
@@ -109,10 +110,19 @@ jobs:
             ${{ runner.temp }}/sysroot
           key: linux-tools-v2-${{ env.ZIG_SHA256 }}-${{ hashFiles('cmake/package/linux-sysroot.sh') }}
           restore-keys: linux-tools-v2-
+      - name: Cache fonttools
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/pydeps
+          key: ubuntu-pydeps-v1-fonttools
       - name: Install tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache libwayland-bin python3-fonttools
+          sudo apt-get install -y --no-install-recommends ninja-build ccache libwayland-bin || \
+            (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache libwayland-bin)
+          if [ ! -d "$RUNNER_TEMP/pydeps/fontTools" ]; then
+            python3 -m pip install --break-system-packages --disable-pip-version-check --quiet --target "$RUNNER_TEMP/pydeps" fonttools
+          fi
+          echo "PYTHONPATH=$RUNNER_TEMP/pydeps" >> "$GITHUB_ENV"
           if [ ! -x "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION/zig" ]; then
             curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
             echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
@@ -138,15 +148,19 @@ jobs:
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: linux-x86_64-zig-${{ env.ZIG_VERSION }}-thinlto
+          key: ${{ env.USE_LTO == 'true' && format('linux-x86_64-zig-{0}-lto', env.ZIG_VERSION) || format('linux-x86_64-zig-{0}-fast', env.ZIG_VERSION) }}
           max-size: 1G
       - name: Configure
         run: |
+          lto="OFF"
+          if [ "$USE_LTO" = "true" ]; then
+            lto="ON"
+          fi
           extra=""
           if [ "${{ steps.deps-cache.outputs.cache-hit }}" = "true" ]; then
             extra="-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
           fi
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DBLB_LTO="$lto" \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/zig-linux-x86_64.cmake -DBLB_SYSROOT="$RUNNER_TEMP/sysroot" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache $extra
       - name: Build
@@ -185,10 +199,19 @@ jobs:
             ${{ runner.temp }}/MacOSX${{ env.MACOS_SDK_VERSION }}.sdk
           key: macos-tools-v2-${{ matrix.arch }}-${{ env.ZIG_SHA256 }}-${{ env.MACOS_SDK_SHA256 }}-${{ env.APPLE_CODESIGN_SHA256 }}
           restore-keys: macos-tools-v2-${{ matrix.arch }}-
+      - name: Cache fonttools
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/pydeps
+          key: ubuntu-pydeps-v1-fonttools
       - name: Install tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache zip python3-fonttools
+          sudo apt-get install -y --no-install-recommends ninja-build ccache || \
+            (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache)
+          if [ ! -d "$RUNNER_TEMP/pydeps/fontTools" ]; then
+            python3 -m pip install --break-system-packages --disable-pip-version-check --quiet --target "$RUNNER_TEMP/pydeps" fonttools
+          fi
+          echo "PYTHONPATH=$RUNNER_TEMP/pydeps" >> "$GITHUB_ENV"
           if [ ! -x "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION/zig" ]; then
             curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
             echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
