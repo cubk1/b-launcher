@@ -31,24 +31,20 @@ set -- \
     libibus-1.0-dev libibus-1.0-5 libglib2.0-dev libglib2.0-0t64 libglib2.0-dev-bin \
     libpcre2-dev zlib1g-dev libmount-dev libblkid-dev "$selinux_dev" libsepol-dev
 
-host_arch=$(dpkg --print-architecture 2>/dev/null || echo amd64)
-if [ "$deb_arch" = "$host_arch" ]; then
-    apt-get download "$@"
-else
-    mkdir -p "$work/apt/lists/partial" "$work/apt/cache/archives/partial"
-    : > "$work/apt/status"
-    case "$deb_arch" in
-        loong64)
-            printf 'deb [arch=loong64 trusted=yes] https://deb.debian.org/debian forky main\n' > "$work/apt/sources.list"
-            ;;
-        arm64|riscv64)
-            printf 'deb [arch=%s signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble main universe\n' "$deb_arch" > "$work/apt/sources.list"
-            ;;
-        amd64)
-            printf 'deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble main universe\n' > "$work/apt/sources.list"
-            ;;
-    esac
-    cat > "$work/apt/apt.conf" <<EOF
+mkdir -p "$work/apt/lists/partial" "$work/apt/cache/archives/partial"
+: > "$work/apt/status"
+case "$deb_arch" in
+    loong64)
+        printf 'deb [arch=loong64 trusted=yes] https://deb.debian.org/debian forky main\n' > "$work/apt/sources.list"
+        ;;
+    arm64|riscv64)
+        printf 'deb [arch=%s signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble main universe\n' "$deb_arch" > "$work/apt/sources.list"
+        ;;
+    amd64)
+        printf 'deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble main universe\n' > "$work/apt/sources.list"
+        ;;
+esac
+cat > "$work/apt/apt.conf" <<EOF
 APT::Architecture "$deb_arch";
 APT::Architectures { "$deb_arch"; };
 Dir::Etc::sourcelist "$work/apt/sources.list";
@@ -58,9 +54,8 @@ Dir::State::status "$work/apt/status";
 Dir::Cache "$work/apt/cache";
 Acquire::Languages "none";
 EOF
-    APT_CONFIG="$work/apt/apt.conf" apt-get update
-    APT_CONFIG="$work/apt/apt.conf" apt-get download "$@"
-fi
+APT_CONFIG="$work/apt/apt.conf" apt-get update
+APT_CONFIG="$work/apt/apt.conf" apt-get download "$@"
 
 for package in *.deb; do
     dpkg-deb -x "$package" "$out"
