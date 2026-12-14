@@ -6,6 +6,15 @@ on:
       - docs/**
       - .github/workflows/docs.yml
   workflow_dispatch:
+    inputs:
+      lto:
+        description: "Enable Windows /GL + /LTCG link-time optimization (smaller binary, slower link)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   ZIG_VERSION: 0.16.0
@@ -18,23 +27,61 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      USE_LTO: ${{ (github.event_name == 'workflow_dispatch' && inputs.lto) || startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v7
       - uses: ilammy/msvc-dev-cmd@v1
+      - name: Cache tools
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/upx
+            ${{ runner.temp }}/pydeps
+          key: windows-tools-v1-${{ runner.os }}
       - name: Install tools
         run: |
-          choco install upx ninja -y --no-progress
-          python -m pip install --disable-pip-version-check --quiet fonttools
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          $upxDir = "$env:RUNNER_TEMP\upx"
+          if (-not (Test-Path "$upxDir\upx.exe")) {
+            choco install upx -y --no-progress
+            $chocoLib = if ($env:ChocolateyInstall) { "$env:ChocolateyInstall\lib\upx" } else { "C:\ProgramData\chocolatey\lib\upx" }
+            $realUpx = Get-ChildItem $chocoLib -Recurse -Filter "upx.exe" |
+              Select-Object -First 1 -ExpandProperty FullName
+            New-Item -ItemType Directory -Force $upxDir | Out-Null
+            Copy-Item $realUpx "$upxDir\upx.exe"
+          }
+          Add-Content $env:GITHUB_PATH $upxDir
+          $pyDeps = "$env:RUNNER_TEMP\pydeps"
+          if (-not (Test-Path "$pyDeps\fontTools")) {
+            python -m pip install --disable-pip-version-check --quiet --target $pyDeps fonttools
+          }
+          Add-Content $env:GITHUB_ENV "PYTHONPATH=$pyDeps"
+      - name: Cache dependencies
+        id: deps-cache
+        uses: actions/cache@v6
+        with:
+          path: build/_deps/*-src
+          key: deps-v1-windows-${{ hashFiles('cmake/dependencies.cmake', 'cmake/patch_*.cmake') }}
       # Reuse object files from earlier runs so only changed sources are compiled.
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: windows-x86_64
-          max-size: 1G
+          key: ${{ env.USE_LTO == 'true' && 'windows-x86_64-lto' || 'windows-x86_64-fast' }}
+          max-size: ${{ env.USE_LTO == 'true' && '3G' || '1G' }}
       - name: Configure
-        run: >
-          cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_CONFIGURATION_TYPES=MinSizeRel
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: |
+          $lto = if ($env:USE_LTO -eq 'true') { 'ON' } else { 'OFF' }
+          $extra = @()
+          if ('${{ steps.deps-cache.outputs.cache-hit }}' -eq 'true') {
+            $extra += '-DFETCHCONTENT_FULLY_DISCONNECTED=ON'
+          }
+          cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_CONFIGURATION_TYPES=MinSizeRel `
+            "-DBLB_LTO=$lto" `
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
+            @extra
       - name: Build
         run: cmake --build build --config MinSizeRel
       - uses: actions/upload-artifact@v7
@@ -65,7 +112,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-bin python3-fonttools
+          sudo apt-get install -y --no-install-recommends ninja-build ccache libwayland-bin python3-fonttools
           if [ ! -x "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION/zig" ]; then
             curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
             echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
@@ -82,16 +129,26 @@ jobs:
           if [ ! -d "$RUNNER_TEMP/sysroot/usr/include" ]; then
             cmake/package/linux-sysroot.sh "$RUNNER_TEMP/sysroot"
           fi
+      - name: Cache dependencies
+        id: deps-cache
+        uses: actions/cache@v6
+        with:
+          path: build/_deps/*-src
+          key: deps-v1-linux-${{ env.ZIG_VERSION }}-${{ hashFiles('cmake/dependencies.cmake', 'cmake/patch_*.cmake') }}
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: linux-x86_64-zig-${{ env.ZIG_VERSION }}
+          key: linux-x86_64-zig-${{ env.ZIG_VERSION }}-thinlto
           max-size: 1G
       - name: Configure
-        run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel
-          -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/zig-linux-x86_64.cmake -DBLB_SYSROOT="$RUNNER_TEMP/sysroot"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: |
+          extra=""
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" = "true" ]; then
+            extra="-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/zig-linux-x86_64.cmake -DBLB_SYSROOT="$RUNNER_TEMP/sysroot" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache $extra
       - name: Build
         run: cmake --build build --target b-launcher
       - name: Package
@@ -131,7 +188,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zip python3-fonttools
+          sudo apt-get install -y --no-install-recommends ninja-build ccache zip python3-fonttools
           if [ ! -x "$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION/zig" ]; then
             curl -sSfL -o zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
             echo "$ZIG_SHA256  zig.tar.xz" | sha256sum -c
@@ -154,17 +211,27 @@ jobs:
             tar xJf sdk.tar.xz -C "$RUNNER_TEMP"
             rm -f sdk.tar.xz
           fi
+      - name: Cache dependencies
+        id: deps-cache
+        uses: actions/cache@v6
+        with:
+          path: build/_deps/*-src
+          key: deps-v1-macos-${{ env.ZIG_VERSION }}-${{ hashFiles('cmake/dependencies.cmake', 'cmake/patch_*.cmake') }}
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: macos-${{ matrix.arch }}-zig-${{ env.ZIG_VERSION }}
           max-size: 1G
       - name: Configure
-        run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel
-          -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/${{ matrix.toolchain }} -DBLB_SYSROOT="$RUNNER_TEMP/MacOSX$MACOS_SDK_VERSION.sdk"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+        run: |
+          extra=""
+          if [ "${{ steps.deps-cache.outputs.cache-hit }}" = "true" ]; then
+            extra="-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/${{ matrix.toolchain }} -DBLB_SYSROOT="$RUNNER_TEMP/MacOSX$MACOS_SDK_VERSION.sdk" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache $extra
       - name: Build
         run: cmake --build build --target b-launcher
       - name: Package
