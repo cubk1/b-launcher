@@ -482,7 +482,6 @@ namespace NewInstanceScreen {
 
         void versionsStep() {
             bool blocked = NewUi::overlayCoversMouse();
-            Page::title(std::string(I18n::tr("system.features.new_instance")), Page::left(), Page::top());
             float refreshX = Page::right() - 28.0f;
             if (Page::iconButton("new#refresh", 0xf2f1, std::string(I18n::tr("common.refresh")), refreshX,
                                  Page::top() - 2.0f, blocked)) {
@@ -499,15 +498,29 @@ namespace NewInstanceScreen {
                     Drops::importPack(picked.front());
                 }
             }
-            float filterX = importX - 8.0f - 170.0f;
+            float folderX = importX - 32.0f;
+            if (Page::iconButton("new#folder", 0xf07c, std::string(I18n::tr("ui.instances.new.import_folder")),
+                                 folderX, Page::top() - 2.0f, blocked || Instances::importing())) {
+                auto caption = I18n::trw("ui.instances.new.import_folder");
+                if (auto picked = Platform::pickFolder(Platform::userDirectory(), caption.c_str())) {
+                    Instances::importFolder(*picked);
+                }
+            }
+            constexpr float MIN_FIELD_W = 64.0f;
+            float room = folderX - Page::left() - 28.0f;
+            std::string title = UiFont::fitEnd(std::string(I18n::tr("system.features.new_instance")), UiFont::MEDIUM,
+                                               Page::TITLE_SIZE, room - 2.0f * MIN_FIELD_W);
+            Page::title(title, Page::left(), Page::top());
+            float titleW = UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE);
+            float fieldW = std::clamp((room - titleW) * 0.5f, MIN_FIELD_W, 170.0f);
+            float filterX = folderX - 8.0f - fieldW;
             SelectWidget filter("new#kinds", std::make_shared<KindChoice>());
-            filter.bounds(filterX, Page::top() + 1.0f, 170.0f, FIELD_H).block(blocked);
+            filter.bounds(filterX, Page::top() + 1.0f, fieldW, FIELD_H).block(blocked);
             filter.paint();
-            const float searchW = 170.0f;
-            float searchX = filterX - 8.0f - searchW;
+            float searchX = filterX - 8.0f - fieldW;
             TextFieldWidget search(searchValue());
-            search.box(searchX, Page::top() + 1.0f, searchW, FIELD_H)
-                    .bounds(searchX, Page::top() + 1.0f, searchW, FIELD_H)
+            search.box(searchX, Page::top() + 1.0f, fieldW, FIELD_H)
+                    .bounds(searchX, Page::top() + 1.0f, fieldW, FIELD_H)
                     .block(blocked);
             search.paint();
             std::string query =

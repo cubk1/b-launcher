@@ -77,6 +77,8 @@ namespace Instances {
                      std::function<void(blb::result<std::vector<blb::install::loader_info>>)> done);
     void createFolder(const std::string& source);
     std::string addFolder(const std::filesystem::path& folder);
+    bool importing();
+    void importFolder(const std::filesystem::path& folder);
     void removeFolder(const std::string& source);
     void setHidden(const std::string& source, bool hidden);
     // Moves a game folder up (-1) or down (1) in the sidebar.
