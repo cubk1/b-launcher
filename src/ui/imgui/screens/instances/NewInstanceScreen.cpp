@@ -509,7 +509,7 @@ namespace NewInstanceScreen {
             constexpr float MIN_FIELD_W = 64.0f;
             float room = folderX - Page::left() - 28.0f;
             std::string title = UiFont::fitEnd(std::string(I18n::tr("system.features.new_instance")), UiFont::MEDIUM,
-                                               Page::TITLE_SIZE, room - 2.0f * MIN_FIELD_W);
+                                               Page::TITLE_SIZE, std::max(0.0f, room - 2.0f * MIN_FIELD_W));
             Page::title(title, Page::left(), Page::top());
             float titleW = UiFont::width(title, UiFont::MEDIUM, Page::TITLE_SIZE);
             float fieldW = std::clamp((room - titleW) * 0.5f, MIN_FIELD_W, 170.0f);

@@ -469,27 +469,36 @@ namespace Instances {
             std::error_code error;
         };
 
+        // A missing candidate is normal while looking for a game folder. Keep other errors for the caller.
+        bool probeDirectory(const std::filesystem::path& path, std::error_code& error) {
+            bool directory = std::filesystem::is_directory(path, error);
+            if (error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+                error.clear();
+            }
+            return directory;
+        }
+
         FolderImport readFolder(const std::filesystem::path& root, blb::instance::isolation_mode isolation) {
             FolderImport result;
             result.root = root;
             blb::instance::instance_manager with(blb::meta::game_layout(root), isolation);
             const auto versions = with.layout().versions();
-            if (std::filesystem::is_directory(versions, result.error)) {
+            if (probeDirectory(versions, result.error)) {
                 result.found = with.list();
                 if (result.found.empty()) {
                     // list() also returns an empty list when the directory cannot be read.
                     std::filesystem::directory_iterator check(versions, result.error);
                 }
-            } else if (result.error == std::errc::no_such_file_or_directory ||
-                       result.error == std::errc::not_a_directory) {
-                result.error.clear();
             }
             return result;
         }
 
         FolderImport resolveImport(const std::filesystem::path& picked, blb::instance::isolation_mode isolation) {
             std::error_code error;
-            if (!std::filesystem::is_directory(picked, error)) {
+            if (!probeDirectory(picked, error)) {
+                if (error) {
+                    return {picked, {}, error};
+                }
                 return {};
             }
             const auto folder = blb::meta::game_layout(picked).root();
@@ -504,7 +513,7 @@ namespace Instances {
                 return readFolder(parent, isolation);
             }
             FolderImport result = readFolder(folder, isolation);
-            if (!result.error && result.found.empty() && std::filesystem::is_directory(folder / L".minecraft", error)) {
+            if (!result.error && result.found.empty() && probeDirectory(folder / L".minecraft", result.error)) {
                 return readFolder(folder / L".minecraft", isolation);
             }
             return result;
@@ -608,6 +617,9 @@ namespace Instances {
                 source = &registerFolder(root);
             }
             if (source != nullptr) {
+                if (count > 0 && source->hidden) {
+                    setHidden(source->key, false);
+                }
                 // Keep using the registered path when the picker returned an alias.
                 if (source->root != root) {
                     blb::meta::game_layout layout(source->root);

@@ -292,11 +292,12 @@ namespace ForgottenMelody {
                 gamesRetryBtn->SetVisible(false);
                 gamesRetryBtn->OnClick = [this] { Catalog::refreshMinecraft(); Refresh(); };
                 folderBtn = &pickPanel->Add<exui::Button>();
-                folderBtn->OnClick = [] {
+                folderBtn->OnClick = [this] {
                     if (Instances::importing()) return;
                     auto title = I18n::trw("ui.instances.new.import_folder");
                     if (auto picked = Platform::pickFolder(Platform::userDirectory(), title.c_str())) {
                         Instances::importFolder(*picked);
+                        Refresh();
                     }
                 };
                 nextBtn = &pickPanel->Add<exui::Button>();
