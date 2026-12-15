@@ -499,8 +499,10 @@ namespace NewInstanceScreen {
                 }
             }
             float folderX = importX - 32.0f;
-            if (Page::iconButton("new#folder", 0xf07c, std::string(I18n::tr("ui.instances.new.import_folder")),
-                                 folderX, Page::top() - 2.0f, blocked || Instances::importing())) {
+            if (Instances::importing()) {
+                Page::spinner(folderX + 14.0f, Page::top() + 12.0f, 6.0f, UiTheme::accent());
+            } else if (Page::iconButton("new#folder", 0xf07c, std::string(I18n::tr("ui.instances.new.import_folder")),
+                                        folderX, Page::top() - 2.0f, blocked)) {
                 auto caption = I18n::trw("ui.instances.new.import_folder");
                 if (auto picked = Platform::pickFolder(Platform::userDirectory(), caption.c_str())) {
                     Instances::importFolder(*picked);
