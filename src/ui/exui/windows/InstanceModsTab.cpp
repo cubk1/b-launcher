@@ -137,6 +137,11 @@ namespace ForgottenMelody {
                 list->ClearRows();
                 changesList->ClearRows();
                 layoutShape = -1;
+                showChangesPanel = false;
+                changesBusy = false;
+                changesReady = false;
+                changesForceReady = false;
+                changesGameRunning = false;
             }
 
             void OnActivated() override {
@@ -157,22 +162,25 @@ namespace ForgottenMelody {
             }
 
             bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override {
-                if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && wp == VK_SHIFT && showChangesPanel && !changesBusy &&
-                    !key.empty()) {
+                const bool canForceToggle = showChangesPanel && !changesBusy && changesForceReady && !key.empty();
+                if (canForceToggle && (msg == WM_KEYDOWN || msg == WM_KEYUP) && wp == VK_SHIFT) {
                     if (msg == WM_KEYUP || (lp & 0x40000000) == 0) {
-                        refreshChanges();
+                        if (updateApplyButton()) relayout();
                     }
                     return false;
                 }
-                if ((msg == WM_ACTIVATE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS) && showChangesPanel &&
-                    !changesBusy && !key.empty()) {
+                if (canForceToggle && (msg == WM_ACTIVATE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS)) {
                     const bool focused = msg == WM_ACTIVATE ? LOWORD(wp) != WA_INACTIVE : msg == WM_SETFOCUS;
-                    refreshChanges(focused);
+                    if (updateApplyButton(focused)) relayout();
                     return false;
                 }
-                if (msg == WM_LBUTTONDOWN && showChangesPanel && !changesBusy && !key.empty() && windowFocused() &&
+                if (canForceToggle && msg == WM_LBUTTONDOWN && windowFocused() && !editBoxFocused() &&
                     (GetKeyState(VK_SHIFT) & 0x8000) != 0 && !applyBtn->IsEnabled()) {
-                    refreshChanges(true);
+                    if (updateApplyButton(true)) relayout();
+                    return false;
+                }
+                if (canForceToggle && (msg == WM_LBUTTONUP || (msg == WM_KEYUP && wp == VK_TAB))) {
+                    if (updateApplyButton()) relayout();
                     return false;
                 }
                 if (msg == WM_DROPFILES) {
@@ -413,6 +421,9 @@ namespace ForgottenMelody {
             int layoutShape = -1;
             bool showChangesPanel = false;
             bool changesBusy = false;
+            bool changesReady = false;
+            bool changesForceReady = false;
+            bool changesGameRunning = false;
 
             LiveForm::Rows shown, shownChanges;
             std::vector<std::string> shownKeys, changeKeys;
@@ -442,6 +453,31 @@ namespace ForgottenMelody {
             bool windowFocused() const {
                 HWND hwnd = hostHwnd();
                 return hwnd != nullptr && GetForegroundWindow() == hwnd;
+            }
+
+            bool editBoxFocused() const {
+                auto* focused = GetWindow() ? GetWindow()->GetFocusedWidget() : nullptr;
+                return focused != nullptr && focused->As<exui::EditBox>() != nullptr;
+            }
+
+            bool forceApplyActive(std::optional<bool> focusedOverride = std::nullopt) const {
+                if (!changesForceReady || changesGameRunning || editBoxFocused()) {
+                    return false;
+                }
+                const bool focused = focusedOverride.value_or(windowFocused());
+                return focused && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            }
+
+            bool updateApplyButton(std::optional<bool> focusedOverride = std::nullopt) {
+                const bool force = forceApplyActive(focusedOverride);
+                const std::wstring applyLabel = I18n::trw(force ? I18n::key("ui.instances.mods.changes_force_apply")
+                                                                : I18n::key("ui.instances.mods.changes_apply"));
+                const bool captionChanged = applyBtn->GetCaption() != applyLabel;
+                if (captionChanged) {
+                    applyBtn->SetCaption(applyLabel);
+                }
+                applyBtn->SetEnabled((force || changesReady) && !changesGameRunning);
+                return captionChanged;
             }
 
             bool canEditFiles() const {
@@ -619,7 +655,7 @@ namespace ForgottenMelody {
                     Refresh();
                 };
                 applyBtn->OnClick = [this] {
-                    const bool force = windowFocused() && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                    const bool force = forceApplyActive();
                     ModManager::apply(key, force);
                     Refresh();
                 };
@@ -789,7 +825,7 @@ namespace ForgottenMelody {
                 Refresh();
             }
 
-            void refreshChanges(std::optional<bool> focusedOverride = std::nullopt) {
+            void refreshChanges() {
                 ModManager::Summary sum = ModManager::summary(key);
                 if (!sum.busy) cancelling = false;
                 const auto& changes = ModManager::changes(key);
@@ -848,15 +884,10 @@ namespace ForgottenMelody {
                                                        : I18n::key("ui.instances.mods.add_dependency")));
                 discardBtn->SetEnabled(!sum.busy);
                 const bool gameRunning = Game::state(key) != Game::State::Idle;
-                const bool focused = focusedOverride.value_or(windowFocused());
-                const bool force = focused && (GetKeyState(VK_SHIFT) & 0x8000) != 0 && sum.forceReady && !gameRunning;
-                const std::wstring applyLabel = I18n::trw(force ? I18n::key("ui.instances.mods.changes_force_apply")
-                                                                : I18n::key("ui.instances.mods.changes_apply"));
-                const bool captionChanged = applyBtn->GetCaption() != applyLabel;
-                if (captionChanged) {
-                    applyBtn->SetCaption(applyLabel);
-                }
-                applyBtn->SetEnabled((force || sum.ready) && !gameRunning);
+                changesReady = sum.ready;
+                changesForceReady = sum.forceReady;
+                changesGameRunning = gameRunning;
+                const bool captionChanged = updateApplyButton();
                 cancelBtn->SetEnabled(sum.cancellable && !cancelling);
                 cancelBtn->SetCaption(I18n::trw(cancelling ? I18n::key("common.cancelling") : I18n::key("common.cancel")));
 

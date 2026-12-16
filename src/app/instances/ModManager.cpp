@@ -90,6 +90,7 @@ namespace ModManager {
         struct Outcome {
             bool ok = false;
             bool cancelled = false;
+            bool bypassable = false;
             std::string error;
             std::vector<std::string> problems;
         };
@@ -887,6 +888,7 @@ namespace ModManager {
                         out.problems.push_back(item.second);
                     }
                 }
+                out.bypassable = !out.problems.empty();
             }
             for (const Step& step : steps) {
                 for (const std::string& suffix : {std::string(), std::string(".disabled")}) {
@@ -973,6 +975,7 @@ namespace ModManager {
             } else {
                 state.progress = Progress{};
                 state.progress.phase = Phase::Failed;
+                state.progress.bypassable = outcome.bypassable;
                 state.progress.error = outcome.error;
                 state.progress.problems = outcome.problems;
             }
@@ -1629,7 +1632,8 @@ namespace ModManager {
             }
         }
         out.ready = !staged.empty() && !out.checking && out.errors == 0;
-        out.forceReady = !staged.empty() && !out.checking;
+        out.forceReady = !staged.empty() && !out.checking &&
+                (out.errors > 0 || (current.phase == Phase::Failed && current.bypassable));
         return out;
     }
 

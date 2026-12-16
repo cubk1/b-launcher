@@ -47,6 +47,7 @@ namespace ModManager {
     struct Progress {
         Phase phase = Phase::Idle;
         float fraction = -1.0f;
+        bool bypassable = false;
         std::string error;
         std::vector<std::string> problems;
     };

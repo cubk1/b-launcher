@@ -6,6 +6,7 @@
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiCommon.h"
 #include "ui/imgui/panel/UiFont.h"
+#include "ui/imgui/panel/UiInput.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
@@ -217,10 +218,11 @@ namespace ModChanges {
             return;
         }
 
-        bool force = !blocked && MainWindow::focused() && ImGui::GetIO().KeyShift && layout.summary.forceReady;
+        bool typing = !NewUi::textEditing.empty() || !UiInput::focused.empty() || ImGui::GetIO().WantTextInput;
+        bool force = !blocked && !typing && MainWindow::focused() && ImGui::GetIO().KeyShift && layout.summary.forceReady;
         bool canApply = force || layout.summary.ready;
-        std::string apply(I18n::tr(force ? "ui.instances.mods.changes_force_apply"
-                                         : "ui.instances.mods.changes_apply"));
+        std::string apply(I18n::tr(force ? I18n::key("ui.instances.mods.changes_force_apply")
+                                         : I18n::key("ui.instances.mods.changes_apply")));
         float applyW = Page::buttonWidth(apply, 0xf00c);
         float applyX = right - applyW;
         float savedAlpha = UiRender::alphaMul;
