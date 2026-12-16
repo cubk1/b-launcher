@@ -1612,7 +1612,7 @@ namespace ForgottenMelody {
                                                                 setting(JVM_LABEL, {field(JVM, 0)}, lw),
                                                                 setting(GAME_ARGS_LABEL, {field(GAME_ARGS, 0)}, lw),
                                                                 toggle(LOGS, 300),
-                                                                toggle(DISCORD_RPC, 300),
+                                                                toggle(DISCORD_RPC, 0),
                                                                 toggle(CRASH_UPLOAD, 300),
                                                                 setting(ASK_AI_LABEL, {field(ASK_AI, 200, 28)}, lw),
                                                                 setting(PRE_LAUNCH_LABEL, {field(PRE_LAUNCH, 0)}, lw),

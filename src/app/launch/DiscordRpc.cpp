@@ -1,5 +1,6 @@
 #include "app/launch/DiscordRpc.h"
 #include "app/launch/DiscordIpc.h"
+#include "app/system/About.h"
 
 #include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
@@ -18,7 +19,6 @@ namespace DiscordRpc {
         using Json = nlohmann::json;
 
         // https://docs.discord.com/developers/topics/rpc#rpc-over-ipc
-        constexpr std::string_view HANDSHAKE = R"({"v":1,"client_id":"1581669915100848242"})";
         constexpr size_t MAX_PAYLOAD = 64 * 1024;
         enum Opcode : uint32_t { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 };
         enum class State { Offline, Connecting, Ready };
@@ -169,7 +169,8 @@ namespace DiscordRpc {
             if (Ipc::connect()) {
                 state = State::Connecting;
                 deadline = now + 5s;
-                if (send(Handshake, HANDSHAKE)) {
+                const Json handshake = {{"v", 1}, {"client_id", About::DISCORD_CLIENT_ID}};
+                if (send(Handshake, handshake.dump())) {
                     return;
                 }
             }

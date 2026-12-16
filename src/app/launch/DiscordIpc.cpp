@@ -64,8 +64,10 @@ namespace DiscordRpc::Ipc {
     }
 
     void close() {
-        CloseHandle(pipe);
-        pipe = INVALID_HANDLE_VALUE;
+        if (pipe != INVALID_HANDLE_VALUE) {
+            CloseHandle(pipe);
+            pipe = INVALID_HANDLE_VALUE;
+        }
     }
 #else
     namespace {
@@ -86,6 +88,10 @@ namespace DiscordRpc::Ipc {
                 if (fd < 0) {
                     return false;
                 }
+#if defined(SO_NOSIGPIPE)
+                int nosigpipe = 1;
+                (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(nosigpipe));
+#endif
                 if (fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0 &&
                     ::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0) {
                     return true;
@@ -103,9 +109,22 @@ namespace DiscordRpc::Ipc {
     bool connect() {
         for (const char* key : {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) {
             const char* path = std::getenv(key);
-            if (path && path[0] == '/' && connectIn(path)) {
+            if (!path || path[0] != '/') {
+                continue;
+            }
+            std::string directory(path);
+            while (!directory.empty() && directory.back() == '/') {
+                directory.pop_back();
+            }
+            if (connectIn(directory)) {
                 return true;
             }
+#if defined(__linux__)
+            if (std::strcmp(key, "XDG_RUNTIME_DIR") == 0 &&
+                (connectIn(directory + "/app/com.discordapp.Discord") || connectIn(directory + "/snap.discord"))) {
+                return true;
+            }
+#endif
         }
         return connectIn("/tmp");
     }
@@ -121,12 +140,19 @@ namespace DiscordRpc::Ipc {
     }
 
     bool write(std::string_view frame) {
-        return send(fd, frame.data(), frame.size(), 0) == static_cast<ssize_t>(frame.size());
+#if defined(MSG_NOSIGNAL)
+        constexpr int flags = MSG_NOSIGNAL;
+#else
+        constexpr int flags = 0;
+#endif
+        return send(fd, frame.data(), frame.size(), flags) == static_cast<ssize_t>(frame.size());
     }
 
     void close() {
-        ::close(fd);
-        fd = -1;
+        if (fd >= 0) {
+            ::close(fd);
+            fd = -1;
+        }
     }
 #endif
 }

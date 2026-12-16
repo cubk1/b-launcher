@@ -9,6 +9,10 @@
 #define B_LAUNCHER_VERSION "0.0.0"
 #endif
 
+#ifndef B_LAUNCHER_DISCORD_CLIENT_ID
+#define B_LAUNCHER_DISCORD_CLIENT_ID "1581696690937790537"
+#endif
+
 namespace About {
 
     // The launcher and where it comes from, the same in both interfaces.
@@ -16,6 +20,7 @@ namespace About {
     // The name with the trademark sign, as the launcher shows it as a title.
     inline constexpr const char* BRAND = "B Launcher\xE2\x84\xA2";
     inline constexpr const char* VERSION = B_LAUNCHER_VERSION;
+    inline constexpr const char* DISCORD_CLIENT_ID = B_LAUNCHER_DISCORD_CLIENT_ID;
     // For the 关于 page only: "v0.4.0 (abc1234)", or "v0.4.0" when the build has no git hash.
     std::string versionLabel();
     inline constexpr const char* AUTHOR = "cubk";

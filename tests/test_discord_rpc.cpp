@@ -1,5 +1,6 @@
 #include "app/launch/DiscordIpc.h"
 #include "app/launch/DiscordRpc.h"
+#include "app/system/About.h"
 
 #include <core/base/i18n.hpp>
 #include <nlohmann/json.hpp>
@@ -37,11 +38,15 @@ namespace {
 
     const std::string READY = packet(1, R"({"cmd":"DISPATCH","evt":"READY"})");
 
-    Json lastRequest() {
+    Json lastPacket(char opcode) {
         check(!sent.empty() && sent.back().size() >= 8, "request header");
         auto body = sent.back().substr(8);
-        check(sent.back() == packet(1, body), "frame opcode and length");
-        auto request = Json::parse(body);
+        check(sent.back() == packet(opcode, body), "frame opcode and length");
+        return Json::parse(body);
+    }
+
+    Json lastRequest() {
+        auto request = lastPacket(1);
         check(request.at("cmd") == "SET_ACTIVITY" && request.at("args").at("pid") == 42, "activity command");
         return request;
     }
@@ -91,7 +96,7 @@ int main() {
     check(attempts == 1 && sent.empty(), "back off while Discord is unavailable");
     poll(launcher, now += 10s);
     check(connected && sent.size() == 1, "connect when Discord starts later");
-    check(sent.back() == packet(0, R"({"v":1,"client_id":"1581669915100848242"})"), "handshake");
+    check(lastPacket(0) == Json{{"v", 1}, {"client_id", About::DISCORD_CLIENT_ID}}, "handshake");
 
     incoming = READY.substr(0, 3);
     poll(launcher, now += 1s);
