@@ -137,6 +137,11 @@ namespace ForgottenMelody {
                 list->ClearRows();
                 changesList->ClearRows();
                 layoutShape = -1;
+                showChangesPanel = false;
+                changesBusy = false;
+                changesReady = false;
+                changesForceReady = false;
+                changesGameRunning = false;
             }
 
             void OnActivated() override {
@@ -156,7 +161,28 @@ namespace ForgottenMelody {
                 return L"(" + std::to_wstring(mods.mods.size()) + L")";
             }
 
-            bool HandleMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) override {
+            bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) override {
+                const bool canForceToggle = showChangesPanel && !changesBusy && changesForceReady && !key.empty();
+                if (canForceToggle && (msg == WM_KEYDOWN || msg == WM_KEYUP) && wp == VK_SHIFT) {
+                    if (msg == WM_KEYUP || (lp & 0x40000000) == 0) {
+                        if (updateApplyButton()) relayout();
+                    }
+                    return false;
+                }
+                if (canForceToggle && (msg == WM_ACTIVATE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS)) {
+                    const bool focused = msg == WM_ACTIVATE ? LOWORD(wp) != WA_INACTIVE : msg == WM_SETFOCUS;
+                    if (updateApplyButton(focused)) relayout();
+                    return false;
+                }
+                if (canForceToggle && msg == WM_LBUTTONDOWN && windowFocused() && !editBoxFocused() &&
+                    (GetKeyState(VK_SHIFT) & 0x8000) != 0 && !applyBtn->IsEnabled()) {
+                    if (updateApplyButton(true)) relayout();
+                    return false;
+                }
+                if (canForceToggle && (msg == WM_LBUTTONUP || (msg == WM_KEYUP && wp == VK_TAB))) {
+                    if (updateApplyButton()) relayout();
+                    return false;
+                }
                 if (msg == WM_DROPFILES) {
                     handleDrop(reinterpret_cast<HDROP>(wp));
                     result = 0;
@@ -395,6 +421,9 @@ namespace ForgottenMelody {
             int layoutShape = -1;
             bool showChangesPanel = false;
             bool changesBusy = false;
+            bool changesReady = false;
+            bool changesForceReady = false;
+            bool changesGameRunning = false;
 
             LiveForm::Rows shown, shownChanges;
             std::vector<std::string> shownKeys, changeKeys;
@@ -420,6 +449,36 @@ namespace ForgottenMelody {
             std::filesystem::path menuModFile;
 
             HWND hostHwnd() const { return GetWindow() ? GetWindow()->GetHwnd() : nullptr; }
+
+            bool windowFocused() const {
+                HWND hwnd = hostHwnd();
+                return hwnd != nullptr && GetForegroundWindow() == hwnd;
+            }
+
+            bool editBoxFocused() const {
+                auto* focused = GetWindow() ? GetWindow()->GetFocusedWidget() : nullptr;
+                return focused != nullptr && focused->As<exui::EditBox>() != nullptr;
+            }
+
+            bool forceApplyActive(std::optional<bool> focusedOverride = std::nullopt) const {
+                if (!changesForceReady || changesGameRunning || editBoxFocused()) {
+                    return false;
+                }
+                const bool focused = focusedOverride.value_or(windowFocused());
+                return focused && (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+            }
+
+            bool updateApplyButton(std::optional<bool> focusedOverride = std::nullopt) {
+                const bool force = forceApplyActive(focusedOverride);
+                const std::wstring applyLabel = I18n::trw(force ? I18n::key("ui.instances.mods.changes_force_apply")
+                                                                : I18n::key("ui.instances.mods.changes_apply"));
+                const bool captionChanged = applyBtn->GetCaption() != applyLabel;
+                if (captionChanged) {
+                    applyBtn->SetCaption(applyLabel);
+                }
+                applyBtn->SetEnabled((force || changesReady) && !changesGameRunning);
+                return captionChanged;
+            }
 
             bool canEditFiles() const {
                 return Instances::find(key) != nullptr && !ModManager::busy(key) && !Mods::of(key).loading &&
@@ -596,7 +655,8 @@ namespace ForgottenMelody {
                     Refresh();
                 };
                 applyBtn->OnClick = [this] {
-                    ModManager::apply(key);
+                    const bool force = forceApplyActive();
+                    ModManager::apply(key, force);
                     Refresh();
                 };
                 cancelBtn->OnClick = [this] {
@@ -824,7 +884,10 @@ namespace ForgottenMelody {
                                                        : I18n::key("ui.instances.mods.add_dependency")));
                 discardBtn->SetEnabled(!sum.busy);
                 const bool gameRunning = Game::state(key) != Game::State::Idle;
-                applyBtn->SetEnabled(sum.ready && !gameRunning);
+                changesReady = sum.ready;
+                changesForceReady = sum.forceReady;
+                changesGameRunning = gameRunning;
+                const bool captionChanged = updateApplyButton();
                 cancelBtn->SetEnabled(sum.cancellable && !cancelling);
                 cancelBtn->SetCaption(I18n::trw(cancelling ? I18n::key("common.cancelling") : I18n::key("common.cancel")));
 
@@ -853,10 +916,12 @@ namespace ForgottenMelody {
                 if (progressBar->GetPosition() != pos) progressBar->SetPosition(pos);
 
                 int nextShape = (int) sum.active | ((int) sum.busy << 1);
-                if (nextShape != layoutShape) {
-                    layoutShape = nextShape;
-                    showChangesPanel = sum.active;
-                    changesBusy = sum.busy;
+                if (nextShape != layoutShape || captionChanged) {
+                    if (nextShape != layoutShape) {
+                        layoutShape = nextShape;
+                        showChangesPanel = sum.active;
+                        changesBusy = sum.busy;
+                    }
                     relayout();
                 }
             }

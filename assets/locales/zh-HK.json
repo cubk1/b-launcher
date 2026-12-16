@@ -1759,6 +1759,7 @@
   "ui.instances.mods.changes_count_one": "{0} 項變更",
   "ui.instances.mods.changes_count_other": "{0} 項變更",
   "ui.instances.mods.changes_discard": "放棄",
+  "ui.instances.mods.changes_force_apply": "強制套用",
   "ui.instances.mods.changes_more_one": "還有 {0} 項",
   "ui.instances.mods.changes_more_other": "還有 {0} 項",
   "ui.instances.mods.changes_warnings_one": "{0} 個提醒",

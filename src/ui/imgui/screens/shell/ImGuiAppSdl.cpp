@@ -362,6 +362,7 @@ namespace ImGuiApp {
         int iconRevision = -1;
         uint64_t trayLocaleGen = I18n::generation();
         FramePacer pacer(window.refreshMs());
+        bool wasFocused = false;
 
         auto frame = [&]() {
             syncThemeFrame();
@@ -381,11 +382,17 @@ namespace ImGuiApp {
                 }
             }
             MainWindow::setSize(window.width / scale, window.height / scale, window.maximized());
+            bool windowFocused = window.focused();
+            MainWindow::setFocused(windowFocused);
             bool opaque = window.framed || window.maximized() || panel.opaque();
             MainWindow::cornerRadius = opaque ? 0.0f : ThemeStyle::current().windowRadius;
 
             window.makeCurrent();
             window.newFrame();
+            if (windowFocused && !wasFocused) {
+                ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+            }
+            wasFocused = windowFocused;
             ImGui::NewFrame();
             UiState::beginFrame();
             pacer.noteInput();
