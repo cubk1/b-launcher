@@ -4,6 +4,7 @@
 #include "app/accounts/Looks.h"
 #include "app/downloads/DownloadSources.h"
 #include "app/launch/Crashes.h"
+#include "app/launch/DiscordRpc.h"
 #include "app/launch/GameLog.h"
 #include "app/launch/LoginCheck.h"
 #include "app/instances/Installer.h"
@@ -39,6 +40,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <string_view>
 #include <map>
@@ -108,6 +110,7 @@ namespace Game {
             bool killed = false;
             Clock::time_point nextWatch;
             Clock::time_point since;
+            std::time_t startedAt = 0;
 
             std::string visibility;
             std::string postExit;
@@ -395,6 +398,7 @@ namespace Game {
                 live.killed = false;
                 live.state = State::Running;
                 live.since = Clock::now();
+                live.startedAt = std::time(nullptr);
                 live.nextWatch = Clock::now() + WATCH_INTERVAL;
                 Notices::add(Notices::Kind::Done, I18n::trf("launch.game.launched_notice", live.name), 2500);
                 if (quiet) {
@@ -947,6 +951,7 @@ namespace Game {
     }
 
     void poll() {
+        const Live* playing = nullptr;
         for (size_t i = 0; i < lives.size(); i++) {
             Live& live = *lives[i];
             if (live.state == State::Preparing) {
@@ -961,6 +966,17 @@ namespace Game {
             } else if (live.state == State::Running) {
                 watch(live);
             }
+            // Preparation may finish in a different order from the launch requests.
+            if (live.state == State::Running && (!playing || live.since >= playing->since)) {
+                playing = &live;
+            }
+        }
+        if (!LaunchDefaults::discordRpc()) {
+            DiscordRpc::clear();
+        } else if (playing) {
+            DiscordRpc::poll({playing->id, playing->name, playing->minecraft, playing->startedAt});
+        } else {
+            DiscordRpc::poll();
         }
         std::erase_if(lives, [](const std::unique_ptr<Live>& live) { return live->state == State::Idle; });
         if (hidden && !running()) {
@@ -970,6 +986,7 @@ namespace Game {
     }
 
     void shutdown() {
+        DiscordRpc::clear();
         shuttingDown.store(true, std::memory_order_release);
         for (const std::unique_ptr<Live>& live : lives) {
             if (live->state == State::Preparing && live->cancelling) {

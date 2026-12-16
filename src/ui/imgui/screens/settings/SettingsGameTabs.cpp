@@ -119,6 +119,10 @@ namespace SettingsScreen::detail {
                     [](bool on) { LaunchDefaults::setShowLogs(on); }, y, blocked);
             y += Page::ROW_H;
 
+            Page::label(std::string(I18n::tr("ui.settings.game.launch.discord_rpc")), y);
+            toggle("settings#discordRpc", LaunchDefaults::discordRpc, LaunchDefaults::setDiscordRpc, y, blocked);
+            y += Page::ROW_H;
+
             Page::label(std::string(I18n::tr("ui.settings.game.launch.ask_ai")), y);
             static auto ai = [] {
                 std::string askKey(I18n::trKey("ui.settings.game.launch.ask_every_time"));
@@ -569,7 +573,7 @@ namespace SettingsScreen::detail {
     }
 
     void drawLaunch(bool covered) {
-        cardPage("settings#launch", 8, covered, launchRows);
+        cardPage("settings#launch", 9, covered, launchRows);
     }
 
     void drawOptions(bool covered) {

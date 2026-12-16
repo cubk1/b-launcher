@@ -250,6 +250,7 @@ namespace SettingsScreen {
                  I18n::trKey("ui.settings.screen.kw.jvm_args").data()},
                 {SECTION_LAUNCH, I18n::trKey("ui.instances.page.game_args").data(), nullptr},
                 {SECTION_LAUNCH, I18n::trKey("ui.instances.page.show_game_log").data(), nullptr},
+                {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.discord_rpc").data(), "Discord RPC Rich Presence"},
                 {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.ask_ai").data(),
                  "ChatGPT Claude Gemini Grok DeepSeek Kimi"},
                 {SECTION_LAUNCH, I18n::trKey("ui.settings.game.launch.crash_upload").data(),

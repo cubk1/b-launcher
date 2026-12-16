@@ -52,6 +52,9 @@ namespace LaunchDefaults {
     bool showLogs();
     void setShowLogs(bool on);
 
+    bool discordRpc();
+    void setDiscordRpc(bool on);
+
     bool mergeLogRepeats();
     void setMergeLogRepeats(bool on);
     bool wrapLogLines();
