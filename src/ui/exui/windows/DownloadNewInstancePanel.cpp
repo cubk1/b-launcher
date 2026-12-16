@@ -129,6 +129,7 @@ namespace ForgottenMelody {
                 importBtn->SetCaption(I18n::trw("ui.home.quick.import_modpack"));
                 gameRefreshBtn->SetCaption(I18n::trw("common.refresh"));
                 gamesRetryBtn->SetCaption(I18n::trw("common.retry"));
+                folderBtn->SetCaption(I18n::trw("ui.instances.new.import_folder"));
                 nextBtn->SetCaption(I18n::trw("ui.onboarding.next"));
 
                 gamesList->SetColumnTitle(0, I18n::trw("common.version"));
@@ -203,7 +204,8 @@ namespace ForgottenMelody {
             // Pick view
             exui::EditBox* gameSearch = nullptr;
             exui::CheckBox *relCheck = nullptr, *snapCheck = nullptr, *aprilCheck = nullptr, *oldCheck = nullptr;
-            exui::Button *importBtn = nullptr, *gameRefreshBtn = nullptr, *gamesRetryBtn = nullptr, *nextBtn = nullptr;
+            exui::Button *importBtn = nullptr, *gameRefreshBtn = nullptr;
+            exui::Button *gamesRetryBtn = nullptr, *folderBtn = nullptr, *nextBtn = nullptr;
             exui::ListView* gamesList = nullptr;
             exui::Label* pickStatus = nullptr;
             LiveForm::Rows shownGames;
@@ -285,9 +287,19 @@ namespace ForgottenMelody {
 
                 pickStatus = &pickPanel->Add<exui::Label>();
                 pickStatus->SetTextColor(MUTED);
+                pickStatus->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                 gamesRetryBtn = &pickPanel->Add<exui::Button>();
                 gamesRetryBtn->SetVisible(false);
                 gamesRetryBtn->OnClick = [this] { Catalog::refreshMinecraft(); Refresh(); };
+                folderBtn = &pickPanel->Add<exui::Button>();
+                folderBtn->OnClick = [this] {
+                    if (Instances::importing()) return;
+                    auto title = I18n::trw("ui.instances.new.import_folder");
+                    if (auto picked = Platform::pickFolder(Platform::userDirectory(), title.c_str())) {
+                        Instances::importFolder(*picked);
+                        Refresh();
+                    }
+                };
                 nextBtn = &pickPanel->Add<exui::Button>();
                 nextBtn->OnClick = [this] { chooseGame(); };
             }
@@ -533,7 +545,11 @@ namespace ForgottenMelody {
                 if (gamesList->GetSelectedRow() < 0 && !gameKeys.empty()) {
                     gamesList->SetSelectedRow(0);
                 }
-                gamesRetryBtn->SetVisible(failed);
+                if (gamesRetryBtn->IsVisible() != failed) {
+                    gamesRetryBtn->SetVisible(failed);
+                    layoutAll();
+                }
+                folderBtn->SetEnabled(!Instances::importing());
                 pickStatus->SetCaption(
                         count > 0 ? I18n::trwf(count == 1 ? I18n::key("instances.mod_manager.view_version_count_one")
                                                           : I18n::key("instances.mod_manager.view_version_count"),
@@ -885,10 +901,14 @@ namespace ForgottenMelody {
                 gamesList->SetColumnWidth(2, colDate);
 
                 const int nextW = DownloadUi::measureBtn(nextBtn, 86);
+                const int folderW = DownloadUi::measureBtn(folderBtn, 120);
                 const int retryW = DownloadUi::measureBtn(gamesRetryBtn, 68);
+                const int folderX = w - pad - nextW - 8 - folderW;
                 nextBtn->SetBounds(w - pad - nextW, bottomY, nextW, 28);
-                gamesRetryBtn->SetBounds(w - pad - nextW - 8 - retryW, bottomY, retryW, 28);
-                pickStatus->SetBounds(pad, bottomY, std::max(80, innerW - nextW - retryW - 20), 28);
+                folderBtn->SetBounds(folderX, bottomY, folderW, 28);
+                gamesRetryBtn->SetBounds(folderX - 8 - retryW, bottomY, retryW, 28);
+                const int statusEnd = gamesRetryBtn->IsVisible() ? gamesRetryBtn->GetX() : folderX;
+                pickStatus->SetBounds(pad, bottomY, std::max(0, statusEnd - pad - 12), 28);
 
                 // Setup view layout
                 const int backW = DownloadUi::measureBtn(setupBackBtn, 68);

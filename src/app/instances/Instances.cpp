@@ -12,6 +12,7 @@
 #include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
 #include <core/base/strings.hpp>
+#include <core/base/win_util.hpp>
 #include <core/instance/loader_editor.hpp>
 #include <core/meta/version.hpp>
 
@@ -83,6 +84,7 @@ namespace Instances {
         std::unordered_map<std::string, PendingSave> pendingSaves;
         uint64_t settingsRevision = 0;
         int scansInFlight = 0;
+        bool importingFolder = false;
         bool checkingRoots = false;
         Clock::time_point nextRootCheck;
 
@@ -103,6 +105,7 @@ namespace Instances {
             std::vector<Entry> entries;
             std::unordered_map<std::string, bool> exists;
             uint64_t revision = 0;
+            bool partial = false;
         };
 
         blb::instance::instance_manager managerFor(const std::filesystem::path& root) {
@@ -194,6 +197,16 @@ namespace Instances {
             });
         }
 
+        void appendInstances(Scan& out, const Source& source, std::vector<blb::instance::instance> found) {
+            for (auto& info : found) {
+                Entry entry;
+                entry.source = source.key;
+                entry.key = keyOf(source.key, info.id);
+                entry.info = std::move(info);
+                out.entries.push_back(std::move(entry));
+            }
+        }
+
         Scan scan(const std::vector<Source>& from, blb::instance::isolation_mode isolation, uint64_t revision) {
             Scan out;
             out.revision = revision;
@@ -210,14 +223,7 @@ namespace Instances {
                     continue;
                 }
                 blb::instance::instance_manager with(blb::meta::game_layout(source.root), isolation);
-                for (blb::instance::instance& info : with.list()) {
-                    Entry entry;
-                    entry.source = source.key;
-                    entry.key = keyOf(source.key, info.id);
-                    entry.info = std::move(info);
-                    place(entry, with);
-                    out.entries.push_back(std::move(entry));
-                }
+                appendInstances(out, source, with.list());
             }
             return out;
         }
@@ -288,6 +294,15 @@ namespace Instances {
             entry.settingsRevision = old->settingsRevision;
         }
 
+        Source* sourceMutable(const std::string& key) {
+            for (Source& source : roots) {
+                if (source.key == key) {
+                    return &source;
+                }
+            }
+            return nullptr;
+        }
+
         void apply(Scan& result) {
             std::unordered_map<std::string, const Entry*> previous;
             for (const Entry& entry : entries) {
@@ -295,15 +310,20 @@ namespace Instances {
             }
             std::vector<Entry> next;
             for (Entry& entry : result.entries) {
-                auto source = std::find_if(roots.begin(), roots.end(),
-                        [&](const Source& source) { return source.key == entry.source; });
-                if (source == roots.end()) {
+                const Source* source = sourceMutable(entry.source);
+                if (source == nullptr) {
                     continue;
                 }
                 auto old = previous.find(entry.key);
                 preserveSettings(entry, old != previous.end() ? old->second : nullptr, result.revision);
                 place(entry, managerFor(source->root));
                 next.push_back(std::move(entry));
+            }
+            // An import reads just one folder. A scan already in flight can also predate a newly added folder.
+            for (Entry& entry : entries) {
+                if (!result.exists.contains(entry.source) && sourceMutable(entry.source) != nullptr) {
+                    next.push_back(std::move(entry));
+                }
             }
             entries = std::move(next);
             sortEntries();
@@ -313,7 +333,9 @@ namespace Instances {
                     source.exists = found->second;
                 }
             }
-            scanned = true;
+            if (!result.partial) {
+                scanned = true;
+            }
             follow();
         }
 
@@ -441,6 +463,92 @@ namespace Instances {
             return std::filesystem::equivalent(a, b, error) || folderKey(a) == folderKey(b);
         }
 
+        struct FolderImport {
+            std::filesystem::path root;
+            std::vector<blb::instance::instance> found;
+            std::error_code error;
+            bool emptyNested = false;
+        };
+
+        // A missing candidate is normal while looking for a game folder. Keep other errors for the caller.
+        void ignoreMissing(std::error_code& error) {
+            if (error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+                error.clear();
+            }
+        }
+
+        bool probeDirectory(const std::filesystem::path& path, std::error_code& error) {
+            bool directory = std::filesystem::is_directory(path, error);
+            ignoreMissing(error);
+            return directory;
+        }
+
+        bool isVersionsFolder(const std::filesystem::path& path, const blb::meta::game_layout& layout,
+                              std::error_code& error) {
+            // An unrelated sibling named versions need not be accessible when checking for aliases.
+            if (!blb::iequals(blb::path_to_utf8(path.filename()), "versions")) {
+                return blb::fs::same_file(path, layout.versions());
+            }
+            bool same = std::filesystem::equivalent(path, layout.versions(), error);
+            ignoreMissing(error);
+            return same;
+        }
+
+        FolderImport readFolder(const std::filesystem::path& root, blb::instance::isolation_mode isolation) {
+            FolderImport result;
+            result.root = root;
+            blb::instance::instance_manager with(blb::meta::game_layout(root), isolation);
+            const auto versions = with.layout().versions();
+            if (probeDirectory(versions, result.error)) {
+                result.found = with.list();
+                if (result.found.empty()) {
+                    // list() also returns an empty list when the directory cannot be read.
+                    std::filesystem::directory_iterator check(versions, result.error);
+                    if (result.error) {
+                        // The directory may have disappeared or been replaced by a file during the scan.
+                        std::error_code error;
+                        if (!probeDirectory(versions, error)) {
+                            result.error = error;
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        FolderImport resolveImport(const std::filesystem::path& picked, blb::instance::isolation_mode isolation) {
+            std::error_code error;
+            if (!probeDirectory(picked, error)) {
+                if (error) {
+                    return {picked, {}, error};
+                }
+                return {};
+            }
+            const auto folder = blb::meta::game_layout(picked).root();
+            const auto parent = folder.parent_path();
+            // An instance can have a versions directory of its own. Check its actual parent first.
+            blb::meta::game_layout outer(parent.parent_path());
+            if (isVersionsFolder(parent, outer, error) &&
+                blb::instance::instance_manager(outer, isolation).exists(blb::path_to_utf8(folder.filename()))) {
+                return readFolder(outer.root(), isolation);
+            }
+            if (!error && isVersionsFolder(folder, blb::meta::game_layout(parent), error)) {
+                return readFolder(parent, isolation);
+            }
+            if (error) {
+                return {picked, {}, error};
+            }
+            FolderImport result = readFolder(folder, isolation);
+            if (!result.error && result.found.empty() && probeDirectory(folder / L".minecraft", result.error)) {
+                FolderImport nested = readFolder(folder / L".minecraft", isolation);
+                if (nested.error || !nested.found.empty()) {
+                    return nested;
+                }
+                result.emptyNested = true;
+            }
+            return result;
+        }
+
         void saveFolders() {
             nlohmann::json list = nlohmann::json::array();
             for (const Source& source : roots) {
@@ -499,6 +607,77 @@ namespace Instances {
             }
         }
 
+        Source* folderSource(const std::filesystem::path& root) {
+            for (Source& source : roots) {
+                if (sameFolder(source.root, root)) {
+                    return &source;
+                }
+            }
+            return nullptr;
+        }
+
+        Source& registerFolder(const std::filesystem::path& root) {
+            roots.push_back(Source{folderKey(root), folderLabel(root), root, true, true});
+            hiddenKeys.erase(roots.back().key);
+            saveFolders();
+            savePrefs();
+            return roots.back();
+        }
+
+        void finishImport(FolderImport result, uint64_t revision, const std::string& notice) {
+            importingFolder = false;
+            scansInFlight--;
+            auto& [root, found, error, emptyNested] = result;
+            if (root.empty()) {
+                Notices::finish(notice, Notices::Kind::Failed, std::string(I18n::tr("instances.folder.not_found")),
+                                4000);
+                return;
+            }
+            if (error) {
+#if defined(_WIN32)
+                std::string message = error.category() == std::system_category()
+                        ? blb::detail::last_error_message(static_cast<unsigned long>(error.value()))
+                        : error.message();
+#else
+                std::string message = error.message();
+#endif
+                Notices::finish(notice, Notices::Kind::Failed, I18n::trf("instances.error.scan_failed", message), 4000);
+                return;
+            }
+            const size_t count = found.size();
+            Source* source = folderSource(root);
+            if (source == nullptr && emptyNested) {
+                source = folderSource(root / L".minecraft");
+            }
+            if (source == nullptr && count > 0) {
+                source = &registerFolder(root);
+            }
+            if (source != nullptr) {
+                if (count > 0 && source->hidden) {
+                    setHidden(source->key, false);
+                }
+                // Keep using the registered path when the picker returned an alias.
+                if (source->root != root) {
+                    blb::meta::game_layout layout(source->root);
+                    for (auto& info : found) {
+                        info.directory = layout.version_dir(info.id);
+                    }
+                }
+                Scan fresh;
+                fresh.partial = true;
+                fresh.revision = revision;
+                fresh.exists[source->key] = true;
+                appendInstances(fresh, *source, std::move(found));
+                apply(fresh);
+            }
+            if (count == 0) {
+                Notices::finish(notice, Notices::Kind::Failed, std::string(I18n::tr("instances.folder.no_instances")),
+                                4000);
+            } else {
+                Notices::finish(notice, Notices::Kind::Done, I18n::trf("instances.folder.imported", count), 2500);
+            }
+        }
+
         void loadFolders() {
             const nlohmann::json& doc = Config::data();
             auto list = doc.find(FOLDERS);
@@ -510,20 +689,10 @@ namespace Instances {
                     continue;
                 }
                 std::filesystem::path root = blb::path_from_utf8(item.get<std::string>());
-                if (std::none_of(roots.begin(), roots.end(),
-                                 [&](const Source& source) { return sameFolder(source.root, root); })) {
+                if (folderSource(root) == nullptr) {
                     roots.push_back(Source{folderKey(root), folderLabel(root), root, false, true});
                 }
             }
-        }
-
-        Source* sourceMutable(const std::string& key) {
-            for (Source& source : roots) {
-                if (source.key == key) {
-                    return &source;
-                }
-            }
-            return nullptr;
         }
 
         Entry* findMutable(const std::string& key) {
@@ -1133,26 +1302,49 @@ namespace Instances {
     std::string addFolder(const std::filesystem::path& picked) {
         syncSourceLabels();
         std::error_code error;
-        std::filesystem::path root = picked;
-        if (!std::filesystem::is_directory(root / L"versions", error) &&
+        if (picked.empty() || !std::filesystem::is_directory(picked, error)) {
+            return std::string(I18n::tr("instances.folder.not_found"));
+        }
+        blb::meta::game_layout layout(picked);
+        std::filesystem::path root = layout.root();
+        if (!std::filesystem::is_directory(layout.versions(), error) &&
             std::filesystem::is_directory(root / L".minecraft", error)) {
             root /= L".minecraft";
         }
-        if (!std::filesystem::is_directory(root, error)) {
-            return std::string(I18n::tr("instances.folder.not_found"));
+        if (const Source* source = folderSource(root)) {
+            return I18n::trf("instances.folder.already_added", source->label);
         }
-        for (const Source& source : roots) {
-            if (sameFolder(source.root, root)) {
-                return I18n::trf("instances.folder.already_added", source.label);
-            }
-        }
-        roots.push_back(Source{folderKey(root), folderLabel(root), root, true, true});
-        hiddenKeys.erase(roots.back().key);
-        saveFolders();
-        savePrefs();
-        notify(I18n::trf("instances.folder.added", roots.back().label), false);
+        const Source& added = registerFolder(root);
+        notify(I18n::trf("instances.folder.added", added.label), false);
         refresh();
         return {};
+    }
+
+    bool importing() {
+        return importingFolder;
+    }
+
+    void importFolder(const std::filesystem::path& picked) {
+        if (picked.empty() || importingFolder) {
+            return;
+        }
+        flushSaves();
+        importingFolder = true;
+        scansInFlight++;
+        std::string notice = Notices::live(Notices::Kind::Info, std::string(I18n::tr("common.importing")));
+        submit(
+                [picked, isolation = mode, revision = settingsRevision, notice]() -> Continuation {
+                    FolderImport result = resolveImport(picked, isolation);
+                    return [result = std::move(result), revision, notice]() mutable {
+                        finishImport(std::move(result), revision, notice);
+                    };
+                },
+                [notice](const std::string& error) {
+                    importingFolder = false;
+                    scansInFlight--;
+                    Notices::finish(notice, Notices::Kind::Failed, I18n::trf("instances.error.scan_failed", error),
+                                    4000);
+                });
     }
 
     void removeFolder(const std::string& key) {
