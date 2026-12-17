@@ -25,6 +25,7 @@ public:
     void place(const RECT& window, int radius, int dpi);
     void hide();
     void setActive(bool on);
+    void trim();
 
 private:
     static LRESULT CALLBACK procedure(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);

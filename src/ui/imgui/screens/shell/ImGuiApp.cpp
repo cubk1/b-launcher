@@ -373,13 +373,17 @@ namespace ImGuiApp {
         };
         window.onClose = [&]() { closeGuard.requestClose(finishClose); };
 
+        auto trimAll = [&]() {
+            window.trimMemory();
+            releaseMemory();
+        };
         while (window.pumpMessages() && !closeGuard.exiting) {
             if (closeGuard.poll(finishClose)) {
                 continue;
             }
             GameLog::poll();
             if (window.minimized() || (shown && !headlessState.active && !IsWindowVisible(window.hwnd))) {
-                pacer.onMinimized(releaseMemory);
+                pacer.onMinimized(trimAll);
                 Services::poll();
                 follow();
                 LogWindow::frame(scale);
@@ -391,7 +395,7 @@ namespace ImGuiApp {
             headlessState.afterFrame([&] { window.close(); }, reveal);
             pacer.pace(
                     started, foreground(), IsWindowVisible(window.hwnd) != FALSE,
-                    [&] { return refreshMs(window.hwnd); }, releaseMemory, sleepUntil, idleUntil);
+                    [&] { return refreshMs(window.hwnd); }, trimAll, sleepUntil, idleUntil);
         }
 
         window.onModalFrame = nullptr;

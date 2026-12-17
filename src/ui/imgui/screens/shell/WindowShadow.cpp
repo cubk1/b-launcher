@@ -201,8 +201,8 @@ bool WindowShadow::reserve(int w, int h) {
     if (bitmap != nullptr && w <= capacityW && h <= capacityH) {
         return true;
     }
-    int nextW = (std::max(w, capacityW) + 63) / 64 * 64;
-    int nextH = (std::max(h, capacityH) + 63) / 64 * 64;
+    int nextW = (std::max(w, capacityW) + 255) / 256 * 256;
+    int nextH = (std::max(h, capacityH) + 255) / 256 * 256;
     BITMAPINFO info = {};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = nextW;
@@ -352,5 +352,38 @@ void WindowShadow::fadeStep() {
     UpdateLayeredWindow(layer, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &value, ULW_ALPHA);
     if (fade >= 1.0f) {
         KillTimer(layer, FADE_TIMER);
+    }
+}
+
+void WindowShadow::trim() {
+    if (bitmap == nullptr || paintedW <= 0 || paintedH <= 0) {
+        return;
+    }
+    int outW = paintedW + margin * 2;
+    int outH = paintedH + margin * 2;
+    if ((int64_t) capacityW * capacityH <= (int64_t) outW * outH * 5 / 4) {
+        return;
+    }
+    int prevW = paintedW;
+    int prevH = paintedH;
+    int prevRadius = paintedRadius;
+    int prevDpi = paintedDpi;
+    if (dc != nullptr && stockBitmap != nullptr) {
+        SelectObject(dc, stockBitmap);
+        stockBitmap = nullptr;
+    }
+    DeleteObject(bitmap);
+    bitmap = nullptr;
+    pixels = nullptr;
+    capacityW = 0;
+    capacityH = 0;
+    paintedW = 0;
+    paintedH = 0;
+    if (visible && layer != nullptr && paint(prevW, prevH, prevRadius, prevDpi)) {
+        POINT position = {placed.left - margin, placed.top - margin};
+        SIZE size = {outW, outH};
+        POINT source = {0, 0};
+        BLENDFUNCTION value = blend();
+        UpdateLayeredWindow(layer, nullptr, &position, &size, dc, &source, 0, &value, ULW_ALPHA);
     }
 }

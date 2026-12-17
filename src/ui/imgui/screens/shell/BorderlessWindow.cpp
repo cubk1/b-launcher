@@ -831,6 +831,15 @@ void BorderlessWindow::setVsync(bool on) {
     }
 }
 
+void BorderlessWindow::trimMemory() {
+    if (shadow) {
+        shadow->trim();
+    }
+    if (surface) {
+        surface->trimMemory();
+    }
+}
+
 LRESULT WINAPI BorderlessWindow::windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_NCCREATE) {
         auto* create = reinterpret_cast<CREATESTRUCTW*>(lParam);
@@ -1030,6 +1039,8 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             modalFrame();
             releaseResize();
+            trimMemory();
+            HeapCompact(GetProcessHeap(), 0);
             break;
         case WM_TIMER:
             if (wParam == 1) {

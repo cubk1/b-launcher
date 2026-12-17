@@ -82,6 +82,7 @@ public:
     void shutdownImGui();
     void swap();
     void setVsync(bool on);
+    void trimMemory();
 
 private:
     static LRESULT WINAPI windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);

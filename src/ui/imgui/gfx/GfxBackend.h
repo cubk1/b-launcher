@@ -105,6 +105,7 @@ namespace UiGfx {
         virtual void presentImmediateSync() {
             present();
         }
+        virtual void trimMemory() {}
 
         // OpenGL-only escape hatches used solely by BorderlessWindow's WGL ResizeSurface / Win10 alpha check.
         virtual void* nativeGlDeviceContext() const {

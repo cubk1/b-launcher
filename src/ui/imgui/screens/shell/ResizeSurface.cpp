@@ -157,8 +157,8 @@ void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::functi
         if (!surface->beginResizeCapture(clientWidth, clientHeight)) {
             return;
         }
-        textureWidth = std::max(textureWidth, (clientWidth + 63) / 64 * 64);
-        textureHeight = std::max(textureHeight, (clientHeight + 63) / 64 * 64);
+        textureWidth = std::max(textureWidth, (clientWidth + 255) / 256 * 256);
+        textureHeight = std::max(textureHeight, (clientHeight + 255) / 256 * 256);
         width = clientWidth;
         height = clientHeight;
         drawing = true;
@@ -201,8 +201,8 @@ void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::functi
     }
     glBindTexture(GL_TEXTURE_2D, texture);
     if (clientWidth > textureWidth || clientHeight > textureHeight) {
-        int allocatedWidth = std::min(limit, (std::max(clientWidth, textureWidth) + 63) / 64 * 64);
-        int allocatedHeight = std::min(limit, (std::max(clientHeight, textureHeight) + 63) / 64 * 64);
+        int allocatedWidth = std::min(limit, (std::max(clientWidth, textureWidth) + 255) / 256 * 256);
+        int allocatedHeight = std::min(limit, (std::max(clientHeight, textureHeight) + 255) / 256 * 256);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, allocatedWidth, allocatedHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         // A failed allocation may leave the old, smaller texture attached and
         // the FBO still complete. Check the storage size before rendering to it.

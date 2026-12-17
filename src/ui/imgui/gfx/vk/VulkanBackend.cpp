@@ -31,7 +31,22 @@ namespace UiGfx {
     namespace {
 
         constexpr uint32_t MAX_FRAMES = 2;
-        constexpr VkDeviceSize UBO_RING_BYTES = 512u * 1024u;
+        constexpr VkDeviceSize UBO_RING_BYTES = 128u * 1024u;
+        constexpr VkDeviceSize TEX_BLOCK_BYTES = 2u * 1024u * 1024u;
+        constexpr VkDeviceSize TEX_POOL_MAX_ALLOC = 512u * 1024u;
+        constexpr VkDeviceSize STAGING_RETAIN_MAX = 512u * 1024u;
+
+        bool shaderSamplesTexture(PrimPack::ShaderId sid) {
+            switch (sid) {
+                case PrimPack::ShaderId::Paint:
+                case PrimPack::ShaderId::RoundTex:
+                case PrimPack::ShaderId::RoundTexture:
+                case PrimPack::ShaderId::Blur:
+                case PrimPack::ShaderId::DualDown:
+                case PrimPack::ShaderId::DualUp: return true;
+                default: return false;
+            }
+        }
 
         uint32_t mipCountFor(uint32_t w, uint32_t h) {
             uint32_t levels = 1;
@@ -50,12 +65,28 @@ namespace UiGfx {
         struct VkTex {
             VkImage image = VK_NULL_HANDLE;
             VkDeviceMemory memory = VK_NULL_HANDLE;
+            VkDeviceSize memOffset = 0;
+            VkDeviceSize memSize = 0;
+            int memBlockIdx = -1;
             VkImageView view = VK_NULL_HANDLE;
             VkDescriptorSet descSet = VK_NULL_HANDLE;
             WrapMode wrap = WrapMode::Clamp;
             uint32_t width = 0;
             uint32_t height = 0;
             uint32_t mipLevels = 1;
+        };
+
+        struct TexMemSpan {
+            VkDeviceSize offset = 0;
+            VkDeviceSize size = 0;
+        };
+
+        struct TexMemBlock {
+            VkDeviceMemory memory = VK_NULL_HANDLE;
+            uint32_t memType = 0;
+            VkDeviceSize capacity = 0;
+            std::vector<TexMemSpan> freeSpans;
+            uint32_t liveAllocs = 0;
         };
 
         struct RetiredTex {
@@ -195,6 +226,7 @@ namespace UiGfx {
             void releaseResizeCapture() override;
             void clearHostTransparent() override;
             void presentImmediateSync() override;
+            void trimMemory() override;
         };
 
         struct VulkanDevice final : public Device {
@@ -234,6 +266,11 @@ namespace UiGfx {
             VkTex dummyTex{};
             TextureTable<VkTex> textures;
             std::vector<RetiredTex> retiredTextures;
+            std::vector<TexMemBlock> texMemBlocks;
+            VkBuffer uploadStagingBuf = VK_NULL_HANDLE;
+            VkDeviceMemory uploadStagingMem = VK_NULL_HANDLE;
+            unsigned char* uploadStagingMapped = nullptr;
+            VkDeviceSize uploadStagingCap = 0;
             uint64_t submitEpoch = 0;
 
             // Backdrop capture & Dual-Kawase offscreen targets
@@ -414,6 +451,13 @@ namespace UiGfx {
                     } else if (p.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
                         score = 20;
                     }
+                    // Prefer native hardware ICDs over software or translation layers (e.g. Mesa Dozen on D3D12).
+                    if (std::strstr(p.deviceName, "Microsoft Direct3D12") != nullptr ||
+                        std::strstr(p.deviceName, "llvmpipe") != nullptr ||
+                        std::strstr(p.deviceName, "SwiftShader") != nullptr ||
+                        std::strstr(p.deviceName, "lavapipe") != nullptr) {
+                        score -= 70;
+                    }
                     if (score > bestScore) {
                         bestScore = score;
                         physDevice = pd;
@@ -434,13 +478,13 @@ namespace UiGfx {
             bool createDeviceObjects() {
                 // Descriptor pool shared across ImGui_ImplVulkan (main + log window) and UiGfx textures/UBOs.
                 VkDescriptorPoolSize poolSizes[] = {
-                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2048},
-                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 64},
+                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 512},
+                        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 32},
                 };
                 VkDescriptorPoolCreateInfo dpci{};
                 dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
                 dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-                dpci.maxSets = 2112;
+                dpci.maxSets = 544;
                 dpci.poolSizeCount = 2;
                 dpci.pPoolSizes = poolSizes;
                 if (UiVK::CreateDescriptorPool(device, &dpci, nullptr, &descPool) != VK_SUCCESS) {
@@ -648,6 +692,222 @@ namespace UiGfx {
                 return ds;
             }
 
+            bool allocTexMemory(const VkMemoryRequirements& req, uint32_t memType, VkTex& out) {
+                if (req.size > TEX_POOL_MAX_ALLOC) {
+                    VkMemoryAllocateInfo mai{};
+                    mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                    mai.allocationSize = req.size;
+                    mai.memoryTypeIndex = memType;
+                    if (UiVK::AllocateMemory(device, &mai, nullptr, &out.memory) != VK_SUCCESS) {
+                        return false;
+                    }
+                    out.memOffset = 0;
+                    out.memSize = req.size;
+                    out.memBlockIdx = -1;
+                    return true;
+                }
+                auto tryBlock = [&](int idx) -> bool {
+                    TexMemBlock& blk = texMemBlocks[(size_t) idx];
+                    if (blk.memory == VK_NULL_HANDLE || blk.memType != memType) {
+                        return false;
+                    }
+                    for (size_t i = 0; i < blk.freeSpans.size(); i++) {
+                        VkDeviceSize spanStart = blk.freeSpans[i].offset;
+                        VkDeviceSize spanEnd = spanStart + blk.freeSpans[i].size;
+                        VkDeviceSize aligned = alignUp(spanStart, req.alignment);
+                        if (aligned + req.size <= spanEnd) {
+                            VkDeviceSize tailStart = aligned + req.size;
+                            blk.freeSpans.erase(blk.freeSpans.begin() + (ptrdiff_t) i);
+                            if (aligned > spanStart) {
+                                blk.freeSpans.insert(blk.freeSpans.begin() + (ptrdiff_t) i,
+                                                     {spanStart, aligned - spanStart});
+                                i++;
+                            }
+                            if (tailStart < spanEnd) {
+                                blk.freeSpans.insert(blk.freeSpans.begin() + (ptrdiff_t) i,
+                                                     {tailStart, spanEnd - tailStart});
+                            }
+                            blk.liveAllocs++;
+                            out.memory = blk.memory;
+                            out.memOffset = aligned;
+                            out.memSize = req.size;
+                            out.memBlockIdx = idx;
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                for (int i = 0; i < (int) texMemBlocks.size(); i++) {
+                    if (tryBlock(i)) {
+                        return true;
+                    }
+                }
+                VkDeviceSize cap = std::max(TEX_BLOCK_BYTES, req.size);
+                VkMemoryAllocateInfo mai{};
+                mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                mai.allocationSize = cap;
+                mai.memoryTypeIndex = memType;
+                VkDeviceMemory mem = VK_NULL_HANDLE;
+                if (UiVK::AllocateMemory(device, &mai, nullptr, &mem) != VK_SUCCESS) {
+                    return false;
+                }
+                int slot = -1;
+                for (int i = 0; i < (int) texMemBlocks.size(); i++) {
+                    if (texMemBlocks[(size_t) i].memory == VK_NULL_HANDLE) {
+                        slot = i;
+                        break;
+                    }
+                }
+                if (slot < 0) {
+                    slot = (int) texMemBlocks.size();
+                    texMemBlocks.emplace_back();
+                }
+                TexMemBlock& blk = texMemBlocks[(size_t) slot];
+                blk.memory = mem;
+                blk.memType = memType;
+                blk.capacity = cap;
+                blk.freeSpans = {{0, cap}};
+                blk.liveAllocs = 0;
+                return tryBlock(slot);
+            }
+
+            void freeTexMemory(VkTex& t) {
+                if (t.memory == VK_NULL_HANDLE) {
+                    return;
+                }
+                if (t.memBlockIdx < 0 || t.memBlockIdx >= (int) texMemBlocks.size()) {
+                    UiVK::FreeMemory(device, t.memory, nullptr);
+                    return;
+                }
+                TexMemBlock& blk = texMemBlocks[(size_t) t.memBlockIdx];
+                if (blk.memory == VK_NULL_HANDLE) {
+                    return;
+                }
+                if (blk.liveAllocs > 0) {
+                    blk.liveAllocs--;
+                }
+                if (blk.liveAllocs == 0) {
+                    UiVK::FreeMemory(device, blk.memory, nullptr);
+                    blk = TexMemBlock{};
+                    return;
+                }
+                auto pos = std::lower_bound(blk.freeSpans.begin(), blk.freeSpans.end(), t.memOffset,
+                                            [](const TexMemSpan& s, VkDeviceSize off) { return s.offset < off; });
+                auto it = blk.freeSpans.insert(pos, {t.memOffset, t.memSize});
+                if (it != blk.freeSpans.begin()) {
+                    auto prev = std::prev(it);
+                    if (prev->offset + prev->size == it->offset) {
+                        prev->size += it->size;
+                        blk.freeSpans.erase(it);
+                        it = prev;
+                    }
+                }
+                auto next = std::next(it);
+                if (next != blk.freeSpans.end() && it->offset + it->size == next->offset) {
+                    it->size += next->size;
+                    blk.freeSpans.erase(next);
+                }
+            }
+
+            void releaseUploadStaging() {
+                if (uploadStagingMapped != nullptr && uploadStagingMem != VK_NULL_HANDLE) {
+                    UiVK::UnmapMemory(device, uploadStagingMem);
+                }
+                if (uploadStagingBuf != VK_NULL_HANDLE) {
+                    UiVK::DestroyBuffer(device, uploadStagingBuf, nullptr);
+                }
+                if (uploadStagingMem != VK_NULL_HANDLE) {
+                    UiVK::FreeMemory(device, uploadStagingMem, nullptr);
+                }
+                uploadStagingBuf = VK_NULL_HANDLE;
+                uploadStagingMem = VK_NULL_HANDLE;
+                uploadStagingMapped = nullptr;
+                uploadStagingCap = 0;
+            }
+
+            bool ensureUploadStaging(VkDeviceSize needBytes, VkBuffer& outBuf, unsigned char*& outMapped,
+                                     VkDeviceMemory& tempMem, VkBuffer& tempBuf) {
+                tempBuf = VK_NULL_HANDLE;
+                tempMem = VK_NULL_HANDLE;
+                if (needBytes <= STAGING_RETAIN_MAX) {
+                    if (uploadStagingBuf == VK_NULL_HANDLE || uploadStagingCap < needBytes) {
+                        releaseUploadStaging();
+                        VkDeviceSize allocSz = alignUp(std::max<VkDeviceSize>(needBytes, 64u * 1024u), 64u * 1024u);
+                        VkBufferCreateInfo bci{};
+                        bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+                        bci.size = allocSz;
+                        bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+                        bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                        if (UiVK::CreateBuffer(device, &bci, nullptr, &uploadStagingBuf) != VK_SUCCESS) {
+                            return false;
+                        }
+                        VkMemoryRequirements breq{};
+                        UiVK::GetBufferMemoryRequirements(device, uploadStagingBuf, &breq);
+                        uint32_t smemIdx = findMemoryType(
+                                breq.memoryTypeBits,
+                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                        if (smemIdx == UINT32_MAX) {
+                            releaseUploadStaging();
+                            return false;
+                        }
+                        VkMemoryAllocateInfo smai{};
+                        smai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                        smai.allocationSize = breq.size;
+                        smai.memoryTypeIndex = smemIdx;
+                        void* mapped = nullptr;
+                        if (UiVK::AllocateMemory(device, &smai, nullptr, &uploadStagingMem) != VK_SUCCESS ||
+                            UiVK::BindBufferMemory(device, uploadStagingBuf, uploadStagingMem, 0) != VK_SUCCESS ||
+                            UiVK::MapMemory(device, uploadStagingMem, 0, allocSz, 0, &mapped) != VK_SUCCESS) {
+                            releaseUploadStaging();
+                            return false;
+                        }
+                        uploadStagingMapped = static_cast<unsigned char*>(mapped);
+                        uploadStagingCap = allocSz;
+                    }
+                    outBuf = uploadStagingBuf;
+                    outMapped = uploadStagingMapped;
+                    return true;
+                }
+                VkBufferCreateInfo bci{};
+                bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+                bci.size = needBytes;
+                bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+                bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                if (UiVK::CreateBuffer(device, &bci, nullptr, &tempBuf) != VK_SUCCESS) {
+                    return false;
+                }
+                VkMemoryRequirements breq{};
+                UiVK::GetBufferMemoryRequirements(device, tempBuf, &breq);
+                uint32_t smemIdx = findMemoryType(
+                        breq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                if (smemIdx == UINT32_MAX) {
+                    UiVK::DestroyBuffer(device, tempBuf, nullptr);
+                    tempBuf = VK_NULL_HANDLE;
+                    return false;
+                }
+                VkMemoryAllocateInfo smai{};
+                smai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                smai.allocationSize = breq.size;
+                smai.memoryTypeIndex = smemIdx;
+                void* mapped = nullptr;
+                if (UiVK::AllocateMemory(device, &smai, nullptr, &tempMem) != VK_SUCCESS ||
+                    UiVK::BindBufferMemory(device, tempBuf, tempMem, 0) != VK_SUCCESS ||
+                    UiVK::MapMemory(device, tempMem, 0, needBytes, 0, &mapped) != VK_SUCCESS) {
+                    if (tempBuf != VK_NULL_HANDLE) {
+                        UiVK::DestroyBuffer(device, tempBuf, nullptr);
+                        tempBuf = VK_NULL_HANDLE;
+                    }
+                    if (tempMem != VK_NULL_HANDLE) {
+                        UiVK::FreeMemory(device, tempMem, nullptr);
+                        tempMem = VK_NULL_HANDLE;
+                    }
+                    return false;
+                }
+                outBuf = tempBuf;
+                outMapped = static_cast<unsigned char*>(mapped);
+                return true;
+            }
+
             void freeVkTex(VkTex& t) {
                 if (t.descSet != VK_NULL_HANDLE && descPool != VK_NULL_HANDLE) {
                     UiVK::FreeDescriptorSets(device, descPool, 1, &t.descSet);
@@ -658,9 +918,7 @@ namespace UiGfx {
                 if (t.image != VK_NULL_HANDLE) {
                     UiVK::DestroyImage(device, t.image, nullptr);
                 }
-                if (t.memory != VK_NULL_HANDLE) {
-                    UiVK::FreeMemory(device, t.memory, nullptr);
-                }
+                freeTexMemory(t);
                 t = VkTex{};
             }
 
@@ -826,52 +1084,31 @@ namespace UiGfx {
                     totalBytes += (VkDeviceSize) levels[i].width * (VkDeviceSize) levels[i].height * 4u;
                 }
 
-                // Staging buffer
+                // Reusable (or temporary for large textures) staging buffer
                 VkBuffer stagingBuf = VK_NULL_HANDLE;
-                VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+                unsigned char* mapped = nullptr;
+                VkBuffer tempBuf = VK_NULL_HANDLE;
+                VkDeviceMemory tempMem = VK_NULL_HANDLE;
                 auto cleanStaging = [&]() {
-                    if (stagingBuf != VK_NULL_HANDLE) {
-                        UiVK::DestroyBuffer(device, stagingBuf, nullptr);
+                    if (tempMem != VK_NULL_HANDLE) {
+                        UiVK::UnmapMemory(device, tempMem);
                     }
-                    if (stagingMem != VK_NULL_HANDLE) {
-                        UiVK::FreeMemory(device, stagingMem, nullptr);
+                    if (tempBuf != VK_NULL_HANDLE) {
+                        UiVK::DestroyBuffer(device, tempBuf, nullptr);
+                        tempBuf = VK_NULL_HANDLE;
+                    }
+                    if (tempMem != VK_NULL_HANDLE) {
+                        UiVK::FreeMemory(device, tempMem, nullptr);
+                        tempMem = VK_NULL_HANDLE;
                     }
                 };
-                VkBufferCreateInfo bci{};
-                bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-                bci.size = totalBytes;
-                bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-                bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-                if (UiVK::CreateBuffer(device, &bci, nullptr, &stagingBuf) != VK_SUCCESS) {
-                    return false;
-                }
-                VkMemoryRequirements breq{};
-                UiVK::GetBufferMemoryRequirements(device, stagingBuf, &breq);
-                uint32_t smemIdx = findMemoryType(
-                        breq.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-                if (smemIdx == UINT32_MAX) {
-                    cleanStaging();
-                    return false;
-                }
-                VkMemoryAllocateInfo smai{};
-                smai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-                smai.allocationSize = breq.size;
-                smai.memoryTypeIndex = smemIdx;
-                if (UiVK::AllocateMemory(device, &smai, nullptr, &stagingMem) != VK_SUCCESS ||
-                    UiVK::BindBufferMemory(device, stagingBuf, stagingMem, 0) != VK_SUCCESS) {
-                    cleanStaging();
-                    return false;
-                }
-                void* mapped = nullptr;
-                if (UiVK::MapMemory(device, stagingMem, 0, totalBytes, 0, &mapped) != VK_SUCCESS) {
-                    cleanStaging();
+                if (!ensureUploadStaging(totalBytes, stagingBuf, mapped, tempMem, tempBuf)) {
                     return false;
                 }
                 for (size_t i = 0; i < (canBlit ? 1u : mipLevels); i++) {
                     size_t sz = (size_t) levels[i].width * (size_t) levels[i].height * 4u;
-                    std::memcpy((unsigned char*) mapped + offsets[i], levels[i].rgba, sz);
+                    std::memcpy(mapped + offsets[i], levels[i].rgba, sz);
                 }
-                UiVK::UnmapMemory(device, stagingMem);
 
                 // Device-local image
                 VkImageCreateInfo ici{};
@@ -899,12 +1136,8 @@ namespace UiGfx {
                     cleanStaging();
                     return false;
                 }
-                VkMemoryAllocateInfo imai{};
-                imai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-                imai.allocationSize = ireq.size;
-                imai.memoryTypeIndex = imemIdx;
-                if (UiVK::AllocateMemory(device, &imai, nullptr, &out.memory) != VK_SUCCESS ||
-                    UiVK::BindImageMemory(device, out.image, out.memory, 0) != VK_SUCCESS) {
+                if (!allocTexMemory(ireq, imemIdx, out) ||
+                    UiVK::BindImageMemory(device, out.image, out.memory, out.memOffset) != VK_SUCCESS) {
                     freeVkTex(out);
                     cleanStaging();
                     return false;
@@ -1260,7 +1493,8 @@ namespace UiGfx {
                 return true;
             }
 
-            void drawPacket(const PrimPack::DrawPacket& pkt, VkDescriptorSet overrideTex = VK_NULL_HANDLE) {
+            void drawPacket(const PrimPack::DrawPacket& pkt, VkPipeline& boundPipe, VkDescriptorSet& boundSet1,
+                            VkDescriptorSet overrideTex = VK_NULL_HANDLE) {
                 if (activeSurface == nullptr || activeFrame == nullptr) {
                     return;
                 }
@@ -1274,25 +1508,29 @@ namespace UiGfx {
                     return;
                 }
                 VkCommandBuffer cmd = activeFrame->cmdBuf;
-                UiVK::CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+                if (pipe != boundPipe) {
+                    UiVK::CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+                    boundPipe = pipe;
+                }
                 uint32_t dynOffsets[2] = {offV, offF};
                 UiVK::CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1,
                                             &activeFrame->set0, 2, dynOffsets);
 
-                VkDescriptorSet texDs = overrideTex;
-                if (texDs == VK_NULL_HANDLE && pkt.texture != 0) {
-                    if (const VkTex* rec = textures.find(pkt.texture); rec != nullptr) {
-                        texDs = rec->descSet;
+                if (shaderSamplesTexture(pkt.shader)) {
+                    VkDescriptorSet texDs = overrideTex;
+                    if (texDs == VK_NULL_HANDLE && pkt.texture != 0) {
+                        if (const VkTex* rec = textures.find(pkt.texture); rec != nullptr) {
+                            texDs = rec->descSet;
+                        }
                     }
-                }
-                if (texDs == VK_NULL_HANDLE && (pkt.shader == PrimPack::ShaderId::Paint ||
-                                                pkt.shader == PrimPack::ShaderId::RoundTex ||
-                                                pkt.shader == PrimPack::ShaderId::RoundTexture)) {
-                    texDs = dummyTex.descSet;
-                }
-                if (texDs != VK_NULL_HANDLE) {
-                    UiVK::CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &texDs, 0,
-                                                nullptr);
+                    if (texDs == VK_NULL_HANDLE) {
+                        texDs = dummyTex.descSet;
+                    }
+                    if (texDs != VK_NULL_HANDLE && texDs != boundSet1) {
+                        UiVK::CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &texDs,
+                                                    0, nullptr);
+                        boundSet1 = texDs;
+                    }
                 }
                 UiVK::CmdDraw(cmd, 6, 1, 0, 0);
             }
@@ -1546,7 +1784,7 @@ namespace UiGfx {
             }
 
             bool subpixelNeedsResetState() const override {
-                return true;
+                return false;
             }
 
             bool paintBroken() const override {
@@ -1639,6 +1877,8 @@ namespace UiGfx {
                 UiVK::CmdSetViewport(cmd, 0, 1, &vp);
                 UiVK::CmdSetScissor(cmd, 0, 1, &sc);
 
+                VkPipeline boundPipe = VK_NULL_HANDLE;
+                VkDescriptorSet boundSet1 = VK_NULL_HANDLE;
                 for (int i = 0; i < header.count; i++) {
                     const ShaderUtil::Prim& p = prims[i];
                     if (p.kind == ShaderUtil::KAWASE) {
@@ -1648,18 +1888,22 @@ namespace UiGfx {
                         if (!captureAndBlur(header.frame, p.i[1] != 0, true, iterations, offset, fbW, fbH, sc)) {
                             continue;
                         }
+                        boundPipe = VK_NULL_HANDLE;
+                        boundSet1 = VK_NULL_HANDLE;
                         PrimPack::DrawPacket pkt = PrimPack::packBlurPrim(p, extra, ortho, (int) capture.width,
                                                                           (int) capture.height, true);
-                        drawPacket(pkt, dual[0].descSet);
+                        drawPacket(pkt, boundPipe, boundSet1, dual[0].descSet);
                         continue;
                     }
                     if (p.kind == ShaderUtil::BLUR) {
                         if (!captureAndBlur(header.frame, p.i[1] != 0, false, 1, 1.0f, fbW, fbH, sc)) {
                             continue;
                         }
+                        boundPipe = VK_NULL_HANDLE;
+                        boundSet1 = VK_NULL_HANDLE;
                         PrimPack::DrawPacket pkt = PrimPack::packBlurPrim(p, extra, ortho, (int) capture.width,
                                                                           (int) capture.height, false);
-                        drawPacket(pkt, capture.descSet);
+                        drawPacket(pkt, boundPipe, boundSet1, capture.descSet);
                         continue;
                     }
                     if (p.kind == ShaderUtil::CUSTOM) {
@@ -1667,7 +1911,7 @@ namespace UiGfx {
                     }
                     PrimPack::DrawPacket pkt = PrimPack::packSimplePrim(p, extra, ortho);
                     if (pkt.valid) {
-                        drawPacket(pkt);
+                        drawPacket(pkt, boundPipe, boundSet1);
                     }
                 }
             }
@@ -1687,7 +1931,13 @@ namespace UiGfx {
             }
 
             void endSubpixelText() override {
-                // ImDrawCallback_ResetRenderState immediately restores ImGui's normal pipeline.
+                if (activeFrame != nullptr) {
+                    if (auto* rs = static_cast<ImGui_ImplVulkan_RenderState*>(
+                                ImGui::GetPlatformIO().Renderer_RenderState);
+                        rs != nullptr && rs->Pipeline != VK_NULL_HANDLE) {
+                        UiVK::CmdBindPipeline(activeFrame->cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, rs->Pipeline);
+                    }
+                }
             }
 
             void invalidateCapture() override {
@@ -1704,10 +1954,17 @@ namespace UiGfx {
                     UiVK::DeviceWaitIdle(device);
                 }
                 releaseBlurResources();
+                releaseUploadStaging();
                 collectRetiredTextures(true);
                 textures.forEach([this](VkTex& t) { freeVkTex(t); });
                 textures.clear();
                 freeVkTex(dummyTex);
+                for (TexMemBlock& blk : texMemBlocks) {
+                    if (blk.memory != VK_NULL_HANDLE) {
+                        UiVK::FreeMemory(device, blk.memory, nullptr);
+                    }
+                }
+                texMemBlocks.clear();
 
                 for (auto& [k, p] : pipelines) {
                     if (p != VK_NULL_HANDLE) {
@@ -2272,6 +2529,7 @@ namespace UiGfx {
             initInfo.DescriptorPool = dev->descPool;
             initInfo.MinImageCount = std::max<uint32_t>(2u, (uint32_t) swapImages.size());
             initInfo.ImageCount = std::max<uint32_t>(2u, (uint32_t) swapImages.size());
+            initInfo.MinAllocationSize = 64u * 1024u;
             initInfo.PipelineInfoMain.RenderPass = clearPass;
             initInfo.PipelineInfoMain.Subpass = 0;
             initInfo.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
@@ -2546,8 +2804,8 @@ namespace UiGfx {
             uint32_t h = (uint32_t) height;
             if (resizeTarget.image == VK_NULL_HANDLE || resizeTarget.fb == VK_NULL_HANDLE || w > resizeTarget.width ||
                 h > resizeTarget.height || resizeTarget.format != swapFormat) {
-                uint32_t allocW = (std::max(w, resizeTarget.width) + 63u) / 64u * 64u;
-                uint32_t allocH = (std::max(h, resizeTarget.height) + 63u) / 64u * 64u;
+                uint32_t allocW = (std::max(w, resizeTarget.width) + 255u) / 256u * 256u;
+                uint32_t allocH = (std::max(h, resizeTarget.height) + 255u) / 256u * 256u;
                 VkDeviceSize needBytes = (VkDeviceSize) allocW * (VkDeviceSize) allocH * 4u;
                 releaseResizeCapture();
                 if (!dev->createImageTarget(resizeTarget, allocW, allocH, swapFormat, 1,
@@ -2669,6 +2927,16 @@ namespace UiGfx {
             if (dev != nullptr && dev->device != VK_NULL_HANDLE) {
                 UiVK::DeviceWaitIdle(dev->device);
             }
+        }
+
+        void VulkanSurface::trimMemory() {
+            if (dev == nullptr || dev->device == VK_NULL_HANDLE) {
+                return;
+            }
+            UiVK::DeviceWaitIdle(dev->device);
+            dev->collectRetiredTextures(true);
+            dev->releaseBlurResources();
+            dev->releaseUploadStaging();
         }
 
     } // namespace

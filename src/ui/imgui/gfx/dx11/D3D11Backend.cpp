@@ -17,7 +17,7 @@
 #endif
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
+#include <dxgi1_3.h>
 #include <dcomp.h>
 
 #include <algorithm>
@@ -117,6 +117,7 @@ namespace UiGfx {
             void releaseResizeCapture() override;
             void clearHostTransparent() override;
             void presentImmediateSync() override;
+            void trimMemory() override;
         };
 
         struct D3D11Device final : public Device {
@@ -1260,9 +1261,12 @@ namespace UiGfx {
             }
             if (resizeTex == nullptr || resizeRtv == nullptr || resizeStaging == nullptr || width > resizeAllocW ||
                 height > resizeAllocH) {
-                int allocW = std::min(MAX_DIM, (std::max(width, resizeAllocW) + 63) / 64 * 64);
-                int allocH = std::min(MAX_DIM, (std::max(height, resizeAllocH) + 63) / 64 * 64);
+                int allocW = std::min(MAX_DIM, (std::max(width, resizeAllocW) + 255) / 256 * 256);
+                int allocH = std::min(MAX_DIM, (std::max(height, resizeAllocH) + 255) / 256 * 256);
                 releaseResizeCapture();
+                if (dev->ctx != nullptr) {
+                    dev->ctx->Flush();
+                }
 
                 D3D11_TEXTURE2D_DESC td = {};
                 td.Width = (UINT) allocW;
@@ -1337,6 +1341,9 @@ namespace UiGfx {
             resizeAllocH = 0;
             resizeCaptureW = 0;
             resizeCaptureH = 0;
+            if (dev != nullptr && dev->ctx != nullptr) {
+                dev->ctx->Flush();
+            }
         }
 
         void D3D11Surface::clearHostTransparent() {
@@ -1362,6 +1369,23 @@ namespace UiGfx {
                 dev->dcomp->Commit();
             }
             waitGpuIdle();
+        }
+
+        void D3D11Surface::trimMemory() {
+            if (dev == nullptr) {
+                return;
+            }
+            dev->releaseBlurResources();
+            if (dev->ctx != nullptr) {
+                dev->ctx->Flush();
+            }
+            if (dev->d3d != nullptr) {
+                IDXGIDevice3* dxgi3 = nullptr;
+                if (SUCCEEDED(dev->d3d->QueryInterface(__uuidof(IDXGIDevice3), (void**) &dxgi3)) && dxgi3 != nullptr) {
+                    dxgi3->Trim();
+                    dxgi3->Release();
+                }
+            }
         }
 
     } // namespace
