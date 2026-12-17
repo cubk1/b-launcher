@@ -24,6 +24,7 @@ public:
   void post (std::function<void ()> job);
   unsigned size () const noexcept;
   bool in_worker () const noexcept;
+  void trim_idle ();
 
   template <typename F>
   auto
@@ -39,6 +40,7 @@ public:
 
   static thread_pool &shared ();
   static thread_pool &io ();
+  static void trim_all_idle ();
 
 private:
   struct impl;

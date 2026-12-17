@@ -395,6 +395,7 @@ namespace Covers {
                             }
                             if (pixels != nullptr) {
                                 adjust(*pixels, dark);
+                                pixels->dropAfterUpload = true;
                             }
                             return [id, side, pixels] {
                                 drawing.erase(id);
@@ -509,6 +510,7 @@ namespace Covers {
                     to[3] = 255;
                 }
             }
+            out->dropAfterUpload = true;
             return out;
         }
 
@@ -524,7 +526,9 @@ namespace Covers {
                 return nullptr;
             }
             if (full->height <= height || full->rgba.size() < (size_t) full->width * full->height * 4) {
-                return full;
+                auto kept = std::const_pointer_cast<Pixels>(full);
+                kept->dropAfterUpload = true;
+                return kept;
             }
             int width = std::max(1, (int) std::lround((double) full->width * height / full->height));
             return shrink(*full, width, height);

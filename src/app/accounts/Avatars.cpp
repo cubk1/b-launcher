@@ -51,6 +51,9 @@ namespace Avatars {
         struct Entry {
             std::string signature;
             std::shared_ptr<const Pixels> pixels;
+            int width = 0;
+            int height = 0;
+            std::string packed;
         };
 
         struct Look {
@@ -156,20 +159,33 @@ namespace Avatars {
             std::string body;
             uint32_t count = 0;
             for (const auto& [key, entry] : list) {
-                const Pixels& pixels = *entry.pixels;
-                uLongf length = compressBound((uLong) pixels.rgba.size());
-                std::string packed(length, '\0');
-                if (compress2((Bytef*) packed.data(), &length, pixels.rgba.data(), (uLong) pixels.rgba.size(), 6) !=
-                    Z_OK) {
+                int width = 0;
+                int height = 0;
+                std::string packed;
+                if (!entry.packed.empty() && entry.width > 0 && entry.height > 0) {
+                    width = entry.width;
+                    height = entry.height;
+                    packed = entry.packed;
+                } else if (entry.pixels != nullptr && !entry.pixels->rgba.empty()) {
+                    const Pixels& pixels = *entry.pixels;
+                    uLongf length = compressBound((uLong) pixels.rgba.size());
+                    packed.resize(length);
+                    if (compress2((Bytef*) packed.data(), &length, pixels.rgba.data(), (uLong) pixels.rgba.size(), 6) !=
+                        Z_OK) {
+                        continue;
+                    }
+                    packed.resize(length);
+                    width = pixels.width;
+                    height = pixels.height;
+                } else {
                     continue;
                 }
-                packed.resize(length);
                 putNumber(body, (uint32_t) key.size(), 2);
                 body += key;
                 putNumber(body, (uint32_t) entry.signature.size(), 2);
                 body += entry.signature;
-                putNumber(body, (uint32_t) pixels.width, 2);
-                putNumber(body, (uint32_t) pixels.height, 2);
+                putNumber(body, (uint32_t) width, 2);
+                putNumber(body, (uint32_t) height, 2);
                 putNumber(body, (uint32_t) packed.size(), 4);
                 body += packed;
                 count++;
@@ -177,6 +193,31 @@ namespace Avatars {
             std::string out(MAGIC, MAGIC_SIZE);
             putNumber(out, count, 4);
             return out + body;
+        }
+
+        std::shared_ptr<const Pixels> materialize(Entry& entry) {
+            if (entry.pixels != nullptr) {
+                return entry.pixels;
+            }
+            if (entry.packed.empty() || entry.width <= 0 || entry.height <= 0 || entry.width > 1024 ||
+                entry.height > 1024) {
+                return nullptr;
+            }
+            auto pixels = std::make_shared<Pixels>();
+            pixels->width = entry.width;
+            pixels->height = entry.height;
+            pixels->rgba.resize((size_t) entry.width * (size_t) entry.height * 4);
+            uLongf length = (uLongf) pixels->rgba.size();
+            if (uncompress(pixels->rgba.data(), &length, (const Bytef*) entry.packed.data(),
+                           (uLong) entry.packed.size()) != Z_OK ||
+                length != pixels->rgba.size()) {
+                entry.packed.clear();
+                entry.packed.shrink_to_fit();
+                return nullptr;
+            }
+            pixels->dropAfterUpload = true;
+            entry.pixels = std::move(pixels);
+            return entry.pixels;
         }
 
         std::map<std::string, Entry> decode(const std::string& data) {
@@ -192,20 +233,10 @@ namespace Avatars {
                 int width = (int) reader.number(2);
                 int height = (int) reader.number(2);
                 std::string packed = reader.bytes(reader.number(4));
-                if (!reader.ok || width <= 0 || height <= 0 || width > 1024 || height > 1024) {
+                if (!reader.ok || width <= 0 || height <= 0 || width > 1024 || height > 1024 || packed.empty()) {
                     break;
                 }
-                auto pixels = std::make_shared<Pixels>();
-                pixels->width = width;
-                pixels->height = height;
-                pixels->rgba.resize((size_t) width * height * 4);
-                uLongf length = (uLongf) pixels->rgba.size();
-                if (uncompress(pixels->rgba.data(), &length, (const Bytef*) packed.data(), (uLong) packed.size()) !=
-                            Z_OK ||
-                    length != pixels->rgba.size()) {
-                    continue;
-                }
-                out[key] = Entry{signature, pixels};
+                out[std::move(key)] = Entry{std::move(signature), nullptr, width, height, std::move(packed)};
             }
             return out;
         }
@@ -237,7 +268,7 @@ namespace Avatars {
             }
             Snapshot list;
             for (const auto& [key, entry] : entries) {
-                if (entry.pixels != nullptr && live.count(ownerOf(key)) != 0) {
+                if ((entry.pixels != nullptr || !entry.packed.empty()) && live.count(ownerOf(key)) != 0) {
                     list.push_back({key, entry});
                 }
             }
@@ -448,9 +479,9 @@ namespace Avatars {
         }
 
         void store(const std::string& key, const std::string& signature, const Rendered& rendered) {
-            entries[key] = Entry{signature, rendered.bust};
-            entries[key + HEAD] = Entry{signature, rendered.head};
-            entries[key + CUBE] = Entry{signature, rendered.cube};
+            entries[key] = Entry{signature, rendered.bust, 0, 0, {}};
+            entries[key + HEAD] = Entry{signature, rendered.head, 0, 0, {}};
+            entries[key + CUBE] = Entry{signature, rendered.cube, 0, 0, {}};
             changed();
         }
 
@@ -539,9 +570,10 @@ namespace Avatars {
         std::shared_ptr<const Pixels> placeholder(const char* suffix) {
             std::string key = std::string(PLACEHOLDER) + suffix;
             auto found = entries.find(key);
-            if (found != entries.end() && found->second.pixels != nullptr &&
-                found->second.signature == placeholderSignature()) {
-                return found->second.pixels;
+            if (found != entries.end() && found->second.signature == placeholderSignature()) {
+                if (auto pixels = materialize(found->second)) {
+                    return pixels;
+                }
             }
             if (placeholderTried) {
                 return nullptr;
@@ -565,8 +597,10 @@ namespace Avatars {
             std::string key = Accounts::keyOf(account);
             request(account, key);
             auto found = entries.find(key + suffix);
-            if (found != entries.end() && found->second.pixels != nullptr) {
-                return found->second.pixels;
+            if (found != entries.end()) {
+                if (auto pixels = materialize(found->second)) {
+                    return pixels;
+                }
             }
             return placeholder(suffix);
         }

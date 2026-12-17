@@ -1327,7 +1327,7 @@ namespace LogWindow {
         void statusBar() {
             float y = height() - STATUS_H;
             std::vector<std::string> parts;
-            size_t total = GameLog::lines().size();
+            size_t total = GameLog::count();
             if (rows.size() != total) {
                 parts.push_back(I18n::trf(total == 1 ? I18n::key("ui.launch.log.status_lines_of_total_one")
                                                      : I18n::key("ui.launch.log.status_lines_of_total"),

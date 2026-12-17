@@ -30,16 +30,25 @@ namespace Textures {
     }
 
     uint32_t of(const std::shared_ptr<const Pixels>& pixels) {
-        if (pixels == nullptr || pixels->rgba.empty()) {
+        if (pixels == nullptr) {
             return 0;
         }
         auto found = uploaded.find(pixels.get());
         if (found != uploaded.end() && !found->second.pixels.expired()) {
             return found->second.texture;
         }
+        if (pixels->rgba.empty()) {
+            return 0;
+        }
         forgetReleased();
         uint32_t texture = UiImages::upload(pixels->rgba.data(), pixels->width, pixels->height);
-        uploaded[pixels.get()] = Entry{pixels, texture};
+        if (texture != 0) {
+            uploaded[pixels.get()] = Entry{pixels, texture};
+            if (pixels->dropAfterUpload) {
+                auto& buf = const_cast<std::vector<unsigned char>&>(pixels->rgba);
+                std::vector<unsigned char>().swap(buf);
+            }
+        }
         return texture;
     }
 

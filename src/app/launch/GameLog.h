@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -40,7 +39,7 @@ namespace GameLog {
     void show(int log);
     void close(int log);
 
-    const std::deque<Line>& lines();
+    size_t count();
     const Line& line(uint64_t number);
     uint64_t first();
     uint64_t end();

@@ -68,7 +68,9 @@ namespace Screenshots {
         std::shared_ptr<const Pixels> scale(const Pixels& source, uint32_t maxSide) {
             uint32_t srcMax = std::max((uint32_t) source.width, (uint32_t) source.height);
             if (srcMax <= maxSide) {
-                return std::make_shared<Pixels>(source);
+                auto copy = std::make_shared<Pixels>(source);
+                copy->dropAfterUpload = true;
+                return copy;
             }
             double ratio = (double) maxSide / srcMax;
             int newW = std::max(1, (int) std::lround(source.width * ratio));
@@ -108,6 +110,7 @@ namespace Screenshots {
                     }
                 }
             }
+            out->dropAfterUpload = true;
             return out;
         }
 

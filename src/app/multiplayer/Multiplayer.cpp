@@ -713,11 +713,18 @@ namespace Multiplayer {
         }
 
         void landService() {
-            std::lock_guard<std::mutex> guard(serviceLock);
-            if (serviceFresh) {
-                serviceShown = std::move(serviceFetched);
-                serviceFresh = false;
-                serviceAt = Clock::now();
+            bool finished = false;
+            {
+                std::lock_guard<std::mutex> guard(serviceLock);
+                if (serviceFresh) {
+                    serviceShown = std::move(serviceFetched);
+                    serviceFresh = false;
+                    serviceAt = Clock::now();
+                    finished = true;
+                }
+            }
+            if (finished && serviceWorker.joinable()) {
+                serviceWorker.join();
             }
         }
     }
@@ -939,6 +946,9 @@ namespace Multiplayer {
     void poll() {
         landService();
         landLookup();
+        if (warmer.joinable() && warmDone.load()) {
+            warmer.join();
+        }
         if (current.role != Role::None && current.stage != Stage::Failed) {
             wantName();
         }
@@ -986,6 +996,7 @@ namespace Multiplayer {
         if (current.role == Role::Host && active()) {
             watchWorlds();
         }
+        bool reapScanner = false;
         {
             std::lock_guard<std::mutex> guard(scanLock);
             if (scannedFresh) {
@@ -993,6 +1004,12 @@ namespace Multiplayer {
                 scannedFresh = false;
                 shownSerial++;
             }
+            if (!scanning && scanner.joinable()) {
+                reapScanner = true;
+            }
+        }
+        if (reapScanner) {
+            scanner.join();
         }
         current.target = current.role == Role::Host ? chooseTarget() : 0;
         current.published = published && current.target > 0;

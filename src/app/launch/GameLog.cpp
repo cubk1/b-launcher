@@ -34,6 +34,86 @@ namespace GameLog {
 
         std::atomic<bool> hasPendingLines{false};
 
+        class LineRing {
+          public:
+            size_t size() const noexcept {
+                return count;
+            }
+
+            bool empty() const noexcept {
+                return count == 0;
+            }
+
+            const Line& operator[](size_t index) const noexcept {
+                return storage[(head + index) % storage.size()];
+            }
+
+            void push_back(Line&& item) {
+                if (count == storage.size()) {
+                    grow();
+                }
+                size_t tail = (head + count) % storage.size();
+                storage[tail] = std::move(item);
+                count++;
+            }
+
+            void pop_front() {
+                if (count == 0) {
+                    return;
+                }
+                storage[head] = Line{};
+                head = (head + 1) % storage.size();
+                count--;
+            }
+
+            void clear() {
+                storage.clear();
+                storage.shrink_to_fit();
+                head = 0;
+                count = 0;
+            }
+
+            template <typename Fn>
+            void forEach(Fn&& fn) const {
+                if (count == 0) {
+                    return;
+                }
+                size_t cap = storage.size();
+                size_t firstRun = std::min(count, cap - head);
+                for (size_t i = 0; i < firstRun; i++) {
+                    fn(storage[head + i]);
+                }
+                for (size_t i = 0; i < count - firstRun; i++) {
+                    fn(storage[i]);
+                }
+            }
+
+          private:
+            void grow() {
+                size_t oldCap = storage.size();
+                size_t newCap = oldCap == 0 ? 256 : std::min(MAX_LINES, oldCap * 2);
+                if (newCap <= oldCap) {
+                    newCap = oldCap + 256;
+                }
+                std::vector<Line> next(newCap);
+                if (count > 0) {
+                    size_t firstRun = std::min(count, oldCap - head);
+                    for (size_t i = 0; i < firstRun; i++) {
+                        next[i] = std::move(storage[head + i]);
+                    }
+                    for (size_t i = 0; i < count - firstRun; i++) {
+                        next[firstRun + i] = std::move(storage[i]);
+                    }
+                }
+                storage.swap(next);
+                head = 0;
+            }
+
+            std::vector<Line> storage;
+            size_t head = 0;
+            size_t count = 0;
+        };
+
         struct Log {
             int id = 0;
             std::string name;
@@ -43,7 +123,7 @@ namespace GameLog {
             Level lastLevel[2] = {Level::Info, Level::Info};
             std::vector<Line> pending;
             uint64_t pendingDropped = 0;
-            std::deque<Line> kept;
+            LineRing kept;
             std::vector<Line> waiting;
             uint64_t firstNumber = 0;
             uint64_t droppedCount = 0;
@@ -57,7 +137,6 @@ namespace GameLog {
         std::shared_ptr<Log> current;
         int nextId = 1;
         uint64_t generationNumber = 0;
-        const std::deque<Line> nothing;
         const std::string unnamed;
 
         std::shared_ptr<Log> find(int id) {
@@ -354,10 +433,29 @@ namespace GameLog {
         }
 
         void keep(Log& log, std::vector<Line>& lines) {
-            for (Line& line : lines) {
-                log.kept.push_back(std::move(line));
+            if (lines.size() >= MAX_LINES) {
+                size_t skip = lines.size() - MAX_LINES;
+                uint64_t lost = (uint64_t) log.kept.size() + (uint64_t) skip;
+                log.kept.clear();
+                log.firstNumber += lost;
+                log.droppedCount += lost;
+                for (size_t i = skip; i < lines.size(); i++) {
+                    log.kept.push_back(std::move(lines[i]));
+                }
+            } else {
+                while (log.kept.size() + lines.size() > MAX_LINES && !log.kept.empty()) {
+                    log.kept.pop_front();
+                    log.firstNumber++;
+                    log.droppedCount++;
+                }
+                for (Line& line : lines) {
+                    log.kept.push_back(std::move(line));
+                }
             }
             lines.clear();
+            if (lines.capacity() > 1024) {
+                lines.shrink_to_fit();
+            }
         }
     }
 
@@ -479,7 +577,7 @@ namespace GameLog {
             out += line.text;
             out += '\n';
         };
-        std::for_each(log->kept.begin(), log->kept.end(), add);
+        log->kept.forEach(add);
         std::for_each(log->waiting.begin(), log->waiting.end(), add);
         std::for_each(arrived.begin(), arrived.end(), add);
         return out;
@@ -561,16 +659,16 @@ namespace GameLog {
         }
     }
 
-    const std::deque<Line>& lines() {
-        return current != nullptr ? current->kept : nothing;
+    size_t count() {
+        return current != nullptr ? current->kept.size() : 0;
     }
 
     const Line& line(uint64_t number) {
         static const Line gone;
-        if (number < first() || number >= end()) {
+        if (current == nullptr || number < current->firstNumber || number >= current->firstNumber + current->kept.size()) {
             return gone;
         }
-        return lines()[(size_t) (number - first())];
+        return current->kept[(size_t) (number - current->firstNumber)];
     }
 
     uint64_t first() {
@@ -632,7 +730,9 @@ namespace GameLog {
         }
         log->kept.clear();
         log->waiting.clear();
+        log->waiting.shrink_to_fit();
         log->pending.clear();
+        log->pending.shrink_to_fit();
         log->pendingDropped = 0;
         log->firstNumber = 0;
         log->droppedCount = 0;
@@ -648,17 +748,17 @@ namespace GameLog {
     }
 
     bool exportTo(const std::filesystem::path& file) {
-        const auto& snapshot = lines();
-        size_t total = 0;
-        for (const Line& entry : snapshot) {
-            total += entry.text.size() + 1;
+        if (current == nullptr) {
+            return (bool) b_launcher_base::fs::write_file(file, std::string());
         }
+        size_t total = 0;
+        current->kept.forEach([&total](const Line& entry) { total += entry.text.size() + 1; });
         std::string out;
         out.reserve(total);
-        for (const Line& entry : snapshot) {
+        current->kept.forEach([&out](const Line& entry) {
             out += entry.text;
             out.push_back('\n');
-        }
+        });
         return (bool) b_launcher_base::fs::write_file(file, out);
     }
 }

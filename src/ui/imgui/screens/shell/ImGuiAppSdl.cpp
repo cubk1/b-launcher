@@ -27,6 +27,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 
 #include <core/base/i18n.hpp>
+#include <core/base/thread_pool.hpp>
 #include <core/network/http_client.hpp>
 
 #include "imgui.h"
@@ -511,6 +512,7 @@ namespace ImGuiApp {
             Textures::gc();
             UiFont::compact(30);
             b_launcher_base::net::trim_idle_http_handles();
+            b_launcher_base::thread_pool::trim_all_idle();
             if (window.surface) {
                 window.surface->trimMemory();
             }

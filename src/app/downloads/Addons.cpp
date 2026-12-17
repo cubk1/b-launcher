@@ -194,7 +194,12 @@ namespace Addons {
                 auto rgba = std::make_shared<std::vector<unsigned char>>();
                 if (data && decodeIcon(*data, *rgba)) {
                     finished.post([url, rgba] {
-                        icons[url].pixels = std::make_shared<const Pixels>(Pixels{ICON_SIZE, ICON_SIZE, *rgba});
+                        auto pixels = std::make_shared<Pixels>();
+                        pixels->width = ICON_SIZE;
+                        pixels->height = ICON_SIZE;
+                        pixels->rgba = std::move(*rgba);
+                        pixels->dropAfterUpload = true;
+                        icons[url].pixels = std::move(pixels);
                     });
                 }
             }

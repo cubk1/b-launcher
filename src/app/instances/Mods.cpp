@@ -156,6 +156,9 @@ namespace Mods {
                                 decoded = std::make_shared<Pixels>(std::move(scaled));
                             }
                         }
+                        if (decoded) {
+                            std::const_pointer_cast<Pixels>(decoded)->dropAfterUpload = true;
+                        }
                         pictures[keyOfIcon] = std::move(decoded);
                     }
                 }
