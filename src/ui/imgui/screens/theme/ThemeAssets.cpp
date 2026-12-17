@@ -1,6 +1,7 @@
 #include "ui/imgui/screens/theme/ThemeAssets.h"
 
 #include "app/system/Pixels.h"
+#include "app/system/Platform.h"
 #include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
@@ -102,8 +103,11 @@ namespace ThemeAssets {
                     jobs.pop_front();
                 }
                 Result result = decode(job);
-                std::lock_guard<std::mutex> guard(lock);
-                results.push_back(std::move(result));
+                {
+                    std::lock_guard<std::mutex> guard(lock);
+                    results.push_back(std::move(result));
+                }
+                Platform::wakeMainLoop();
             }
         }
 

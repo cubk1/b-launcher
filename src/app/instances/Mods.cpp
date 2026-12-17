@@ -22,10 +22,31 @@ namespace Mods {
 
         AsyncTasks tasks;
 
+        constexpr int MAX_ICON_SIDE = 128;
+        constexpr size_t MAX_CACHED_ICONS = 256;
+
+        struct CachedIcon {
+            std::shared_ptr<const Pixels> pixels;
+            uint64_t used = 0;
+        };
+
         std::map<std::string, List> lists;
         std::set<std::string> scanning;
         std::set<std::string> again;
-        std::map<std::string, std::shared_ptr<const Pixels>> icons;
+        std::map<std::string, CachedIcon> icons;
+        uint64_t iconClock = 0;
+
+        void trimIcons() {
+            while (icons.size() > MAX_CACHED_ICONS) {
+                auto victim = std::min_element(icons.begin(), icons.end(), [](const auto& a, const auto& b) {
+                    return a.second.used < b.second.used;
+                });
+                if (victim == icons.end()) {
+                    break;
+                }
+                icons.erase(victim);
+            }
+        }
 
         void run(std::function<Continuation()> work, AsyncTasks::Failure failure = {}) {
             tasks.run([work = std::move(work)](b_launcher_base::cancellation_token) { return work(); },
@@ -125,7 +146,17 @@ namespace Mods {
                 if (!mod.icon.empty() && known.count(keyOfIcon) == 0) {
                     auto bytes = blb::modpack::read_mod_icon(mod);
                     if (bytes) {
-                        pictures[keyOfIcon] = Pixels::decode(bytes->data(), bytes->size());
+                        std::shared_ptr<const Pixels> decoded = Pixels::decode(bytes->data(), bytes->size());
+                        if (decoded && std::max(decoded->width, decoded->height) > MAX_ICON_SIDE) {
+                            float fit = (float) MAX_ICON_SIDE / (float) std::max(decoded->width, decoded->height);
+                            int w = std::max(1, (int) (decoded->width * fit + 0.5f));
+                            int h = std::max(1, (int) (decoded->height * fit + 0.5f));
+                            Pixels scaled = Pixels::resized(*decoded, 0, 0, decoded->width, decoded->height, w, h);
+                            if (!scaled.rgba.empty()) {
+                                decoded = std::make_shared<Pixels>(std::move(scaled));
+                            }
+                        }
+                        pictures[keyOfIcon] = std::move(decoded);
                     }
                 }
             }
@@ -133,7 +164,7 @@ namespace Mods {
                 scanning.erase(key);
                 for (const auto& picture : pictures) {
                     if (icons.count(picture.first) == 0) {
-                        icons[picture.first] = picture.second;
+                        icons[picture.first] = CachedIcon{picture.second, ++iconClock};
                     }
                 }
                 List& list = lists[key];
@@ -145,9 +176,15 @@ namespace Mods {
                         mod.info.name = mod.info.id.empty() ? mod.info.file_name : mod.info.id;
                     }
                     auto icon = icons.find(iconKey(info));
-                    mod.icon = icon != icons.end() ? icon->second : nullptr;
+                    if (icon != icons.end()) {
+                        icon->second.used = ++iconClock;
+                        mod.icon = icon->second.pixels;
+                    } else {
+                        mod.icon = nullptr;
+                    }
                     list.mods.push_back(std::move(mod));
                 }
+                trimIcons();
                 std::stable_sort(list.mods.begin(), list.mods.end(), [](const Mod& a, const Mod& b) {
                     return blb::to_lower(a.info.name) < blb::to_lower(b.info.name);
                 });
@@ -279,5 +316,7 @@ namespace Mods {
 
     void shutdown() {
         tasks.stop();
+        icons.clear();
+        lists.clear();
     }
 }

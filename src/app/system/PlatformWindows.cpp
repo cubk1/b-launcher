@@ -17,6 +17,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
@@ -1226,5 +1227,21 @@ namespace Platform {
         if (window != nullptr) {
             PostMessageW((HWND) window, WM_CLOSE, 0, 0);
         }
+    }
+
+    namespace {
+        constexpr UINT WM_APP_WAKE = WM_APP + 0x73;
+        std::atomic<bool> mainLoopWakePending{false};
+    }
+
+    void wakeMainLoop() {
+        HWND hwnd = (HWND) window;
+        if (hwnd != nullptr && !mainLoopWakePending.exchange(true, std::memory_order_acq_rel)) {
+            PostMessageW(hwnd, WM_APP_WAKE, 0, 0);
+        }
+    }
+
+    void clearMainLoopWake() {
+        mainLoopWakePending.store(false, std::memory_order_release);
     }
 }

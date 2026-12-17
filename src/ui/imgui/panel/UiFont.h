@@ -70,7 +70,7 @@ namespace UiFont {
 
     void init();
     void ensureBaseFonts();
-    void compact();
+    void compact(int unusedFrames = 30);
     void shutdown();
     Slot slot(int family, float size);
     Slot drawSlot(int family, float size);

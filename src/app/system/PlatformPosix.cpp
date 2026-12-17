@@ -704,4 +704,20 @@ namespace Platform {
         event.window.windowID = SDL_GetWindowID((SDL_Window*) window);
         SDL_PushEvent(&event);
     }
+
+    namespace {
+        std::atomic<bool> mainLoopWakePending{false};
+    }
+
+    void wakeMainLoop() {
+        if (window != nullptr && !mainLoopWakePending.exchange(true, std::memory_order_acq_rel)) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_USER;
+            SDL_PushEvent(&event);
+        }
+    }
+
+    void clearMainLoopWake() {
+        mainLoopWakePending.store(false, std::memory_order_release);
+    }
 }

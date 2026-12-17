@@ -20,7 +20,12 @@ namespace ThemeRuntime {
 
     namespace {
         const char* const FALLBACK = "plain";
-        constexpr auto SYSTEM_INTERVAL = std::chrono::seconds(2);
+#if defined(_WIN32)
+        // Windows receives instant WM_SETTINGCHANGE / WM_DWMCOLORIZATIONCOLORCHANGED notifications.
+        constexpr auto SYSTEM_INTERVAL = std::chrono::seconds(30);
+#else
+        constexpr auto SYSTEM_INTERVAL = std::chrono::seconds(5);
+#endif
 
         ThemeResolver resolver;
         ThemeInputs inputs;
@@ -237,6 +242,10 @@ namespace ThemeRuntime {
         if (!active.empty()) {
             install(active);
         }
+    }
+
+    void notifySystemColorsChanged() {
+        nextSystem = std::chrono::steady_clock::time_point{};
     }
 
     double frameInterval(bool foreground, bool visible) {

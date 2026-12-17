@@ -79,6 +79,7 @@ namespace UiGfx {
             void shutdownImGui() override;
             bool renderFrame(const FrameClear& clear, ImDrawData* drawData, int cornerRadiusPx) override;
             void present() override;
+            void trimMemory() override;
         };
 
         struct MetalDevice final : public Device {
@@ -104,6 +105,7 @@ namespace UiGfx {
             int captureFrame = -1;
             MetalSurface* captureSurface = nullptr;
             bool captureValid = false;
+            bool captureHasMipChain = false;
             bool captureHasMips = false;
             uint64_t captureGen = 0;
 
@@ -357,6 +359,7 @@ namespace UiGfx {
                 captureW = 0;
                 captureH = 0;
                 captureValid = false;
+                captureHasMipChain = false;
                 captureHasMips = false;
                 captureSurface = nullptr;
                 for (int i = 0; i < 6; i++) {
@@ -367,14 +370,16 @@ namespace UiGfx {
                 dualGen = 0;
             }
 
-            bool ensureCaptureTex(int w, int h) {
-                if (captureTex != nil && captureW == w && captureH == h) {
+            bool ensureCaptureTex(int w, int h, bool withMips) {
+                if (captureTex != nil && captureW == w && captureH == h && (!withMips || captureHasMipChain)) {
                     return true;
                 }
                 captureTex = nil;
                 captureW = 0;
                 captureH = 0;
                 captureValid = false;
+                captureHasMipChain = false;
+                captureHasMips = false;
                 if (w <= 0 || h <= 0) {
                     return false;
                 }
@@ -382,7 +387,7 @@ namespace UiGfx {
                         [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
                                                                            width:(NSUInteger) w
                                                                           height:(NSUInteger) h
-                                                                       mipmapped:YES];
+                                                                       mipmapped:withMips ? YES : NO];
                 td.usage = MTLTextureUsageShaderRead;
                 td.storageMode = MTLStorageModePrivate;
                 captureTex = [mtlDevice newTextureWithDescriptor:td];
@@ -391,6 +396,7 @@ namespace UiGfx {
                 }
                 captureW = w;
                 captureH = h;
+                captureHasMipChain = withMips;
                 return true;
             }
 
@@ -443,9 +449,10 @@ namespace UiGfx {
                 }
                 int w = (int) activeDrawableTex.width;
                 int h = (int) activeDrawableTex.height;
+                bool wantMips = !wantKawase;
                 bool needCapture = !(captureValid && captureFrame == frame && captureSurface == activeSurface &&
-                                     captureW == w && captureH == h);
-                bool needMips = !wantKawase && (needCapture || !captureHasMips);
+                                     captureW == w && captureH == h && (!wantMips || captureHasMipChain));
+                bool needMips = wantMips && (needCapture || !captureHasMips);
                 bool needKawase = wantKawase &&
                         (needCapture || dualGen != captureGen || dualIterations != iterations ||
                          dualOffset != offset || dualTex[0] == nil);
@@ -453,7 +460,7 @@ namespace UiGfx {
                 if (!needCapture && !needMips && !needKawase) {
                     return true;
                 }
-                if (needCapture && !ensureCaptureTex(w, h)) {
+                if (needCapture && !ensureCaptureTex(w, h, wantMips)) {
                     return false;
                 }
                 if (needKawase) {
@@ -546,12 +553,27 @@ namespace UiGfx {
                 return activeEncoder != nil;
             }
 
-            void drawPacket(const PrimPack::DrawPacket& pkt, MtlTexture overrideTex = nil) {
+            struct EncoderState {
+                MtlRenderPipelineState pso = nil;
+                MtlTexture tex = nil;
+                MtlSamplerState smp = nil;
+
+                void reset() {
+                    pso = nil;
+                    tex = nil;
+                    smp = nil;
+                }
+            };
+
+            void drawPacket(const PrimPack::DrawPacket& pkt, EncoderState& state, MtlTexture overrideTex = nil) {
                 MtlRenderPipelineState pso = getPipeline(pkt.shader, pkt.blend);
                 if (pso == nil || activeEncoder == nil) {
                     return;
                 }
-                [activeEncoder setRenderPipelineState:pso];
+                if (pso != state.pso) {
+                    [activeEncoder setRenderPipelineState:pso];
+                    state.pso = pso;
+                }
                 [activeEncoder setVertexBytes:&pkt.vcb length:sizeof(VertexUniforms) atIndex:0];
                 [activeEncoder setFragmentBytes:pkt.fcb length:pkt.fcbSize atIndex:1];
 
@@ -571,8 +593,14 @@ namespace UiGfx {
                     tex = dummyTex;
                 }
                 if (tex != nil) {
-                    [activeEncoder setFragmentTexture:tex atIndex:0];
-                    [activeEncoder setFragmentSamplerState:smp atIndex:0];
+                    if (tex != state.tex) {
+                        [activeEncoder setFragmentTexture:tex atIndex:0];
+                        state.tex = tex;
+                    }
+                    if (smp != state.smp) {
+                        [activeEncoder setFragmentSamplerState:smp atIndex:0];
+                        state.smp = smp;
+                    }
                 }
                 [activeEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
             }
@@ -717,6 +745,7 @@ namespace UiGfx {
                 [activeEncoder setDepthStencilState:depthDisabled];
                 [activeEncoder setCullMode:MTLCullModeNone];
 
+                EncoderState encState;
                 for (int i = 0; i < header.count; i++) {
                     const ShaderUtil::Prim& p = prims[i];
                     if (p.kind == ShaderUtil::KAWASE) {
@@ -726,18 +755,20 @@ namespace UiGfx {
                         if (!captureAndBlur(header.frame, p.i[1] != 0, true, iterations, offset, fbW, fbH, sc)) {
                             continue;
                         }
+                        encState.reset();
                         PrimPack::DrawPacket pkt =
                                 PrimPack::packBlurPrim(p, extra, ortho, captureW, captureH, true);
-                        drawPacket(pkt, dualTex[0]);
+                        drawPacket(pkt, encState, dualTex[0]);
                         continue;
                     }
                     if (p.kind == ShaderUtil::BLUR) {
                         if (!captureAndBlur(header.frame, p.i[1] != 0, false, 1, 1.0f, fbW, fbH, sc)) {
                             continue;
                         }
+                        encState.reset();
                         PrimPack::DrawPacket pkt =
                                 PrimPack::packBlurPrim(p, extra, ortho, captureW, captureH, false);
-                        drawPacket(pkt, captureTex);
+                        drawPacket(pkt, encState, captureTex);
                         continue;
                     }
                     if (p.kind == ShaderUtil::CUSTOM) {
@@ -745,7 +776,7 @@ namespace UiGfx {
                     }
                     PrimPack::DrawPacket pkt = PrimPack::packSimplePrim(p, extra, ortho);
                     if (pkt.valid) {
-                        drawPacket(pkt);
+                        drawPacket(pkt, encState);
                     }
                 }
             }
@@ -942,6 +973,12 @@ namespace UiGfx {
                 }
                 currentDrawable = nil;
                 currentCmdBuf = nil;
+            }
+        }
+
+        void MetalSurface::trimMemory() {
+            if (dev != nullptr) {
+                dev->releaseBlurResources();
             }
         }
 

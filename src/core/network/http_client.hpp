@@ -85,5 +85,6 @@ http_post_form (std::string_view url,
 bool tcp_reachable (std::string_view host, unsigned short port,
                     std::chrono::milliseconds timeout,
                     cancellation_token token = {});
+void trim_idle_http_handles ();
 
 }

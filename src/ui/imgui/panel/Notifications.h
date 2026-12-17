@@ -26,4 +26,6 @@ namespace Notifications {
     float clearance();
     float insetAbove(float layoutH, float top);
     bool active();
+    // Milliseconds until the next toast transition or spinner tick; < 0 when no toasts exist.
+    double nextWakeMs();
 }

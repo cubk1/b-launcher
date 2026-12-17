@@ -715,6 +715,7 @@ namespace ShaderUtil {
                     DeleteProgram(shader.program);
                 }
                 shader.program = 0;
+                shader.proj = -1;
                 shader.loc.clear();
                 failed = false;
             };
@@ -773,8 +774,15 @@ namespace ShaderUtil {
             DeleteShader(vs);
             DeleteShader(fs);
             out.program = program;
+            out.loc.clear();
+            out.loc.reserve(uniforms.size());
+            out.proj = -1;
             for (const char* uniform : uniforms) {
-                out.loc[uniform] = GetUniformLocation(program, uniform);
+                GLint location = GetUniformLocation(program, uniform);
+                out.loc.emplace_back(uniform, location);
+                if (std::strcmp(uniform, "u_proj") == 0) {
+                    out.proj = location;
+                }
             }
             return true;
         }
@@ -809,7 +817,9 @@ namespace ShaderUtil {
 
         void use(const Shader& shader) {
             UseProgram(shader.program);
-            UniformMatrix4fv(shader["u_proj"], 1, UGL_FALSE, mvpFloats);
+            if (shader.proj >= 0) {
+                UniformMatrix4fv(shader.proj, 1, UGL_FALSE, mvpFloats);
+            }
             BindVertexArray(contextVertexArray());
         }
 
@@ -924,14 +934,16 @@ namespace ShaderUtil {
         header.count = (int) detail::pendingPrims.size();
         header.extra = (int) detail::pendingExtra.size();
         size_t primBytes = sizeof(Prim) * detail::pendingPrims.size();
-        std::vector<unsigned char> payload(sizeof(Header) + primBytes + sizeof(float) * detail::pendingExtra.size());
-        std::memcpy(payload.data(), &header, sizeof(Header));
-        std::memcpy(payload.data() + sizeof(Header), detail::pendingPrims.data(), primBytes);
+        size_t totalBytes = sizeof(Header) + primBytes + sizeof(float) * detail::pendingExtra.size();
+        static std::vector<unsigned char> flushScratch;
+        flushScratch.resize(totalBytes);
+        std::memcpy(flushScratch.data(), &header, sizeof(Header));
+        std::memcpy(flushScratch.data() + sizeof(Header), detail::pendingPrims.data(), primBytes);
         if (!detail::pendingExtra.empty()) {
-            std::memcpy(payload.data() + sizeof(Header) + primBytes, detail::pendingExtra.data(),
+            std::memcpy(flushScratch.data() + sizeof(Header) + primBytes, detail::pendingExtra.data(),
                         sizeof(float) * detail::pendingExtra.size());
         }
-        drawList->AddCallback(detail::execute, payload.data(), payload.size());
+        drawList->AddCallback(detail::execute, flushScratch.data(), totalBytes);
         drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
         detail::pendingPrims.clear();
         detail::pendingExtra.clear();

@@ -45,6 +45,8 @@ namespace WebImages {
         constexpr uint64_t MAX_SOURCE_PIXELS = 16384ull * 16384ull;
 #endif
         constexpr size_t MAX_TEXTURES = 128;
+        constexpr size_t MAX_VRAM_BYTES = 48ull * 1024ull * 1024ull;
+        constexpr size_t MAX_ENTRIES = 256;
         constexpr auto CACHE_AGE = std::chrono::hours(24 * 7);
 
         struct Job {
@@ -68,11 +70,13 @@ namespace WebImages {
             Clock::time_point retryAt;
             std::chrono::seconds retryDelay{1};
             uint64_t used = 0;
+            size_t vramBytes = 0;
             bool ownedTexture = false;
         };
         std::map<std::string, CachedImage> images;
         uint64_t useTick = 0;
         size_t ownedTextureCount = 0;
+        size_t ownedVramBytes = 0;
         long long generationCount = 0;
         std::mutex lock;
         std::condition_variable wake;
@@ -88,13 +92,20 @@ namespace WebImages {
                 if (ownedTextureCount > 0) {
                     ownedTextureCount--;
                 }
+                if (ownedVramBytes >= cached.vramBytes) {
+                    ownedVramBytes -= cached.vramBytes;
+                } else {
+                    ownedVramBytes = 0;
+                }
             }
+            cached.vramBytes = 0;
             cached.ownedTexture = false;
             cached.image.texture = 0;
         }
 
         void evictTextures() {
-            while (ownedTextureCount > MAX_TEXTURES) {
+            while (ownedTextureCount > MAX_TEXTURES ||
+                   (ownedVramBytes > MAX_VRAM_BYTES && ownedTextureCount > 1)) {
                 auto victim = images.end();
                 for (auto it = images.begin(); it != images.end(); ++it) {
                     if (!it->second.ownedTexture || it->second.image.texture == 0) {
@@ -108,6 +119,21 @@ namespace WebImages {
                     break;
                 }
                 releaseTexture(victim->second);
+                images.erase(victim);
+            }
+            while (images.size() > MAX_ENTRIES) {
+                auto victim = images.end();
+                for (auto it = images.begin(); it != images.end(); ++it) {
+                    if (!it->second.image.done || it->second.ownedTexture) {
+                        continue;
+                    }
+                    if (victim == images.end() || it->second.used < victim->second.used) {
+                        victim = it;
+                    }
+                }
+                if (victim == images.end()) {
+                    break;
+                }
                 images.erase(victim);
             }
         }
@@ -340,8 +366,11 @@ namespace WebImages {
                     result.width = 0;
                     result.height = 0;
                 }
-                std::lock_guard<std::mutex> guard(lock);
-                finished.push_back(std::move(result));
+                {
+                    std::lock_guard<std::mutex> guard(lock);
+                    finished.push_back(std::move(result));
+                }
+                Platform::wakeMainLoop();
             }
 #if defined(_WIN32)
             if (factory != nullptr) {
@@ -438,8 +467,10 @@ namespace WebImages {
                     failed(cached);
                 } else {
                     cached.ownedTexture = true;
+                    cached.vramBytes = (size_t) std::max(0, result.width) * (size_t) std::max(0, result.height) * 4u;
                     cached.used = ++useTick;
                     ownedTextureCount++;
+                    ownedVramBytes += cached.vramBytes;
                     cached.retryDelay = std::chrono::seconds(1);
                 }
             }
@@ -465,5 +496,6 @@ namespace WebImages {
         }
         images.clear();
         ownedTextureCount = 0;
+        ownedVramBytes = 0;
     }
 }

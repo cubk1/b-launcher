@@ -1,4 +1,5 @@
 #include "app/launch/GameLog.h"
+#include "app/system/Platform.h"
 
 #include <core/base/fs.hpp>
 
@@ -13,6 +14,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +31,8 @@ namespace GameLog {
             bool open = false;
             std::string text;
         };
+
+        std::atomic<bool> hasPendingLines{false};
 
         struct Log {
             int id = 0;
@@ -182,6 +186,8 @@ namespace GameLog {
                 log.pending.erase(log.pending.begin(), log.pending.begin() + (ptrdiff_t) extra);
                 log.pendingDropped += extra;
             }
+            hasPendingLines.store(true, std::memory_order_release);
+            Platform::wakeMainLoop();
         }
 
         void plain(Log& log, std::string_view raw, int stream) {
@@ -480,6 +486,9 @@ namespace GameLog {
     }
 
     void poll() {
+        if (!hasPendingLines.load(std::memory_order_acquire)) {
+            return;
+        }
         struct Batch {
             std::shared_ptr<Log> log;
             std::vector<Line> lines;
@@ -488,6 +497,7 @@ namespace GameLog {
         std::vector<Batch> arrived;
         {
             std::lock_guard<std::mutex> guard(lock);
+            hasPendingLines.store(false, std::memory_order_release);
             for (const std::shared_ptr<Log>& log : logs) {
                 if (log->pending.empty() && log->pendingDropped == 0) {
                     continue;

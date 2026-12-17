@@ -15,10 +15,15 @@ namespace ShaderUtil::detail {
 
     struct Shader {
         GLuint program = 0;
-        std::unordered_map<std::string, GLint> loc;
+        std::vector<std::pair<std::string, GLint>> loc;
+        GLint proj = -1;
         GLint operator[](const char* name) const {
-            auto it = loc.find(name);
-            return it == loc.end() ? -1 : it->second;
+            for (const auto& entry : loc) {
+                if (entry.first == name) {
+                    return entry.second;
+                }
+            }
+            return -1;
         }
     };
 
@@ -83,10 +88,11 @@ namespace ShaderUtil::detail {
 
     // Implemented in ShaderBlur.cpp.
     GLuint captureTexture();
-    void captureScreen(int frame);
+    void captureScreen(int frame, bool needMips = false);
     void drawGaussian(const Prim& p, int frame, const float* extra);
     void drawKawase(const Prim& p, int frame, const float* extra);
     void releaseBlurContext(void* context);
+    void releaseBlurResources();
     void resetBlurCapture();
     void shutdownBlur(bool canDelete);
 

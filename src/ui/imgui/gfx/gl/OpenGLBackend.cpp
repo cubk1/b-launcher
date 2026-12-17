@@ -265,6 +265,11 @@ namespace UiGfx {
 #endif
             }
 
+            void trimMemory() override {
+                makeCurrent();
+                ShaderUtil::detail::releaseBlurResources();
+            }
+
             void* nativeGlDeviceContext() const override {
 #if defined(_WIN32)
                 return dc;

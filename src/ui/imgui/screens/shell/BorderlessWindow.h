@@ -49,6 +49,7 @@ public:
     std::function<void()> onModalFrame;
     std::function<bool(unsigned long long kind, const std::wstring& text)> onCopyData;
     std::function<bool(UINT msg, WPARAM wParam, LPARAM lParam, LRESULT& result)> onMessage;
+    std::function<void()> onSystemColorsChanged;
     void* imguiContext = nullptr;
 
     bool create(const std::wstring& title, int clientWidth, int clientHeight, BorderlessWindow* share = nullptr);

@@ -60,7 +60,7 @@ namespace UiSound {
         // hearing (20 Hz), and scaled gently against master volume so USB-C / HDMI DAC auto-mute gates
         // stay awake even at low Windows master volume without ever becoming audible.
         constexpr double TWO_PI = 6.28318530717958647692;
-        constexpr double KEEPALIVE_INC = TWO_PI * 12.0 / (double) OUT_RATE;
+        constexpr uint32_t KEEPALIVE_PERIOD = OUT_RATE / 12u; // Exact 12 Hz period at 48 kHz (4000 samples)
         constexpr double KEEPALIVE_MIN_AMP = 100.0; // ~0.3% (-50 dBFS) at high system volume
         constexpr double KEEPALIVE_MAX_AMP = 384.0; // ~1.2% (-38 dBFS) at low system volume
         constexpr int KEEPALIVE_RAMP_FRAMES = OUT_RATE * 30 / 1000; // 30 ms click-free fade-in/out
@@ -298,32 +298,55 @@ namespace UiSound {
             uint64_t handledSeq = 0;
             UINT32 primeFrames = 0;
             uint64_t silentFrames = 0;
-            double keepalivePhase = 0.0;
+            uint32_t keepaliveIdx = 0;
             double keepaliveAmp = KEEPALIVE_MIN_AMP;
             int keepaliveRamp = 0;
             bool fadingOut = false;
             bool forceClose = false;
+            std::vector<float> keepaliveSin(KEEPALIVE_PERIOD);
+            std::vector<int16_t> keepaliveLut(KEEPALIVE_PERIOD);
+            for (uint32_t i = 0; i < KEEPALIVE_PERIOD; i++) {
+                keepaliveSin[i] = (float) std::sin(TWO_PI * (double) i / (double) KEEPALIVE_PERIOD);
+            }
+
+            auto rebuildKeepaliveLut = [&]() {
+                for (uint32_t i = 0; i < KEEPALIVE_PERIOD; i++) {
+                    keepaliveLut[i] = (int16_t) std::lround((double) keepaliveSin[i] * keepaliveAmp);
+                }
+            };
 
             auto nextKeepalive = [&]() -> int {
-                double env = 1.0;
+                int16_t base = keepaliveLut[keepaliveIdx];
+                if (++keepaliveIdx >= KEEPALIVE_PERIOD) {
+                    keepaliveIdx = 0;
+                }
                 if (fadingOut) {
-                    env = keepaliveRamp > 0 ? (double) keepaliveRamp / (double) KEEPALIVE_RAMP_FRAMES : 0.0;
+                    int s = keepaliveRamp > 0 ? (int) base * keepaliveRamp / KEEPALIVE_RAMP_FRAMES : 0;
                     if (keepaliveRamp > 0) {
                         --keepaliveRamp;
                     }
-                } else if (keepaliveRamp < KEEPALIVE_RAMP_FRAMES) {
-                    env = (double) keepaliveRamp / (double) KEEPALIVE_RAMP_FRAMES;
+                    return s;
+                }
+                if (keepaliveRamp < KEEPALIVE_RAMP_FRAMES) {
+                    int s = (int) base * keepaliveRamp / KEEPALIVE_RAMP_FRAMES;
                     ++keepaliveRamp;
+                    return s;
                 }
-                int s = (int) std::lround(std::sin(keepalivePhase) * keepaliveAmp * env);
-                keepalivePhase += KEEPALIVE_INC;
-                if (keepalivePhase >= TWO_PI) {
-                    keepalivePhase -= TWO_PI;
-                }
-                return s;
+                return (int) base;
             };
 
             auto fillKeepalive = [&](int16_t* dst, UINT32 count) {
+                if (!fadingOut && keepaliveRamp >= KEEPALIVE_RAMP_FRAMES) {
+                    for (UINT32 f = 0; f < count; f++) {
+                        int16_t s = keepaliveLut[keepaliveIdx];
+                        if (++keepaliveIdx >= KEEPALIVE_PERIOD) {
+                            keepaliveIdx = 0;
+                        }
+                        dst[(size_t) f * 2] = s;
+                        dst[(size_t) f * 2 + 1] = s;
+                    }
+                    return;
+                }
                 for (UINT32 f = 0; f < count; f++) {
                     int16_t s = (int16_t) nextKeepalive();
                     dst[(size_t) f * 2] = s;
@@ -420,7 +443,8 @@ namespace UiSound {
                     }
                     epVol->Release();
                 }
-                keepalivePhase = 0.0;
+                rebuildKeepaliveLut();
+                keepaliveIdx = 0;
                 keepaliveRamp = 0;
                 fadingOut = false;
                 forceClose = false;

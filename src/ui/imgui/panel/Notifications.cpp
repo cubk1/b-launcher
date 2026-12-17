@@ -49,6 +49,7 @@ namespace Notifications {
         long long lastUpdate = 0;
         long long serial = 0;
         unsigned seenFontGeneration = 0;
+        bool itemsMoving = false;
 
         long long nowMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -167,6 +168,7 @@ namespace Notifications {
             lastUpdate = now;
             float yLerp = 1.0f - (float) std::exp(-elapsed * 0.018);
             float wLerp = 1.0f - (float) std::exp(-elapsed * 0.014);
+            itemsMoving = false;
 
             for (size_t i = 0; i < items.size(); i++) {
                 Item& item = items[i];
@@ -179,6 +181,11 @@ namespace Notifications {
                 }
 
                 float w = std::isnan(item.shownW) ? item.width : item.shownW + (item.width - item.shownW) * wLerp;
+                if (std::fabs(item.width - w) <= 0.1f) {
+                    w = item.width;
+                } else {
+                    itemsMoving = true;
+                }
                 item.shownW = w;
                 float drawX;
                 float opacity;
@@ -202,6 +209,11 @@ namespace Notifications {
                 float targetY = top ? topInset + (float) i * STEP
                                     : screenH - BOTTOM - inset - (float) (i + 1) * STEP;
                 float cy = std::isnan(item.shownY) ? targetY : item.shownY + (targetY - item.shownY) * yLerp;
+                if (std::fabs(targetY - cy) <= 0.1f) {
+                    cy = targetY;
+                } else {
+                    itemsMoving = true;
+                }
                 item.shownY = cy;
 
                 int blurAlpha = Ui::round(opacity * 255.0f);
@@ -326,6 +338,7 @@ namespace Notifications {
     void render(float layoutW, float layoutH, float bottomInset, bool top, float topInset) {
         if (items.empty()) {
             lastUpdate = 0;
+            itemsMoving = false;
             return;
         }
         float savedUiScale = UiRender::uiScale;
@@ -361,6 +374,45 @@ namespace Notifications {
     }
 
     bool active() {
-        return !items.empty();
+        if (items.empty()) {
+            return false;
+        }
+        if (itemsMoving) {
+            return true;
+        }
+        long long now = nowMs();
+        for (const Item& item : items) {
+            long long age = now - item.born;
+            if (age < ENTER_MS || item.rolling || std::isnan(item.shownY) || std::isnan(item.shownW)) {
+                return true;
+            }
+            if (!item.live && age >= ENTER_MS + item.duration) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    double nextWakeMs() {
+        if (items.empty()) {
+            return -1.0;
+        }
+        if (active()) {
+            return 0.0;
+        }
+        long long now = nowMs();
+        double soonest = 1e9;
+        for (const Item& item : items) {
+            if (item.live) {
+                // Braille spinner advances every 80ms.
+                double rem = (double) (80 - (now % 80));
+                soonest = std::min(soonest, std::max(1.0, rem));
+            } else {
+                long long age = now - item.born;
+                double rem = (double) (ENTER_MS + item.duration - age);
+                soonest = std::min(soonest, std::max(1.0, rem));
+            }
+        }
+        return soonest;
     }
 }

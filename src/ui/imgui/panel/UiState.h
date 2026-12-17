@@ -1,11 +1,9 @@
 #pragma once
 
 #include <string>
-#include <unordered_map>
+#include <string_view>
 
 namespace UiState {
-
-    extern std::unordered_map<std::string, float> motionMap;
 
     float motion(const std::string& id, float target, float speed = 16.0f);
 
@@ -14,6 +12,7 @@ namespace UiState {
     float getOrDefault(const std::string& id, float fallback);
     bool contains(const std::string& id);
     void remove(const std::string& id);
+    void removePrefix(std::string_view prefix);
     void put(const std::string& id, float value);
 
     void setFrozen(bool on);

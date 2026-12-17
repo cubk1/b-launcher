@@ -23,8 +23,8 @@ namespace Screenshots {
         using Continuation = AsyncTasks::Continuation;
 
         constexpr uint32_t THUMB_SIDE = 320;
-        constexpr size_t MAX_CACHED = 192;
-        constexpr int MAX_ACTIVE_THUMBS = 4;
+        constexpr size_t MAX_CACHED = 64;
+        constexpr int MAX_ACTIVE_THUMBS = 2;
 
         AsyncTasks tasks;
         std::map<std::filesystem::path, List> lists;

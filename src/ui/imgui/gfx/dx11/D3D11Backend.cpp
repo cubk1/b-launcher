@@ -16,7 +16,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi1_3.h>
 #include <dcomp.h>
 
@@ -127,6 +127,7 @@ namespace UiGfx {
 
             ID3D11Device* d3d = nullptr;
             ID3D11DeviceContext* ctx = nullptr;
+            ID3D11DeviceContext1* ctx1 = nullptr;
             IDXGIFactory1* factory1 = nullptr;
             IDXGIFactory2* factory2 = nullptr;
             IDCompositionDevice* dcomp = nullptr;
@@ -139,8 +140,25 @@ namespace UiGfx {
             ID3D11PixelShader* ps[(size_t) PrimPack::ShaderId::Count]{};
             bool shadersOk = false;
 
+            static constexpr UINT RING_CB_BYTES = 64u * 1024u;
+            static constexpr UINT RING_CB_ALIGN = 256u; // 16 float4 constants (D3D11.1 offset granularity)
             ID3D11Buffer* vertexCB = nullptr;
             ID3D11Buffer* fragCB = nullptr;
+            ID3D11Buffer* ringCB = nullptr;
+            bool supportsCbOffset = false;
+
+            struct QueuedDraw {
+                PrimPack::ShaderId shader = PrimPack::ShaderId::RoundRect;
+                PrimPack::BlendKind blend = PrimPack::BlendKind::Default;
+                ID3D11ShaderResourceView* srv = nullptr;
+                ID3D11SamplerState* smp = nullptr;
+                UINT vFirst = 0;
+                UINT vCount = 0;
+                UINT fFirst = 0;
+                UINT fCount = 0;
+            };
+            std::vector<QueuedDraw> batchDraws;
+            std::vector<unsigned char> batchRingStaging;
 
             ID3D11BlendState* blendDefault = nullptr;
             ID3D11BlendState* blendAdditive = nullptr;
@@ -168,6 +186,7 @@ namespace UiGfx {
             int captureFrame = -1;
             D3D11Surface* captureSurface = nullptr;
             bool captureValid = false;
+            bool captureHasMipChain = false;
             bool captureHasMips = false;
             uint64_t captureGen = 0;
 
@@ -214,6 +233,13 @@ namespace UiGfx {
                 }
                 if (FAILED(hr) || d3d == nullptr || ctx == nullptr) {
                     return false;
+                }
+                D3D11_FEATURE_DATA_D3D11_OPTIONS opts = {};
+                if (SUCCEEDED(d3d->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &opts, sizeof(opts))) &&
+                    opts.ConstantBufferOffsetting != FALSE &&
+                    SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**) &ctx1)) &&
+                    ctx1 != nullptr) {
+                    supportsCbOffset = true;
                 }
 
                 IDXGIDevice* dxgiDevice = nullptr;
@@ -291,6 +317,11 @@ namespace UiGfx {
                 if (!makeCB((UINT) sizeof(VertexUniforms), &vertexCB) ||
                     !makeCB((UINT) MAX_FRAG_UNIFORM_BYTES, &fragCB)) {
                     return false;
+                }
+                if (supportsCbOffset) {
+                    if (!makeCB(RING_CB_BYTES, &ringCB)) {
+                        supportsCbOffset = false;
+                    }
                 }
 
                 auto makeBlend = [this](bool enable, D3D11_BLEND srcRgb, D3D11_BLEND dstRgb, D3D11_BLEND srcA,
@@ -388,6 +419,7 @@ namespace UiGfx {
                 captureW = 0;
                 captureH = 0;
                 captureValid = false;
+                captureHasMipChain = false;
                 captureHasMips = false;
                 captureSurface = nullptr;
                 for (int i = 0; i < 6; i++) {
@@ -431,8 +463,9 @@ namespace UiGfx {
                 }
             }
 
-            bool ensureCaptureTarget(int w, int h) {
-                if (captureTex != nullptr && captureW == w && captureH == h) {
+            bool ensureCaptureTarget(int w, int h, bool withMips) {
+                if (captureTex != nullptr && captureW == w && captureH == h &&
+                    (!withMips || captureHasMipChain)) {
                     return true;
                 }
                 safeRelease(captureSrv);
@@ -440,19 +473,22 @@ namespace UiGfx {
                 captureW = 0;
                 captureH = 0;
                 captureValid = false;
+                captureHasMipChain = false;
+                captureHasMips = false;
                 if (w <= 0 || h <= 0) {
                     return false;
                 }
                 D3D11_TEXTURE2D_DESC td = {};
                 td.Width = (UINT) w;
                 td.Height = (UINT) h;
-                td.MipLevels = 0; // Full mip chain for Gaussian blur
+                td.MipLevels = withMips ? 0u : 1u;
                 td.ArraySize = 1;
                 td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
                 td.SampleDesc.Count = 1;
                 td.Usage = D3D11_USAGE_DEFAULT;
-                td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-                td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+                td.BindFlags = withMips ? (D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET)
+                                        : D3D11_BIND_SHADER_RESOURCE;
+                td.MiscFlags = withMips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0u;
                 if (FAILED(d3d->CreateTexture2D(&td, nullptr, &captureTex))) {
                     return false;
                 }
@@ -462,6 +498,7 @@ namespace UiGfx {
                 }
                 captureW = w;
                 captureH = h;
+                captureHasMipChain = withMips;
                 return true;
             }
 
@@ -510,7 +547,7 @@ namespace UiGfx {
                 int w = activeSurface->activeW();
                 int h = activeSurface->activeH();
                 bool fresh = !(captureValid && captureFrame == frame && captureSurface == activeSurface &&
-                               captureW == w && captureH == h);
+                               captureW == w && captureH == h && (!generateMips || captureHasMipChain));
                 if (!fresh) {
                     if (generateMips && !captureHasMips && captureSrv != nullptr) {
                         ctx->GenerateMips(captureSrv);
@@ -518,7 +555,7 @@ namespace UiGfx {
                     }
                     return true;
                 }
-                if (!ensureCaptureTarget(w, h)) {
+                if (!ensureCaptureTarget(w, h, generateMips)) {
                     return false;
                 }
                 ID3D11ShaderResourceView* nullSrv = nullptr;
@@ -593,17 +630,26 @@ namespace UiGfx {
                 return true;
             }
 
-            void drawPacket(const PrimPack::DrawPacket& pkt, ID3D11ShaderResourceView* overrideSrv = nullptr) {
-                uploadBuffer(vertexCB, &pkt.vcb, sizeof(VertexUniforms));
-                uploadBuffer(fragCB, pkt.fcb, pkt.fcbSize);
+            struct DrawStateCache {
+                ID3D11BlendState* blend = nullptr;
+                ID3D11VertexShader* vs = nullptr;
+                ID3D11PixelShader* ps = nullptr;
+                ID3D11ShaderResourceView* srv = nullptr;
+                ID3D11SamplerState* smp = nullptr;
+                bool boundDefaultCBs = false;
 
-                float zeroFactor[4] = {0, 0, 0, 0};
-                ctx->OMSetBlendState(blendOf(pkt.blend), zeroFactor, 0xFFFFFFFFu);
-                ctx->VSSetShader(vertexShaderFor(pkt.shader), nullptr, 0);
-                ctx->VSSetConstantBuffers(0, 1, &vertexCB);
-                ctx->PSSetShader(ps[(size_t) pkt.shader], nullptr, 0);
-                ctx->PSSetConstantBuffers(1, 1, &fragCB);
+                void reset() {
+                    blend = nullptr;
+                    vs = nullptr;
+                    ps = nullptr;
+                    srv = nullptr;
+                    smp = nullptr;
+                    boundDefaultCBs = false;
+                }
+            };
 
+            void resolvePacketTexture(const PrimPack::DrawPacket& pkt, ID3D11ShaderResourceView* overrideSrv,
+                                      ID3D11ShaderResourceView*& outSrv, ID3D11SamplerState*& outSmp) {
                 ID3D11ShaderResourceView* srv = overrideSrv;
                 ID3D11SamplerState* smp = pkt.useRepeatSampler ? smpRepeat : smpClamp;
                 if (srv == nullptr && pkt.texture != 0) {
@@ -619,10 +665,117 @@ namespace UiGfx {
                                        pkt.shader == PrimPack::ShaderId::RoundTexture)) {
                     srv = dummySrv;
                 }
-                if (srv != nullptr) {
-                    ctx->PSSetShaderResources(0, 1, &srv);
-                    ctx->PSSetSamplers(0, 1, &smp);
+                outSrv = srv;
+                outSmp = smp;
+            }
+
+            void bindCommonState(PrimPack::ShaderId shader, PrimPack::BlendKind blendKind,
+                                 ID3D11ShaderResourceView* srv, ID3D11SamplerState* smp, DrawStateCache& state) {
+                ID3D11BlendState* b = blendOf(blendKind);
+                if (b != state.blend) {
+                    float zeroFactor[4] = {0, 0, 0, 0};
+                    ctx->OMSetBlendState(b, zeroFactor, 0xFFFFFFFFu);
+                    state.blend = b;
                 }
+                ID3D11VertexShader* v = vertexShaderFor(shader);
+                if (v != state.vs) {
+                    ctx->VSSetShader(v, nullptr, 0);
+                    state.vs = v;
+                }
+                ID3D11PixelShader* p = ps[(size_t) shader];
+                if (p != state.ps) {
+                    ctx->PSSetShader(p, nullptr, 0);
+                    state.ps = p;
+                }
+                if (srv != nullptr) {
+                    if (srv != state.srv) {
+                        ctx->PSSetShaderResources(0, 1, &srv);
+                        state.srv = srv;
+                    }
+                    if (smp != state.smp) {
+                        ctx->PSSetSamplers(0, 1, &smp);
+                        state.smp = smp;
+                    }
+                }
+            }
+
+            void flushRingBatch(DrawStateCache& state) {
+                if (batchDraws.empty()) {
+                    return;
+                }
+                if (ctx1 != nullptr && ringCB != nullptr && !batchRingStaging.empty()) {
+                    D3D11_MAPPED_SUBRESOURCE mapped = {};
+                    if (SUCCEEDED(ctx->Map(ringCB, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                        std::memcpy(mapped.pData, batchRingStaging.data(), batchRingStaging.size());
+                        ctx->Unmap(ringCB, 0);
+                        state.boundDefaultCBs = false;
+                        for (const QueuedDraw& q : batchDraws) {
+                            bindCommonState(q.shader, q.blend, q.srv, q.smp, state);
+                            ctx1->VSSetConstantBuffers1(0, 1, &ringCB, &q.vFirst, &q.vCount);
+                            ctx1->PSSetConstantBuffers1(1, 1, &ringCB, &q.fFirst, &q.fCount);
+                            ctx->Draw(6, 0);
+                        }
+                    }
+                }
+                batchDraws.clear();
+                batchRingStaging.clear();
+            }
+
+            void enqueueOrDrawPacket(const PrimPack::DrawPacket& pkt, DrawStateCache& state,
+                                     ID3D11ShaderResourceView* overrideSrv = nullptr) {
+                ID3D11ShaderResourceView* srv = nullptr;
+                ID3D11SamplerState* smp = nullptr;
+                resolvePacketTexture(pkt, overrideSrv, srv, smp);
+
+                if (supportsCbOffset && ctx1 != nullptr && ringCB != nullptr) {
+                    const UINT vBytes = (UINT) ((sizeof(VertexUniforms) + RING_CB_ALIGN - 1u) & ~(RING_CB_ALIGN - 1u));
+                    const UINT fBytes = (UINT) ((pkt.fcbSize + RING_CB_ALIGN - 1u) & ~(RING_CB_ALIGN - 1u));
+                    if (vBytes + fBytes <= RING_CB_BYTES) {
+                        if (batchRingStaging.size() + vBytes + fBytes > RING_CB_BYTES) {
+                            flushRingBatch(state);
+                        }
+                        const size_t vOff = batchRingStaging.size();
+                        const size_t fOff = vOff + vBytes;
+                        batchRingStaging.resize(fOff + fBytes);
+                        std::memcpy(batchRingStaging.data() + vOff, &pkt.vcb, sizeof(VertexUniforms));
+                        std::memcpy(batchRingStaging.data() + fOff, pkt.fcb, pkt.fcbSize);
+
+                        QueuedDraw q;
+                        q.shader = pkt.shader;
+                        q.blend = pkt.blend;
+                        q.srv = srv;
+                        q.smp = smp;
+                        q.vFirst = (UINT) (vOff / 16u);
+                        q.vCount = vBytes / 16u;
+                        q.fFirst = (UINT) (fOff / 16u);
+                        q.fCount = fBytes / 16u;
+                        batchDraws.push_back(q);
+                        return;
+                    }
+                    flushRingBatch(state);
+                }
+
+                uploadBuffer(vertexCB, &pkt.vcb, sizeof(VertexUniforms));
+                uploadBuffer(fragCB, pkt.fcb, pkt.fcbSize);
+                bindCommonState(pkt.shader, pkt.blend, srv, smp, state);
+                if (!state.boundDefaultCBs) {
+                    ctx->VSSetConstantBuffers(0, 1, &vertexCB);
+                    ctx->PSSetConstantBuffers(1, 1, &fragCB);
+                    state.boundDefaultCBs = true;
+                }
+                ctx->Draw(6, 0);
+            }
+
+            void drawPacket(const PrimPack::DrawPacket& pkt, ID3D11ShaderResourceView* overrideSrv = nullptr) {
+                DrawStateCache state;
+                ID3D11ShaderResourceView* srv = nullptr;
+                ID3D11SamplerState* smp = nullptr;
+                resolvePacketTexture(pkt, overrideSrv, srv, smp);
+                uploadBuffer(vertexCB, &pkt.vcb, sizeof(VertexUniforms));
+                uploadBuffer(fragCB, pkt.fcb, pkt.fcbSize);
+                bindCommonState(pkt.shader, pkt.blend, srv, smp, state);
+                ctx->VSSetConstantBuffers(0, 1, &vertexCB);
+                ctx->PSSetConstantBuffers(1, 1, &fragCB);
                 ctx->Draw(6, 0);
             }
 
@@ -834,6 +987,7 @@ namespace UiGfx {
                 D3D11_VIEWPORT mainVp = {0.0f, 0.0f, (float) fbW, (float) fbH, 0.0f, 1.0f};
                 D3D11_RECT mainSc = {(LONG) clipMinX, (LONG) clipMinY, (LONG) clipMaxX, (LONG) clipMaxY};
 
+                DrawStateCache state;
                 auto bindMainTarget = [&]() {
                     ctx->IASetInputLayout(nullptr);
                     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -842,13 +996,17 @@ namespace UiGfx {
                     ctx->RSSetState(rastScissor);
                     ctx->RSSetViewports(1, &mainVp);
                     ctx->RSSetScissorRects(1, &mainSc);
+                    state.reset();
                 };
 
                 bindMainTarget();
+                batchDraws.clear();
+                batchRingStaging.clear();
 
                 for (int i = 0; i < header.count; i++) {
                     const ShaderUtil::Prim& p = prims[i];
                     if (p.kind == ShaderUtil::KAWASE) {
+                        flushRingBatch(state);
                         if (!captureScreen(header.frame, p.i[1] != 0, false)) {
                             continue;
                         }
@@ -862,17 +1020,18 @@ namespace UiGfx {
                         bindMainTarget();
                         PrimPack::DrawPacket pkt =
                                 PrimPack::packBlurPrim(p, extra, ortho, captureW, captureH, true);
-                        drawPacket(pkt, dualSrv[0]);
+                        enqueueOrDrawPacket(pkt, state, dualSrv[0]);
                         continue;
                     }
                     if (p.kind == ShaderUtil::BLUR) {
+                        flushRingBatch(state);
                         if (!captureScreen(header.frame, p.i[1] != 0, true)) {
                             continue;
                         }
                         bindMainTarget();
                         PrimPack::DrawPacket pkt =
                                 PrimPack::packBlurPrim(p, extra, ortho, captureW, captureH, false);
-                        drawPacket(pkt, captureSrv);
+                        enqueueOrDrawPacket(pkt, state, captureSrv);
                         continue;
                     }
                     if (p.kind == ShaderUtil::CUSTOM) {
@@ -880,9 +1039,10 @@ namespace UiGfx {
                     }
                     PrimPack::DrawPacket pkt = PrimPack::packSimplePrim(p, extra, ortho);
                     if (pkt.valid) {
-                        drawPacket(pkt);
+                        enqueueOrDrawPacket(pkt, state);
                     }
                 }
+                flushRingBatch(state);
 
                 ID3D11ShaderResourceView* nullSrv = nullptr;
                 ctx->PSSetShaderResources(0, 1, &nullSrv);
@@ -935,6 +1095,10 @@ namespace UiGfx {
                 safeRelease(blendSubpixel);
                 safeRelease(vertexCB);
                 safeRelease(fragCB);
+                safeRelease(ringCB);
+                supportsCbOffset = false;
+                batchDraws.clear();
+                batchRingStaging.clear();
                 safeRelease(vsQuad);
                 safeRelease(vsPos);
                 safeRelease(vsRoundTex);
@@ -947,6 +1111,7 @@ namespace UiGfx {
                 safeRelease(dcomp);
                 safeRelease(factory2);
                 safeRelease(factory1);
+                safeRelease(ctx1);
                 if (ctx != nullptr) {
                     ctx->ClearState();
                     ctx->Flush();
@@ -1241,10 +1406,9 @@ namespace UiGfx {
             if (swapChain == nullptr) {
                 return;
             }
+            // The swap chain was bound & committed to the DirectComposition visual in init();
+            // Present() updates the bound visual directly without redundant dcomp->Commit() calls.
             swapChain->Present(vsync ? 1u : 0u, 0u);
-            if (usesDComp && dev != nullptr && dev->dcomp != nullptr) {
-                dev->dcomp->Commit();
-            }
         }
 
         bool D3D11Surface::supportsResizeCapture() const {

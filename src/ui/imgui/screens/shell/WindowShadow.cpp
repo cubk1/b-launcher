@@ -289,7 +289,8 @@ void WindowShadow::place(const RECT& window, int radius, int dpi) {
         hide();
         return;
     }
-    bool repaint = w != paintedW || h != paintedH || radius != paintedRadius || dpi != paintedDpi;
+    bool sizeChanged = w != paintedW || h != paintedH || radius != paintedRadius || dpi != paintedDpi;
+    bool repaint = sizeChanged || (!visible && bitmap == nullptr);
     if (repaint && !paint(w, h, radius, dpi)) {
         hide();
         return;
@@ -356,18 +357,11 @@ void WindowShadow::fadeStep() {
 }
 
 void WindowShadow::trim() {
-    if (bitmap == nullptr || paintedW <= 0 || paintedH <= 0) {
+    if (bitmap == nullptr) {
         return;
     }
-    int outW = paintedW + margin * 2;
-    int outH = paintedH + margin * 2;
-    if ((int64_t) capacityW * capacityH <= (int64_t) outW * outH * 5 / 4) {
-        return;
-    }
-    int prevW = paintedW;
-    int prevH = paintedH;
-    int prevRadius = paintedRadius;
-    int prevDpi = paintedDpi;
+    // UpdateLayeredWindow already uploaded the shadow surface to DWM; drop the
+    // CPU GDI DIB until the next size/visibility repaint to avoid holding 6-17 MB.
     if (dc != nullptr && stockBitmap != nullptr) {
         SelectObject(dc, stockBitmap);
         stockBitmap = nullptr;
@@ -377,13 +371,4 @@ void WindowShadow::trim() {
     pixels = nullptr;
     capacityW = 0;
     capacityH = 0;
-    paintedW = 0;
-    paintedH = 0;
-    if (visible && layer != nullptr && paint(prevW, prevH, prevRadius, prevDpi)) {
-        POINT position = {placed.left - margin, placed.top - margin};
-        SIZE size = {outW, outH};
-        POINT source = {0, 0};
-        BLENDFUNCTION value = blend();
-        UpdateLayeredWindow(layer, nullptr, &position, &size, dc, &source, 0, &value, ULW_ALPHA);
-    }
 }

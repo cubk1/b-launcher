@@ -4,6 +4,7 @@
 #include "app/system/EmbeddedIcons.h"
 #include "app/system/IconFile.h"
 #include "app/system/Notices.h"
+#include "app/system/Platform.h"
 
 #include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/panel/UiImages.h"
@@ -430,8 +431,11 @@ namespace Logo {
                     CoUninitialize();
                 }
 #endif
-                std::lock_guard<std::mutex> guard(lock);
-                finished = result;
+                {
+                    std::lock_guard<std::mutex> guard(lock);
+                    finished = result;
+                }
+                Platform::wakeMainLoop();
             });
         }
 
@@ -585,9 +589,17 @@ namespace Logo {
         customTexture = next;
         customWidth = result->levels.front().width;
         customHeight = result->levels.front().height;
-        customImage.width = customWidth;
-        customImage.height = customHeight;
-        customImage.rgba = std::move(result->levels.front().rgba);
+        // Keep a compact <=128px CPU copy for window/tray icon generation instead of the 768px top mip.
+        size_t keepIdx = result->levels.size() - 1;
+        for (size_t i = 0; i < result->levels.size(); i++) {
+            if (std::max(result->levels[i].width, result->levels[i].height) <= 128) {
+                keepIdx = i;
+                break;
+            }
+        }
+        customImage.width = result->levels[keepIdx].width;
+        customImage.height = result->levels[keepIdx].height;
+        customImage.rgba = std::move(result->levels[keepIdx].rgba);
         revision++;
     }
 

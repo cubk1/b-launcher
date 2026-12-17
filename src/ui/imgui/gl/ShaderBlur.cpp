@@ -28,6 +28,8 @@ namespace ShaderUtil {
             int captureWidth = 0;
             int captureHeight = 0;
             int captureGeneration = 0;
+            bool captureHasMipChain = false;
+            bool captureHasMips = false;
             GLuint dualTextures[6] = {};
             uint64_t dualTextureGen[6] = {};
             int dualWidths[6] = {};
@@ -76,8 +78,9 @@ namespace ShaderUtil {
                 return true;
             }
 
-            void ensureCaptureTexture(int w, int h) {
-                if (captureTextureId != 0 && captureWidth == w && captureHeight == h) {
+            void ensureCaptureTexture(int w, int h, bool withMips) {
+                if (captureTextureId != 0 && captureWidth == w && captureHeight == h &&
+                    (!withMips || captureHasMipChain)) {
                     return;
                 }
                 if (captureTextureId != 0) {
@@ -87,11 +90,13 @@ namespace ShaderUtil {
                 ActiveTexture(UGL_TEXTURE0);
                 BindTexture(UGL_TEXTURE_2D, captureTextureId);
                 int mipLevels = 1;
-                int mw = w, mh = h;
-                while (mw > 1 || mh > 1) {
-                    mw = std::max(1, mw / 2);
-                    mh = std::max(1, mh / 2);
-                    mipLevels++;
+                if (withMips) {
+                    int mw = w, mh = h;
+                    while (mw > 1 || mh > 1) {
+                        mw = std::max(1, mw / 2);
+                        mh = std::max(1, mh / 2);
+                        mipLevels++;
+                    }
                 }
                 int lw = w, lh = h;
                 for (int i = 0; i < mipLevels; i++) {
@@ -99,7 +104,8 @@ namespace ShaderUtil {
                     lw = std::max(1, lw / 2);
                     lh = std::max(1, lh / 2);
                 }
-                TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER, UGL_LINEAR_MIPMAP_LINEAR);
+                TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER,
+                              withMips ? UGL_LINEAR_MIPMAP_LINEAR : UGL_LINEAR);
                 TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MAG_FILTER, UGL_LINEAR);
                 TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_S, UGL_CLAMP_TO_EDGE);
                 TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_T, UGL_CLAMP_TO_EDGE);
@@ -107,6 +113,8 @@ namespace ShaderUtil {
                 TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MAX_LEVEL, mipLevels - 1);
                 captureWidth = w;
                 captureHeight = h;
+                captureHasMipChain = withMips;
+                captureHasMips = false;
             }
 
             void ensureDualTargets(int width, int height, int levels) {
@@ -218,16 +226,24 @@ namespace ShaderUtil {
             return captureTextureId;
         }
 
-        void captureScreen(int frame) {
+        void captureScreen(int frame, bool needMips) {
             void* context = currentContext();
-            if (captureValid && captureFrame == frame && captureContext == context) {
+            bool upToDate = captureValid && captureFrame == frame && captureContext == context &&
+                    captureWidth == fbWidth && captureHeight == fbHeight && (!needMips || captureHasMipChain);
+            if (upToDate) {
+                if (needMips && !captureHasMips && captureTextureId != 0) {
+                    ActiveTexture(UGL_TEXTURE0);
+                    BindTexture(UGL_TEXTURE_2D, captureTextureId);
+                    GenerateMipmap(UGL_TEXTURE_2D);
+                    captureHasMips = true;
+                }
                 return;
             }
             GLint drawFbo = 0;
             GLint readFbo = 0;
             GetIntegerv(UGL_DRAW_FRAMEBUFFER_BINDING, &drawFbo);
             GetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &readFbo);
-            ensureCaptureTexture(fbWidth, fbHeight);
+            ensureCaptureTexture(fbWidth, fbHeight, needMips);
             BindFramebuffer(UGL_READ_FRAMEBUFFER, (GLuint) drawFbo);
             ActiveTexture(UGL_TEXTURE0);
             BindTexture(UGL_TEXTURE_2D, captureTextureId);
@@ -237,7 +253,11 @@ namespace ShaderUtil {
             if (scissor) {
                 Enable(UGL_SCISSOR_TEST);
             }
-            GenerateMipmap(UGL_TEXTURE_2D);
+            captureHasMips = false;
+            if (needMips) {
+                GenerateMipmap(UGL_TEXTURE_2D);
+                captureHasMips = true;
+            }
             BindFramebuffer(UGL_READ_FRAMEBUFFER, (GLuint) readFbo);
             captureGeneration++;
             captureValid = true;
@@ -252,7 +272,7 @@ namespace ShaderUtil {
             if (p.i[1] != 0) {
                 captureValid = false;
             }
-            captureScreen(frame);
+            captureScreen(frame, true);
             uint32_t tint = p.c[0];
             defaultBlend();
             ActiveTexture(UGL_TEXTURE0);
@@ -326,6 +346,34 @@ namespace ShaderUtil {
 
         void resetBlurCapture() {
             captureValid = false;
+            captureHasMips = false;
+        }
+
+        void releaseBlurResources() {
+            if (DeleteTextures != nullptr) {
+                if (captureTextureId != 0) {
+                    DeleteTextures(1, &captureTextureId);
+                }
+                for (GLuint& id : dualTextures) {
+                    if (id != 0) {
+                        DeleteTextures(1, &id);
+                    }
+                }
+            }
+            captureTextureId = 0;
+            captureWidth = 0;
+            captureHeight = 0;
+            captureValid = false;
+            captureHasMipChain = false;
+            captureHasMips = false;
+            captureContext = nullptr;
+            for (int i = 0; i < 6; i++) {
+                dualTextures[i] = 0;
+                dualTextureGen[i]++;
+                dualWidths[i] = 0;
+                dualHeights[i] = 0;
+            }
+            dualGeneration = -1;
         }
 
         void shutdownBlur(bool canDelete) {
@@ -334,6 +382,7 @@ namespace ShaderUtil {
                     DeleteProgram(shader.program);
                 }
                 shader.program = 0;
+                shader.proj = -1;
                 shader.loc.clear();
                 failed = false;
             };
@@ -342,6 +391,7 @@ namespace ShaderUtil {
                 DeleteProgram(dualDownShader.program);
             }
             dualDownShader.program = 0;
+            dualDownShader.proj = -1;
             dualDownShader.loc.clear();
             drop(dualUpShader, dualFailed);
             if (canDelete && DeleteTextures != nullptr) {

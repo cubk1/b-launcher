@@ -44,6 +44,7 @@ namespace Covers {
         const char* const CHECKED = "checked.txt";
         constexpr auto RECHECK = std::chrono::hours(24);
         constexpr size_t WORKERS = 4;
+        constexpr size_t MAX_THUMBS = 64;
 
         const char* const APRIL_PREFIX = "april:";
         const char* const STAGE_PREFIX = "stage:";
@@ -53,6 +54,8 @@ namespace Covers {
         std::mutex syncLock;
         std::map<std::string, std::shared_ptr<const Pixels>> images;
         std::map<std::string, std::shared_ptr<const Pixels>> thumbs;
+        std::map<std::string, uint64_t> thumbUsed;
+        uint64_t thumbClock = 0;
         std::map<std::string, std::shared_ptr<const Pixels>> recent;
         std::set<std::string> thumbing;
         std::map<std::string, std::pair<int, std::shared_ptr<const Pixels>>> icons;
@@ -623,6 +626,7 @@ namespace Covers {
                         return [] {
                             fitted = 0;
                             thumbs.clear();
+                            thumbUsed.clear();
                             icons.clear();
                         };
                     },
@@ -677,6 +681,7 @@ namespace Covers {
         std::string id = key + "#" + std::to_string(height);
         auto found = thumbs.find(id);
         if (found != thumbs.end() && found->second != nullptr) {
+            thumbUsed[id] = ++thumbClock;
             return found->second;
         }
         if (found == thumbs.end() && !key.empty() && height > 0 && thumbing.insert(id).second) {
@@ -696,6 +701,23 @@ namespace Covers {
                         return [key, id, pixels] {
                             thumbing.erase(id);
                             thumbs[id] = pixels;
+                            thumbUsed[id] = ++thumbClock;
+                            while (thumbs.size() > MAX_THUMBS) {
+                                auto victim = thumbs.end();
+                                uint64_t oldest = UINT64_MAX;
+                                for (auto it = thumbs.begin(); it != thumbs.end(); ++it) {
+                                    uint64_t t = thumbUsed.count(it->first) ? thumbUsed[it->first] : 0;
+                                    if (victim == thumbs.end() || t < oldest) {
+                                        victim = it;
+                                        oldest = t;
+                                    }
+                                }
+                                if (victim == thumbs.end()) {
+                                    break;
+                                }
+                                thumbUsed.erase(victim->first);
+                                thumbs.erase(victim);
+                            }
                             if (pixels != nullptr) {
                                 recent[key] = pixels;
                             }

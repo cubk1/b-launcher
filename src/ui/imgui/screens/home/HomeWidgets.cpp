@@ -492,7 +492,11 @@ namespace HomeWidgets {
 
     void panel(float x, float y, float w, float h) {
         if (Appearance::backgroundImage()) {
-            UiRender::blur(x, y, w, h, 12.0f, 8, true);
+            // Multiple home cards share the same static backdrop; capture only on the first card per frame.
+            static long long capturedFrame = -1;
+            bool recapture = capturedFrame != NewUi::frameCounter;
+            capturedFrame = NewUi::frameCounter;
+            UiRender::blur(x, y, w, h, 12.0f, 8, recapture);
             UiRender::roundRect(x, y, w, h, 12.0f, (UiTheme::surface() & 0x00FFFFFFu) | 0x80000000u);
         } else {
             UiRender::roundRect(x, y, w, h, 12.0f, UiTheme::surface());

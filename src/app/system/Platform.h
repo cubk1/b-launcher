@@ -115,6 +115,8 @@ namespace Platform {
     void showWindow();
     void raiseWindow();
     void closeWindow();
+    void wakeMainLoop();
+    void clearMainLoopWake();
     std::string display(const std::filesystem::path& path);
     std::string systemLocale();
 

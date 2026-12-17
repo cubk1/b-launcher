@@ -31,6 +31,7 @@ namespace ThemeRuntime {
     bool effects();
     std::optional<nlohmann::json> press(const nlohmann::json& event);
     void reload();
+    void notifySystemColorsChanged();
     double frameInterval(bool foreground, bool visible);
     bool animationEnabled();
     void setAnimationEnabled(bool on);

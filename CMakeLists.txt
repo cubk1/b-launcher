@@ -539,6 +539,19 @@ elseif (TARGET zt-static)
 endif ()
 if (MSVC)
     set_target_properties(b-launcher PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
+    # Delay-load EXUI / OpenGL / network-helper DLLs so default ImGui/D3D11 launches do not
+    # pull unused GDI+/Direct2D/DirectWrite/OpenGL images into process working set at startup.
+    target_link_libraries(b-launcher PRIVATE delayimp)
+    target_link_options(b-launcher PRIVATE
+            /IGNORE:4199
+            /DELAYLOAD:gdiplus.dll
+            /DELAYLOAD:d2d1.dll
+            /DELAYLOAD:dwrite.dll
+            /DELAYLOAD:opengl32.dll
+            /DELAYLOAD:msimg32.dll
+            /DELAYLOAD:uxtheme.dll
+            /DELAYLOAD:iphlpapi.dll
+            /DELAYLOAD:dnsapi.dll)
 endif ()
 if (APPLE)
     # The app bundle that Finder and Launchpad run, in <prefix>/Applications. The CI packages the

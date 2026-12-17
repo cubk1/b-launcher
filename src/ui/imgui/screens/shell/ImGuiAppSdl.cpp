@@ -6,9 +6,11 @@
 #include "ui/imgui/screens/shell/Logo.h"
 #include "ui/imgui/screens/shell/MainWindow.h"
 #include "ui/imgui/screens/shell/SdlWindow.h"
+#include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/screens/launch/LogWindow.h"
 #include "ui/imgui/theme/ThemeStyle.h"
 #include "app/instances/Drops.h"
+#include "app/launch/Game.h"
 #include "app/launch/GameLog.h"
 #include "app/system/Config.h"
 #include "app/system/Platform.h"
@@ -25,6 +27,7 @@
 #include "ui/imgui/panel/UiTheme.h"
 
 #include <core/base/i18n.hpp>
+#include <core/network/http_client.hpp>
 
 #include "imgui.h"
 
@@ -381,8 +384,12 @@ namespace ImGuiApp {
         uint64_t trayLocaleGen = I18n::generation();
         FramePacer pacer(window.refreshMs());
         bool wasFocused = false;
+        int storedWidth = -1;
+        int storedHeight = -1;
+        bool storedMaximized = false;
+        float storedScale = -1.0f;
 
-        auto frame = [&]() {
+        auto frame = [&]() -> bool {
             syncThemeFrame();
             float next = window.displayScale() * Appearance::zoom() / 100.0f;
             if (next != scale) {
@@ -431,11 +438,13 @@ namespace ImGuiApp {
             UiGfx::FrameSignature sig = UiGfx::hashDrawData(drawData, window.width, window.height, 0.0f, 0.0f, 0.0f,
                                                             clearA, (int) std::lround(MainWindow::cornerRadius));
             bool forcePresent = sig.forcePresent || !shown || surfaceDirty || UiGfx::sentinelArmed();
+            bool presented = false;
             if (presentGate.shouldPresent(sig.digest, forcePresent)) {
                 if (window.renderFrame(0.0f, 0.0f, 0.0f, clearA, drawData)) {
                     window.swap();
                     presentGate.commitPresented(sig.digest);
                     UiGfx::markFramePresented();
+                    presented = true;
                 } else {
                     presentGate.invalidate();
                 }
@@ -470,9 +479,20 @@ namespace ImGuiApp {
 
             applyWindowRequests(window);
             follow();
-            if (Appearance::rememberWindow() && !panel.active() && window.visible() && storeWindow(window, scale)) {
-                Config::save();
+            bool curMax = window.maximized();
+            if (!panel.active() &&
+                (window.width != storedWidth || window.height != storedHeight || curMax != storedMaximized ||
+                 scale != storedScale) &&
+                window.visible()) {
+                storedWidth = window.width;
+                storedHeight = window.height;
+                storedMaximized = curMax;
+                storedScale = scale;
+                if (Appearance::rememberWindow() && storeWindow(window, scale)) {
+                    Config::save();
+                }
             }
+            return presented;
         };
         CloseGuard closeGuard;
         auto finishClose = [&]() {
@@ -487,7 +507,17 @@ namespace ImGuiApp {
         if (Compact::stored()) {
             panel.enter(scale, false, initial.maximized);
         }
+        auto trimAll = [&]() {
+            Textures::gc();
+            UiFont::compact(30);
+            b_launcher_base::net::trim_idle_http_handles();
+            if (window.surface) {
+                window.surface->trimMemory();
+            }
+            releaseMemory();
+        };
         while (window.pumpMessages() && !closeGuard.exiting) {
+            Platform::clearMainLoopWake();
             if (panel.showWanted.exchange(false)) {
                 panel.show();
             }
@@ -504,18 +534,22 @@ namespace ImGuiApp {
             GameLog::poll();
             if (window.minimized() || (shown && !headlessState.active && !window.visible())) {
                 presentGate.invalidate();
-                pacer.onMinimized(releaseMemory);
+                pacer.onMinimized(trimAll);
                 Services::poll();
                 follow();
                 LogWindow::frame(scale);
-                SDL_Delay(LogWindow::isOpen() ? 15 : 10);
+                Sint32 waitMs = LogWindow::isOpen()      ? 16
+                        : closeGuard.closingRoom         ? 50
+                        : Game::running()                ? 250
+                                                         : 1000;
+                SDL_WaitEventTimeout(nullptr, waitMs);
                 continue;
             }
             auto started = std::chrono::steady_clock::now();
-            frame();
+            bool presented = frame();
             headlessState.afterFrame([&] { window.close(); }, reveal);
             pacer.pace(
-                    started, window.focused(), window.visible(), [&] { return window.refreshMs(); }, releaseMemory,
+                    started, window.focused(), window.visible(), presented, [&] { return window.refreshMs(); }, trimAll,
                     sleepUntil, idleUntil);
         }
 

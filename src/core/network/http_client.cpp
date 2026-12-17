@@ -15,7 +15,7 @@ namespace
 
 constexpr log::logger s_log ("http");
 
-constexpr std::size_t max_idle_handles = 16;
+constexpr std::size_t max_idle_handles = 6;
 
 struct easy_pool
 {
@@ -318,6 +318,22 @@ tcp_reachable (std::string_view host, unsigned short port,
   s_log.debug ("connect to {}:{}: {}", host, port,
                code == CURLE_OK ? "reached" : curl_easy_strerror (code));
   return code == CURLE_OK;
+}
+
+void
+trim_idle_http_handles ()
+{
+  auto &shared = pool ();
+  std::vector<CURL *> retired;
+  {
+    std::lock_guard<std::mutex> guard (shared.lock);
+    retired.swap (shared.idle);
+  }
+  for (CURL *easy : retired)
+    {
+      if (easy)
+        curl_easy_cleanup (easy);
+    }
 }
 
 }

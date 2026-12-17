@@ -31,7 +31,7 @@ namespace UiGfx {
     namespace {
 
         constexpr uint32_t MAX_FRAMES = 2;
-        constexpr VkDeviceSize UBO_RING_BYTES = 128u * 1024u;
+        constexpr VkDeviceSize UBO_RING_BYTES = 512u * 1024u;
         constexpr VkDeviceSize TEX_BLOCK_BYTES = 2u * 1024u * 1024u;
         constexpr VkDeviceSize TEX_POOL_MAX_ALLOC = 512u * 1024u;
         constexpr VkDeviceSize STAGING_RETAIN_MAX = 512u * 1024u;
@@ -1548,10 +1548,12 @@ namespace UiGfx {
                 uint32_t w = targetExt.width;
                 uint32_t h = targetExt.height;
                 VkFormat fmt = activeSurface->swapFormat;
-                bool needCapture = !(captureValid && captureFrame == frame && captureSurface == activeSurface &&
-                                     capture.width == w && capture.height == h && capture.format == fmt);
                 bool canBlitMips = formatSupportsLinearBlit(fmt);
-                bool needMips = !wantKawase && canBlitMips && (needCapture || !captureHasMips);
+                bool wantMips = !wantKawase && canBlitMips;
+                bool needCapture = !(captureValid && captureFrame == frame && captureSurface == activeSurface &&
+                                     capture.width == w && capture.height == h && capture.format == fmt &&
+                                     (!wantMips || capture.mipLevels > 1u));
+                bool needMips = wantMips && (needCapture || !captureHasMips);
                 bool needKawase = wantKawase &&
                         (needCapture || dualGen != captureGen || dualIterations != iterations ||
                          dualOffset != offset || dual[0].descSet == VK_NULL_HANDLE);
@@ -1562,7 +1564,8 @@ namespace UiGfx {
 
                 // Allocate capture/dual targets if size changed (wait idle once on resize so old descriptors aren't in flight)
                 bool needAllocCapture = needCapture && (capture.image == VK_NULL_HANDLE || capture.width != w ||
-                                                        capture.height != h || capture.format != fmt);
+                                                        capture.height != h || capture.format != fmt ||
+                                                        (wantMips && capture.mipLevels <= 1u));
                 bool needAllocDual = false;
                 if (needKawase) {
                     for (int i = 0; i < iterations; i++) {
@@ -1577,9 +1580,9 @@ namespace UiGfx {
                     UiVK::DeviceWaitIdle(device);
                 }
                 if (needAllocCapture) {
-                    uint32_t mips = canBlitMips ? mipCountFor(w, h) : 1u;
+                    uint32_t mips = wantMips ? mipCountFor(w, h) : 1u;
                     VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                            (canBlitMips ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u);
+                            (wantMips ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u);
                     if (!createImageTarget(capture, w, h, fmt, mips, usage, VK_NULL_HANDLE, true)) {
                         return false;
                     }

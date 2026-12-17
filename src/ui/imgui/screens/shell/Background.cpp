@@ -1,4 +1,5 @@
 #include "ui/imgui/screens/shell/Background.h"
+#include "ui/imgui/screens/shell/Appearance.h"
 #include "app/system/Config.h"
 #include "app/system/EmbeddedIcons.h"
 #include "app/system/Pixels.h"
@@ -8,6 +9,7 @@
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
 #include "app/system/Notices.h"
+#include "app/system/Platform.h"
 
 #include "ui/imgui/panel/UiImages.h"
 
@@ -397,8 +399,11 @@ namespace Background {
                     CoUninitialize();
                 }
 #endif
-                std::lock_guard<std::mutex> guard(lock);
-                finished = result;
+                {
+                    std::lock_guard<std::mutex> guard(lock);
+                    finished = result;
+                }
+                Platform::wakeMainLoop();
             });
         }
 
@@ -529,6 +534,9 @@ namespace Background {
             }
         }
         if (working) {
+            return;
+        }
+        if (builtIn(key) && !wantWhole && !Appearance::backgroundImage()) {
             return;
         }
         bool stale = !shownKey || !(*shownKey == key);

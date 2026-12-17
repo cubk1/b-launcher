@@ -429,7 +429,64 @@ namespace UiFont {
         unsigned fontGeneration = 0;
         std::vector<std::string> fontProblems;
         std::unordered_map<ImFont*, float> fontScales;
-        std::unordered_map<std::string, std::string> fitted;
+
+        struct TextCacheHash {
+            using is_transparent = void;
+
+            static size_t mix(size_t h, size_t v) {
+                return h ^ (v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2));
+            }
+
+            template <typename Key>
+            size_t operator()(const Key& k) const {
+                size_t h = std::hash<std::string_view>{}(k.text);
+                h = mix(h, (size_t) k.meta);
+                return h;
+            }
+        };
+
+        struct TextCacheEq {
+            using is_transparent = void;
+
+            template <typename A, typename B>
+            bool operator()(const A& a, const B& b) const {
+                return a.meta == b.meta && std::string_view(a.text) == std::string_view(b.text);
+            }
+        };
+
+        struct TextCacheKey {
+            std::string text;
+            uint64_t meta = 0;
+        };
+
+        struct TextCacheView {
+            std::string_view text;
+            uint64_t meta = 0;
+        };
+
+        std::unordered_map<TextCacheKey, std::string, TextCacheHash, TextCacheEq> fitted;
+        std::unordered_map<TextCacheKey, float, TextCacheHash, TextCacheEq> widthCache;
+
+        uint64_t packWidthMeta(int family, float size, bool rawMode) {
+            uint64_t fam = (uint64_t) (family & 0x3F);
+            uint64_t sz = (uint64_t) std::clamp((int) std::lround(size * 4.0f), 0, 0x3FFF);
+            uint64_t ds = (uint64_t) std::clamp((int) std::lround(UiRender::stableScale() * UiRender::rasterScale * 1000.0f),
+                                                0, 0xFFFF);
+            uint64_t ts = (uint64_t) std::clamp((int) std::lround(textScale * 1000.0f), 0, 0x3FFF);
+            uint64_t px = (uint64_t) std::clamp((int) UiRender::pixelScale(), 1, 0xF);
+            return fam | (sz << 6) | (ds << 20) | (ts << 36) | (px << 50) | ((uint64_t) (rawMode ? 1 : 0) << 54);
+        }
+
+        uint64_t packFitMeta(int family, float size, float available, bool keepEnd, bool rawMode) {
+            uint64_t fam = (uint64_t) (family & 0x1F);
+            uint64_t sz = (uint64_t) std::clamp((int) std::lround(size * 4.0f), 0, 0xFFF);
+            uint64_t av = (uint64_t) std::clamp((int) std::lround(available * 4.0f), 0, 0x3FFFF);
+            uint64_t ds = (uint64_t) std::clamp((int) std::lround(UiRender::stableScale() * UiRender::rasterScale * 1000.0f),
+                                                0, 0x3FFF);
+            uint64_t ts = (uint64_t) std::clamp((int) std::lround(textScale * 100.0f), 0, 0x3FF);
+            return fam | (sz << 5) | (av << 17) | (ds << 35) | (ts << 49) | ((uint64_t) (keepEnd ? 1 : 0) << 59) |
+                    ((uint64_t) (rawMode ? 1 : 0) << 60);
+        }
     }
 
     static int resolveSubpixel() {
@@ -682,12 +739,21 @@ namespace UiFont {
         ensureBaseFonts();
     }
 
-    void compact() {
+    void compact(int unusedFrames) {
+        if (fallbackCache.size() > 4096) {
+            fallbackCache.clear();
+        }
+        if (widthCache.size() > 2048) {
+            widthCache.clear();
+        }
+        if (fitted.size() > 2048) {
+            fitted.clear();
+        }
         ImFontAtlas* atlas = ImGui::GetIO().Fonts;
         if (atlas == nullptr || atlas->Builder == nullptr || atlas->TexData == nullptr) {
             return;
         }
-        ImFontAtlasBuildDiscardBakes(atlas, 600);
+        ImFontAtlasBuildDiscardBakes(atlas, std::max(1, unusedFrames));
         ImVec2i size = ImFontAtlasTextureGetSizeEstimate(atlas);
         if (atlas->Builder->RectsDiscardedCount > 0 || size.x != atlas->TexData->Width ||
             size.y != atlas->TexData->Height) {
@@ -1015,15 +1081,15 @@ namespace UiFont {
         }
     }
 
-    void drawSlotStringScaled(const std::u32string& text, float x, float y, uint32_t color, const Slot& slot,
-                              float extraScale) {
+    static float drawSlotStringScaledView(std::u32string_view text, float x, float y, uint32_t color, const Slot& slot,
+                                          float extraScale) {
         if (text.empty() || slot.font == nullptr) {
-            return;
+            return 0.0f;
         }
         float factor = 1.0f;
         ImFontBaked* baked = bakedOf(slot, factor);
         if (baked == nullptr) {
-            return;
+            return 0.0f;
         }
         int visible = 0;
         for (char32_t c : text) {
@@ -1045,12 +1111,12 @@ namespace UiFont {
             float rgb[3] = {((color >> 16) & 0xFF) / 255.0f, ((color >> 8) & 0xFF) / 255.0f, (color & 0xFF) / 255.0f};
             dl->AddCallback(beginSubpixel, rgb, sizeof(rgb));
         }
+        float pen = x;
         if (visible > 0) {
             dl->PrimReserve(visible * 6, visible * 4);
             unsigned int alpha = (color >> 24) & 0xFF;
             ImU32 col = lcd ? IM_COL32(alpha, alpha, alpha, alpha) : RenderUtil::imColor(color);
             bool snapped = std::fabs(extraScale - 1.0f) < 0.001f;
-            float pen = x;
             float top = snapped ? snapPixel(y * scale) / scale : y;
             for (char32_t c : text) {
                 const ImFontGlyph* glyph = baked->FindGlyph((ImWchar) (c <= 0xFFFF ? c : 0xFFFD));
@@ -1069,6 +1135,13 @@ namespace UiFont {
                 }
                 pen += glyph->AdvanceX * glyphScale;
             }
+        } else {
+            for (char32_t c : text) {
+                const ImFontGlyph* glyph = baked->FindGlyph((ImWchar) (c <= 0xFFFF ? c : 0xFFFD));
+                if (glyph != nullptr) {
+                    pen += glyph->AdvanceX * glyphScale;
+                }
+            }
         }
         if (lcd) {
             dl->AddCallback(endSubpixel, nullptr);
@@ -1077,9 +1150,22 @@ namespace UiFont {
             }
         }
         dl->PopTexture();
+        return pen - x;
+    }
+
+    void drawSlotStringScaled(const std::u32string& text, float x, float y, uint32_t color, const Slot& slot,
+                              float extraScale) {
+        (void) drawSlotStringScaledView(text, x, y, color, slot, extraScale);
     }
 
     float width(const std::string& text, int family, float size) {
+        if (text.empty()) {
+            return 0.0f;
+        }
+        uint64_t meta = packWidthMeta(family, size, raw);
+        if (auto found = widthCache.find(TextCacheView{text, meta}); found != widthCache.end()) {
+            return found->second;
+        }
         std::string stripped = raw ? text : strip(text);
         if (stripped.empty()) {
             return 0.0f;
@@ -1090,32 +1176,31 @@ namespace UiFont {
             return asDrawn ? slotWidth(chars, drawSlot(run, size)) / drawScale : slotWidth(chars, slot(run, size));
         };
         std::u32string chars = Ui::decode(stripped);
-        if (!needsFallback(chars, family)) {
-            return measure(chars, family);
-        }
         float total = 0.0f;
-        size_t start = 0;
-        int run = familyFor(chars[0], family);
-        for (size_t i = 1; i <= chars.size(); i++) {
-            int current = i < chars.size() ? familyFor(chars[i], family) : -1;
-            if (i == chars.size() || current != run) {
-                total += measure(chars.substr(start, i - start), run);
-                start = i;
-                run = current;
+        if (!needsFallback(chars, family)) {
+            total = measure(chars, family);
+        } else {
+            size_t start = 0;
+            int run = familyFor(chars[0], family);
+            for (size_t i = 1; i <= chars.size(); i++) {
+                int current = i < chars.size() ? familyFor(chars[i], family) : -1;
+                if (i == chars.size() || current != run) {
+                    total += measure(chars.substr(start, i - start), run);
+                    start = i;
+                    run = current;
+                }
             }
         }
+        if (widthCache.size() > 4096) {
+            widthCache.clear();
+        }
+        widthCache.emplace(TextCacheKey{text, meta}, total);
         return total;
     }
 
     static std::string fitCut(const std::string& text, int family, float size, float available, bool keepEnd) {
-        std::string key = text;
-        key += '\x1f';
-        key += std::to_string(family) + ":" + std::to_string((int) (size * 4.0f)) + ":" +
-                std::to_string((int) (available * 4.0f)) + ":" +
-                std::to_string((int) (UiRender::stableScale() * UiRender::rasterScale * 1000.0f)) +
-                (keepEnd ? "<" : ">");
-        auto found = fitted.find(key);
-        if (found != fitted.end()) {
+        uint64_t meta = packFitMeta(family, size, available, keepEnd, raw);
+        if (auto found = fitted.find(TextCacheView{text, meta}); found != fitted.end()) {
             return found->second;
         }
         std::string result = text;
@@ -1142,7 +1227,7 @@ namespace UiFont {
         if (fitted.size() > 8192) {
             fitted.clear();
         }
-        fitted.emplace(std::move(key), result);
+        fitted.emplace(TextCacheKey{text, meta}, result);
         return result;
     }
 
@@ -1449,6 +1534,7 @@ namespace UiFont {
         inks.clear();
         bakedSizes.clear();
         fitted.clear();
+        widthCache.clear();
     }
 
     static void refreshThemeScales(float scale) {
@@ -1720,20 +1806,19 @@ namespace UiFont {
     float drawRuns(const std::u32string& text, float cursor, float top, uint32_t color, int family, float size,
                    float extra) {
         Slot base = drawSlot(family, size);
+        std::u32string_view view(text);
         if (!needsFallback(text, family)) {
-            drawSlotStringScaled(text, cursor, top, color, base, extra);
-            return cursor + slotWidth(text, base) * extra;
+            return cursor + drawSlotStringScaledView(view, cursor, top, color, base, extra);
         }
         size_t start = 0;
         int run = familyFor(text[0], family);
         for (size_t i = 1; i <= text.size(); i++) {
             int current = i < text.size() ? familyFor(text[i], family) : -1;
             if (i == text.size() || current != run) {
-                std::u32string segment = text.substr(start, i - start);
+                std::u32string_view segment = view.substr(start, i - start);
                 Slot runSlot = run == family ? base : drawSlot(run, size);
                 float shift = run == family ? 0.0f : (slotAscent(base) - slotAscent(runSlot)) * extra;
-                drawSlotStringScaled(segment, cursor, top + shift, color, runSlot, extra);
-                cursor += slotWidth(segment, runSlot) * extra;
+                cursor += drawSlotStringScaledView(segment, cursor, top + shift, color, runSlot, extra);
                 start = i;
                 run = current;
             }
@@ -1877,8 +1962,15 @@ namespace UiFont {
         float extra = UiRender::settledScale() / UiRender::rasterScale;
         bool coded = !raw && text.find("\xC2\xA7") != std::string::npos;
         std::u32string chars = Ui::decode(text);
-        std::u32string leading = coded ? Ui::decode(strip(text)) : chars;
-        int leadFamily = leading.empty() ? family : familyFor(leading[0], family);
+        int leadFamily = family;
+        for (size_t i = 0; i < chars.size(); i++) {
+            if (coded && chars[i] == (char32_t) 167 && i + 1 < chars.size()) {
+                i++;
+                continue;
+            }
+            leadFamily = familyFor(chars[i], family);
+            break;
+        }
         Slot lead = leadFamily == family ? index : drawSlot(leadFamily, size);
         float top = UiRender::transformY(y) +
                 (drawSize * 0.5f - slotCenter(lead) + slotAscent(lead) - slotAscent(index)) * extra;

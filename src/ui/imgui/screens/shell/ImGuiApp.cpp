@@ -6,9 +6,12 @@
 #include "ui/imgui/screens/shell/ImGuiAppCommon.h"
 #include "ui/imgui/screens/shell/Logo.h"
 #include "ui/imgui/screens/shell/MainWindow.h"
+#include "ui/imgui/screens/shell/Textures.h"
 #include "ui/imgui/screens/shell/TrayPanel.h"
 #include "ui/imgui/screens/launch/LogWindow.h"
+#include "ui/imgui/screens/theme/ThemeRuntime.h"
 #include "ui/imgui/theme/ThemeStyle.h"
+#include "app/launch/Game.h"
 #include "app/launch/GameLog.h"
 #include "app/launch/ShortcutLaunch.h"
 #include "app/system/Config.h"
@@ -25,6 +28,8 @@
 #include "ui/imgui/panel/UiIme.h"
 #include "ui/imgui/panel/UiState.h"
 #include "ui/imgui/panel/UiTheme.h"
+
+#include <core/network/http_client.hpp>
 
 #include "imgui.h"
 
@@ -130,8 +135,8 @@ namespace {
     void idleUntil(std::chrono::steady_clock::time_point started, double frameMs) {
         double wait = frameMs - ImGuiAppCommon::sinceMs(started);
         if (wait >= 1.0) {
-            MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD) wait, QS_INPUT | QS_POSTMESSAGE | QS_SENDMESSAGE,
-                                        MWMO_INPUTAVAILABLE);
+            MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD) wait,
+                                        QS_INPUT | QS_POSTMESSAGE | QS_SENDMESSAGE | QS_PAINT, MWMO_INPUTAVAILABLE);
         }
     }
 
@@ -231,6 +236,7 @@ namespace ImGuiApp {
         window.onMessage = [&panel](UINT msg, WPARAM wParam, LPARAM lParam, LRESULT& result) {
             return panel.message(msg, wParam, lParam, result);
         };
+        window.onSystemColorsChanged = []() { ThemeRuntime::notifySystemColorsChanged(); };
         if (Compact::stored()) {
             panel.enter(scale, false, initial.maximized);
         }
@@ -272,9 +278,13 @@ namespace ImGuiApp {
 
         bool inFrame = false;
         bool wasFocused = false;
-        auto frame = [&]() {
+        int storedWidth = -1;
+        int storedHeight = -1;
+        bool storedMaximized = false;
+        float storedScale = -1.0f;
+        auto frame = [&]() -> bool {
             if (inFrame) {
-                return;
+                return false;
             }
             struct FrameGuard {
                 bool& active;
@@ -341,7 +351,7 @@ namespace ImGuiApp {
                 }
             }
             if (preparing) {
-                return;
+                return presented;
             }
             if (presented) {
                 presentGate.commitPresented(sig.digest);
@@ -371,10 +381,20 @@ namespace ImGuiApp {
 
             applyWindowRequests(window);
             follow();
-            if (Appearance::rememberWindow() && !panel.active() && IsWindowVisible(window.hwnd) && !window.sizing() &&
-                storeWindow(window, scale)) {
-                Config::save();
+            bool curMax = window.maximized();
+            if (!panel.active() && !window.sizing() &&
+                (window.width != storedWidth || window.height != storedHeight || curMax != storedMaximized ||
+                 scale != storedScale) &&
+                IsWindowVisible(window.hwnd)) {
+                storedWidth = window.width;
+                storedHeight = window.height;
+                storedMaximized = curMax;
+                storedScale = scale;
+                if (Appearance::rememberWindow() && storeWindow(window, scale)) {
+                    Config::save();
+                }
             }
+            return presented;
         };
         auto lastModal = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         int modalWidth = 0;
@@ -407,10 +427,14 @@ namespace ImGuiApp {
         window.onClose = [&]() { closeGuard.requestClose(finishClose); };
 
         auto trimAll = [&]() {
+            Textures::gc();
+            UiFont::compact(30);
+            b_launcher_base::net::trim_idle_http_handles();
             window.trimMemory();
             releaseMemory();
         };
         while (window.pumpMessages() && !closeGuard.exiting) {
+            Platform::clearMainLoopWake();
             if (closeGuard.poll(finishClose)) {
                 continue;
             }
@@ -421,14 +445,18 @@ namespace ImGuiApp {
                 Services::poll();
                 follow();
                 LogWindow::frame(scale);
-                Sleep(LogWindow::isOpen() ? 15 : 10);
+                DWORD waitMs = LogWindow::isOpen()      ? 16u
+                        : closeGuard.closingRoom        ? 50u
+                        : Game::running()               ? 250u
+                                                        : 1000u;
+                MsgWaitForMultipleObjectsEx(0, nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
                 continue;
             }
             auto started = std::chrono::steady_clock::now();
-            frame();
+            bool presented = frame();
             headlessState.afterFrame([&] { window.close(); }, reveal);
             pacer.pace(
-                    started, foreground(), IsWindowVisible(window.hwnd) != FALSE,
+                    started, foreground(), IsWindowVisible(window.hwnd) != FALSE, presented,
                     [&] { return refreshMs(window.hwnd); }, trimAll, sleepUntil, idleUntil);
         }
 

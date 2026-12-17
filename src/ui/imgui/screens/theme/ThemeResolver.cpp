@@ -1166,6 +1166,9 @@ UiTheme::Palette ThemeResolver::resolve(const ThemeInputs& inputs) {
             take("paints", uiPaints);
             take("decorations", uiDecorations);
         }
+        if (scriptRate() <= 0.0 && pressScript == nullptr) {
+            scripts.clear();
+        }
     }
     readStyle(uiStyle, styleResult);
     ShellLayout::read(uiLayout, layoutResult);

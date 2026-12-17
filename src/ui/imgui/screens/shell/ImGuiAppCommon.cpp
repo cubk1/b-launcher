@@ -125,7 +125,11 @@ namespace ImGuiAppCommon {
     void initImGuiContext() {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
-        ImGui::GetIO().IniFilename = nullptr;
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        if (io.Fonts != nullptr) {
+            io.Fonts->Flags |= ImFontAtlasFlags_NoPowerOfTwoHeight | ImFontAtlasFlags_NoMouseCursors;
+        }
     }
 
     void startSubsystems(const std::string& pendingLaunch, bool headless) {
@@ -156,6 +160,11 @@ namespace ImGuiAppCommon {
     }
 
     void pollFrame() {
+        static int gcTick = 0;
+        if (++gcTick >= 120) {
+            gcTick = 0;
+            Textures::gc();
+        }
         Services::poll();
         Background::poll();
         ThemeAssets::poll();
@@ -258,13 +267,13 @@ namespace ImGuiAppCommon {
         }
     }
 
-    void FramePacer::pace(std::chrono::steady_clock::time_point started, bool foreground, bool visible,
+    void FramePacer::pace(std::chrono::steady_clock::time_point started, bool foreground, bool visible, bool presented,
                           const std::function<double()>& queryRefreshMs, const std::function<void()>& releaseMemory,
                           const std::function<void(std::chrono::steady_clock::time_point, double)>& sleepUntil,
                           const std::function<void(std::chrono::steady_clock::time_point, double)>& idleUntil) {
         if (sinceMs(lastInput) > 20000.0 && sinceMs(lastCompact) > 180000.0) {
             lastCompact = std::chrono::steady_clock::now();
-            UiFont::compact();
+            UiFont::compact(30);
         }
         if (foreground) {
             released = false;
@@ -276,8 +285,10 @@ namespace ImGuiAppCommon {
             framesSinceRefresh = 0;
             frameMs = queryRefreshMs();
         }
-        bool lively = UiState::animating() || Notifications::active() || sinceMs(lastInput) < INPUT_GRACE_MS ||
-                Game::preparing();
+        bool animating = UiState::animating() || Notifications::active() || Game::preparing();
+        // When PresentGate skipped a duplicate frame and nothing is animating, yield immediately to
+        // event-driven wait instead of spinning at monitor refresh rate for INPUT_GRACE_MS.
+        bool lively = animating || (presented && sinceMs(lastInput) < INPUT_GRACE_MS);
         double themeMs = ThemeRuntime::frameInterval(foreground, visible);
         if (lively && foreground) {
             if (sinceMs(started) < frameMs * 0.75) {
@@ -285,11 +296,26 @@ namespace ImGuiAppCommon {
             }
         } else if (themeMs > 0.0) {
             sleepUntil(started, std::max(frameMs, themeMs));
-        } else {
+        } else if (lively) {
             sleepUntil(started, BACKGROUND_FRAME_MS);
-            if (!lively) {
-                idleUntil(started, IDLE_FRAME_MS);
+        } else {
+            double idleMs = IDLE_FRAME_MS;
+            if (double toastMs = Notifications::nextWakeMs(); toastMs >= 0.0) {
+                idleMs = std::min(idleMs, toastMs);
             }
+            if (NewUi::caretFrame == NewUi::frameCounter) {
+                idleMs = std::min(idleMs, 250.0);
+            }
+            if (!NewUi::tooltipText.empty()) {
+                idleMs = std::min(idleMs, 100.0);
+            }
+            if (Game::running()) {
+                idleMs = std::min(idleMs, 500.0);
+            }
+            if (LogWindow::isOpen()) {
+                idleMs = std::min(idleMs, BACKGROUND_FRAME_MS);
+            }
+            idleUntil(started, idleMs);
         }
     }
 }

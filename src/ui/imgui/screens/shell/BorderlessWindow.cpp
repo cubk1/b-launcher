@@ -17,6 +17,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace {
     constexpr DWORD WS_EX_NOREDIRECTIONBITMAP_ = 0x00200000L;
     constexpr UINT WM_DWMCOMPOSITIONCHANGED_ = 0x031E;
+    constexpr UINT WM_DWMCOLORIZATIONCOLORCHANGED_ = 0x0320;
     constexpr DWORD DWMWA_CLOAK_ = 13;
     constexpr DWORD DWMWA_USE_IMMERSIVE_DARK_MODE_ = 20;
     constexpr DWORD DWMWA_WINDOW_CORNER_PREFERENCE_ = 33;
@@ -1061,6 +1062,13 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_POWERBROADCAST:
         case WM_DWMCOMPOSITIONCHANGED_:
             surfaceDirty = true;
+            break;
+        case WM_SETTINGCHANGE:
+        case WM_DWMCOLORIZATIONCOLORCHANGED_:
+            surfaceDirty = true;
+            if (onSystemColorsChanged) {
+                onSystemColorsChanged();
+            }
             break;
         case WM_ENTERSIZEMOVE:
             inSizeMove = true;

@@ -4,15 +4,19 @@
 
 #include <cmath>
 #include <cstdint>
+#include <unordered_map>
 
 namespace UiState {
 
-    std::unordered_map<std::string, float> motionMap;
-
     namespace {
+        struct MotionEntry {
+            float value = 0.0f;
+            uint64_t frame = 0;
+        };
+
         bool moving = false;
         uint64_t frameCount = 0;
-        std::unordered_map<std::string, uint64_t> motionTouched;
+        std::unordered_map<std::string, MotionEntry> motions;
         constexpr size_t PRUNE_THRESHOLD = 2048;
         constexpr uint64_t PRUNE_INTERVAL = 300;
         constexpr uint64_t STALE_FRAMES = 600;
@@ -21,14 +25,10 @@ namespace UiState {
     void beginFrame() {
         moving = false;
         frameCount++;
-        if (motionMap.size() > PRUNE_THRESHOLD && frameCount % PRUNE_INTERVAL == 0) {
-            for (auto it = motionMap.begin(); it != motionMap.end();) {
-                auto touched = motionTouched.find(it->first);
-                if (touched == motionTouched.end() || frameCount - touched->second > STALE_FRAMES) {
-                    if (touched != motionTouched.end()) {
-                        motionTouched.erase(touched);
-                    }
-                    it = motionMap.erase(it);
+        if (motions.size() > PRUNE_THRESHOLD && frameCount % PRUNE_INTERVAL == 0) {
+            for (auto it = motions.begin(); it != motions.end();) {
+                if (frameCount - it->second.frame > STALE_FRAMES) {
+                    it = motions.erase(it);
                 } else {
                     ++it;
                 }
@@ -58,20 +58,21 @@ namespace UiState {
         if (still) {
             return target;
         }
-        motionTouched[id] = frameCount;
+        auto [it, inserted] = motions.try_emplace(id, MotionEntry{target, frameCount});
+        MotionEntry& entry = it->second;
+        entry.frame = frameCount;
         if (!ThemeStyle::animations()) {
-            motionMap[id] = target;
+            entry.value = target;
             return target;
         }
-        auto it = motionMap.find(id);
-        float current = it == motionMap.end() ? target : it->second;
+        float current = inserted ? target : entry.value;
         float value = UiRender::lerp(current, target, 1.0f - (float) std::exp(-speed * UiRender::deltaTime()));
         if (!std::isfinite(value) || std::fabs(value - target) < 0.0005f) {
             value = target;
         } else {
             moving = true;
         }
-        motionMap[id] = value;
+        entry.value = value;
         return value;
     }
 
@@ -79,38 +80,54 @@ namespace UiState {
         if (still) {
             return target;
         }
-        motionTouched[id] = frameCount;
+        auto [it, inserted] = motions.try_emplace(id, MotionEntry{initial, frameCount});
+        MotionEntry& entry = it->second;
+        entry.frame = frameCount;
         if (!ThemeStyle::animations()) {
-            motionMap[id] = target;
+            entry.value = target;
             return target;
         }
-        if (motionMap.find(id) == motionMap.end()) {
-            motionMap[id] = initial;
+        if (inserted) {
             return initial;
         }
-        return motion(id, target, speed);
+        float value = UiRender::lerp(entry.value, target, 1.0f - (float) std::exp(-speed * UiRender::deltaTime()));
+        if (!std::isfinite(value) || std::fabs(value - target) < 0.0005f) {
+            value = target;
+        } else {
+            moving = true;
+        }
+        entry.value = value;
+        return value;
     }
 
     float getOrDefault(const std::string& id, float fallback) {
-        auto it = motionMap.find(id);
-        if (it == motionMap.end()) {
+        auto it = motions.find(id);
+        if (it == motions.end()) {
             return fallback;
         }
-        motionTouched[id] = frameCount;
-        return it->second;
+        it->second.frame = frameCount;
+        return it->second.value;
     }
 
     bool contains(const std::string& id) {
-        return motionMap.find(id) != motionMap.end();
+        return motions.find(id) != motions.end();
     }
 
     void remove(const std::string& id) {
-        motionMap.erase(id);
-        motionTouched.erase(id);
+        motions.erase(id);
+    }
+
+    void removePrefix(std::string_view prefix) {
+        for (auto it = motions.begin(); it != motions.end();) {
+            if (it->first.size() >= prefix.size() && it->first.compare(0, prefix.size(), prefix) == 0) {
+                it = motions.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
     void put(const std::string& id, float value) {
-        motionMap[id] = value;
-        motionTouched[id] = frameCount;
+        motions[id] = MotionEntry{value, frameCount};
     }
 }

@@ -10,7 +10,7 @@
 namespace ImGuiAppCommon {
 
     inline constexpr double BACKGROUND_FRAME_MS = 1000.0 / 30.0;
-    inline constexpr double IDLE_FRAME_MS = 100.0;
+    inline constexpr double IDLE_FRAME_MS = 1000.0;
     inline constexpr double ROOM_CLOSE_MS = 10000.0;
     inline constexpr double INPUT_GRACE_MS = 600.0;
 
@@ -102,7 +102,7 @@ namespace ImGuiAppCommon {
 
         void noteInput();
         void onMinimized(const std::function<void()>& releaseMemory);
-        void pace(std::chrono::steady_clock::time_point started, bool foreground, bool visible,
+        void pace(std::chrono::steady_clock::time_point started, bool foreground, bool visible, bool presented,
                   const std::function<double()>& queryRefreshMs, const std::function<void()>& releaseMemory,
                   const std::function<void(std::chrono::steady_clock::time_point, double)>& sleepUntil,
                   const std::function<void(std::chrono::steady_clock::time_point, double)>& idleUntil);

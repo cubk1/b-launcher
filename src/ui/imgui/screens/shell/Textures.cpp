@@ -76,6 +76,10 @@ namespace Textures {
         }
     }
 
+    void gc() {
+        forgetReleased();
+    }
+
     void shutdown() {
         for (const auto& [ptr, entry] : uploaded) {
             UiImages::destroy(entry.texture);

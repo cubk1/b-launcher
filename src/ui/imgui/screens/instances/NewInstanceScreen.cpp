@@ -1255,14 +1255,7 @@ namespace NewInstanceScreen {
         loaderReadFailed = false;
         steps.go(STEP_VERSIONS);
         steps.mix = 1.0f;
-        for (auto it = UiState::motionMap.begin(); it != UiState::motionMap.end();) {
-            const std::string& id = it->first;
-            if (id.rfind("new#install#", 0) == 0) {
-                it = UiState::motionMap.erase(it);
-            } else {
-                ++it;
-            }
-        }
+        UiState::removePrefix("new#install#");
     }
 
     void draw() {
