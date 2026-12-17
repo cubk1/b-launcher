@@ -1760,6 +1760,7 @@
   "ui.instances.mods.changes_count_other": "{0} 项更改",
   "ui.instances.mods.changes_discard": "放弃",
   "ui.instances.mods.changes_force_apply": "强制应用",
+  "ui.instances.mods.changes_force_apply_hint": "按住 Shift 强制应用",
   "ui.instances.mods.changes_more_one": "还有 {0} 项",
   "ui.instances.mods.changes_more_other": "还有 {0} 项",
   "ui.instances.mods.changes_warnings_one": "{0} 个提醒",

@@ -232,6 +232,11 @@ namespace ModChanges {
         bool applyPressed = Page::button("mods#changes#apply", apply, applyX, buttonY, applyW, canApply,
                                          blocked || !canApply, 0xf00c);
         UiRender::alphaMul = savedAlpha;
+        if (!blocked && layout.summary.forceReady && !force &&
+            NewUi::hit(applyX, buttonY, applyW, Page::FIELD_H)) {
+            Page::tooltip(std::string(I18n::tr("ui.instances.mods.changes_force_apply_hint")), applyX, buttonY, applyW,
+                          Page::FIELD_H);
+        }
         if (applyPressed) {
             ModManager::apply(key, force);
         }

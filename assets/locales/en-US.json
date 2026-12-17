@@ -1760,6 +1760,7 @@
   "ui.instances.mods.changes_count_other": "{0} changes",
   "ui.instances.mods.changes_discard": "Discard",
   "ui.instances.mods.changes_force_apply": "Force apply",
+  "ui.instances.mods.changes_force_apply_hint": "Hold Shift to force apply",
   "ui.instances.mods.changes_more_one": "{0} more item",
   "ui.instances.mods.changes_more_other": "{0} more items",
   "ui.instances.mods.changes_warnings_one": "{0} warning",

@@ -477,6 +477,10 @@ namespace ForgottenMelody {
                     applyBtn->SetCaption(applyLabel);
                 }
                 applyBtn->SetEnabled((force || changesReady) && !changesGameRunning);
+                applyBtn->SetTooltipText(
+                        changesForceReady && !changesGameRunning && !force
+                                ? I18n::trw(I18n::key("ui.instances.mods.changes_force_apply_hint"))
+                                : std::wstring());
                 return captionChanged;
             }
 
