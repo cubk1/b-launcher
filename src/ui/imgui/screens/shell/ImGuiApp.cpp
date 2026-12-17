@@ -15,6 +15,8 @@
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
+#include "ui/imgui/screens/shell/GfxApp.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/Notifications.h"
@@ -24,10 +26,6 @@
 #include "ui/imgui/panel/UiTheme.h"
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
-#include "imgui_impl_win32.h"
-
-#include <GL/gl.h>
 
 #include <algorithm>
 #include <chrono>
@@ -209,7 +207,10 @@ namespace ImGuiApp {
                 initialWindow(GetSystemMetrics(SM_CXVIRTUALSCREEN) / scale, GetSystemMetrics(SM_CYVIRTUALSCREEN) / scale);
         std::string shownTitle = Appearance::windowTitle();
         LogWindow::setTitle(Platform::widen(shownTitle));
-        if (!window.create(Platform::widen(shownTitle), pixels(initial.width, scale), pixels(initial.height, scale))) {
+        if (!GfxApp::boot([&] {
+                return window.create(Platform::widen(shownTitle), pixels(initial.width, scale),
+                                     pixels(initial.height, scale));
+            })) {
             return 1;
         }
         window.setVsync(true);
@@ -242,8 +243,7 @@ namespace ImGuiApp {
         };
 
         initImGuiContext();
-        ImGui_ImplWin32_InitForOpenGL(window.hwnd);
-        ImGui_ImplOpenGL3_Init("#version 130");
+        window.initImGui();
         startSubsystems(pendingLaunch, headless);
         window.imguiContext = ImGui::GetCurrentContext();
         LogWindow::init(&window);
@@ -285,8 +285,8 @@ namespace ImGuiApp {
             bool windowFocused = GetForegroundWindow() == window.hwnd;
             MainWindow::setFocused(windowFocused);
 
-            ImGui_ImplOpenGL3_NewFrame();
-            ImGui_ImplWin32_NewFrame();
+            window.makeCurrent();
+            window.newFrame();
             if (window.preparingResize()) {
                 ImGui::GetIO().DisplaySize = ImVec2((float) window.width, (float) window.height);
             }
@@ -307,14 +307,13 @@ namespace ImGuiApp {
             }
 
             ImGui::Render();
-            glViewport(0, 0, window.width, window.height);
-            glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            window.swap();
+            if (window.renderFrame(0.0f, 0.0f, 0.0f, 1.0f, ImGui::GetDrawData())) {
+                window.swap();
+            }
             if (window.preparingResize()) {
                 return;
             }
+            UiGfx::markFramePresented();
             panel.presented();
             if (!shown) {
                 shown = true;
@@ -402,22 +401,18 @@ namespace ImGuiApp {
         MainWindow::save();
         Config::save();
 
-        if (window.deviceContext != nullptr && window.glContext != nullptr) {
-            wglMakeCurrent(window.deviceContext, window.glContext);
-        }
+        window.makeCurrent();
         LogWindow::shutdown();
         icons.release();
         shutdownSubsystems();
-        if (window.deviceContext != nullptr && window.glContext != nullptr) {
-            wglMakeCurrent(window.deviceContext, window.glContext);
-        }
+        window.makeCurrent();
         ShaderUtil::shutdown();
         window.imguiContext = nullptr;
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplWin32_Shutdown();
+        window.shutdownImGui();
         ImGui::DestroyContext();
         UiFont::shutdown();
         window.destroy();
+        UiGfx::shutdown();
         return 0;
     }
 }

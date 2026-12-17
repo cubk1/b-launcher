@@ -5,7 +5,7 @@
 #include "app/system/IconFile.h"
 #include "app/system/Notices.h"
 
-#include "ui/imgui/gl/UiGL.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/panel/UiImages.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiTheme.h"
@@ -57,7 +57,7 @@ namespace Logo {
         };
 
         std::vector<Entry> cache;
-        std::vector<GLuint> retiredTextures;
+        std::vector<uint32_t> retiredTextures;
         NSVGimage* image = nullptr;
         NSVGrasterizer* rasterizer = nullptr;
         bool failed = false;
@@ -66,8 +66,8 @@ namespace Logo {
             if (retiredTextures.empty()) {
                 return;
             }
-            if (UiGL::DeleteTextures != nullptr) {
-                UiGL::DeleteTextures((GLsizei) retiredTextures.size(), retiredTextures.data());
+            for (uint32_t id : retiredTextures) {
+                UiImages::destroy(id);
             }
             retiredTextures.clear();
         }
@@ -155,7 +155,7 @@ namespace Logo {
             entry.accent = accent;
             entry.texture = render(pixels, accent);
             if (cache.size() >= CACHE_SIZE) {
-                GLuint old = cache.front().texture;
+                uint32_t old = cache.front().texture;
                 if (old != 0) {
                     retiredTextures.push_back(old);
                 }
@@ -372,10 +372,7 @@ namespace Logo {
         }
 
         void releaseCustom() {
-            if (customTexture != 0 && UiGL::DeleteTextures != nullptr) {
-                GLuint old = customTexture;
-                UiGL::DeleteTextures(1, &old);
-            }
+            UiImages::destroy(customTexture);
             if (!customImage.rgba.empty()) {
                 revision++;
             }
@@ -386,16 +383,16 @@ namespace Logo {
         }
 
         uint32_t uploadLevels(const std::vector<Level>& levels) {
-            uint32_t id = UiImages::upload(levels[0].rgba.data(), levels[0].width, levels[0].height);
-            if (id == 0) {
+            UiGfx::Device* dev = UiGfx::device();
+            if (dev == nullptr || levels.empty()) {
                 return 0;
             }
-            for (size_t i = 1; i < levels.size(); i++) {
-                UiGL::TexImage2D(UGL_TEXTURE_2D, (GLint) i, UGL_RGBA8, levels[i].width, levels[i].height, 0, UGL_RGBA,
-                                 UGL_UNSIGNED_BYTE, levels[i].rgba.data());
+            std::vector<UiGfx::MipLevel> mips;
+            mips.reserve(levels.size());
+            for (const Level& level : levels) {
+                mips.push_back({level.rgba.data(), level.width, level.height});
             }
-            UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER, UGL_LINEAR_MIPMAP_LINEAR);
-            return id;
+            return dev->createTextureMipChain(mips.data(), mips.size(), UiGfx::WrapMode::Clamp);
         }
 
         void startCustom() {
@@ -605,13 +602,8 @@ namespace Logo {
         working = false;
         releaseCustom();
         collectRetired();
-        if (UiGL::DeleteTextures != nullptr) {
-            for (const Entry& entry : cache) {
-                if (entry.texture != 0) {
-                    GLuint id = entry.texture;
-                    UiGL::DeleteTextures(1, &id);
-                }
-            }
+        for (const Entry& entry : cache) {
+            UiImages::destroy(entry.texture);
         }
         cache.clear();
         if (rasterizer != nullptr) {

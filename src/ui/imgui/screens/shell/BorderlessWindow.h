@@ -12,6 +12,11 @@
 #include <memory>
 #include <string>
 
+struct ImDrawData;
+namespace UiGfx {
+    class Surface;
+}
+
 class ResizeSurface;
 class WindowShadow;
 
@@ -25,6 +30,7 @@ public:
     HWND hwnd = nullptr;
     HDC deviceContext = nullptr;
     HGLRC glContext = nullptr;
+    std::unique_ptr<UiGfx::Surface> surface;
     int width = 0;
     int height = 0;
     int textAreaX = -1;
@@ -45,7 +51,7 @@ public:
     std::function<bool(UINT msg, WPARAM wParam, LPARAM lParam, LRESULT& result)> onMessage;
     void* imguiContext = nullptr;
 
-    bool create(const std::wstring& title, int clientWidth, int clientHeight, HGLRC share = nullptr);
+    bool create(const std::wstring& title, int clientWidth, int clientHeight, BorderlessWindow* share = nullptr);
     void resize(int clientWidth, int clientHeight);
     void place(int x, int y, int clientWidth, int clientHeight);
     void setFramed(bool on);
@@ -69,6 +75,11 @@ public:
     bool pumpMessages();
     bool minimized() const;
     SIZE frameSize() const;
+    void makeCurrent();
+    void initImGui();
+    void newFrame();
+    bool renderFrame(float r, float g, float b, float a, ImDrawData* drawData);
+    void shutdownImGui();
     void swap();
     void setVsync(bool on);
 
@@ -86,7 +97,6 @@ private:
     int cornerPreference() const;
     void cutCorners();
     void syncShadow(const RECT* bounds, bool hiding = false);
-    bool createGlContext(HGLRC share);
 
     int minWidth = 0;
     int minHeight = 0;
@@ -95,6 +105,7 @@ private:
     bool inSizeMove = false;
     bool inModalFrame = false;
     bool forceModal = false;
+    bool handoffSync = false;
     bool pendingPaint = false;
     bool showing = false;
     ULONGLONG lastResizeFrame = 0;

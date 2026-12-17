@@ -7,7 +7,7 @@
 #include "app/system/Language.h"
 #include "app/system/Notices.h"
 #include "app/system/Services.h"
-#include "ui/imgui/gl/UiGL.h"
+#include "ui/imgui/screens/shell/GfxApp.h"
 #include "ui/imgui/menu/MenuItems.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/Notifications.h"
@@ -129,7 +129,6 @@ namespace ImGuiAppCommon {
     }
 
     void startSubsystems(const std::string& pendingLaunch, bool headless) {
-        UiGL::load();
         UiFont::setLocale(Language::active());
         UiFont::init();
         Language::onChange([] {
@@ -143,6 +142,7 @@ namespace ImGuiAppCommon {
         Appearance::load();
         ThemeShaders::startup();
         MainWindow::init();
+        GfxApp::postStartupNotice();
         Services::start();
         if (!pendingLaunch.empty()) {
             ShortcutLaunch::request(pendingLaunch, headless);

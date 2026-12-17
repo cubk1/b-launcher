@@ -385,6 +385,16 @@ namespace Platform {
         return style;
     }
 
+    std::string rendererArgument() {
+        std::string backend;
+        for (const std::string& arg : commandLine()) {
+            if (arg.starts_with("--renderer=")) {
+                backend = arg.substr(11);
+            }
+        }
+        return backend;
+    }
+
     bool restart() {
         static bool started = false;
         if (started) {

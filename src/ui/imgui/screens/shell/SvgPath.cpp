@@ -4,7 +4,6 @@
 
 #include "ui/imgui/screens/shell/SvgPath.h"
 
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/UiImages.h"
 #include "ui/imgui/panel/UiRender.h"
 
@@ -67,7 +66,7 @@ namespace SvgPath {
         NSVGrasterizer* rasterizer = nullptr;
 
         struct RetiredTexture {
-            GLuint id;
+            uint32_t id;
             ImGuiContext* context;
             int frame;
         };
@@ -166,20 +165,19 @@ namespace SvgPath {
         }
 
         void release(uint32_t texture) {
-            if (texture != 0 && UiGL::DeleteTextures != nullptr) {
+            if (texture != 0) {
                 ImGuiContext* context = ImGui::GetCurrentContext();
                 if (context != nullptr) {
                     // Draw commands may still reference an evicted texture in this frame.
                     retiredTextures.push_back({texture, context, ImGui::GetFrameCount()});
                 } else {
-                    GLuint id = texture;
-                    UiGL::DeleteTextures(1, &id);
+                    UiImages::destroy(texture);
                 }
             }
         }
 
         void collectTextures() {
-            if (retiredTextures.empty() || UiGL::DeleteTextures == nullptr) {
+            if (retiredTextures.empty()) {
                 return;
             }
             ImGuiContext* context = ImGui::GetCurrentContext();
@@ -189,7 +187,7 @@ namespace SvgPath {
                         if (texture.context != context || texture.frame >= frame) {
                             return false;
                         }
-                        UiGL::DeleteTextures(1, &texture.id);
+                        UiImages::destroy(texture.id);
                         return true;
                     }),
                     retiredTextures.end());
@@ -401,15 +399,9 @@ namespace SvgPath {
     }
 
     void shutdown() {
-        bool canDelete = UiGL::DeleteTextures != nullptr;
         for (auto& [key, shape] : shapes) {
-            if (canDelete) {
-                for (Raster& raster : shape.rasters) {
-                    if (raster.texture != 0) {
-                        GLuint id = raster.texture;
-                        UiGL::DeleteTextures(1, &id);
-                    }
-                }
+            for (Raster& raster : shape.rasters) {
+                UiImages::destroy(raster.texture);
             }
             if (shape.image != nullptr) {
                 nsvgDelete(shape.image);
@@ -418,19 +410,11 @@ namespace SvgPath {
         }
         shapes.clear();
         textureCount = 0;
-        if (canDelete) {
-            for (const auto& [key, item] : madeTextures) {
-                if (item.id != 0) {
-                    GLuint id = item.id;
-                    UiGL::DeleteTextures(1, &id);
-                }
-            }
-            for (const RetiredTexture& item : retiredTextures) {
-                if (item.id != 0) {
-                    GLuint id = item.id;
-                    UiGL::DeleteTextures(1, &id);
-                }
-            }
+        for (const auto& [key, item] : madeTextures) {
+            UiImages::destroy(item.id);
+        }
+        for (const RetiredTexture& item : retiredTextures) {
+            UiImages::destroy(item.id);
         }
         madeTextures.clear();
         retiredTextures.clear();

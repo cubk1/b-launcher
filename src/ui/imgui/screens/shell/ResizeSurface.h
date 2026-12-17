@@ -10,11 +10,15 @@
 
 #include <functional>
 
-// Owns the temporary GPU/GDI resources used during a resize. The host's DC and
-// WGL context are borrowed and must outlive this object.
+namespace UiGfx {
+    class Surface;
+}
+
+// Owns the temporary GPU/GDI resources used during a resize. The host surface
+// (and, on OpenGL, its DC and WGL context) are borrowed and must outlive this object.
 class ResizeSurface {
 public:
-    ResizeSurface(HDC deviceContext, HGLRC glContext);
+    explicit ResizeSurface(UiGfx::Surface* surface);
     ~ResizeSurface();
     ResizeSurface(const ResizeSurface&) = delete;
     ResizeSurface& operator=(const ResizeSurface&) = delete;
@@ -34,8 +38,13 @@ public:
     bool present(int clientWidth, int clientHeight, bool keepLayer, const std::function<void()>& finish);
 
 private:
-    HDC deviceContext;
-    HGLRC glContext;
+    bool isOpenGL() const {
+        return deviceContext != nullptr && glContext != nullptr;
+    }
+
+    UiGfx::Surface* surface = nullptr;
+    HDC deviceContext = nullptr;
+    HGLRC glContext = nullptr;
 
     unsigned int framebuffer = 0;
     unsigned int texture = 0;
@@ -53,6 +62,7 @@ private:
     void* pixels = nullptr;
     int bitmapWidth = 0;
     int bitmapHeight = 0;
+    bool bitmapTopDown = false;
     int stagedCornerRadius = -1;
     bool staged = false;
     bool layerAlpha = false;

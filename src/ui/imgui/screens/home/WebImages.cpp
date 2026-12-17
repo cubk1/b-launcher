@@ -2,7 +2,6 @@
 #include "ui/imgui/screens/shell/Icons.h"
 #include "app/system/Platform.h"
 
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/UiImages.h"
 
 #include <core/base/cancellation.hpp>
@@ -85,10 +84,7 @@ namespace WebImages {
 
         void releaseTexture(CachedImage& cached) {
             if (cached.ownedTexture && cached.image.texture != 0) {
-                if (UiGL::DeleteTextures != nullptr) {
-                    GLuint id = cached.image.texture;
-                    UiGL::DeleteTextures(1, &id);
-                }
+                UiImages::destroy(cached.image.texture);
                 if (ownedTextureCount > 0) {
                     ownedTextureCount--;
                 }

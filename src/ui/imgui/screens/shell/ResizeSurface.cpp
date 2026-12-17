@@ -1,4 +1,5 @@
 #include "ui/imgui/screens/shell/ResizeSurface.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/UiGL.h"
 
 #include <dwmapi.h>
@@ -73,8 +74,10 @@ namespace {
     };
 }
 
-ResizeSurface::ResizeSurface(HDC deviceContext, HGLRC glContext)
-    : deviceContext(deviceContext), glContext(glContext) {}
+ResizeSurface::ResizeSurface(UiGfx::Surface* surface)
+    : surface(surface),
+      deviceContext(surface != nullptr ? (HDC) surface->nativeGlDeviceContext() : nullptr),
+      glContext(surface != nullptr ? (HGLRC) surface->nativeGlContext() : nullptr) {}
 
 ResizeSurface::~ResizeSurface() {
     if (layer) {
@@ -89,16 +92,20 @@ ResizeSurface::~ResizeSurface() {
         }
         DeleteDC(layerDc);
     }
-    if (framebuffer || texture) {
-        CurrentGl context(deviceContext, glContext);
-        if (context.valid) {
-            if (framebuffer) {
-                UiGL::DeleteFramebuffers(1, &framebuffer);
-            }
-            if (texture) {
-                glDeleteTextures(1, &texture);
+    if (isOpenGL()) {
+        if (framebuffer || texture) {
+            CurrentGl context(deviceContext, glContext);
+            if (context.valid) {
+                if (framebuffer) {
+                    UiGL::DeleteFramebuffers(1, &framebuffer);
+                }
+                if (texture) {
+                    glDeleteTextures(1, &texture);
+                }
             }
         }
+    } else if (surface != nullptr) {
+        surface->releaseResizeCapture();
     }
 }
 
@@ -134,11 +141,39 @@ void ResizeSurface::hideLayer() {
 }
 
 void ResizeSurface::prepare(int clientWidth, int clientHeight, const std::function<void()>& drawFrame, bool refresh) {
-    if (drawing || !drawFrame || clientWidth <= 0 || clientHeight <= 0 || !UiGL::loaded() ||
-        !UiGL::BlitFramebuffer || !UiGL::CheckFramebufferStatus) {
+    if (drawing || !drawFrame || clientWidth <= 0 || clientHeight <= 0) {
         return;
     }
     if (!refresh && ready && width == clientWidth && height == clientHeight) {
+        return;
+    }
+    if (!isOpenGL()) {
+        if (surface == nullptr || !surface->supportsResizeCapture()) {
+            return;
+        }
+        ready = false;
+        staged = false;
+        layerCurrent = false;
+        if (!surface->beginResizeCapture(clientWidth, clientHeight)) {
+            return;
+        }
+        textureWidth = std::max(textureWidth, (clientWidth + 63) / 64 * 64);
+        textureHeight = std::max(textureHeight, (clientHeight + 63) / 64 * 64);
+        width = clientWidth;
+        height = clientHeight;
+        drawing = true;
+        try {
+            drawFrame();
+        } catch (...) {
+            drawing = false;
+            surface->endResizeCapture();
+            throw;
+        }
+        drawing = false;
+        surface->endResizeCapture();
+        return;
+    }
+    if (!UiGL::loaded() || !UiGL::BlitFramebuffer || !UiGL::CheckFramebufferStatus) {
         return;
     }
     CurrentGl context(deviceContext, glContext);
@@ -212,21 +247,21 @@ bool ResizeSurface::stageLayer(int cornerRadius) {
     if (staged && stagedCornerRadius == cornerRadius) {
         return true;
     }
-    CurrentGl context(deviceContext, glContext);
-    if (!context.valid) {
-        return false;
-    }
+    const bool useGl = isOpenGL();
+    const bool wantTopDown = !useGl;
     if (!layerDc) {
         layerDc = CreateCompatibleDC(nullptr);
         if (!layerDc) {
             return false;
         }
     }
-    if (bitmapWidth < width || bitmapHeight < height) {
+    if (bitmapWidth < width || bitmapHeight < height || bitmapTopDown != wantTopDown) {
+        int allocW = std::max(textureWidth, width);
+        int allocH = std::max(textureHeight, height);
         BITMAPINFO info = {};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = textureWidth;
-        info.bmiHeader.biHeight = textureHeight; // Bottom-up, like glReadPixels.
+        info.bmiHeader.biWidth = allocW;
+        info.bmiHeader.biHeight = wantTopDown ? -allocH : allocH;
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         void* nextPixels = nullptr;
@@ -246,37 +281,49 @@ bool ResizeSurface::stageLayer(int cornerRadius) {
         }
         bitmap = nextBitmap;
         pixels = nextPixels;
-        bitmapWidth = textureWidth;
-        bitmapHeight = textureHeight;
+        bitmapWidth = allocW;
+        bitmapHeight = allocH;
+        bitmapTopDown = wantTopDown;
     }
 
     GdiFlush();
-    // WGL and DWM can briefly disagree about a resized drawable's origin. A
-    // layered window commits its image, position and size together, so the
-    // opposite edge stays fixed. Read back only during interactive resizing.
-    constexpr GLenum pixelPackBuffer = 0x88EB;
-    constexpr GLenum pixelPackBufferBinding = 0x88ED;
-    constexpr GLenum bgra = 0x80E1;
-    GLint read = 0, buffer = 0, alignment = 0, rowLength = 0, skipRows = 0, skipPixels = 0;
-    glGetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &read);
-    glGetIntegerv(pixelPackBufferBinding, &buffer);
-    glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
-    glGetIntegerv(GL_PACK_ROW_LENGTH, &rowLength);
-    glGetIntegerv(GL_PACK_SKIP_ROWS, &skipRows);
-    glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipPixels);
-    UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, framebuffer);
-    UiGL::BindBuffer(pixelPackBuffer, 0);
-    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glPixelStorei(GL_PACK_ROW_LENGTH, bitmapWidth);
-    glPixelStorei(GL_PACK_SKIP_ROWS, 0);
-    glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-    glReadPixels(0, 0, width, height, bgra, GL_UNSIGNED_BYTE, pixels);
-    glPixelStorei(GL_PACK_ALIGNMENT, alignment);
-    glPixelStorei(GL_PACK_ROW_LENGTH, rowLength);
-    glPixelStorei(GL_PACK_SKIP_ROWS, skipRows);
-    glPixelStorei(GL_PACK_SKIP_PIXELS, skipPixels);
-    UiGL::BindBuffer(pixelPackBuffer, buffer);
-    UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, read);
+    if (useGl) {
+        CurrentGl context(deviceContext, glContext);
+        if (!context.valid) {
+            return false;
+        }
+        // WGL and DWM can briefly disagree about a resized drawable's origin. A
+        // layered window commits its image, position and size together, so the
+        // opposite edge stays fixed. Read back only during interactive resizing.
+        constexpr GLenum pixelPackBuffer = 0x88EB;
+        constexpr GLenum pixelPackBufferBinding = 0x88ED;
+        constexpr GLenum bgra = 0x80E1;
+        GLint read = 0, buffer = 0, alignment = 0, rowLength = 0, skipRows = 0, skipPixels = 0;
+        glGetIntegerv(UGL_READ_FRAMEBUFFER_BINDING, &read);
+        glGetIntegerv(pixelPackBufferBinding, &buffer);
+        glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+        glGetIntegerv(GL_PACK_ROW_LENGTH, &rowLength);
+        glGetIntegerv(GL_PACK_SKIP_ROWS, &skipRows);
+        glGetIntegerv(GL_PACK_SKIP_PIXELS, &skipPixels);
+        UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, framebuffer);
+        UiGL::BindBuffer(pixelPackBuffer, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glPixelStorei(GL_PACK_ROW_LENGTH, bitmapWidth);
+        glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+        glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+        glReadPixels(0, 0, width, height, bgra, GL_UNSIGNED_BYTE, pixels);
+        glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+        glPixelStorei(GL_PACK_ROW_LENGTH, rowLength);
+        glPixelStorei(GL_PACK_SKIP_ROWS, skipRows);
+        glPixelStorei(GL_PACK_SKIP_PIXELS, skipPixels);
+        UiGL::BindBuffer(pixelPackBuffer, buffer);
+        UiGL::BindFramebuffer(UGL_READ_FRAMEBUFFER, read);
+    } else {
+        bool topDown = true;
+        if (surface == nullptr || !surface->readResizeCaptureBgra(pixels, bitmapWidth, width, height, topDown)) {
+            return false;
+        }
+    }
 
     layerAlpha = cornerRadius > 0;
     if (layerAlpha) {
@@ -312,7 +359,7 @@ bool ResizeSurface::commitLayer(HWND owner, const RECT& position, bool* revealed
     }
     bool wasVisible = IsWindowVisible(layer) != FALSE;
     POINT destination = {position.left, position.top};
-    POINT source = {0, bitmapHeight - height};
+    POINT source = {0, bitmapTopDown ? 0 : bitmapHeight - height};
     SIZE size = {width, height};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     BOOL updated = layerAlpha
@@ -334,6 +381,12 @@ bool ResizeSurface::commitLayer(HWND owner, const RECT& position, bool* revealed
 }
 
 void ResizeSurface::clearHost() {
+    if (!isOpenGL()) {
+        if (surface != nullptr) {
+            surface->clearHostTransparent();
+        }
+        return;
+    }
     CurrentGl context(deviceContext, glContext);
     if (!context.valid) {
         return;
@@ -376,9 +429,11 @@ void ResizeSurface::finishHandoff() {
     if (!layerVisible()) {
         return;
     }
-    CurrentGl context(deviceContext, glContext);
-    if (context.valid) {
-        glFinish();
+    if (isOpenGL()) {
+        CurrentGl context(deviceContext, glContext);
+        if (context.valid) {
+            glFinish();
+        }
     }
     DwmFlush();
     hideLayer();
@@ -390,6 +445,11 @@ bool ResizeSurface::present(int clientWidth, int clientHeight, bool keepLayer, c
     }
     if (keepLayer && layerCurrent) {
         return true;
+    }
+    if (!isOpenGL()) {
+        ready = false;
+        staged = false;
+        return false;
     }
     CurrentGl context(deviceContext, glContext);
     if (!context.valid) {

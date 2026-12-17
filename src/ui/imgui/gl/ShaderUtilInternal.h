@@ -2,6 +2,7 @@
 
 #include "ShaderUtil.h"
 #include "UiGL.h"
+#include "imgui.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -86,9 +87,16 @@ namespace ShaderUtil::detail {
     void drawGaussian(const Prim& p, int frame, const float* extra);
     void drawKawase(const Prim& p, int frame, const float* extra);
     void releaseBlurContext(void* context);
+    void resetBlurCapture();
     void shutdownBlur(bool canDelete);
 
     // Implemented in ShaderCustom.cpp.
     void drawCustom(const Prim& p, const float* extra, const Header* header);
     void shutdownCustom(bool canDelete);
+
+    // OpenGL execution hooks called by OpenGLBackend.
+    void executeOpenGL(const Header& header, const Prim* prims, const float* extra, const ImVec4& clipRect);
+    bool cutCornersOpenGL(int width, int height, float radius);
+    bool paintBrokenOpenGL();
+    void shutdownOpenGL();
 }

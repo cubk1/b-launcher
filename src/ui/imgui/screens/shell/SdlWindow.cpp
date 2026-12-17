@@ -1,5 +1,5 @@
 #include "ui/imgui/screens/shell/SdlWindow.h"
-#include "ui/imgui/gl/ShaderUtil.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiIme.h"
 #if defined(__APPLE__)
@@ -9,7 +9,6 @@
 #include <core/base/strings.hpp>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 
 #include <SDL3/SDL.h>
@@ -124,23 +123,34 @@ SdlWindow::~SdlWindow() {
 }
 
 bool SdlWindow::create(const std::string& title, int clientWidth, int clientHeight, SdlWindow* share) {
+    UiGfx::Device* dev = UiGfx::device();
+    if (dev == nullptr) {
+        return false;
+    }
     if (!SDL_WasInit(SDL_INIT_VIDEO) && !SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         return false;
     }
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (dev->id() == UiGfx::BackendId::OpenGL) {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #if defined(__APPLE__)
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-    if (share != nullptr) {
-        share->makeCurrent();
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+        if (share != nullptr) {
+            share->makeCurrent();
+        }
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, share != nullptr ? 1 : 0);
+        flags |= SDL_WINDOW_OPENGL;
+    } else if (dev->id() == UiGfx::BackendId::Metal) {
+        flags |= SDL_WINDOW_METAL;
+    } else if (dev->id() == UiGfx::BackendId::Vulkan) {
+        flags |= SDL_WINDOW_VULKAN;
     }
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, share != nullptr ? 1 : 0);
-    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (resizable) {
         flags |= SDL_WINDOW_RESIZABLE;
     }
@@ -156,8 +166,16 @@ bool SdlWindow::create(const std::string& title, int clientWidth, int clientHeig
         SDL_SetWindowSize(window, std::max(1, (int) (clientWidth / ratio + 0.5f)),
                           std::max(1, (int) (clientHeight / ratio + 0.5f)));
     }
-    glContext = SDL_GL_CreateContext(window);
-    if (glContext == nullptr) {
+    refreshSize();
+    UiGfx::SurfaceCreateInfo info;
+    info.nativeWindow = window;
+    info.shareSurface = share != nullptr ? share->surface.get() : nullptr;
+    info.width = width;
+    info.height = height;
+    info.transparent = !framed;
+    info.vsync = true;
+    surface = dev->createSurface(info);
+    if (!surface) {
         SDL_DestroyWindow(window);
         window = nullptr;
         return false;
@@ -176,6 +194,9 @@ bool SdlWindow::create(const std::string& title, int clientWidth, int clientHeig
 void SdlWindow::refreshSize() {
     if (window != nullptr) {
         SDL_GetWindowSizeInPixels(window, &width, &height);
+        if (surface && width > 0 && height > 0) {
+            surface->resize(width, height);
+        }
     }
 }
 
@@ -202,20 +223,7 @@ void SdlWindow::destroy() {
         return;
     }
     std::erase(windows, this);
-    if (glContext != nullptr) {
-        SDL_Window* prevWindow = SDL_GL_GetCurrentWindow();
-        SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
-        bool switched = false;
-        if (prevCtx != glContext && SDL_GL_MakeCurrent(window, glContext)) {
-            switched = true;
-        }
-        ShaderUtil::releaseContext(glContext);
-        if (switched && prevWindow != nullptr && prevCtx != nullptr) {
-            SDL_GL_MakeCurrent(prevWindow, prevCtx);
-        }
-        SDL_GL_DestroyContext(glContext);
-        glContext = nullptr;
-    }
+    surface.reset();
     SDL_DestroyWindow(window);
     window = nullptr;
     pendingPreciseWheelX = 0.0f;
@@ -429,14 +437,24 @@ bool SdlWindow::pumpMessages() {
     return !quitting;
 }
 
+bool SdlWindow::supportsAlphaComposition() const {
+    return surface && surface->supportsAlphaComposition();
+}
+
+bool SdlWindow::renderFrame(float r, float g, float b, float a, ImDrawData* drawData) {
+    return surface && surface->renderFrame({r, g, b, a}, drawData, 0);
+}
+
 void SdlWindow::swap() {
-    if (window != nullptr) {
-        SDL_GL_SwapWindow(window);
+    if (surface) {
+        surface->present();
     }
 }
 
 void SdlWindow::setVsync(bool on) {
-    SDL_GL_SetSwapInterval(on ? 1 : 0);
+    if (surface) {
+        surface->setVsync(on);
+    }
 }
 
 void SdlWindow::setTyping(bool typing) {
@@ -476,8 +494,8 @@ void SdlWindow::clearTextArea() {
 }
 
 void SdlWindow::makeCurrent() {
-    if (window != nullptr && glContext != nullptr) {
-        SDL_GL_MakeCurrent(window, glContext);
+    if (surface) {
+        surface->makeCurrent();
     }
 }
 
@@ -498,8 +516,9 @@ double SdlWindow::refreshMs() const {
 }
 
 void SdlWindow::initImGui() {
-    ImGui_ImplSDL3_InitForOpenGL(window, glContext);
-    ImGui_ImplOpenGL3_Init(nullptr);
+    if (surface) {
+        surface->initImGui();
+    }
     ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
     if (platform.Platform_SetImeDataFn != scaledIme) {
         backendIme = platform.Platform_SetImeDataFn;
@@ -508,8 +527,9 @@ void SdlWindow::initImGui() {
 }
 
 void SdlWindow::newFrame() {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    if (surface) {
+        surface->newImGuiFrame();
+    }
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2((float) width, (float) height);
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
@@ -525,6 +545,7 @@ void SdlWindow::addPreciseWheel(float dx, float dy) {
 }
 
 void SdlWindow::shutdownImGui() {
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    if (surface) {
+        surface->shutdownImGui();
+    }
 }

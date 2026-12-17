@@ -1,9 +1,9 @@
 #include "UiFont.h"
+#include "../gfx/GfxBackend.h"
 #include "UiGzip.h"
 #include "UiRender.h"
 #include "UiCommon.h"
 #include "../fonts/EmbeddedFonts.h"
-#include "../gl/UiGL.h"
 #include "../gl/RenderUtil.h"
 
 #include "imgui.h"
@@ -1004,12 +1004,15 @@ namespace UiFont {
 
     static void beginSubpixel(const ImDrawList*, const ImDrawCmd* cmd) {
         const float* rgb = (const float*) cmd->UserCallbackData;
-        UiGL::BlendColor(rgb[0], rgb[1], rgb[2], 1.0f);
-        UiGL::BlendFuncSeparate(UGL_CONSTANT_COLOR, UGL_ONE_MINUS_SRC_COLOR, UGL_ONE, UGL_ONE_MINUS_SRC_ALPHA);
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            dev->beginSubpixelText(rgb);
+        }
     }
 
     static void endSubpixel(const ImDrawList*, const ImDrawCmd*) {
-        UiGL::BlendFuncSeparate(UGL_SRC_ALPHA, UGL_ONE_MINUS_SRC_ALPHA, UGL_ONE, UGL_ONE_MINUS_SRC_ALPHA);
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            dev->endSubpixelText();
+        }
     }
 
     void drawSlotStringScaled(const std::u32string& text, float x, float y, uint32_t color, const Slot& slot,
@@ -1036,7 +1039,8 @@ namespace UiFont {
         float scale = (float) pixelScale();
         float unit = UiRender::unit();
         float glyphScale = factor / scale * extraScale;
-        bool lcd = visible > 0 && activeSubpixel != SUBPIXEL_OFF && UiGL::BlendColor != nullptr;
+        UiGfx::Device* dev = UiGfx::device();
+        bool lcd = visible > 0 && activeSubpixel != SUBPIXEL_OFF && dev != nullptr && dev->supportsSubpixelText();
         if (lcd) {
             float rgb[3] = {((color >> 16) & 0xFF) / 255.0f, ((color >> 8) & 0xFF) / 255.0f, (color & 0xFF) / 255.0f};
             dl->AddCallback(beginSubpixel, rgb, sizeof(rgb));
@@ -1068,6 +1072,9 @@ namespace UiFont {
         }
         if (lcd) {
             dl->AddCallback(endSubpixel, nullptr);
+            if (dev->subpixelNeedsResetState()) {
+                dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+            }
         }
         dl->PopTexture();
     }

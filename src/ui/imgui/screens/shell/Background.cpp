@@ -10,7 +10,6 @@
 #include "app/system/Notices.h"
 
 #include "ui/imgui/panel/UiImages.h"
-#include "ui/imgui/gl/UiGL.h"
 
 #include <core/base/i18n.hpp>
 #include <core/base/json.hpp>
@@ -292,19 +291,15 @@ namespace Background {
         }
 
         void releaseShown() {
-            if (sidebarTexture != 0 || panelTexture != 0) {
-                const GLuint textures[] = {sidebarTexture, panelTexture};
-                UiGL::DeleteTextures(2, textures);
-            }
+            UiImages::destroy(sidebarTexture);
+            UiImages::destroy(panelTexture);
             sidebarTexture = 0;
             panelTexture = 0;
         }
 
         void releaseWhole() {
-            if (wholeSidebarTexture != 0 || wholePanelTexture != 0) {
-                const GLuint textures[] = {wholeSidebarTexture, wholePanelTexture};
-                UiGL::DeleteTextures(2, textures);
-            }
+            UiImages::destroy(wholeSidebarTexture);
+            UiImages::destroy(wholePanelTexture);
             wholeSidebarTexture = 0;
             wholePanelTexture = 0;
             wholeKey.reset();
@@ -438,9 +433,9 @@ namespace Background {
             }
             ThemeRuntime::setImageSample(result.sample);
             if (!builtIn(key)) {
-                GLuint nextSidebar =
+                uint32_t nextSidebar =
                         UiImages::upload(result.sidebar.rgba.data(), result.sidebar.width, result.sidebar.height);
-                GLuint nextPanel = UiImages::upload(result.panel.rgba.data(), result.panel.width, result.panel.height);
+                uint32_t nextPanel = UiImages::upload(result.panel.rgba.data(), result.panel.width, result.panel.height);
                 releaseShown();
                 sidebarTexture = nextSidebar;
                 panelTexture = nextPanel;
@@ -449,8 +444,8 @@ namespace Background {
             if (!result.whole) {
                 return;
             }
-            GLuint nextSidebar = 0;
-            GLuint nextPanel = 0;
+            uint32_t nextSidebar = 0;
+            uint32_t nextPanel = 0;
             if (!result.wholeSidebar.rgba.empty() && !result.wholePanel.rgba.empty()) {
                 nextSidebar = UiImages::upload(result.wholeSidebar.rgba.data(), result.wholeSidebar.width,
                                                result.wholeSidebar.height);

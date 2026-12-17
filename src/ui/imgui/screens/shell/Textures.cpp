@@ -1,6 +1,5 @@
 #include "ui/imgui/screens/shell/Textures.h"
 
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/UiImages.h"
 #include "ui/imgui/panel/UiRender.h"
 
@@ -21,10 +20,7 @@ namespace Textures {
         void forgetReleased() {
             for (auto it = uploaded.begin(); it != uploaded.end();) {
                 if (it->second.pixels.expired()) {
-                    if (it->second.texture != 0 && UiGL::DeleteTextures != nullptr) {
-                        GLuint texture = it->second.texture;
-                        UiGL::DeleteTextures(1, &texture);
-                    }
+                    UiImages::destroy(it->second.texture);
                     it = uploaded.erase(it);
                 } else {
                     ++it;
@@ -81,13 +77,8 @@ namespace Textures {
     }
 
     void shutdown() {
-        if (UiGL::DeleteTextures != nullptr) {
-            for (const auto& [ptr, entry] : uploaded) {
-                if (entry.texture != 0) {
-                    GLuint texture = entry.texture;
-                    UiGL::DeleteTextures(1, &texture);
-                }
-            }
+        for (const auto& [ptr, entry] : uploaded) {
+            UiImages::destroy(entry.texture);
         }
         uploaded.clear();
     }

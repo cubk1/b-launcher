@@ -195,9 +195,16 @@ else()
     blb_force(SDL_TEST_LIBRARY OFF)
     blb_force(SDL_EXAMPLES OFF)
     blb_force(SDL_INSTALL OFF)
-    foreach(subsystem CAMERA JOYSTICK HAPTIC HIDAPI SENSOR POWER GPU RENDER VULKAN METAL)
+    foreach(subsystem CAMERA JOYSTICK HAPTIC HIDAPI SENSOR POWER GPU RENDER)
       blb_force(SDL_${subsystem} OFF)
     endforeach()
+    if(APPLE)
+      blb_force(SDL_METAL ON)
+      blb_force(SDL_VULKAN OFF)
+    else()
+      blb_force(SDL_METAL OFF)
+      blb_force(SDL_VULKAN ON)
+    endif()
 
     FetchContent_Declare(sdl3
       URL ${BLB_DEP_BASE}/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz

@@ -476,7 +476,12 @@ namespace ThemeManager {
             y += Page::ROW_H;
 
             Page::label(std::string(I18n::tr("ui.settings.themes.custom_shaders")), y);
-            if (ThemeShaders::blocked()) {
+            if (!ThemeShaders::supported()) {
+                std::string note(I18n::tr("ui.settings.themes.shaders_opengl_only"));
+                float w = UiFont::width(note, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+                UiRender::textY(note, Page::controlRight() - w, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                                UiWidgets::TEXT_CONTROL);
+            } else if (ThemeShaders::blocked()) {
                 std::string text(I18n::tr("ui.settings.themes.shader_reenable"));
                 float w = Page::buttonWidth(text, 0xf2f1);
                 float x = Page::controlRight() - w;

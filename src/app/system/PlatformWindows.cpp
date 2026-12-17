@@ -423,6 +423,22 @@ namespace Platform {
         return style;
     }
 
+    std::string rendererArgument() {
+        int count = 0;
+        LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &count);
+        if (args == nullptr) {
+            return {};
+        }
+        std::string backend;
+        for (int i = 1; i < count; i++) {
+            if (std::wcsncmp(args[i], L"--renderer=", 11) == 0) {
+                backend = wide_to_utf8(args[i] + 11);
+            }
+        }
+        LocalFree(args);
+        return backend;
+    }
+
     bool restart() {
         static bool started = false;
         if (started) {

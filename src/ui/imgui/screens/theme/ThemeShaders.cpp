@@ -2,6 +2,7 @@
 
 #include "app/system/Config.h"
 #include "app/system/Notices.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiRender.h"
 #include "ui/imgui/panel/UiTheme.h"
@@ -160,9 +161,14 @@ namespace ThemeShaders {
         entries.clear();
     }
 
+    bool supported() {
+        UiGfx::Device* dev = UiGfx::device();
+        return dev != nullptr && dev->supportsCustomShaders();
+    }
+
     bool draw(const ThemePaintSpec::Layer& layer, const ShaderUtil::Shape& shape, const ShaderUtil::Shape* clip,
               float opacity) {
-        if (suppressed || !enabled() || blocked()) {
+        if (suppressed || !supported() || !enabled() || blocked()) {
             return false;
         }
         Entry& entry = entries[layer.source];

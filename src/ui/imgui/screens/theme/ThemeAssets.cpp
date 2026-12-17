@@ -1,7 +1,7 @@
 #include "ui/imgui/screens/theme/ThemeAssets.h"
 
 #include "app/system/Pixels.h"
-#include "ui/imgui/gl/UiGL.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/screens/theme/ThemeStore.h"
 #include "ui/imgui/theme/ThemePaintSpec.h"
 
@@ -108,28 +108,23 @@ namespace ThemeAssets {
         }
 
         uint32_t upload(const Pixels& pixels) {
-            GLuint id = 0;
-            UiGL::GenTextures(1, &id);
-            UiGL::ActiveTexture(UGL_TEXTURE0);
-            UiGL::BindTexture(UGL_TEXTURE_2D, id);
-            UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER, UGL_LINEAR_MIPMAP_LINEAR);
-            UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MAG_FILTER, UGL_LINEAR);
-            UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_S, UGL_REPEAT);
-            UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_T, UGL_REPEAT);
-            UiGL::PixelStorei(UGL_UNPACK_ROW_LENGTH, 0);
-            UiGL::PixelStorei(UGL_UNPACK_ALIGNMENT, 4);
-            UiGL::TexImage2D(UGL_TEXTURE_2D, 0, UGL_RGBA8, pixels.width, pixels.height, 0, UGL_RGBA, UGL_UNSIGNED_BYTE,
-                             pixels.rgba.data());
-            UiGL::GenerateMipmap(UGL_TEXTURE_2D);
-            UiGL::BindTexture(UGL_TEXTURE_2D, 0);
-            return id;
+            UiGfx::Device* dev = UiGfx::device();
+            if (dev == nullptr) {
+                return 0;
+            }
+            UiGfx::TextureDesc desc;
+            desc.width = pixels.width;
+            desc.height = pixels.height;
+            desc.wrap = UiGfx::WrapMode::Repeat;
+            desc.filter = UiGfx::FilterMode::LinearMipmap;
+            desc.generateMipmaps = true;
+            return dev->createTexture(desc, pixels.rgba.data());
         }
 
         void release(Texture& texture) {
             if (texture.id != 0) {
-                if (UiGL::DeleteTextures != nullptr) {
-                    GLuint id = texture.id;
-                    UiGL::DeleteTextures(1, &id);
+                if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+                    dev->destroyTexture(texture.id);
                 }
                 used -= std::min(used, cost(texture.width, texture.height));
             }
@@ -211,7 +206,7 @@ namespace ThemeAssets {
             std::lock_guard<std::mutex> guard(lock);
             finished.swap(results);
         }
-        if (finished.empty() || (!UiGL::loaded() && !UiGL::load())) {
+        if (finished.empty() || UiGfx::device() == nullptr) {
             return;
         }
         for (Result& result : finished) {

@@ -6,7 +6,6 @@
 #include "app/instances/Shortcuts.h"
 #include "app/system/Platform.h"
 
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiCommon.h"
 #include "ui/imgui/panel/UiFont.h"
@@ -47,8 +46,7 @@ namespace InstanceShortcut {
                 return preview.texture;
             }
             if (preview.texture != 0) {
-                GLuint old = preview.texture;
-                UiGL::DeleteTextures(1, &old);
+                UiImages::destroy(preview.texture);
                 preview.texture = 0;
             }
             preview.file = file;

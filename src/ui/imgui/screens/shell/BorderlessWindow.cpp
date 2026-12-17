@@ -1,8 +1,8 @@
 #include "ui/imgui/screens/shell/BorderlessWindow.h"
 #include "ui/imgui/screens/shell/ResizeSurface.h"
 #include "ui/imgui/screens/shell/WindowShadow.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/ShaderUtil.h"
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/UiIme.h"
 
 #include "imgui.h"
@@ -15,6 +15,7 @@
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace {
+    constexpr DWORD WS_EX_NOREDIRECTIONBITMAP_ = 0x00200000L;
     constexpr DWORD DWMWA_CLOAK_ = 13;
     constexpr DWORD DWMWA_USE_IMMERSIVE_DARK_MODE_ = 20;
     constexpr DWORD DWMWA_WINDOW_CORNER_PREFERENCE_ = 33;
@@ -106,8 +107,12 @@ BorderlessWindow::~BorderlessWindow() {
     destroy();
 }
 
-bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int clientHeight, HGLRC share) {
+bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int clientHeight, BorderlessWindow* share) {
     if (hwnd != nullptr) {
+        return false;
+    }
+    UiGfx::Device* dev = UiGfx::device();
+    if (dev == nullptr) {
         return false;
     }
     static WindowClass windowClass;
@@ -134,7 +139,11 @@ bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int cl
     height = clientHeight;
     minWidth = clientWidth;
     minHeight = clientHeight;
-    hwnd = CreateWindowExW(WS_EX_APPWINDOW, CLASS_NAME, title.c_str(), style(), x, y, outerWidth, outerHeight, nullptr,
+    DWORD exStyle = WS_EX_APPWINDOW;
+    if (!framed && dev->prefersNoRedirectionBitmap()) {
+        exStyle |= WS_EX_NOREDIRECTIONBITMAP_;
+    }
+    hwnd = CreateWindowExW(exStyle, CLASS_NAME, title.c_str(), style(), x, y, outerWidth, outerHeight, nullptr,
                            nullptr, GetModuleHandleW(nullptr), this);
     if (hwnd == nullptr) {
         return false;
@@ -144,18 +153,21 @@ bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int cl
     if (bigIcon != nullptr || smallIcon != nullptr) {
         setIcons(bigIcon, smallIcon);
     }
-    HDC previousDc = wglGetCurrentDC();
-    HGLRC previousContext = wglGetCurrentContext();
-    if (!createGlContext(share)) {
-        // createGlContext() can fail after acquiring a DC and a GL context.
-        // Leave the object reusable and restore the caller's current context.
+    UiGfx::SurfaceCreateInfo info;
+    info.nativeWindow = hwnd;
+    info.shareSurface = share != nullptr ? share->surface.get() : nullptr;
+    info.width = width;
+    info.height = height;
+    info.transparent = !framed;
+    info.vsync = true;
+    surface = dev->createSurface(info);
+    if (!surface) {
         destroy();
-        if (wglGetCurrentDC() != previousDc || wglGetCurrentContext() != previousContext) {
-            wglMakeCurrent(previousDc, previousContext);
-        }
         return false;
     }
-    // The corner fallback depends on whether the pixel format has an alpha channel.
+    deviceContext = (HDC) surface->nativeGlDeviceContext();
+    glContext = (HGLRC) surface->nativeGlContext();
+    // The corner fallback depends on whether the surface supports alpha composition.
     applyFrame();
     return true;
 }
@@ -301,7 +313,11 @@ void BorderlessWindow::applyFrame() {
         // Before Windows 11 DWM cannot round the corners. A region can, but its edge is aliased, so
         // prefer corners cut with alpha. The frame then must not extend into the client area, or DWM
         // shows a square shadow and border through the transparent corners.
-        if (alphaPixels() && composeAlpha(true)) {
+        if (surface && surface->nativeAlphaComposition()) {
+            MARGINS flat = {0, 0, 0, 0};
+            DwmExtendFrameIntoClientArea(hwnd, &flat);
+            alphaCorners = true;
+        } else if (alphaPixels() && composeAlpha(true)) {
             MARGINS flat = {0, 0, 0, 0};
             DwmExtendFrameIntoClientArea(hwnd, &flat);
             alphaCorners = true;
@@ -339,10 +355,7 @@ bool BorderlessWindow::composeAlpha(bool on) {
 }
 
 bool BorderlessWindow::alphaPixels() const {
-    int index = deviceContext != nullptr ? GetPixelFormat(deviceContext) : 0;
-    PIXELFORMATDESCRIPTOR format = {};
-    return index != 0 && DescribePixelFormat(deviceContext, index, sizeof(format), &format) != 0 &&
-            format.cAlphaBits >= 8 && (format.dwFlags & PFD_SUPPORT_COMPOSITION) != 0;
+    return surface && surface->supportsAlphaComposition();
 }
 
 int BorderlessWindow::dpi() const {
@@ -417,7 +430,7 @@ void BorderlessWindow::cutCorners() {
     if (!alphaCorners || framed || IsZoomed(hwnd) || (inSizeMove && resizeSurface)) {
         return;
     }
-    if (ShaderUtil::cutCorners(width, height, (float) cornerRadius())) {
+    if (surface && surface->cutCorners(width, height, (float) cornerRadius())) {
         return;
     }
     alphaCorners = false;
@@ -461,59 +474,18 @@ void BorderlessWindow::setDarkMode(bool dark) {
     DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR_, &border, sizeof(border));
 }
 
-bool BorderlessWindow::createGlContext(HGLRC share) {
-    deviceContext = GetDC(hwnd);
-    if (deviceContext == nullptr) {
-        return false;
-    }
-    PIXELFORMATDESCRIPTOR pfd = {};
-    pfd.nSize = sizeof(pfd);
-    pfd.nVersion = 1;
-    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
-    pfd.iPixelType = PFD_TYPE_RGBA;
-    pfd.cColorBits = 32;
-    pfd.cAlphaBits = 8;
-    int format = ChoosePixelFormat(deviceContext, &pfd);
-    if (format == 0 || !SetPixelFormat(deviceContext, format, &pfd)) {
-        return false;
-    }
-    glContext = wglCreateContext(deviceContext);
-    if (glContext == nullptr) {
-        return false;
-    }
-    if (share != nullptr && !wglShareLists(share, glContext)) {
-        return false;
-    }
-    return wglMakeCurrent(deviceContext, glContext);
-}
-
 void BorderlessWindow::destroy() {
     imguiContext = nullptr;
     releaseResize();
     shadow.reset();
-    if (glContext != nullptr) {
-        HDC prevDc = wglGetCurrentDC();
-        HGLRC prevCtx = wglGetCurrentContext();
-        bool switched = false;
-        if (prevCtx != glContext && deviceContext != nullptr && wglMakeCurrent(deviceContext, glContext)) {
-            switched = true;
-        }
-        ShaderUtil::releaseContext(glContext);
-        if (switched) {
-            wglMakeCurrent(prevDc, prevCtx);
-        } else if (prevCtx == glContext) {
-            wglMakeCurrent(nullptr, nullptr);
-        }
-        wglDeleteContext(glContext);
-        glContext = nullptr;
-    }
+    surface.reset();
+    glContext = nullptr;
+    deviceContext = nullptr;
     if (hwnd != nullptr) {
         HWND gone = hwnd;
-        ReleaseDC(hwnd, deviceContext);
         hwnd = nullptr;
         DestroyWindow(gone);
     }
-    deviceContext = nullptr;
     regionCorners = false;
     regionSuspended = false;
     alphaCorners = false;
@@ -654,13 +626,16 @@ bool BorderlessWindow::mustDrawModal() const {
 }
 
 void BorderlessWindow::prepareResize(int clientWidth, int clientHeight, bool refresh) {
+    if (!surface || (glContext == nullptr && !surface->supportsResizeCapture())) {
+        return;
+    }
     if (!onModalFrame || inModalFrame || clientWidth <= 0 || clientHeight <= 0 ||
         (!refresh && clientWidth == width && clientHeight == height &&
             (!resizeSurface || !resizeSurface->hasLayer()))) {
         return;
     }
     if (!resizeSurface) {
-        resizeSurface = std::make_unique<ResizeSurface>(deviceContext, glContext);
+        resizeSurface = std::make_unique<ResizeSurface>(surface.get());
     }
     int actualWidth = width, actualHeight = height;
     auto restore = [&] {
@@ -763,6 +738,7 @@ void BorderlessWindow::modalFrame() {
         ModalFrameGuard guard(inModalFrame);
         if (!resizeSurface || !resizeSurface->present(width, height, inSizeMove, [this] { cutCorners(); })) {
             ModalFrameGuard force(forceModal, !inSizeMove || hadLayer);
+            ModalFrameGuard syncGuard(handoffSync, hadLayer && !inSizeMove);
             onModalFrame();
             if (hadLayer && resizeSurface && resizeSurface->layerVisible()) {
                 resizeSurface->finishHandoff();
@@ -795,18 +771,63 @@ bool BorderlessWindow::minimized() const {
     return IsIconic(hwnd) != FALSE;
 }
 
+void BorderlessWindow::makeCurrent() {
+    if (surface) {
+        surface->makeCurrent();
+    }
+}
+
+void BorderlessWindow::initImGui() {
+    if (surface) {
+        surface->initImGui();
+    }
+}
+
+void BorderlessWindow::newFrame() {
+    if (surface) {
+        surface->newImGuiFrame();
+    }
+}
+
+bool BorderlessWindow::renderFrame(float r, float g, float b, float a, ImDrawData* drawData) {
+    if (!surface) {
+        return false;
+    }
+    if (glContext != nullptr) {
+        // OpenGL ResizeSurface updates width/height temporarily during offscreen prepare().
+        surface->resize(width, height);
+    }
+    int cutRadius = (glContext == nullptr && !preparingResize() && alphaCorners && !framed && !IsZoomed(hwnd))
+            ? cornerRadius()
+            : 0;
+    return surface->renderFrame({r, g, b, a}, drawData, cutRadius);
+}
+
+void BorderlessWindow::shutdownImGui() {
+    if (surface) {
+        surface->shutdownImGui();
+    }
+}
+
 void BorderlessWindow::swap() {
     if (resizeSurface && resizeSurface->captureFrame()) {
         return;
     }
-    cutCorners();
-    SwapBuffers(deviceContext);
+    if (glContext != nullptr) {
+        cutCorners();
+    }
+    if (surface) {
+        if (handoffSync || inSizeMove) {
+            surface->presentImmediateSync();
+        } else {
+            surface->present();
+        }
+    }
 }
 
 void BorderlessWindow::setVsync(bool on) {
-    using SwapInterval = BOOL(WINAPI*)(int);
-    if (auto swapInterval = reinterpret_cast<SwapInterval>(UiGL::extensionProc("wglSwapIntervalEXT"))) {
-        swapInterval(on ? 1 : 0);
+    if (surface) {
+        surface->setVsync(on);
     }
 }
 
@@ -971,6 +992,9 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
                 bool changed = nextWidth != width || nextHeight != height;
                 width = nextWidth;
                 height = nextHeight;
+                if (surface && nextWidth > 0 && nextHeight > 0) {
+                    surface->resize(nextWidth, nextHeight);
+                }
                 applyRegion();
                 if (inSizeMove) {
                     // Wait until the native position/size operation has returned

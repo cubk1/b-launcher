@@ -1,4 +1,6 @@
 #include "ui/imgui/screens/settings/SettingsScreenInternal.h"
+#include "ui/imgui/screens/shell/GfxApp.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/screens/settings/SettingsScreen.h"
 #include "ui/imgui/screens/home/HomeWidgets.h"
 #include "ui/imgui/screens/home/Homepage.h"
@@ -906,13 +908,56 @@ namespace SettingsScreen::detail {
         body.end();
     }
 
+    void graphicsBackendRow(float y, bool blocked) {
+        Page::label(std::string(I18n::tr("ui.settings.launcher.graphics_backend")), y);
+        static auto backendBinding = [] {
+            std::vector<std::pair<UiGfx::BackendId, std::string>> opts;
+            for (UiGfx::BackendId id : UiGfx::selectableBackends(UiGfx::currentHostPlatform())) {
+                opts.emplace_back(id, UiGfx::backendLocaleKey(id));
+            }
+            return ModeBinding::mappedTranslated<UiGfx::BackendId>(
+                    "settings#graphicsBackend", GfxApp::configuredBackend, GfxApp::setConfiguredBackend,
+                    std::move(opts), std::string(I18n::trKey("ui.settings.launcher.graphics_auto")));
+        }();
+        select("settings#graphicsBackend", backendBinding, y, blocked);
+    }
+
+    void graphicsStatusRow(float y, bool blocked) {
+        const std::string label(I18n::tr("ui.settings.launcher.graphics_active"));
+        Page::label(label, y);
+        std::string activeName(I18n::tr(UiGfx::backendLocaleKey(UiGfx::runningBackend())));
+        if (GfxApp::hasCliOverride()) {
+            activeName = I18n::trf("ui.settings.launcher.graphics_cli_override", activeName);
+        }
+        float labelEnd = mainX() + 16.0f + UiFont::width(label, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 12.0f;
+        float right = Page::controlRight();
+        if (GfxApp::restartPending()) {
+            std::string unshown;
+            right = restartControls("settings#graphicsRestart", right, labelEnd, y, blocked, unshown);
+            float nameW = UiFont::width(activeName, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+            if (right - nameW >= labelEnd) {
+                UiRender::textY(activeName, right - nameW, y, Page::ROW_H, UiTheme::textSecondary(), UiFont::MEDIUM,
+                                UiWidgets::TEXT_CONTROL);
+            }
+            return;
+        }
+        float nameW = UiFont::width(activeName, UiFont::MEDIUM, UiWidgets::TEXT_CONTROL);
+        UiRender::textY(activeName, right - nameW, y, Page::ROW_H, UiTheme::textMuted(), UiFont::MEDIUM,
+                        UiWidgets::TEXT_CONTROL);
+    }
+
     void drawAdvanced(bool covered) {
         constexpr int rows = 2;
-        float contentH = 2 * Page::CAPTION_H + 4 * Page::ROW_H + Page::GAP;
+        float contentH = 3 * Page::CAPTION_H + 6 * Page::ROW_H + 2 * Page::GAP;
         Page::Scroll body("settings#advanced", Page::top(), MainWindow::height() - 14.0f, contentH);
         bool outside = body.begin();
         bool blocked = outside || covered;
         float y = body.top - body.offset;
+        Page::caption(std::string(I18n::tr("ui.settings.launcher.graphics_rendering")), y);
+        Page::card(y + Page::CAPTION_H, rows);
+        graphicsBackendRow(y + Page::CAPTION_H, blocked);
+        graphicsStatusRow(y + Page::CAPTION_H + Page::ROW_H, blocked);
+        y += Page::CAPTION_H + rows * Page::ROW_H + Page::GAP;
         Page::caption(std::string(I18n::tr("ui.settings.launcher.deletion_settings")), y);
         Page::card(y + Page::CAPTION_H, rows);
         deleteModeRow(y + Page::CAPTION_H, blocked);

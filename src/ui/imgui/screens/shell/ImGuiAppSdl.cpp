@@ -14,8 +14,9 @@
 #include "app/system/Platform.h"
 #include "app/system/Services.h"
 
+#include "ui/imgui/screens/shell/GfxApp.h"
+#include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/ShaderUtil.h"
-#include "ui/imgui/gl/UiGL.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/UiFont.h"
 #include "ui/imgui/panel/UiInput.h"
@@ -25,7 +26,6 @@
 #include <core/base/i18n.hpp>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
 
 #include <SDL3/SDL.h>
 
@@ -313,7 +313,9 @@ namespace ImGuiApp {
         InitialWindow initial = initialWindow(area.w * dpiScale / scale, area.h * dpiScale / scale);
         std::string shownTitle = Appearance::windowTitle();
         LogWindow::setTitle(Platform::widen(shownTitle));
-        if (!window.create(shownTitle, pixels(initial.width, scale), pixels(initial.height, scale))) {
+        if (!GfxApp::boot([&] {
+                return window.create(shownTitle, pixels(initial.width, scale), pixels(initial.height, scale));
+            })) {
             SDL_Quit();
             return 1;
         }
@@ -384,7 +386,7 @@ namespace ImGuiApp {
             MainWindow::setSize(window.width / scale, window.height / scale, window.maximized());
             bool windowFocused = window.focused();
             MainWindow::setFocused(windowFocused);
-            bool opaque = window.framed || window.maximized() || panel.opaque();
+            bool opaque = window.framed || window.maximized() || panel.opaque() || !window.supportsAlphaComposition();
             MainWindow::cornerRadius = opaque ? 0.0f : ThemeStyle::current().windowRadius;
 
             window.makeCurrent();
@@ -407,11 +409,10 @@ namespace ImGuiApp {
             } else {
                 window.clearTextArea();
             }
-            UiGL::Viewport(0, 0, window.width, window.height);
-            UiGL::ClearColor(0.0f, 0.0f, 0.0f, opaque ? 1.0f : 0.0f);
-            UiGL::Clear(UGL_COLOR_BUFFER_BIT);
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            window.swap();
+            if (window.renderFrame(0.0f, 0.0f, 0.0f, opaque ? 1.0f : 0.0f, ImGui::GetDrawData())) {
+                window.swap();
+                UiGfx::markFramePresented();
+            }
             if (!shown) {
                 shown = true;
                 if (!headlessState.active) {
@@ -506,6 +507,7 @@ namespace ImGuiApp {
         ImGui::DestroyContext();
         UiFont::shutdown();
         window.destroy();
+        UiGfx::shutdown();
         SDL_Quit();
         return 0;
     }

@@ -1,4 +1,5 @@
 #include "UiRender.h"
+#include "../gfx/GfxBackend.h"
 #include "UiState.h"
 #include "UiFont.h"
 #include "UiCommon.h"
@@ -399,8 +400,14 @@ namespace UiRender {
         float drawW = scaling() ? transformW(w) : (float) Ui::round(transformW(w));
         float drawH = scaling() ? transformW(h) : (float) Ui::round(transformW(h));
         float u = unit();
-        dl->AddImage(ImTextureRef((ImTextureID) (intptr_t) location), ImVec2(drawX * u, drawY * u),
-                     ImVec2((drawX + drawW) * u, (drawY + drawH) * u), ImVec2(u0, v0), ImVec2(u1, v1),
+        UiGfx::Device* dev = UiGfx::device();
+        ImTextureRef texRef = dev != nullptr ? dev->imTextureRef(location)
+                                             : ImTextureRef((ImTextureID) (intptr_t) location);
+        if (texRef.GetTexID() == ImTextureID_Invalid) {
+            return;
+        }
+        dl->AddImage(texRef, ImVec2(drawX * u, drawY * u), ImVec2((drawX + drawW) * u, (drawY + drawH) * u),
+                     ImVec2(u0, v0), ImVec2(u1, v1),
                      IM_COL32((tint >> 16) & 0xFF, (tint >> 8) & 0xFF, tint & 0xFF, alpha));
     }
 

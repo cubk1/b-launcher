@@ -40,16 +40,6 @@
 #include <core/base/strings.hpp>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
-#if defined(_WIN32)
-#include "imgui_impl_win32.h"
-#endif
-
-#if defined(_WIN32)
-#include <GL/gl.h>
-#else
-#include "ui/imgui/gl/UiGL.h"
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -1509,8 +1499,8 @@ namespace LogWindow {
             int w = (int) (START_W * layoutScale + 0.5f);
             int h = (int) (START_H * layoutScale + 0.5f);
 #if defined(_WIN32)
-            if (!window.create(logTitle, w, h, mainWindow->glContext)) {
-                wglMakeCurrent(mainWindow->deviceContext, mainWindow->glContext);
+            if (!window.create(logTitle, w, h, mainWindow)) {
+                mainWindow->makeCurrent();
                 return;
             }
 #else
@@ -1530,20 +1520,11 @@ namespace LogWindow {
 #if defined(_WIN32)
             ImGui::GetIO().MouseDoubleClickTime = (float) GetDoubleClickTime() / 1000.0f;
 #endif
-#if defined(_WIN32)
-            ImGui_ImplWin32_InitForOpenGL(window.hwnd);
-            ImGui_ImplOpenGL3_Init("#version 130");
-#else
             window.initImGui();
-#endif
             window.imguiContext = context;
             window.setVsync(false);
             ImGui::SetCurrentContext(main);
-#if defined(_WIN32)
-            wglMakeCurrent(mainWindow->deviceContext, mainWindow->glContext);
-#else
             mainWindow->makeCurrent();
-#endif
             created = true;
 #if !defined(_WIN32)
             window.setIcon(Logo::iconPixels(64, Appearance::systemFrameRunning()), 64);
@@ -1642,8 +1623,6 @@ namespace LogWindow {
             return;
         }
         ImGuiContext* previous = ImGui::GetCurrentContext();
-        HGLRC previousGl = wglGetCurrentContext();
-        HDC previousDc = wglGetCurrentDC();
 #else
         if (created && !shown && hiddenAt != 0 && SDL_GetTicks() - hiddenAt > RELEASE_AFTER) {
             hiddenAt = 0;
@@ -1669,19 +1648,14 @@ namespace LogWindow {
             }
             layoutColumns = 0;
         }
-#if defined(_WIN32)
-        wglMakeCurrent(window.deviceContext, window.glContext);
-#else
         window.makeCurrent();
-#endif
         if (UiTheme::isLight() == darkChrome) {
             darkChrome = !UiTheme::isLight();
             window.setDarkMode(darkChrome);
         }
 #if defined(_WIN32)
         window.setCornerRadius((int) std::lround(ThemeStyle::current().windowRadius));
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplWin32_NewFrame();
+        window.newFrame();
         if (window.preparingResize()) {
             ImGui::GetIO().DisplaySize = ImVec2((float) window.width, (float) window.height);
         }
@@ -1709,18 +1683,10 @@ namespace LogWindow {
         window.setTyping(!NewUi::textEditing.empty());
 #endif
         uint32_t clear = UiTheme::panel();
-#if defined(_WIN32)
-        glViewport(0, 0, window.width, window.height);
-        glClearColor(((clear >> 16) & 0xFF) / 255.0f, ((clear >> 8) & 0xFF) / 255.0f, (clear & 0xFF) / 255.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-#else
-        UiGL::Viewport(0, 0, window.width, window.height);
-        UiGL::ClearColor(((clear >> 16) & 0xFF) / 255.0f, ((clear >> 8) & 0xFF) / 255.0f, (clear & 0xFF) / 255.0f,
-                         1.0f);
-        UiGL::Clear(UGL_COLOR_BUFFER_BIT);
-#endif
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        window.swap();
+        if (window.renderFrame(((clear >> 16) & 0xFF) / 255.0f, ((clear >> 8) & 0xFF) / 255.0f,
+                               (clear & 0xFF) / 255.0f, 1.0f, ImGui::GetDrawData())) {
+            window.swap();
+        }
         if (revealing && !window.preparingResize()) {
             revealing = false;
 #if defined(_WIN32)
@@ -1736,11 +1702,9 @@ namespace LogWindow {
         NewUi::restoreFrameState(mainState);
         NewUi::overlaysEnabled = true;
         ImGui::SetCurrentContext(previous);
-#if defined(_WIN32)
-        wglMakeCurrent(previousDc, previousGl);
-#else
-        mainWindow->makeCurrent();
-#endif
+        if (mainWindow != nullptr) {
+            mainWindow->makeCurrent();
+        }
     }
 
     void shutdown() {
@@ -1749,27 +1713,16 @@ namespace LogWindow {
         }
         window.onModalFrame = nullptr;
         ImGuiContext* previous = ImGui::GetCurrentContext();
-#if defined(_WIN32)
-        HGLRC previousGl = wglGetCurrentContext();
-        HDC previousDc = wglGetCurrentDC();
-        ImGui::SetCurrentContext(context);
-        wglMakeCurrent(window.deviceContext, window.glContext);
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplWin32_Shutdown();
-#else
         ImGui::SetCurrentContext(context);
         window.makeCurrent();
         window.shutdownImGui();
-#endif
         ImGui::DestroyContext(context);
         context = nullptr;
         window.imguiContext = nullptr;
         ImGui::SetCurrentContext(previous);
-#if defined(_WIN32)
-        wglMakeCurrent(previousDc, previousGl);
-#else
-        mainWindow->makeCurrent();
-#endif
+        if (mainWindow != nullptr) {
+            mainWindow->makeCurrent();
+        }
         window.destroy();
         created = false;
         shown = false;

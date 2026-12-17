@@ -8,7 +8,7 @@
 
 namespace ThemeShaders {
 
-    enum class StatusKind { Normal, HalfRes, Paused, Missing, CompileFailed, TooSlow };
+    enum class StatusKind { Normal, HalfRes, Paused, Missing, CompileFailed, TooSlow, BackendUnsupported };
 
     struct LayerState {
         std::string source;
@@ -22,6 +22,7 @@ namespace ThemeShaders {
     void startup();
     void shutdown();
     void frame();
+    bool supported();
     bool enabled();
     void setEnabled(bool on);
     bool blocked();

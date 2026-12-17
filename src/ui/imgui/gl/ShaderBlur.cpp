@@ -1,5 +1,6 @@
 #include "ShaderUtilInternal.h"
 #include "ShaderSources.inl"
+#include "../gfx/GfxBackend.h"
 
 #include <algorithm>
 #include <cmath>
@@ -430,6 +431,10 @@ namespace ShaderUtil {
     }
 
     void invalidateCapture() {
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            dev->invalidateCapture();
+            return;
+        }
         detail::resetBlurCapture();
     }
 }

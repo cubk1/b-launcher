@@ -488,12 +488,9 @@ void main() {
     inline constexpr const char* BLOOM_FRAG_HEAD = R"GLSL(#version 150 core
 
 uniform vec4  u_rect;
-uniform sampler2D u_data;
-uniform int   u_count;
-uniform float u_fill;
-uniform float u_colored;
+uniform vec4  u_shapeRect;
+uniform vec4  u_shapeRadii;
 uniform vec4  u_color;
-uniform float u_radius;
 uniform float u_spread;
 uniform float u_intensity;
 
@@ -503,43 +500,10 @@ out vec4 fragColor;
 )GLSL";
 
     inline constexpr const char* BLOOM_FRAG_BODY = R"GLSL(
-vec4 shapeData(int index, int field) {
-    return texelFetch(u_data, ivec2(field, index), 0);
-}
-
-float sdShapeIndex(vec2 p, out int index) {
-    float dist = 1e9;
-    index = 0;
-    for (int i = 0; i < u_count; i++) {
-        vec4 rect = shapeData(i, 0);
-        vec2 extent = rect.zw * 0.5;
-        vec2 local = p - rect.xy - extent;
-        vec4 r = shapeData(i, 1);
-        float d;
-        if (r.x < -0.5) {
-            vec2 q = abs(local) - extent;
-            float box = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-            d = max(box, r.w - length(p - r.yz));
-        } else {
-            d = sdRoundBox(local, extent, min(r, vec4(min(extent.x, extent.y))));
-        }
-        if (d < dist) {
-            dist = d;
-            index = i;
-        }
-    }
-    return dist;
-}
-
 float sdShape(vec2 p) {
-    int index;
-    return sdShapeIndex(p, index);
-}
-
-vec4 shapeColor(vec2 p, int index) {
-    vec4 s = shapeData(index, 0);
-    float t = clamp((p.y - s.y) / max(s.w, 1e-4), 0.0, 1.0);
-    return mix(shapeData(index, 2), shapeData(index, 3), t);
+    vec2 extent = u_shapeRect.zw * 0.5;
+    vec2 local = p - u_shapeRect.xy - extent;
+    return sdRoundBox(local, extent, min(u_shapeRadii, vec4(min(extent.x, extent.y))));
 }
 
 float energy(vec2 p, float spread) {
@@ -549,17 +513,7 @@ float energy(vec2 p, float spread) {
 
 void main() {
     vec2 local = u_rect.xy + v_uv * u_rect.zw;
-    int nearest;
-    float inside = sdShapeIndex(local, nearest);
-    vec4 base = u_colored > 0.5 ? shapeColor(local, nearest) : vec4(u_color.rgb, 1.0);
-    if (u_fill > 0.5) {
-        float edge = max(fwidth(inside), 1e-5);
-        float coverage = clamp(0.5 - inside / edge, 0.0, 1.0);
-        if (coverage <= 0.0) discard;
-        float alpha = u_colored > 0.5 ? base.a : u_color.a;
-        fragColor = vec4(base.rgb, alpha * coverage);
-        return;
-    }
+    float inside = sdShape(local);
     vec2 tap = vec2(u_spread * 0.28);
 
     float sum = energy(local + vec2(-tap.x * 2.0, 0.0), u_spread);
@@ -575,7 +529,7 @@ void main() {
     bloom = clamp(bloom * u_intensity, 0.0, 1.0);
     float aa = max(fwidth(inside), 1e-5);
     bloom *= clamp(0.5 + inside / aa, 0.0, 1.0);
-    fragColor = vec4(base.rgb, u_color.a * base.a * bloom);
+    fragColor = vec4(u_color.rgb, u_color.a * bloom);
 }
 )GLSL";
 

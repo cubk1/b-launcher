@@ -343,6 +343,8 @@ namespace SettingsScreen {
                 {SECTION_NETWORK, "CurseForge", I18n::trKey("ui.settings.screen.kw.mirror_mcim").data()},
                 {SECTION_NETWORK, I18n::trKey("ui.settings.launcher.system_proxy").data(),
                  I18n::trKey("ui.settings.screen.kw.system_proxy").data()},
+                {SECTION_RESET, I18n::trKey("ui.settings.launcher.graphics_backend").data(),
+                 I18n::trKey("ui.settings.screen.kw.graphics_backend").data()},
                 {SECTION_RESET, I18n::trKey("ui.settings.launcher.delete_mode").data(),
                  I18n::trKey("ui.settings.screen.kw.delete_mode").data()},
                 {SECTION_RESET, I18n::trKey("ui.settings.launcher.delete_confirm").data(),

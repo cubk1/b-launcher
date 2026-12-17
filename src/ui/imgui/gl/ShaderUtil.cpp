@@ -1,6 +1,7 @@
 #include "ShaderUtilInternal.h"
 #include "ShaderSources.inl"
 #include "IconShader.inl"
+#include "../gfx/GfxBackend.h"
 #include "../panel/UiRender.h"
 #include "../theme/ThemeStyle.h"
 
@@ -52,7 +53,6 @@ namespace ShaderUtil {
             bool cornerMaskFailed = false;
             Shader paintShader;
             bool paintFailed = false;
-            GLuint shapeTexture = 0;
 
             GLuint compileStage(GLenum type, const char* const* sources, int count) {
                 GLuint shader = CreateShader(type);
@@ -182,8 +182,8 @@ namespace ShaderUtil {
                 }
                 const char* const frag[] = {BLOOM_FRAG_HEAD, ROUND_BOX_CORNERS, BLOOM_FRAG_BODY};
                 if (!compileShader(bloomShader, QUAD_VERT, frag,
-                                   {"u_proj", "u_rect", "u_data", "u_count", "u_fill", "u_colored", "u_color",
-                                    "u_radius", "u_spread", "u_intensity"})) {
+                                   {"u_proj", "u_rect", "u_shapeRect", "u_shapeRadii", "u_color", "u_spread",
+                                    "u_intensity"})) {
                     bloomFailed = true;
                     return false;
                 }
@@ -296,27 +296,6 @@ namespace ShaderUtil {
                 return true;
             }
 
-            void uploadBloomShape(float x, float y, float w, float h, float radius) {
-                float data[16] = {x, y, w, h, radius, radius, radius, radius, 0, 0, 0, 0, 0, 0, 0, 0};
-                if (shapeTexture == 0) {
-                    GenTextures(1, &shapeTexture);
-                }
-                ActiveTexture(UGL_TEXTURE3);
-                BindTexture(UGL_TEXTURE_2D, shapeTexture);
-                TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER, UGL_NEAREST);
-                TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MAG_FILTER, UGL_NEAREST);
-                BindBuffer(UGL_PIXEL_UNPACK_BUFFER, 0);
-                PixelStorei(UGL_UNPACK_ROW_LENGTH, 0);
-                PixelStorei(UGL_UNPACK_SKIP_PIXELS, 0);
-                PixelStorei(UGL_UNPACK_SKIP_ROWS, 0);
-                PixelStorei(UGL_UNPACK_ALIGNMENT, 4);
-                TexImage2D(UGL_TEXTURE_2D, 0, UGL_RGBA32F, 4, 1, 0, UGL_RGBA, UGL_FLOAT, data);
-                ActiveTexture(UGL_TEXTURE0);
-                Uniform1i(bloomShader["u_data"], 3);
-                Uniform1i(bloomShader["u_count"], 1);
-                Uniform1f(bloomShader["u_colored"], 0.0f);
-            }
-
             void drawRoundRect(const Prim& p) {
                 if (!ensureRoundRectShader()) {
                     return;
@@ -397,10 +376,9 @@ namespace ShaderUtil {
                 use(bloomShader);
                 const Shader& s = bloomShader;
                 Uniform4f(s["u_rect"], qx, qy, qw, qh);
-                uploadBloomShape(p.f[0], p.f[1], p.f[2], p.f[3], p.f[4]);
-                Uniform1f(s["u_fill"], 0.0f);
+                Uniform4f(s["u_shapeRect"], p.f[0], p.f[1], p.f[2], p.f[3]);
+                Uniform4f(s["u_shapeRadii"], p.f[4], p.f[4], p.f[4], p.f[4]);
                 uniformColor(s["u_color"], rgba);
-                Uniform1f(s["u_radius"], p.f[4]);
                 Uniform1f(s["u_spread"], std::max(1.0f, spread));
                 Uniform1f(s["u_intensity"], std::max(0.0f, p.f[6]));
                 DrawArrays(UGL_TRIANGLES, 0, 6);
@@ -616,67 +594,145 @@ namespace ShaderUtil {
             }
 
             void execute(const ImDrawList*, const ImDrawCmd* cmd) {
-                if (!UiGL::loaded() && !UiGL::load()) {
-                    return;
-                }
                 const Header* header = (const Header*) cmd->UserCallbackData;
                 const Prim* prims = (const Prim*) (header + 1);
                 const float* extra = (const float*) (prims + header->count);
-                float unit = header->unit > 0.0f ? header->unit : 1.0f;
-                float L = header->displayPosX / unit;
-                float R = (header->displayPosX + header->displaySizeX) / unit;
-                float T = header->displayPosY / unit;
-                float B = (header->displayPosY + header->displaySizeY) / unit;
-                float ortho[16] = {
-                        2.0f / (R - L), 0.0f, 0.0f, 0.0f,  0.0f, 2.0f / (T - B),    0.0f,
-                        0.0f,           0.0f, 0.0f, -1.0f, 0.0f, (R + L) / (L - R), (T + B) / (B - T),
-                        0.0f,           1.0f,
-                };
-                std::memcpy(mvpFloats, ortho, sizeof(ortho));
-                fbWidth = (int) (header->displaySizeX * header->fbScaleX);
-                fbHeight = (int) (header->displaySizeY * header->fbScaleY);
-                if (fbWidth <= 0 || fbHeight <= 0) {
+                if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+                    dev->executePrims(*header, prims, extra, cmd->ClipRect);
                     return;
                 }
-                float clipMinX = (cmd->ClipRect.x - header->displayPosX) * header->fbScaleX;
-                float clipMinY = (cmd->ClipRect.y - header->displayPosY) * header->fbScaleY;
-                float clipMaxX = (cmd->ClipRect.z - header->displayPosX) * header->fbScaleX;
-                float clipMaxY = (cmd->ClipRect.w - header->displayPosY) * header->fbScaleY;
-                if (clipMaxX <= clipMinX || clipMaxY <= clipMinY) {
-                    return;
-                }
-                Enable(UGL_SCISSOR_TEST);
-                Scissor((int) clipMinX, (int) ((float) fbHeight - clipMaxY), (int) (clipMaxX - clipMinX),
-                        (int) (clipMaxY - clipMinY));
-                Disable(UGL_CULL_FACE);
-                Disable(UGL_DEPTH_TEST);
-                Disable(UGL_STENCIL_TEST);
-                for (int i = 0; i < header->count; i++) {
-                    const Prim& p = prims[i];
-                    switch (p.kind) {
-                        case ROUND_RECT: drawRoundRect(p); break;
-                        case RING: drawRing(p); break;
-                        case SHADOW: drawShadow(p); break;
-                        case BLOOM: drawBloom(p); break;
-                        case KAWASE: drawKawase(p, header->frame, extra); break;
-                        case BLUR: drawGaussian(p, header->frame, extra); break;
-                        case PICKER: drawPicker(p); break;
-                        case ROUND_TEXTURE: drawRoundTexture(p); break;
-                        case ROUND_TEX: drawRoundTex(p); break;
-                        case CHECK: drawCheck(p); break;
-                        case ARC: drawArc(p); break;
-                        case ICON: drawIcon(p); break;
-                        case SHELL: drawShell(p); break;
-                        case PAINT: drawPaint(p, extra); break;
-                        case CUSTOM: drawCustom(p, extra, header); break;
-                        default: break;
-                    }
-                }
-                UseProgram(0);
-                BindVertexArray(0);
-                ActiveTexture(UGL_TEXTURE0);
-                defaultBlend();
+                executeOpenGL(*header, prims, extra, cmd->ClipRect);
             }
+        }
+
+        void executeOpenGL(const Header& header, const Prim* prims, const float* extra, const ImVec4& clipRect) {
+            if (!UiGL::loaded() && !UiGL::load()) {
+                return;
+            }
+            float unit = header.unit > 0.0f ? header.unit : 1.0f;
+            float L = header.displayPosX / unit;
+            float R = (header.displayPosX + header.displaySizeX) / unit;
+            float T = header.displayPosY / unit;
+            float B = (header.displayPosY + header.displaySizeY) / unit;
+            float ortho[16] = {
+                    2.0f / (R - L), 0.0f, 0.0f, 0.0f,  0.0f, 2.0f / (T - B),    0.0f,
+                    0.0f,           0.0f, 0.0f, -1.0f, 0.0f, (R + L) / (L - R), (T + B) / (B - T),
+                    0.0f,           1.0f,
+            };
+            std::memcpy(mvpFloats, ortho, sizeof(ortho));
+            fbWidth = (int) (header.displaySizeX * header.fbScaleX);
+            fbHeight = (int) (header.displaySizeY * header.fbScaleY);
+            if (fbWidth <= 0 || fbHeight <= 0) {
+                return;
+            }
+            float clipMinX = (clipRect.x - header.displayPosX) * header.fbScaleX;
+            float clipMinY = (clipRect.y - header.displayPosY) * header.fbScaleY;
+            float clipMaxX = (clipRect.z - header.displayPosX) * header.fbScaleX;
+            float clipMaxY = (clipRect.w - header.displayPosY) * header.fbScaleY;
+            if (clipMaxX <= clipMinX || clipMaxY <= clipMinY) {
+                return;
+            }
+            Enable(UGL_SCISSOR_TEST);
+            Scissor((int) clipMinX, (int) ((float) fbHeight - clipMaxY), (int) (clipMaxX - clipMinX),
+                    (int) (clipMaxY - clipMinY));
+            Disable(UGL_CULL_FACE);
+            Disable(UGL_DEPTH_TEST);
+            Disable(UGL_STENCIL_TEST);
+            for (int i = 0; i < header.count; i++) {
+                const Prim& p = prims[i];
+                switch (p.kind) {
+                    case ROUND_RECT: drawRoundRect(p); break;
+                    case RING: drawRing(p); break;
+                    case SHADOW: drawShadow(p); break;
+                    case BLOOM: drawBloom(p); break;
+                    case KAWASE: drawKawase(p, header.frame, extra); break;
+                    case BLUR: drawGaussian(p, header.frame, extra); break;
+                    case PICKER: drawPicker(p); break;
+                    case ROUND_TEXTURE: drawRoundTexture(p); break;
+                    case ROUND_TEX: drawRoundTex(p); break;
+                    case CHECK: drawCheck(p); break;
+                    case ARC: drawArc(p); break;
+                    case ICON: drawIcon(p); break;
+                    case SHELL: drawShell(p); break;
+                    case PAINT: drawPaint(p, extra); break;
+                    case CUSTOM: drawCustom(p, extra, &header); break;
+                    default: break;
+                }
+            }
+            UseProgram(0);
+            BindVertexArray(0);
+            ActiveTexture(UGL_TEXTURE0);
+            defaultBlend();
+        }
+
+        bool paintBrokenOpenGL() {
+            return paintFailed;
+        }
+
+        bool cutCornersOpenGL(int width, int height, float radius) {
+            if (width <= 0 || height <= 0 || radius <= 0.0f) {
+                return true;
+            }
+            if ((!UiGL::loaded() && !UiGL::load()) || !ensureCornerMaskShader()) {
+                return false;
+            }
+            float w = (float) width;
+            float h = (float) height;
+            float ortho[16] = {
+                    2.0f / w, 0.0f, 0.0f,  0.0f, 0.0f,  -2.0f / h, 0.0f, 0.0f,
+                    0.0f,     0.0f, -1.0f, 0.0f, -1.0f, 1.0f,      0.0f, 1.0f,
+            };
+            std::memcpy(mvpFloats, ortho, sizeof(ortho));
+            Viewport(0, 0, width, height);
+            Disable(UGL_CULL_FACE);
+            Disable(UGL_DEPTH_TEST);
+            Disable(UGL_STENCIL_TEST);
+            Enable(UGL_SCISSOR_TEST);
+            Enable(UGL_BLEND);
+            BlendEquation(UGL_FUNC_ADD);
+            BlendFunc(UGL_ZERO, UGL_SRC_ALPHA);
+            use(cornerMaskShader);
+            const Shader& s = cornerMaskShader;
+            Uniform4f(s["u_rect"], 0.0f, 0.0f, w, h);
+            Uniform2f(s["u_rectSize"], w, h);
+            Uniform1f(s["u_radius"], radius);
+            int side = std::min({(int) std::ceil(radius) + 1, width, height});
+            for (int corner = 0; corner < 4; corner++) {
+                Scissor((corner & 1) != 0 ? width - side : 0, (corner & 2) != 0 ? height - side : 0, side, side);
+                DrawArrays(UGL_TRIANGLES, 0, 6);
+            }
+            Disable(UGL_SCISSOR_TEST);
+            UseProgram(0);
+            BindVertexArray(0);
+            defaultBlend();
+            return true;
+        }
+
+        void shutdownOpenGL() {
+            bool canDelete = UiGL::loaded() && currentContext() != nullptr;
+            auto dropShader = [canDelete](Shader& shader, bool& failed) {
+                if (canDelete && shader.program != 0 && DeleteProgram != nullptr) {
+                    DeleteProgram(shader.program);
+                }
+                shader.program = 0;
+                shader.loc.clear();
+                failed = false;
+            };
+            dropShader(roundRectShader, roundRectFailed);
+            dropShader(roundTextureShader, roundTextureFailed);
+            dropShader(roundTexShader, roundTexFailed);
+            dropShader(roundRingShader, roundRingFailed);
+            dropShader(shadowShader, shadowFailed);
+            dropShader(pickerShader, pickerFailed);
+            dropShader(bloomShader, bloomFailed);
+            dropShader(checkShader, checkFailed);
+            dropShader(arcShader, arcFailed);
+            dropShader(iconShader, iconFailed);
+            dropShader(shellShader, shellFailed);
+            dropShader(cornerMaskShader, cornerMaskFailed);
+            dropShader(paintShader, paintFailed);
+            shutdownBlur(canDelete);
+            shutdownCustom(canDelete);
         }
 
         ContextObjects& currentObjects() {
@@ -1130,46 +1186,14 @@ namespace ShaderUtil {
     }
 
     bool paintBroken() {
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            return dev->paintBroken();
+        }
         return detail::paintFailed;
     }
 
     bool cutCorners(int width, int height, float radius) {
-        if (width <= 0 || height <= 0 || radius <= 0.0f) {
-            return true;
-        }
-        if ((!UiGL::loaded() && !UiGL::load()) || !detail::ensureCornerMaskShader()) {
-            return false;
-        }
-        float w = (float) width;
-        float h = (float) height;
-        float ortho[16] = {
-                2.0f / w, 0.0f, 0.0f,  0.0f, 0.0f,  -2.0f / h, 0.0f, 0.0f,
-                0.0f,     0.0f, -1.0f, 0.0f, -1.0f, 1.0f,      0.0f, 1.0f,
-        };
-        std::memcpy(detail::mvpFloats, ortho, sizeof(ortho));
-        Viewport(0, 0, width, height);
-        Disable(UGL_CULL_FACE);
-        Disable(UGL_DEPTH_TEST);
-        Disable(UGL_STENCIL_TEST);
-        Enable(UGL_SCISSOR_TEST);
-        Enable(UGL_BLEND);
-        BlendEquation(UGL_FUNC_ADD);
-        BlendFunc(UGL_ZERO, UGL_SRC_ALPHA);
-        detail::use(detail::cornerMaskShader);
-        const detail::Shader& s = detail::cornerMaskShader;
-        Uniform4f(s["u_rect"], 0.0f, 0.0f, w, h);
-        Uniform2f(s["u_rectSize"], w, h);
-        Uniform1f(s["u_radius"], radius);
-        int side = std::min({(int) std::ceil(radius) + 1, width, height});
-        for (int corner = 0; corner < 4; corner++) {
-            Scissor((corner & 1) != 0 ? width - side : 0, (corner & 2) != 0 ? height - side : 0, side, side);
-            DrawArrays(UGL_TRIANGLES, 0, 6);
-        }
-        Disable(UGL_SCISSOR_TEST);
-        UseProgram(0);
-        BindVertexArray(0);
-        detail::defaultBlend();
-        return true;
+        return detail::cutCornersOpenGL(width, height, radius);
     }
 
     void releaseContext(void* context) {
@@ -1204,34 +1228,11 @@ namespace ShaderUtil {
     }
 
     void shutdown() {
-        bool canDelete = UiGL::loaded() && currentContext() != nullptr;
-        auto dropShader = [canDelete](detail::Shader& shader, bool& failed) {
-            if (canDelete && shader.program != 0 && DeleteProgram != nullptr) {
-                DeleteProgram(shader.program);
-            }
-            shader.program = 0;
-            shader.loc.clear();
-            failed = false;
-        };
-        dropShader(detail::roundRectShader, detail::roundRectFailed);
-        dropShader(detail::roundTextureShader, detail::roundTextureFailed);
-        dropShader(detail::roundTexShader, detail::roundTexFailed);
-        dropShader(detail::roundRingShader, detail::roundRingFailed);
-        dropShader(detail::shadowShader, detail::shadowFailed);
-        dropShader(detail::pickerShader, detail::pickerFailed);
-        dropShader(detail::bloomShader, detail::bloomFailed);
-        dropShader(detail::checkShader, detail::checkFailed);
-        dropShader(detail::arcShader, detail::arcFailed);
-        dropShader(detail::iconShader, detail::iconFailed);
-        dropShader(detail::shellShader, detail::shellFailed);
-        dropShader(detail::cornerMaskShader, detail::cornerMaskFailed);
-        dropShader(detail::paintShader, detail::paintFailed);
-        if (canDelete && DeleteTextures != nullptr && detail::shapeTexture != 0) {
-            DeleteTextures(1, &detail::shapeTexture);
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            dev->shutdownShaders();
+        } else {
+            detail::shutdownOpenGL();
         }
-        detail::shapeTexture = 0;
-        detail::shutdownBlur(canDelete);
-        detail::shutdownCustom(canDelete);
         detail::pendingPrims.clear();
         detail::pendingExtra.clear();
     }

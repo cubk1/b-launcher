@@ -1,5 +1,5 @@
 #include "UiImages.h"
-#include "../gl/UiGL.h"
+#include "../gfx/GfxBackend.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
@@ -15,20 +15,17 @@
 namespace UiImages {
 
     uint32_t upload(const unsigned char* rgba, int width, int height) {
-        if (!UiGL::loaded() && !UiGL::load()) {
+        UiGfx::Device* dev = UiGfx::device();
+        if (dev == nullptr || rgba == nullptr || width <= 0 || height <= 0) {
             return 0;
         }
-        GLuint id = 0;
-        UiGL::GenTextures(1, &id);
-        UiGL::BindTexture(UGL_TEXTURE_2D, id);
-        UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MIN_FILTER, UGL_LINEAR);
-        UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_MAG_FILTER, UGL_LINEAR);
-        UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_S, UGL_CLAMP_TO_EDGE);
-        UiGL::TexParameteri(UGL_TEXTURE_2D, UGL_TEXTURE_WRAP_T, UGL_CLAMP_TO_EDGE);
-        UiGL::PixelStorei(UGL_UNPACK_ROW_LENGTH, 0);
-        UiGL::PixelStorei(UGL_UNPACK_ALIGNMENT, 4);
-        UiGL::TexImage2D(UGL_TEXTURE_2D, 0, UGL_RGBA8, width, height, 0, UGL_RGBA, UGL_UNSIGNED_BYTE, rgba);
-        return id;
+        UiGfx::TextureDesc desc;
+        desc.width = width;
+        desc.height = height;
+        desc.wrap = UiGfx::WrapMode::Clamp;
+        desc.filter = UiGfx::FilterMode::Linear;
+        desc.generateMipmaps = false;
+        return dev->createTexture(desc, rgba);
     }
 
     uint32_t uploadEncoded(const unsigned char* data, int size, int* width, int* height) {
@@ -48,5 +45,14 @@ namespace UiImages {
             *height = h;
         }
         return texture;
+    }
+
+    void destroy(uint32_t texture) {
+        if (texture == 0) {
+            return;
+        }
+        if (UiGfx::Device* dev = UiGfx::device(); dev != nullptr) {
+            dev->destroyTexture(texture);
+        }
     }
 }

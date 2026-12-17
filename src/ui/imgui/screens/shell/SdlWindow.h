@@ -2,12 +2,16 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
+struct ImDrawData;
 struct SDL_Window;
-struct SDL_GLContextState;
 union SDL_Event;
+namespace UiGfx {
+    class Surface;
+}
 
 class SdlWindow {
 public:
@@ -17,7 +21,7 @@ public:
     SdlWindow& operator=(const SdlWindow&) = delete;
 
     SDL_Window* window = nullptr;
-    SDL_GLContextState* glContext = nullptr;
+    std::unique_ptr<UiGfx::Surface> surface;
     int width = 0;
     int height = 0;
     int textAreaX = -1;
@@ -55,6 +59,8 @@ public:
     void setIcon(const std::vector<unsigned char>& rgba, int size);
     void setTitle(const std::string& title);
     bool pumpMessages();
+    bool supportsAlphaComposition() const;
+    bool renderFrame(float r, float g, float b, float a, ImDrawData* drawData);
     void swap();
     void setVsync(bool on);
     void setTyping(bool typing);
