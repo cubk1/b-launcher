@@ -23,8 +23,21 @@ namespace UiGfx {
 
     namespace {
 
+        using MtlDevice = id<MTLDevice>;
+        using MtlCommandQueue = id<MTLCommandQueue>;
+        using MtlLibrary = id<MTLLibrary>;
+        using MtlFunction = id<MTLFunction>;
+        using MtlDepthStencilState = id<MTLDepthStencilState>;
+        using MtlSamplerState = id<MTLSamplerState>;
+        using MtlTexture = id<MTLTexture>;
+        using MtlRenderPipelineState = id<MTLRenderPipelineState>;
+        using MtlCommandBuffer = id<MTLCommandBuffer>;
+        using MtlRenderCommandEncoder = id<MTLRenderCommandEncoder>;
+        using MtlBlitCommandEncoder = id<MTLBlitCommandEncoder>;
+        using MtlDrawable = id<CAMetalDrawable>;
+
         struct MetalTex {
-            id<MTLTexture> tex = nil;
+            MtlTexture tex = nil;
             WrapMode wrap = WrapMode::Clamp;
         };
 
@@ -46,8 +59,8 @@ namespace UiGfx {
             SDL_Window* window = nullptr;
             SDL_MetalView view = nullptr;
             CAMetalLayer* layer = nil;
-            id<CAMetalDrawable> currentDrawable = nil;
-            id<MTLCommandBuffer> currentCmdBuf = nil;
+            MtlDrawable currentDrawable = nil;
+            MtlCommandBuffer currentCmdBuf = nil;
             int curW = 1;
             int curH = 1;
             bool transparent = false;
@@ -69,23 +82,23 @@ namespace UiGfx {
         };
 
         struct MetalDevice final : public Device {
-            id<MTLDevice> mtlDevice = nil;
-            id<MTLCommandQueue> queue = nil;
-            id<MTLLibrary> library = nil;
-            id<MTLLibrary> imguiSubpixelLib = nil;
+            MtlDevice mtlDevice = nil;
+            MtlCommandQueue queue = nil;
+            MtlLibrary library = nil;
+            MtlLibrary imguiSubpixelLib = nil;
 
-            id<MTLDepthStencilState> depthDisabled = nil;
-            id<MTLSamplerState> smpClamp = nil;
-            id<MTLSamplerState> smpRepeat = nil;
-            id<MTLTexture> dummyTex = nil;
+            MtlDepthStencilState depthDisabled = nil;
+            MtlSamplerState smpClamp = nil;
+            MtlSamplerState smpRepeat = nil;
+            MtlTexture dummyTex = nil;
 
             // Pipeline cache indexed by [ShaderId][BlendKind]
-            id<MTLRenderPipelineState> pipelines[(size_t) PrimPack::ShaderId::Count][7]{};
-            id<MTLRenderPipelineState> subpixelPso = nil;
+            MtlRenderPipelineState pipelines[(size_t) PrimPack::ShaderId::Count][7]{};
+            MtlRenderPipelineState subpixelPso = nil;
             bool shadersOk = false;
 
             // Backdrop capture & Dual-Kawase textures
-            id<MTLTexture> captureTex = nil;
+            MtlTexture captureTex = nil;
             int captureW = 0;
             int captureH = 0;
             int captureFrame = -1;
@@ -94,7 +107,7 @@ namespace UiGfx {
             bool captureHasMips = false;
             uint64_t captureGen = 0;
 
-            id<MTLTexture> dualTex[6]{};
+            MtlTexture dualTex[6]{};
             int dualW[6]{};
             int dualH[6]{};
             uint64_t dualGen = 0;
@@ -103,14 +116,14 @@ namespace UiGfx {
 
             // Active frame state (valid during MetalSurface::renderFrame)
             MetalSurface* activeSurface = nullptr;
-            id<MTLCommandBuffer> activeCmdBuf = nil;
-            id<MTLRenderCommandEncoder> activeEncoder = nil;
-            id<MTLTexture> activeDrawableTex = nil;
+            MtlCommandBuffer activeCmdBuf = nil;
+            MtlRenderCommandEncoder activeEncoder = nil;
+            MtlTexture activeDrawableTex = nil;
 
             TextureTable<MetalTex> textures;
 
             ~MetalDevice() override {
-                shutdown();
+                shutdownImpl();
             }
 
             bool init() {
@@ -211,7 +224,7 @@ namespace UiGfx {
                 }
             }
 
-            id<MTLRenderPipelineState> getPipeline(PrimPack::ShaderId sid, PrimPack::BlendKind blend) {
+            MtlRenderPipelineState getPipeline(PrimPack::ShaderId sid, PrimPack::BlendKind blend) {
                 size_t si = (size_t) sid;
                 size_t bi = (size_t) blend;
                 if (si >= (size_t) PrimPack::ShaderId::Count || bi >= 7 || library == nil) {
@@ -221,8 +234,8 @@ namespace UiGfx {
                     return pipelines[si][bi];
                 }
                 @autoreleasepool {
-                    id<MTLFunction> vf = [library newFunctionWithName:vertexFnName(sid)];
-                    id<MTLFunction> ff = [library newFunctionWithName:fragmentFnName(sid)];
+                    MtlFunction vf = [library newFunctionWithName:vertexFnName(sid)];
+                    MtlFunction ff = [library newFunctionWithName:fragmentFnName(sid)];
                     if (vf == nil || ff == nil) {
                         return nil;
                     }
@@ -232,7 +245,7 @@ namespace UiGfx {
                     desc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
                     configureBlend(desc.colorAttachments[0], blend);
                     NSError* err = nil;
-                    id<MTLRenderPipelineState> pso = [mtlDevice newRenderPipelineStateWithDescriptor:desc error:&err];
+                    MtlRenderPipelineState pso = [mtlDevice newRenderPipelineStateWithDescriptor:desc error:&err];
                     pipelines[si][bi] = pso;
                     return pso;
                 }
@@ -301,8 +314,8 @@ namespace UiGfx {
                                    "}\n";
                 imguiSubpixelLib = [mtlDevice newLibraryWithSource:spSrc options:nil error:&err];
                 if (imguiSubpixelLib != nil) {
-                    id<MTLFunction> vf = [imguiSubpixelLib newFunctionWithName:@"sp_vs"];
-                    id<MTLFunction> ff = [imguiSubpixelLib newFunctionWithName:@"sp_fs"];
+                    MtlFunction vf = [imguiSubpixelLib newFunctionWithName:@"sp_vs"];
+                    MtlFunction ff = [imguiSubpixelLib newFunctionWithName:@"sp_fs"];
                     if (vf != nil && ff != nil) {
                         MTLVertexDescriptor* vd = [MTLVertexDescriptor vertexDescriptor];
                         vd.attributes[0].offset = offsetof(ImDrawVert, pos);
@@ -421,7 +434,7 @@ namespace UiGfx {
 
             bool captureAndBlur(int frame, bool forceRecapture, bool wantKawase, int iterations, float offset, int fbW,
                                 int fbH, const MTLScissorRect& sc) {
-                if (activeCmdBuf == nil || activeDrawableTex == nil || activeSurface == nil) {
+                if (activeCmdBuf == nil || activeDrawableTex == nil || activeSurface == nullptr) {
                     return false;
                 }
                 if (forceRecapture) {
@@ -458,7 +471,7 @@ namespace UiGfx {
                 }
 
                 if (needCapture || needMips) {
-                    id<MTLBlitCommandEncoder> blit = [activeCmdBuf blitCommandEncoder];
+                    MtlBlitCommandEncoder blit = [activeCmdBuf blitCommandEncoder];
                     if (needCapture) {
                         [blit copyFromTexture:activeDrawableTex
                                   sourceSlice:0
@@ -483,18 +496,18 @@ namespace UiGfx {
                 }
 
                 if (needKawase) {
-                    id<MTLRenderPipelineState> downPso =
+                    MtlRenderPipelineState downPso =
                             getPipeline(PrimPack::ShaderId::DualDown, PrimPack::BlendKind::Disabled);
-                    id<MTLRenderPipelineState> upPso =
+                    MtlRenderPipelineState upPso =
                             getPipeline(PrimPack::ShaderId::DualUp, PrimPack::BlendKind::Disabled);
                     if (downPso != nil && upPso != nil) {
-                        auto runPass = [&](id<MTLRenderPipelineState> pso, id<MTLTexture> srcTex, int srcW, int srcH,
+                        auto runPass = [&](MtlRenderPipelineState pso, MtlTexture srcTex, int srcW, int srcH,
                                            int dstIdx) {
                             MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
                             rpd.colorAttachments[0].texture = dualTex[dstIdx];
                             rpd.colorAttachments[0].loadAction = MTLLoadActionDontCare;
                             rpd.colorAttachments[0].storeAction = MTLStoreActionStore;
-                            id<MTLRenderCommandEncoder> enc = [activeCmdBuf renderCommandEncoderWithDescriptor:rpd];
+                            MtlRenderCommandEncoder enc = [activeCmdBuf renderCommandEncoderWithDescriptor:rpd];
                             MTLViewport vp = {0.0, 0.0, (double) dualW[dstIdx], (double) dualH[dstIdx], 0.0, 1.0};
                             [enc setViewport:vp];
                             [enc setRenderPipelineState:pso];
@@ -511,7 +524,7 @@ namespace UiGfx {
                             [enc endEncoding];
                         };
 
-                        id<MTLTexture> src = captureTex;
+                        MtlTexture src = captureTex;
                         int srcW = captureW;
                         int srcH = captureH;
                         for (int i = 0; i < iterations; i++) {
@@ -533,8 +546,8 @@ namespace UiGfx {
                 return activeEncoder != nil;
             }
 
-            void drawPacket(const PrimPack::DrawPacket& pkt, id<MTLTexture> overrideTex = nil) {
-                id<MTLRenderPipelineState> pso = getPipeline(pkt.shader, pkt.blend);
+            void drawPacket(const PrimPack::DrawPacket& pkt, MtlTexture overrideTex = nil) {
+                MtlRenderPipelineState pso = getPipeline(pkt.shader, pkt.blend);
                 if (pso == nil || activeEncoder == nil) {
                     return;
                 }
@@ -542,8 +555,8 @@ namespace UiGfx {
                 [activeEncoder setVertexBytes:&pkt.vcb length:sizeof(VertexUniforms) atIndex:0];
                 [activeEncoder setFragmentBytes:pkt.fcb length:pkt.fcbSize atIndex:1];
 
-                id<MTLTexture> tex = overrideTex;
-                id<MTLSamplerState> smp = pkt.useRepeatSampler ? smpRepeat : smpClamp;
+                MtlTexture tex = overrideTex;
+                MtlSamplerState smp = pkt.useRepeatSampler ? smpRepeat : smpClamp;
                 if (tex == nil && pkt.texture != 0) {
                     if (const MetalTex* rec = textures.find(pkt.texture); rec != nullptr) {
                         tex = rec->tex;
@@ -605,7 +618,7 @@ namespace UiGfx {
                                                                            mipmapped:desc.generateMipmaps ? YES : NO];
                     td.usage = MTLTextureUsageShaderRead;
                     td.storageMode = mtlDevice.hasUnifiedMemory ? MTLStorageModeShared : MTLStorageModeManaged;
-                    id<MTLTexture> tex = [mtlDevice newTextureWithDescriptor:td];
+                    MtlTexture tex = [mtlDevice newTextureWithDescriptor:td];
                     if (tex == nil) {
                         return 0;
                     }
@@ -614,8 +627,8 @@ namespace UiGfx {
                              withBytes:rgba
                            bytesPerRow:(NSUInteger) desc.width * 4u];
                     if (desc.generateMipmaps && tex.mipmapLevelCount > 1 && queue != nil) {
-                        id<MTLCommandBuffer> cmd = [queue commandBuffer];
-                        id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+                        MtlCommandBuffer cmd = [queue commandBuffer];
+                        MtlBlitCommandEncoder blit = [cmd blitCommandEncoder];
                         [blit generateMipmapsForTexture:tex];
                         [blit endEncoding];
                         [cmd commit];
@@ -641,7 +654,7 @@ namespace UiGfx {
                     td.mipmapLevelCount = actual;
                     td.usage = MTLTextureUsageShaderRead;
                     td.storageMode = mtlDevice.hasUnifiedMemory ? MTLStorageModeShared : MTLStorageModeManaged;
-                    id<MTLTexture> tex = [mtlDevice newTextureWithDescriptor:td];
+                    MtlTexture tex = [mtlDevice newTextureWithDescriptor:td];
                     if (tex == nil) {
                         return 0;
                     }
@@ -756,7 +769,7 @@ namespace UiGfx {
                 releaseBlurResources();
             }
 
-            void shutdown() override {
+            void shutdownImpl() {
                 releaseBlurResources();
                 textures.clear();
                 for (size_t i = 0; i < (size_t) PrimPack::ShaderId::Count; i++) {
@@ -774,6 +787,10 @@ namespace UiGfx {
                 queue = nil;
                 mtlDevice = nil;
                 shadersOk = false;
+            }
+
+            void shutdown() override {
+                shutdownImpl();
             }
         };
 

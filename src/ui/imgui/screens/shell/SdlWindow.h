@@ -15,7 +15,7 @@ namespace UiGfx {
 
 class SdlWindow {
 public:
-    SdlWindow() = default;
+    SdlWindow();
     ~SdlWindow();
     SdlWindow(const SdlWindow&) = delete;
     SdlWindow& operator=(const SdlWindow&) = delete;

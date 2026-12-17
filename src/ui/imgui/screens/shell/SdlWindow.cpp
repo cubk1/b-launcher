@@ -118,6 +118,7 @@ namespace {
 #endif
 }
 
+SdlWindow::SdlWindow() = default;
 SdlWindow::~SdlWindow() {
     destroy();
 }
