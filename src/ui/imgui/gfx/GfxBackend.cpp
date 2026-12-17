@@ -8,7 +8,7 @@ namespace UiGfx {
         std::unique_ptr<Device> activeDevice;
         BackendId latchedRunning = BackendId::Auto;
         std::filesystem::path activeSentinelPath;
-        bool sentinelArmed = false;
+        bool sentinelActive = false;
         int safeFrameCount = 0;
         std::optional<BackendId> crashedPrev;
         std::optional<BackendId> requestedExplicitFallback;
@@ -47,7 +47,7 @@ namespace UiGfx {
 
         std::vector<BackendId> chain = fallbackChain(requested, platform, crashedPrev);
         for (BackendId candidate : chain) {
-            sentinelArmed = !sentinelFile.empty() && armSentinel(sentinelFile, candidate);
+            sentinelActive = !sentinelFile.empty() && armSentinel(sentinelFile, candidate);
             safeFrameCount = 0;
 
             activeDevice = makeDevice(candidate);
@@ -69,19 +69,23 @@ namespace UiGfx {
         if (!sentinelFile.empty()) {
             clearSentinel(sentinelFile);
         }
-        sentinelArmed = false;
+        sentinelActive = false;
         return false;
     }
 
     void markFramePresented() {
-        if (!sentinelArmed) {
+        if (!sentinelActive) {
             return;
         }
         safeFrameCount++;
         if (safeFrameCount >= SAFE_FRAMES) {
             clearSentinel(activeSentinelPath);
-            sentinelArmed = false;
+            sentinelActive = false;
         }
+    }
+
+    bool sentinelArmed() {
+        return sentinelActive;
     }
 
     std::optional<BackendId> takeCrashRecovery() {
@@ -97,9 +101,9 @@ namespace UiGfx {
     }
 
     void shutdown() {
-        if (sentinelArmed) {
+        if (sentinelActive) {
             clearSentinel(activeSentinelPath);
-            sentinelArmed = false;
+            sentinelActive = false;
         }
         if (activeDevice) {
             activeDevice->shutdown();

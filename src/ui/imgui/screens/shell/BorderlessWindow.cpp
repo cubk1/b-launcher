@@ -16,6 +16,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 namespace {
     constexpr DWORD WS_EX_NOREDIRECTIONBITMAP_ = 0x00200000L;
+    constexpr UINT WM_DWMCOMPOSITIONCHANGED_ = 0x031E;
     constexpr DWORD DWMWA_CLOAK_ = 13;
     constexpr DWORD DWMWA_USE_IMMERSIVE_DARK_MODE_ = 20;
     constexpr DWORD DWMWA_WINDOW_CORNER_PREFERENCE_ = 33;
@@ -169,6 +170,7 @@ bool BorderlessWindow::create(const std::wstring& title, int clientWidth, int cl
     glContext = (HGLRC) surface->nativeGlContext();
     // The corner fallback depends on whether the surface supports alpha composition.
     applyFrame();
+    surfaceDirty = true;
     return true;
 }
 
@@ -193,6 +195,7 @@ void BorderlessWindow::resize(int clientWidth, int clientHeight) {
     height = clientHeight;
     SetWindowPos(hwnd, nullptr, x, y, outerWidth, outerHeight, SWP_NOZORDER | SWP_NOACTIVATE);
     applyRegion();
+    surfaceDirty = true;
 }
 
 void BorderlessWindow::place(int x, int y, int clientWidth, int clientHeight) {
@@ -205,6 +208,7 @@ void BorderlessWindow::place(int x, int y, int clientWidth, int clientHeight) {
     SetWindowPos(hwnd, nullptr, x, y, clientWidth + (int) extra.cx, clientHeight + (int) extra.cy,
                  SWP_NOZORDER | SWP_NOACTIVATE);
     applyRegion();
+    surfaceDirty = true;
 }
 
 void BorderlessWindow::setFramed(bool on) {
@@ -229,6 +233,7 @@ void BorderlessWindow::setFramed(bool on) {
     }
     if (changed) {
         applyFrame();
+        surfaceDirty = true;
     }
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -237,6 +242,9 @@ void BorderlessWindow::cloak(bool on) {
     if (hwnd != nullptr) {
         BOOL value = on ? TRUE : FALSE;
         DwmSetWindowAttribute(hwnd, DWMWA_CLOAK_, &value, sizeof(value));
+        if (on) {
+            surfaceDirty = true;
+        }
     }
 }
 
@@ -395,6 +403,7 @@ void BorderlessWindow::setCornerRadius(int logical) {
         return;
     }
     logicalRadius = logical;
+    surfaceDirty = true;
     if (hwnd == nullptr || framed) {
         return;
     }
@@ -492,6 +501,7 @@ void BorderlessWindow::destroy() {
 }
 
 void BorderlessWindow::show(bool maximized) {
+    surfaceDirty = true;
     ModalFrameGuard guard(showing);
     ShowWindow(hwnd, maximized && resizable ? SW_SHOWMAXIMIZED : SW_SHOW);
     UpdateWindow(hwnd);
@@ -797,10 +807,7 @@ bool BorderlessWindow::renderFrame(float r, float g, float b, float a, ImDrawDat
         // OpenGL ResizeSurface updates width/height temporarily during offscreen prepare().
         surface->resize(width, height);
     }
-    int cutRadius = (glContext == nullptr && !preparingResize() && alphaCorners && !framed && !IsZoomed(hwnd))
-            ? cornerRadius()
-            : 0;
-    return surface->renderFrame({r, g, b, a}, drawData, cutRadius);
+    return surface->renderFrame({r, g, b, a}, drawData, activeCornerRadius());
 }
 
 void BorderlessWindow::shutdownImGui() {
@@ -838,6 +845,23 @@ void BorderlessWindow::trimMemory() {
     if (surface) {
         surface->trimMemory();
     }
+}
+
+void BorderlessWindow::invalidateSurface() {
+    surfaceDirty = true;
+}
+
+bool BorderlessWindow::consumeSurfaceDirty() {
+    bool dirty = surfaceDirty;
+    surfaceDirty = false;
+    return dirty;
+}
+
+int BorderlessWindow::activeCornerRadius() const {
+    return (glContext == nullptr && !preparingResize() && alphaCorners && !framed && hwnd != nullptr &&
+            !IsZoomed(hwnd))
+            ? cornerRadius()
+            : 0;
 }
 
 LRESULT WINAPI BorderlessWindow::windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -992,9 +1016,13 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             applyRegion();
             syncShadow(nullptr, false);
+            surfaceDirty = true;
             return 0;
         }
         case WM_SIZE:
+            if (wParam != SIZE_MINIMIZED) {
+                surfaceDirty = true;
+            }
             if (resizable && wParam != SIZE_MINIMIZED) {
                 int nextWidth = LOWORD(lParam);
                 int nextHeight = HIWORD(lParam);
@@ -1017,6 +1045,7 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             break;
         case WM_PAINT:
+            surfaceDirty = true;
             if ((inSizeMove || pendingPaint) && onModalFrame) {
                 pendingPaint = false;
                 PAINTSTRUCT paint;
@@ -1026,12 +1055,20 @@ LRESULT BorderlessWindow::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
                 return 0;
             }
             break;
+        case WM_SHOWWINDOW:
+        case WM_ACTIVATE:
+        case WM_DISPLAYCHANGE:
+        case WM_POWERBROADCAST:
+        case WM_DWMCOMPOSITIONCHANGED_:
+            surfaceDirty = true;
+            break;
         case WM_ENTERSIZEMOVE:
             inSizeMove = true;
             SetTimer(hwnd, 1, USER_TIMER_MINIMUM, nullptr);
             break;
         case WM_EXITSIZEMOVE:
             inSizeMove = false;
+            surfaceDirty = true;
             KillTimer(hwnd, 1);
             if (regionSuspended) {
                 regionSuspended = false;

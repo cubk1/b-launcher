@@ -218,11 +218,13 @@ namespace UiGfx {
 
             void makeCurrent() override {
 #if defined(_WIN32)
-                if (dc != nullptr && ctx != nullptr) {
+                if (dc != nullptr && ctx != nullptr &&
+                    (wglGetCurrentDC() != dc || wglGetCurrentContext() != ctx)) {
                     wglMakeCurrent(dc, ctx);
                 }
 #else
-                if (window != nullptr && ctx != nullptr) {
+                if (window != nullptr && ctx != nullptr &&
+                    (SDL_GL_GetCurrentWindow() != window || SDL_GL_GetCurrentContext() != ctx)) {
                     SDL_GL_MakeCurrent(window, ctx);
                 }
 #endif

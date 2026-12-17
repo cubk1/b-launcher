@@ -900,6 +900,10 @@ namespace ShaderUtil {
         return !detail::pendingPrims.empty();
     }
 
+    bool isExecuteCallback(uintptr_t fn) {
+        return fn == reinterpret_cast<uintptr_t>(&detail::execute);
+    }
+
     void flush(ImDrawList* drawList) {
         if (detail::pendingPrims.empty() || drawList == nullptr) {
             detail::pendingPrims.clear();

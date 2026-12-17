@@ -15,6 +15,7 @@
 #include "app/system/Services.h"
 
 #include "ui/imgui/screens/shell/GfxApp.h"
+#include "ui/imgui/gfx/FrameDigest.h"
 #include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/panel/NewUi.h"
@@ -335,13 +336,16 @@ namespace ImGuiApp {
         window.onDragOver = [](bool inside, int x, int y) { Drops::hover(inside, x, y); };
         window.onDropText = [](const std::string& text) { Drops::droppedText(text); };
         TrayPanel panel(window);
+        UiGfx::PresentGate presentGate;
         panel.setTip(shownTitle);
         panel.setIcon(Logo::iconPixels(ICON_SIZE, Appearance::systemFrameRunning()));
         window.onFocusLost = [&panel]() { panel.focusLost(); };
         auto toFull = [&]() {
+            presentGate.invalidate();
             panel.leave(pixels(MainWindow::MIN_WIDTH, scale), pixels(MainWindow::MIN_HEIGHT, scale));
         };
         auto reveal = [&]() {
+            presentGate.invalidate();
             if (panel.active()) {
                 panel.show();
             } else {
@@ -349,8 +353,20 @@ namespace ImGuiApp {
             }
         };
         auto follow = [&]() {
-            dispatchCompact([&] { panel.enter(scale, true, false); }, toFull, [&] { panel.hide(); },
-                            [&] { panel.show(); });
+            dispatchCompact(
+                    [&] {
+                        presentGate.invalidate();
+                        panel.enter(scale, true, false);
+                    },
+                    toFull,
+                    [&] {
+                        presentGate.invalidate();
+                        panel.hide();
+                    },
+                    [&] {
+                        presentGate.invalidate();
+                        panel.show();
+                    });
         };
 
         initImGuiContext();
@@ -409,9 +425,20 @@ namespace ImGuiApp {
             } else {
                 window.clearTextArea();
             }
-            if (window.renderFrame(0.0f, 0.0f, 0.0f, opaque ? 1.0f : 0.0f, ImGui::GetDrawData())) {
-                window.swap();
-                UiGfx::markFramePresented();
+            float clearA = opaque ? 1.0f : 0.0f;
+            ImDrawData* drawData = ImGui::GetDrawData();
+            bool surfaceDirty = window.consumeSurfaceDirty();
+            UiGfx::FrameSignature sig = UiGfx::hashDrawData(drawData, window.width, window.height, 0.0f, 0.0f, 0.0f,
+                                                            clearA, (int) std::lround(MainWindow::cornerRadius));
+            bool forcePresent = sig.forcePresent || !shown || surfaceDirty || UiGfx::sentinelArmed();
+            if (presentGate.shouldPresent(sig.digest, forcePresent)) {
+                if (window.renderFrame(0.0f, 0.0f, 0.0f, clearA, drawData)) {
+                    window.swap();
+                    presentGate.commitPresented(sig.digest);
+                    UiGfx::markFramePresented();
+                } else {
+                    presentGate.invalidate();
+                }
             }
             if (!shown) {
                 shown = true;
@@ -476,6 +503,7 @@ namespace ImGuiApp {
             }
             GameLog::poll();
             if (window.minimized() || (shown && !headlessState.active && !window.visible())) {
+                presentGate.invalidate();
                 pacer.onMinimized(releaseMemory);
                 Services::poll();
                 follow();

@@ -84,6 +84,7 @@ namespace ShaderUtil {
     void submit(const Prim& prim);
     void flush(ImDrawList* drawList);
     bool pending();
+    bool isExecuteCallback(uintptr_t fn);
 
     void rect(float x, float y, float width, float height, uint32_t rgba);
     void roundRect(float x, float y, float width, float height, float radius, uint32_t rgba);

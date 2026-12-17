@@ -63,6 +63,8 @@ public:
     bool renderFrame(float r, float g, float b, float a, ImDrawData* drawData);
     void swap();
     void setVsync(bool on);
+    void invalidateSurface();
+    bool consumeSurfaceDirty();
     void setTyping(bool typing);
     void setTextArea(float x, float y, float h, bool ime = true);
     void clearTextArea();
@@ -80,6 +82,7 @@ private:
     void handle(SDL_Event& event);
 
     bool closing = false;
+    bool surfaceDirty = true;
     float pendingPreciseWheelX = 0.0f;
     float pendingPreciseWheelY = 0.0f;
     std::vector<std::filesystem::path> dropping;

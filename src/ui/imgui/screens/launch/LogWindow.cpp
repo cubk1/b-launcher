@@ -19,6 +19,7 @@
 #include "ui/imgui/screens/shell/Page.h"
 #include "app/system/Platform.h"
 
+#include "ui/imgui/gfx/FrameDigest.h"
 #include "ui/imgui/panel/NewUi.h"
 #include "ui/imgui/panel/Notifications.h"
 #include "ui/imgui/panel/UiCursor.h"
@@ -95,6 +96,7 @@ namespace LogWindow {
         bool darkChrome = true;
         float layoutScale = 1.0f;
         NewUi::FrameState state;
+        UiGfx::PresentGate presentGate;
 
         uint64_t seenGeneration = ~0ull;
         uint64_t scanned = 0;
@@ -1526,6 +1528,7 @@ namespace LogWindow {
             ImGui::SetCurrentContext(main);
             mainWindow->makeCurrent();
             created = true;
+            presentGate.reset();
 #if !defined(_WIN32)
             window.setIcon(Logo::iconPixels(64, Appearance::systemFrameRunning()), 64);
 #endif
@@ -1571,6 +1574,7 @@ namespace LogWindow {
         }
         hiddenAt = 0;
         shown = true;
+        presentGate.invalidate();
 #if defined(_WIN32)
         if (IsIconic(window.hwnd)) {
             ShowWindow(window.hwnd, SW_RESTORE);
@@ -1620,6 +1624,9 @@ namespace LogWindow {
             return;
         }
         if (!created || !shown || IsIconic(window.hwnd)) {
+            if (created) {
+                presentGate.invalidate();
+            }
             return;
         }
         ImGuiContext* previous = ImGui::GetCurrentContext();
@@ -1630,6 +1637,9 @@ namespace LogWindow {
             return;
         }
         if (!created || !shown || window.minimized()) {
+            if (created) {
+                presentGate.invalidate();
+            }
             return;
         }
         ImGuiContext* previous = ImGui::GetCurrentContext();
@@ -1683,11 +1693,37 @@ namespace LogWindow {
         window.setTyping(!NewUi::textEditing.empty());
 #endif
         uint32_t clear = UiTheme::panel();
-        if (window.renderFrame(((clear >> 16) & 0xFF) / 255.0f, ((clear >> 8) & 0xFF) / 255.0f,
-                               (clear & 0xFF) / 255.0f, 1.0f, ImGui::GetDrawData())) {
-            window.swap();
+        float clearR = ((clear >> 16) & 0xFF) / 255.0f;
+        float clearG = ((clear >> 8) & 0xFF) / 255.0f;
+        float clearB = (clear & 0xFF) / 255.0f;
+        ImDrawData* drawData = ImGui::GetDrawData();
+#if defined(_WIN32)
+        int cornerRadiusPx = window.activeCornerRadius();
+        bool preparing = window.preparingResize();
+        bool surfaceDirty = !preparing && window.consumeSurfaceDirty();
+        bool modalOrSizing = preparing || window.mustDrawModal() || window.sizing();
+#else
+        int cornerRadiusPx = 0;
+        bool preparing = false;
+        bool surfaceDirty = window.consumeSurfaceDirty();
+        bool modalOrSizing = false;
+#endif
+        UiGfx::FrameSignature sig = UiGfx::hashDrawData(drawData, window.width, window.height, clearR, clearG, clearB,
+                                                        1.0f, cornerRadiusPx);
+        bool forcePresent = sig.forcePresent || revealing || surfaceDirty || modalOrSizing;
+        bool presented = false;
+        if (presentGate.shouldPresent(sig.digest, forcePresent)) {
+            if (window.renderFrame(clearR, clearG, clearB, 1.0f, drawData)) {
+                window.swap();
+                presented = true;
+            } else {
+                presentGate.invalidate();
+            }
         }
-        if (revealing && !window.preparingResize()) {
+        if (presented && !preparing) {
+            presentGate.commitPresented(sig.digest);
+        }
+        if (revealing && presented && !preparing) {
             revealing = false;
 #if defined(_WIN32)
             ShowWindow(window.hwnd, SW_SHOW);
@@ -1724,6 +1760,7 @@ namespace LogWindow {
             mainWindow->makeCurrent();
         }
         window.destroy();
+        presentGate.reset();
         created = false;
         shown = false;
         seenGeneration = ~0ull;

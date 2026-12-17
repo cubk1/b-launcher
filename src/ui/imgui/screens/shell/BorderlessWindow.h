@@ -83,6 +83,9 @@ public:
     void swap();
     void setVsync(bool on);
     void trimMemory();
+    void invalidateSurface();
+    bool consumeSurfaceDirty();
+    int activeCornerRadius() const;
 
 private:
     static LRESULT WINAPI windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -124,6 +127,7 @@ private:
     bool regionCorners = false;
     bool regionSuspended = false;
     bool alphaCorners = false;
+    bool surfaceDirty = true;
     int logicalRadius = 8;
     int currentDpi = 96;
 };

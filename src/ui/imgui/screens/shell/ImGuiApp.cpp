@@ -16,6 +16,7 @@
 #include "app/system/Services.h"
 
 #include "ui/imgui/screens/shell/GfxApp.h"
+#include "ui/imgui/gfx/FrameDigest.h"
 #include "ui/imgui/gfx/GfxBackend.h"
 #include "ui/imgui/gl/ShaderUtil.h"
 #include "ui/imgui/panel/NewUi.h"
@@ -219,7 +220,9 @@ namespace ImGuiApp {
         Platform::claimLaunches();
         window.onCopyData = ShortcutLaunch::receive;
         TrayPanel panel(window);
+        UiGfx::PresentGate presentGate;
         auto toFull = [&]() {
+            presentGate.invalidate();
             panel.leave(true, pixels(MainWindow::MIN_WIDTH, scale), pixels(MainWindow::MIN_HEIGHT, scale));
         };
         panel.onOpenMain = toFull;
@@ -232,6 +235,7 @@ namespace ImGuiApp {
             panel.enter(scale, false, initial.maximized);
         }
         auto reveal = [&]() {
+            presentGate.invalidate();
             if (panel.active()) {
                 panel.show();
             } else {
@@ -239,7 +243,20 @@ namespace ImGuiApp {
             }
         };
         auto follow = [&]() {
-            dispatchCompact([&] { panel.enter(scale, true); }, toFull, [&] { panel.hide(); }, [&] { panel.show(); });
+            dispatchCompact(
+                    [&] {
+                        presentGate.invalidate();
+                        panel.enter(scale, true);
+                    },
+                    toFull,
+                    [&] {
+                        presentGate.invalidate();
+                        panel.hide();
+                    },
+                    [&] {
+                        presentGate.invalidate();
+                        panel.show();
+                    });
         };
 
         initImGuiContext();
@@ -307,14 +324,30 @@ namespace ImGuiApp {
             }
 
             ImGui::Render();
-            if (window.renderFrame(0.0f, 0.0f, 0.0f, 1.0f, ImGui::GetDrawData())) {
-                window.swap();
+            ImDrawData* drawData = ImGui::GetDrawData();
+            bool preparing = window.preparingResize();
+            bool surfaceDirty = !preparing && window.consumeSurfaceDirty();
+            UiGfx::FrameSignature sig = UiGfx::hashDrawData(drawData, window.width, window.height, 0.0f, 0.0f, 0.0f,
+                                                            1.0f, window.activeCornerRadius());
+            bool forcePresent = sig.forcePresent || !shown || surfaceDirty || preparing || window.mustDrawModal() ||
+                    window.sizing() || UiGfx::sentinelArmed();
+            bool presented = false;
+            if (presentGate.shouldPresent(sig.digest, forcePresent)) {
+                if (window.renderFrame(0.0f, 0.0f, 0.0f, 1.0f, drawData)) {
+                    window.swap();
+                    presented = true;
+                } else {
+                    presentGate.invalidate();
+                }
             }
-            if (window.preparingResize()) {
+            if (preparing) {
                 return;
             }
-            UiGfx::markFramePresented();
-            panel.presented();
+            if (presented) {
+                presentGate.commitPresented(sig.digest);
+                UiGfx::markFramePresented();
+                panel.presented();
+            }
             if (!shown) {
                 shown = true;
                 if (!headlessState.active) {
@@ -383,6 +416,7 @@ namespace ImGuiApp {
             }
             GameLog::poll();
             if (window.minimized() || (shown && !headlessState.active && !IsWindowVisible(window.hwnd))) {
+                presentGate.invalidate();
                 pacer.onMinimized(trimAll);
                 Services::poll();
                 follow();

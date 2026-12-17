@@ -1,3 +1,4 @@
+#include "ui/imgui/gfx/FrameDigest.h"
 #include "ui/imgui/gfx/GfxSelection.h"
 #include "ui/imgui/gfx/PrimPack.h"
 #include "ui/imgui/gfx/ShaderUniforms.h"
@@ -6,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -165,6 +167,108 @@ namespace {
         CHECK(off >= 0.5f && off <= 3.0f);
     }
 
+    void testFrameDigest() {
+        using namespace UiGfx;
+
+        // DigestBuilder determinism & 1-bit avalanche across chunk and tail sizes
+        auto hashBuf = [](const std::vector<unsigned char>& buf) {
+            DigestBuilder b;
+            b.feedBytes(buf.data(), buf.size());
+            return b.finish();
+        };
+        std::vector<unsigned char> data(67);
+        for (size_t i = 0; i < data.size(); i++) {
+            data[i] = (unsigned char) (i * 17u + 3u);
+        }
+        Digest128 d1 = hashBuf(data);
+        Digest128 d2 = hashBuf(data);
+        CHECK(d1.valid && d1 == d2);
+
+        data[33] ^= 0x01u;
+        Digest128 dMid = hashBuf(data);
+        CHECK(dMid != d1);
+        data[33] ^= 0x01u;
+
+        data[66] ^= 0x80u;
+        Digest128 dTail = hashBuf(data);
+        CHECK(dTail != d1);
+        data[66] ^= 0x80u;
+
+        Digest128 empty = hashBuf({});
+        CHECK(empty.valid && empty != d1);
+
+        // feedShaderUtilPayload: Header::frame must be ignored; Prim & extra changes must register;
+        // ShaderUtil::CUSTOM and truncated buffers must return false (force present).
+        auto packPayload = [](int frame, int kind, uint32_t color, float extraVal) {
+            ShaderUtil::Header header{};
+            header.displayPosX = 0.0f;
+            header.displayPosY = 0.0f;
+            header.displaySizeX = 1280.0f;
+            header.displaySizeY = 720.0f;
+            header.fbScaleX = 1.0f;
+            header.fbScaleY = 1.0f;
+            header.unit = 1.0f;
+            header.frame = frame;
+            header.count = 1;
+            header.extra = 1;
+
+            ShaderUtil::Prim prim{};
+            prim.kind = kind;
+            prim.f[0] = 10.0f;
+            prim.f[1] = 20.0f;
+            prim.f[2] = 100.0f;
+            prim.f[3] = 40.0f;
+            prim.c[0] = color;
+
+            std::vector<unsigned char> buf(sizeof(header) + sizeof(prim) + sizeof(float));
+            std::memcpy(buf.data(), &header, sizeof(header));
+            std::memcpy(buf.data() + sizeof(header), &prim, sizeof(prim));
+            std::memcpy(buf.data() + sizeof(header) + sizeof(prim), &extraVal, sizeof(extraVal));
+            return buf;
+        };
+
+        auto pFrame1 = packPayload(1, ShaderUtil::ROUND_RECT, 0xFF112233u, 0.5f);
+        auto pFrame999 = packPayload(999, ShaderUtil::ROUND_RECT, 0xFF112233u, 0.5f);
+        auto pDiffColor = packPayload(1, ShaderUtil::ROUND_RECT, 0xFF112234u, 0.5f);
+        auto pDiffExtra = packPayload(1, ShaderUtil::ROUND_RECT, 0xFF112233u, 0.75f);
+        auto pCustom = packPayload(1, ShaderUtil::CUSTOM, 0xFF112233u, 0.5f);
+
+        DigestBuilder hA, hB, hColor, hExtra, hCustom, hTrunc;
+        CHECK(feedShaderUtilPayload(hA, pFrame1.data(), pFrame1.size()));
+        CHECK(feedShaderUtilPayload(hB, pFrame999.data(), pFrame999.size()));
+        CHECK(feedShaderUtilPayload(hColor, pDiffColor.data(), pDiffColor.size()));
+        CHECK(feedShaderUtilPayload(hExtra, pDiffExtra.data(), pDiffExtra.size()));
+        CHECK(!feedShaderUtilPayload(hCustom, pCustom.data(), pCustom.size()));
+        CHECK(!feedShaderUtilPayload(hTrunc, pFrame1.data(), pFrame1.size() - 1));
+        CHECK(!feedShaderUtilPayload(hTrunc, nullptr, 0));
+
+        CHECK(hA.finish() == hB.finish());
+        CHECK(hA.finish() != hColor.finish());
+        CHECK(hA.finish() != hExtra.finish());
+
+        // PresentGate state transitions
+        PresentGate gate;
+        Digest128 sigA = hA.finish();
+        Digest128 sigB = hColor.finish();
+        Digest128 invalid{};
+
+        CHECK(gate.shouldPresent(sigA, false)); // First frame must present
+        gate.commitPresented(sigA);
+        CHECK(!gate.shouldPresent(sigA, false)); // Identical frame skipped
+        CHECK(gate.shouldPresent(sigA, true));   // Explicit force overrides skip
+        CHECK(!gate.shouldPresent(sigA, false)); // Force did not poison stored digest
+        CHECK(gate.shouldPresent(sigB, false));  // Different digest presents
+        CHECK(gate.shouldPresent(invalid, false));
+
+        gate.invalidate();
+        CHECK(gate.shouldPresent(sigA, false)); // Invalidation forces next present
+        gate.commitPresented(sigA);
+        CHECK(!gate.shouldPresent(sigA, false));
+
+        gate.reset();
+        CHECK(gate.shouldPresent(sigA, false));
+    }
+
 } // namespace
 
 int main() {
@@ -173,6 +277,7 @@ int main() {
     testSentinel();
     testTextureTable();
     testUniformsAndPack();
+    testFrameDigest();
     if (failures > 0) {
         std::fprintf(stderr, "%d test failure(s)\n", failures);
         return 1;

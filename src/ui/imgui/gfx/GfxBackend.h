@@ -152,6 +152,7 @@ namespace UiGfx {
     bool boot(BackendId requested, const std::filesystem::path& sentinelFile,
               const std::function<bool()>& createMainWindow);
     void markFramePresented();
+    bool sentinelArmed();
     std::optional<BackendId> takeCrashRecovery();
     std::optional<BackendId> takeFallbackFromRequested();
     void shutdown();

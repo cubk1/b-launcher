@@ -188,6 +188,7 @@ bool SdlWindow::create(const std::string& title, int clientWidth, int clientHeig
     }
 #endif
     refreshSize();
+    surfaceDirty = true;
     return true;
 }
 
@@ -197,6 +198,7 @@ void SdlWindow::refreshSize() {
         if (surface && width > 0 && height > 0) {
             surface->resize(width, height);
         }
+        surfaceDirty = true;
     }
 }
 
@@ -208,6 +210,7 @@ void SdlWindow::resize(int clientWidth, int clientHeight) {
     SDL_SetWindowSize(window, std::max(1, (int) (clientWidth / ratio + 0.5f)),
                       std::max(1, (int) (clientHeight / ratio + 0.5f)));
     refreshSize();
+    surfaceDirty = true;
 }
 
 void SdlWindow::setMinimumSize(int clientWidth, int clientHeight) {
@@ -243,6 +246,7 @@ void SdlWindow::show(bool maximized) {
     if (window == nullptr) {
         return;
     }
+    surfaceDirty = true;
     SDL_ShowWindow(window);
     if (maximized) {
         SDL_MaximizeWindow(window);
@@ -260,6 +264,7 @@ void SdlWindow::raise() {
     if (window == nullptr) {
         return;
     }
+    surfaceDirty = true;
     if (minimized()) {
         SDL_RestoreWindow(window);
     }
@@ -341,6 +346,11 @@ void SdlWindow::handle(SDL_Event& event) {
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: refreshSize(); break;
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_SHOWN:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: surfaceDirty = true; break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             if (onFocusLost) {
                 onFocusLost();
@@ -455,6 +465,16 @@ void SdlWindow::setVsync(bool on) {
     if (surface) {
         surface->setVsync(on);
     }
+}
+
+void SdlWindow::invalidateSurface() {
+    surfaceDirty = true;
+}
+
+bool SdlWindow::consumeSurfaceDirty() {
+    bool dirty = surfaceDirty;
+    surfaceDirty = false;
+    return dirty;
 }
 
 void SdlWindow::setTyping(bool typing) {
