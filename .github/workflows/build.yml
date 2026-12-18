@@ -3,6 +3,7 @@ name: build
 on:
   push:
     paths-ignore:
+      - CHANGELOG.md
       - docs/**
       - .github/workflows/docs.yml
   workflow_dispatch:
@@ -11,6 +12,9 @@ on:
         description: "Enable link-time optimization (Windows /GL + /LTCG, Linux -flto)"
         type: boolean
         default: true
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -333,3 +337,55 @@ jobs:
         with:
           name: b-launcher-macos-${{ matrix.arch }}
           path: build/b-launcher-macos-${{ matrix.arch }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum b-launcher-* > SHA256SUMS.txt
+          ls -lh
+      - name: Extract release notes
+        id: notes
+        run: |
+          if python3 tools/extract_changelog.py CHANGELOG.md "${GITHUB_REF_NAME}" -o release-notes.md; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PRERELEASE=()
+          if [[ "${TAG}" == *-* ]]; then
+            PRERELEASE=(--prerelease)
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            EDIT_ARGS=(--title "${TAG}" "${PRERELEASE[@]}")
+            if [ "${{ steps.notes.outputs.found }}" = "true" ]; then
+              EDIT_ARGS+=(--notes-file release-notes.md)
+            fi
+            gh release edit "${TAG}" "${EDIT_ARGS[@]}"
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            CREATE_ARGS=(--title "${TAG}" "${PRERELEASE[@]}")
+            if [ "${{ steps.notes.outputs.found }}" = "true" ]; then
+              CREATE_ARGS+=(--notes-file release-notes.md)
+            else
+              CREATE_ARGS+=(--generate-notes)
+            fi
+            gh release create "${TAG}" dist/* "${CREATE_ARGS[@]}"
+          fi
