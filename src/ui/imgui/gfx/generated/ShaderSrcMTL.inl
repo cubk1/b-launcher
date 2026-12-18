@@ -13,14 +13,14 @@ static inline float safePow(float x, float n) {
 }
 
 static inline float sdRoundBoxCorners(float2 p, float2 b, float4 r) {
-    r.xy = (p.x > 0.0f) ? r.xy : r.zw;
-    r.x = (p.y > 0.0f) ? r.x : r.y;
+    float2 rxy = (p.x > 0.0f) ? float2(r.xy) : float2(r.zw);
+    float rx = (p.y > 0.0f) ? rxy.x : rxy.y;
     float side = min(b.x, b.y);
-    float pill = saturate((r.x / max(side, 1e-4f) - 0.7f) / 0.3f);
-    float rr = mix(min(r.x * 1.5f, side), r.x, pill);
+    float pill = saturate((rx / max(side, 1e-4f) - 0.7f) / 0.3f);
+    float rr = mix(min(rx * 1.5f, side), rx, pill);
     float n = mix(4.0f, 2.0f, pill);
     float2 q = abs(p) - b + rr;
-    float2 m = max(q, 0.0f);
+    float2 m = max(q, float2(0.0f));
     float sp = safePow(m.x, n) + safePow(m.y, n);
     return min(max(q.x, q.y), 0.0f) + safePow(sp, 1.0f / n) - rr;
 }
@@ -31,7 +31,7 @@ static inline float sdRoundBoxRadius(float2 p, float2 b, float r) {
     float rr = mix(min(r * 1.5f, side), r, pill);
     float n = mix(4.0f, 2.0f, pill);
     float2 q = abs(p) - b + rr;
-    float2 m = max(q, 0.0f);
+    float2 m = max(q, float2(0.0f));
     float sp = safePow(m.x, n) + safePow(m.y, n);
     return min(max(q.x, q.y), 0.0f) + safePow(sp, 1.0f / n) - rr;
 }
@@ -56,6 +56,11 @@ struct VSOutRoundTex {
 constant float2 QUAD_CORNERS[6] = {
     float2(0.0f, 1.0f), float2(1.0f, 1.0f), float2(1.0f, 0.0f),
     float2(0.0f, 1.0f), float2(1.0f, 0.0f), float2(0.0f, 0.0f),
+};
+
+constant float2 FS_CORNERS[6] = {
+    float2(0.0f, 0.0f), float2(1.0f, 0.0f), float2(1.0f, 1.0f),
+    float2(0.0f, 0.0f), float2(1.0f, 1.0f), float2(0.0f, 1.0f),
 };
 
 static inline float4 orthoPos(float4 o, float2 p) {
@@ -88,10 +93,6 @@ vertex VSOutRoundTex vs_round_tex(uint vid [[vertex_id]], constant VertexUniform
 }
 
 vertex VSOutUV vs_fullscreen(uint vid [[vertex_id]]) {
-    constant float2 FS_CORNERS[6] = {
-        float2(0.0f, 0.0f), float2(1.0f, 0.0f), float2(1.0f, 1.0f),
-        float2(0.0f, 0.0f), float2(1.0f, 1.0f), float2(0.0f, 1.0f),
-    };
     float2 c = FS_CORNERS[vid];
     VSOutUV out;
     out.uv = c;
@@ -116,7 +117,7 @@ fragment float4 fs_round_rect(VSOutUV inp [[stage_in]], constant RoundRectUnifor
     float4 cr = float4(u.corner.w, u.corner.y, u.corner.x, u.corner.z) * radius;
     float dist = sdRoundBoxCorners(local, halfSize, cr);
     float aa = max(length(float2(dfdx(dist), dfdy(dist))), 1e-5f);
-    float4 tint = mix(u.color, u.colorB, gradient < 0.0f ? inp.uv.y : gradient * inp.uv.x);
+    float4 tint = mix(u.color, u.colorB, float4(gradient < 0.0f ? inp.uv.y : gradient * inp.uv.x));
     float alpha = saturate(0.5f - dist / aa) * tint.a;
     return float4(tint.rgb, alpha);
 }
@@ -131,7 +132,7 @@ fragment float4 fs_corner_mask(VSOutUV inp [[stage_in]], constant CornerMaskUnif
     float2 halfSize = rectSize * 0.5f;
     float r = min(radius, min(halfSize.x, halfSize.y));
     float2 q = abs(inp.uv * rectSize - halfSize) - halfSize + r;
-    float dist = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
+    float dist = length(max(q, float2(0.0f))) + min(max(q.x, q.y), 0.0f) - r;
     float aa = max(length(float2(dfdx(dist), dfdy(dist))), 1e-5f);
     return float4(1.0f, 1.0f, 1.0f, saturate(0.5f - dist / aa));
 }
@@ -163,7 +164,7 @@ fragment float4 fs_round_texture(VSOutUV inp [[stage_in]], constant RoundTexture
     float4 tcol = tex.sample(smp, uv);
     if (fade > 0.0f) {
         float t = saturate(1.0f - inp.uv.x / fade);
-        tcol.rgb = mix(tcol.rgb, u.fadeColor.rgb, t * u.fadeColor.a);
+        tcol.rgb = mix(tcol.rgb, u.fadeColor.rgb, float3(t * u.fadeColor.a));
         tcol.a = mix(tcol.a, u.fadeColor.a, t);
     }
     return float4(tcol.rgb, tcol.a * mask * uAlpha);
@@ -220,16 +221,16 @@ fragment float4 fs_round_ring(VSOutUV inp [[stage_in]], constant RoundRingUnifor
     float dist = sdRoundBoxCorners(local, halfSize, cr);
     float ring = abs(dist + thickness * 0.5f) - thickness * 0.5f;
     float aa = max(length(float2(dfdx(dist), dfdy(dist))), 1e-5f);
-    float4 tint = mix(u.color, u.color2, saturate(mix(inp.uv.y, inp.uv.x, fadeAxis) / max(fadeEnd, 1e-4f)));
+    float4 tint = mix(u.color, u.color2, float4(saturate(mix(inp.uv.y, inp.uv.x, fadeAxis) / max(fadeEnd, 1e-4f))));
     float alpha = saturate(0.5f - ring / aa) * tint.a;
     if (dash.x > 0.0f) {
         float r = clamp(radius - thickness * 0.5f, 0.0f, min(rectSize.x, rectSize.y) * 0.5f);
         float2 inset = float2(thickness * 0.5f);
         float2 path = rectSize - inset * 2.0f;
         float total = 2.0f * (path.x - 2.0f * r) + 2.0f * (path.y - 2.0f * r) + 6.2831853f * r;
-        float count = max(1.0f, floor(total / (dash.x + dash.y) + 0.5f));
 )MSL",
-R"MSL(        float phase = perimeter(inp.uv * rectSize - inset, path, r) / (total / count);
+R"MSL(        float count = max(1.0f, floor(total / (dash.x + dash.y) + 0.5f));
+        float phase = perimeter(inp.uv * rectSize - inset, path, r) / (total / count);
         float on = dash.x / (dash.x + dash.y);
         float f = fract(phase);
         float soft = max(fwidth(phase), 1e-4f);
@@ -246,7 +247,7 @@ struct PickerUniforms {
 static inline float3 hsv2rgb(float3 c) {
     float4 K = float4(1.0f, 2.0f / 3.0f, 1.0f / 3.0f, 3.0f);
     float3 p = abs(fract(c.xxx + K.xyz) * 6.0f - K.www);
-    return c.z * mix(K.xxx, saturate(p - K.xxx), c.y);
+    return c.z * mix(K.xxx, saturate(p - K.xxx), float3(c.y));
 }
 
 fragment float4 fs_picker(VSOutUV inp [[stage_in]], constant PickerUniforms& u [[buffer(1)]]) {
@@ -274,7 +275,7 @@ fragment float4 fs_picker(VSOutUV inp [[stage_in]], constant PickerUniforms& u [
         float sum = cell.x + cell.y;
         float checker = (sum - 2.0f * floor(sum * 0.5f)) < 0.5f ? 0.78f : 0.58f;
         float3 base = hsv2rgb(float3(hue, sat, val));
-        rgb = mix(float3(checker), base, inp.uv.x);
+        rgb = mix(float3(checker), base, float3(inp.uv.x));
     }
     return float4(rgb, mask * uAlpha);
 }
@@ -433,9 +434,9 @@ fragment float4 fs_shell(VSOutUV inp [[stage_in]], constant ShellUniforms& u [[b
     float mainAlpha = mainCoverage * u.mainColor.a;
     float plateAlpha = shapeCoverage(vPos, u.plate, u.plateRadii) * u.plateColor.a * (1.0f - mainCoverage);
     float alpha = mainAlpha + plateAlpha;
-    if (alpha < 0.001f) discard_fragment();
 )MSL",
-R"MSL(    return float4((u.mainColor.rgb * mainAlpha + u.plateColor.rgb * plateAlpha) / alpha, alpha);
+R"MSL(    if (alpha < 0.001f) discard_fragment();
+    return float4((u.mainColor.rgb * mainAlpha + u.plateColor.rgb * plateAlpha) / alpha, alpha);
 }
 
 struct PaintUniforms {
@@ -475,7 +476,7 @@ static inline float4 paintRamp(constant PaintUniforms& u, float t) {
         if (i >= uCount) break;
         float from = getStop(u, i - 1);
         float span = max(getStop(u, i) - from, 1e-5f);
-        color = mix(color, u.colors[i], saturate((t - from) / span));
+        color = mix(color, u.colors[i], float4(saturate((t - from) / span)));
     }
     return color;
 }
@@ -524,7 +525,7 @@ fragment float4 fs_paint(VSOutUV inp [[stage_in]], constant PaintUniforms& u [[b
         float noise = fract(52.9829189f * fract(dot(inp.pos.xy, float2(0.06711056f, 0.00583715f))));
         rgb += (noise - 0.5f) / 255.0f;
     }
-    if (uBlend == 1) return float4(mix(float3(1.0f), rgb, alpha), 1.0f);
+    if (uBlend == 1) return float4(mix(float3(1.0f), rgb, float3(alpha)), 1.0f);
     if (uBlend == 2 || uBlend == 3) return float4(rgb * alpha, alpha);
     return float4(rgb, alpha);
 }
@@ -693,7 +694,7 @@ static inline float iconBox(float2 p, float2 a, float2 b) {
     float2 c = (a + b) * 0.5f;
 )MSL",
 R"MSL(    float2 q = abs(p - c) - (b - a) * 0.5f;
-    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f);
+    return length(max(q, float2(0.0f))) + min(max(q.x, q.y), 0.0f);
 }
 
 static inline float iconCover(float sd) {

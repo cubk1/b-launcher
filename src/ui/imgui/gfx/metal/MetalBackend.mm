@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -132,10 +133,12 @@ namespace UiGfx {
                 @autoreleasepool {
                     mtlDevice = MTLCreateSystemDefaultDevice();
                     if (mtlDevice == nil) {
+                        std::fprintf(stderr, "[MetalBackend] MTLCreateSystemDefaultDevice returned nil\n");
                         return false;
                     }
                     queue = [mtlDevice newCommandQueue];
                     if (queue == nil) {
+                        std::fprintf(stderr, "[MetalBackend] newCommandQueue returned nil\n");
                         return false;
                     }
                     if (!createPipelineObjects()) {
@@ -239,6 +242,8 @@ namespace UiGfx {
                     MtlFunction vf = [library newFunctionWithName:vertexFnName(sid)];
                     MtlFunction ff = [library newFunctionWithName:fragmentFnName(sid)];
                     if (vf == nil || ff == nil) {
+                        std::fprintf(stderr, "[MetalBackend] Missing shader function: vs=%s fs=%s\n",
+                                     [vertexFnName(sid) UTF8String], [fragmentFnName(sid) UTF8String]);
                         return nil;
                     }
                     MTLRenderPipelineDescriptor* desc = [[MTLRenderPipelineDescriptor alloc] init];
@@ -248,6 +253,11 @@ namespace UiGfx {
                     configureBlend(desc.colorAttachments[0], blend);
                     NSError* err = nil;
                     MtlRenderPipelineState pso = [mtlDevice newRenderPipelineStateWithDescriptor:desc error:&err];
+                    if (pso == nil) {
+                        std::fprintf(stderr, "[MetalBackend] Failed to create pipeline (%s/%s): %s\n",
+                                     [vertexFnName(sid) UTF8String], [fragmentFnName(sid) UTF8String],
+                                     err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
+                    }
                     pipelines[si][bi] = pso;
                     return pso;
                 }
@@ -264,6 +274,8 @@ namespace UiGfx {
                 NSError* err = nil;
                 library = [mtlDevice newLibraryWithSource:src options:nil error:&err];
                 if (library == nil) {
+                    std::fprintf(stderr, "[MetalBackend] Failed to compile shader library: %s\n",
+                                 err != nil ? [[err localizedDescription] UTF8String] : "unknown error");
                     return false;
                 }
 
@@ -388,7 +400,9 @@ namespace UiGfx {
                                                                            width:(NSUInteger) w
                                                                           height:(NSUInteger) h
                                                                        mipmapped:withMips ? YES : NO];
-                td.usage = MTLTextureUsageShaderRead;
+                // generateMipmapsForTexture requires RenderTarget usage in addition to ShaderRead.
+                td.usage = withMips ? (MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget)
+                                    : MTLTextureUsageShaderRead;
                 td.storageMode = MTLStorageModePrivate;
                 captureTex = [mtlDevice newTextureWithDescriptor:td];
                 if (captureTex == nil) {
@@ -589,7 +603,10 @@ namespace UiGfx {
                 }
                 if (tex == nil && (pkt.shader == PrimPack::ShaderId::Paint ||
                                    pkt.shader == PrimPack::ShaderId::RoundTex ||
-                                   pkt.shader == PrimPack::ShaderId::RoundTexture)) {
+                                   pkt.shader == PrimPack::ShaderId::RoundTexture ||
+                                   pkt.shader == PrimPack::ShaderId::Blur ||
+                                   pkt.shader == PrimPack::ShaderId::DualDown ||
+                                   pkt.shader == PrimPack::ShaderId::DualUp)) {
                     tex = dummyTex;
                 }
                 if (tex != nil) {
@@ -644,7 +661,8 @@ namespace UiGfx {
                                                                                width:(NSUInteger) desc.width
                                                                               height:(NSUInteger) desc.height
                                                                            mipmapped:desc.generateMipmaps ? YES : NO];
-                    td.usage = MTLTextureUsageShaderRead;
+                    td.usage = desc.generateMipmaps ? (MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget)
+                                                    : MTLTextureUsageShaderRead;
                     td.storageMode = mtlDevice.hasUnifiedMemory ? MTLStorageModeShared : MTLStorageModeManaged;
                     MtlTexture tex = [mtlDevice newTextureWithDescriptor:td];
                     if (tex == nil) {
@@ -718,6 +736,10 @@ namespace UiGfx {
                 }
                 int fbW = (int) (header.displaySizeX * header.fbScaleX);
                 int fbH = (int) (header.displaySizeY * header.fbScaleY);
+                if (activeDrawableTex != nil) {
+                    fbW = std::min(fbW, (int) activeDrawableTex.width);
+                    fbH = std::min(fbH, (int) activeDrawableTex.height);
+                }
                 if (fbW <= 0 || fbH <= 0) {
                     return;
                 }
@@ -859,10 +881,12 @@ namespace UiGfx {
 
             view = SDL_Metal_CreateView(window);
             if (view == nullptr) {
+                std::fprintf(stderr, "[MetalBackend] SDL_Metal_CreateView failed: %s\n", SDL_GetError());
                 return false;
             }
             layer = (__bridge CAMetalLayer*) SDL_Metal_GetLayer(view);
             if (layer == nil) {
+                std::fprintf(stderr, "[MetalBackend] SDL_Metal_GetLayer returned nil\n");
                 SDL_Metal_DestroyView(view);
                 view = nullptr;
                 return false;
@@ -925,7 +949,10 @@ namespace UiGfx {
                 return false;
             }
             @autoreleasepool {
-                layer.drawableSize = CGSizeMake((CGFloat) curW, (CGFloat) curH);
+                CGSize wantSize = CGSizeMake((CGFloat) curW, (CGFloat) curH);
+                if (layer.drawableSize.width != wantSize.width || layer.drawableSize.height != wantSize.height) {
+                    layer.drawableSize = wantSize;
+                }
                 currentDrawable = [layer nextDrawable];
                 if (currentDrawable == nil) {
                     return false;
