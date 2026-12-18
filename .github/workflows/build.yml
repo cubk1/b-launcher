@@ -30,6 +30,7 @@ env:
 
 jobs:
   windows:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[release]')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -112,6 +113,7 @@ jobs:
           path: build/b-launcher-windows-${{ matrix.arch }}.exe
 
   linux:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -240,6 +242,7 @@ jobs:
           path: build/${{ matrix.artifact }}
 
   macos:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
