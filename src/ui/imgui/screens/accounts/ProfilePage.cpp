@@ -234,21 +234,30 @@ namespace ProfilePage {
             return widest;
         }
 
-        void skinMenu(float x, float y) {
+        void skinMenu(const Profiles::Profile& profile, float y) {
             std::string account = key;
+            float width = menuWidthFor(
+                    {I18n::key("ui.accounts.profile.upload_skin"), I18n::key("ui.accounts.profile.reset_skin")});
+            width = std::max(
+                    width,
+                    UiFont::width(Profiles::skinModelAction(profile), UiFont::MEDIUM, UiWidgets::TEXT_CONTROL) + 60.0f);
             NewUi::openMenu(
                     "accounts#profile#skin#menu",
                     [account] {
+                        const auto& current = Profiles::of(account);
                         MenuItems items;
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.upload_skin")),
                                                              0xf093, [account] { pickSkin(account); }));
+                        items.push_back(ActionMenuItem::make(Profiles::skinModelAction(current), 0xf362, [account] {
+                                            Profiles::switchSkinModel(account);
+                                        })->enabled(Profiles::canSwitchSkinModel(account)));
                         items.push_back(ActionMenuItem::make(std::string(I18n::tr("ui.accounts.profile.reset_skin")),
                                                              0xf0e2, [account] { Profiles::resetSkin(account); })
                                                 ->dangerous()
                                                 ->confirmFirst());
                         return items;
                     },
-                    x, y, 200.0f);
+                    Page::controlRight() - width, y, width);
         }
 
         float skinCard(const Profiles::Profile& profile, float y, bool blocked) {
@@ -259,9 +268,7 @@ namespace ProfilePage {
             if (Page::navRow("accounts#profile#skin", std::string(I18n::tr("ui.accounts.profile.change_skin")),
                              working ? std::string(I18n::tr("ui.accounts.profile.changing")) : std::string(), y,
                              blocked || !profile.working.empty(), Page::rowCorners(0, 1), 0xf553)) {
-                float menuW = menuWidthFor(
-                        {I18n::key("ui.accounts.profile.upload_skin"), I18n::key("ui.accounts.profile.reset_skin")});
-                skinMenu(Page::controlRight() - menuW, y + Page::ROW_H + 4.0f);
+                skinMenu(profile, y + Page::ROW_H + 4.0f);
             }
             return y + Page::ROW_H;
         }

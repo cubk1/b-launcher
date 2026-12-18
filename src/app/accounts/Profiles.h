@@ -25,7 +25,7 @@ namespace Profiles {
         std::string error;
         std::string name;
         std::string skinUrl;
-        bool slim = false;
+        std::optional<bool> slim;
         std::vector<Cape> capes;
         bool renameAllowed = true;
         std::string renameAfter;
@@ -47,9 +47,14 @@ namespace Profiles {
     bool validName(const std::string& name);
 
     const Profile& of(const std::string& key);
+    bool sameSkinTexture(const std::string& first, const std::string& second);
+    std::optional<bool> cachedSkinModel(const std::string& key, const std::string& skinUrl);
     void reload(const std::string& key);
     void uploadSkin(const std::string& key, const std::filesystem::path& file,
                     std::optional<bool> slimOverride = std::nullopt);
+    std::string skinModelAction(const Profile& profile);
+    bool canSwitchSkinModel(const std::string& key);
+    void switchSkinModel(const std::string& key);
     void resetSkin(const std::string& key);
     void setCape(const std::string& key, const std::string& capeId);
     void checkOptiFine(const std::string& key);
