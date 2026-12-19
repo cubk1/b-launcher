@@ -1,5 +1,6 @@
 #include "app/accounts/Profiles.h"
 #include "app/accounts/Accounts.h"
+#include "app/accounts/Avatars.h"
 #include "app/system/AsyncTasks.h"
 #include "app/system/Notices.h"
 #include "app/system/Platform.h"
@@ -20,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string_view>
 
 namespace Profiles {
 
@@ -180,6 +182,22 @@ namespace Profiles {
             return text;
         }
 
+        std::string_view skinTextureId(std::string_view url) {
+            constexpr std::string_view path = "/texture/";
+            size_t at = url.find(path);
+            if (at == std::string_view::npos) return {};
+            std::string_view origin = url.substr(0, at);
+            if (!blb::iequals(origin, "https://textures.minecraft.net") &&
+                !blb::iequals(origin, "http://textures.minecraft.net")) {
+                return {};
+            }
+            std::string_view hash = url.substr(at + path.size());
+            if (hash.size() > 128 || hash.find_first_not_of("0123456789abcdefABCDEF") != std::string_view::npos) {
+                return {};
+            }
+            return hash;
+        }
+
         bool parse(const std::string& body, Profile& out) {
             json doc = json::parse(body, nullptr, false);
             if (!doc.is_object() || blb::json_text(doc, "name").empty()) {
@@ -187,12 +205,20 @@ namespace Profiles {
             }
             out.name = blb::json_text(doc, "name");
             out.skinUrl.clear();
-            out.slim = false;
+            out.slim.reset();
             if (auto skins = doc.find("skins"); skins != doc.end() && skins->is_array()) {
                 for (const json& skin : *skins) {
                     if (skin.is_object() && blb::json_text(skin, "state") == "ACTIVE") {
                         out.skinUrl = blb::json_text(skin, "url");
-                        out.slim = blb::to_lower(blb::json_text(skin, "variant")) == "slim";
+                        if (skinTextureId(out.skinUrl).empty()) {
+                            out.skinUrl.clear();
+                            break;
+                        }
+                        std::string variant = blb::to_lower(blb::json_text(skin, "variant"));
+                        if (variant == "classic" || variant == "slim") {
+                            out.slim = variant == "slim";
+                        }
+                        break;
                     }
                 }
             }
@@ -280,6 +306,9 @@ namespace Profiles {
                                 settle(key, session, nullptr);
                                 return;
                             }
+                            if (entry.slim != out.slim || skinTextureId(entry.skinUrl) != skinTextureId(out.skinUrl)) {
+                                Avatars::refresh(key);
+                            }
                             std::string working = entry.working;
                             entry = out;
                             entry.working = working;
@@ -307,7 +336,62 @@ namespace Profiles {
             std::string forbidden;
             std::string done;
             std::function<void(Profile&)> after;
+            std::optional<bool> expectedSlim = std::nullopt;
+            std::string skinUrl = {};
         };
+
+        Change skinChange(std::string done) {
+            return Change{"skin",        "POST",          "/skins",
+                          std::string(), std::string(),   std::string(I18n::tr("accounts.profile.skin_rejected")),
+                          std::string(), std::move(done), nullptr};
+        }
+
+        void setSkinBody(Change& request, const std::string& data, bool slim) {
+            std::string boundary = "----BLauncher" + blb::random_bytes_hex(12);
+            request.type = "multipart/form-data; boundary=" + boundary;
+            request.body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n" +
+                    (slim ? "slim" : "classic") + "\r\n--" + boundary +
+                    "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n"
+                    "Content-Type: image/png\r\n\r\n" +
+                    data + "\r\n--" + boundary + "--\r\n";
+        }
+
+        blb::result<blb::net::http_response> sendChange(Session& session, Change& request,
+                                                        blb::cancellation_token token) {
+            if (!request.skinUrl.empty()) {
+                // URL-based skin changes can return HTTP 403. Upload the original PNG without re-encoding it.
+                std::string_view hash = skinTextureId(request.skinUrl);
+                if (hash.empty() || !request.expectedSlim.has_value()) {
+                    return blb::make_error(blb::errc::parse, std::string(I18n::tr("accounts.profile.invalid_content")));
+                }
+                blb::net::http_request texture;
+                texture.url = "https://textures.minecraft.net/texture/" + std::string(hash);
+                texture.follow_redirects = false;
+                texture.max_response_size = 1024 * 1024;
+                auto response = blb::net::http_send(texture, token);
+                if (!response) {
+                    auto code = response.err().code;
+                    if (code == blb::errc::cancelled) return response.err();
+                    auto message = code == blb::errc::size_mismatch
+                            ? I18n::key("accounts.profile.invalid_skin_response")
+                            : I18n::key("accounts.profile.skin_download_failed");
+                    return blb::make_error(code, std::string(I18n::tr(message)));
+                }
+                if (!response->ok()) {
+                    return blb::make_error(blb::errc::http_status,
+                                           I18n::trf("accounts.profile.read_skin_failed",
+                                                     I18n::trf("accounts.profile.http_status", response->status)));
+                }
+                const std::string& data = response->body;
+                auto decoded = Pixels::decodePng(data.data(), data.size(), 64);
+                if (!decoded || decoded->width != 64 || (decoded->height != 64 && decoded->height != 32)) {
+                    return blb::make_error(blb::errc::parse,
+                                           std::string(I18n::tr("accounts.profile.invalid_skin_response")));
+                }
+                setSkinBody(request, data, *request.expectedSlim);
+            }
+            return call(session, request.method, request.path, request.body, request.type, token);
+        }
 
         void change(const std::string& key, Change request) {
             Profile& entry = profiles[key];
@@ -320,7 +404,7 @@ namespace Profiles {
             ++loadVersions[key];
             tasks.run(
                     [key, request, session = *found](blb::cancellation_token token) mutable -> Continuation {
-                        auto response = call(session, request.method, request.path, request.body, request.type, token);
+                        auto response = sendChange(session, request, token);
                         std::string problem;
                         Profile out;
                         bool parsed = false;
@@ -330,10 +414,26 @@ namespace Profiles {
                             problem = problemOf(*response, request.invalid, request.forbidden);
                         } else {
                             parsed = parse(response->body, out);
+                            // A successful POST may omit the updated profile or still show the previous model.
+                            if (request.expectedSlim.has_value() && (!parsed || out.slim != request.expectedSlim)) {
+                                auto check = call(session, "GET", "", "", "", token);
+                                if (!check) {
+                                    problem = Accounts::describe(check.err());
+                                } else if (!check->ok()) {
+                                    problem = problemOf(*check, "", "");
+                                } else if (!parse(check->body, out) || out.slim != request.expectedSlim) {
+                                    problem = I18n::tr("accounts.profile.skin_model_unconfirmed");
+                                } else {
+                                    parsed = true;
+                                }
+                            }
                         }
                         return [key, request, session, out, parsed, problem] {
                             Profile& entry = profiles[key];
                             entry.working.clear();
+                            if (Accounts::find(key) == nullptr) {
+                                return;
+                            }
                             if (!problem.empty()) {
                                 settle(key, session, nullptr);
                                 Notices::add(Notices::Kind::Failed, problem, 5000);
@@ -349,6 +449,9 @@ namespace Profiles {
                                 request.after(entry);
                             }
                             settle(key, session, parsed ? &entry : nullptr);
+                            if (request.working == "skin") {
+                                Avatars::refresh(key);
+                            }
                             Notices::add(Notices::Kind::Done, request.done, 3000);
                             if (!parsed) {
                                 load(key);
@@ -485,6 +588,19 @@ namespace Profiles {
         return profiles[key];
     }
 
+    bool sameSkinTexture(const std::string& first, const std::string& second) {
+        std::string_view hash = skinTextureId(first);
+        return !hash.empty() && hash == skinTextureId(second);
+    }
+
+    std::optional<bool> cachedSkinModel(const std::string& key, const std::string& skinUrl) {
+        auto found = profiles.find(key);
+        if (found == profiles.end() || !sameSkinTexture(found->second.skinUrl, skinUrl)) {
+            return std::nullopt;
+        }
+        return found->second.slim;
+    }
+
     void reload(const std::string& key) {
         if (profiles[key].working.empty()) {
             // Retry failures on an explicit reload; keep successful and in-flight images.
@@ -516,18 +632,40 @@ namespace Profiles {
                 }
             }
         }
-        std::string boundary = "----BLauncher" + blb::random_bytes_hex(12);
-        std::string body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n" +
-                (slim ? "slim" : "classic") + "\r\n--" + boundary +
-                "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n"
-                "Content-Type: image/png\r\n\r\n" +
-                *data + "\r\n--" + boundary + "--\r\n";
-        change(key,
-               Change{"skin", "POST", "/skins", std::move(body), "multipart/form-data; boundary=" + boundary,
-                      std::string(I18n::tr("accounts.profile.skin_rejected")), std::string(),
-                      std::string(I18n::tr(slim ? "accounts.profile.skin_updated_slim"
-                                                : "accounts.profile.skin_updated_classic")),
-                      nullptr});
+        Change request = skinChange(std::string(
+                I18n::tr(slim ? "accounts.profile.skin_updated_slim" : "accounts.profile.skin_updated_classic")));
+        setSkinBody(request, *data, slim);
+        change(key, std::move(request));
+    }
+
+    std::string skinModelAction(const Profile& profile) {
+        if (profile.skinUrl.empty()) {
+            return std::string(I18n::tr("ui.accounts.profile.upload_skin_first"));
+        }
+        if (!profile.slim.has_value()) {
+            return std::string(I18n::tr("ui.accounts.profile.unknown_skin_model"));
+        }
+        return I18n::trf("ui.accounts.profile.switch_skin_model", *profile.slim ? "classic" : "Slim");
+    }
+
+    bool canSwitchSkinModel(const std::string& key) {
+        auto found = profiles.find(key);
+        if (found == profiles.end()) return false;
+        const Profile& profile = found->second;
+        const auto* account = Accounts::find(key);
+        return account && account->type == blb::auth::account_type::microsoft && !Accounts::expired(key) &&
+                !Accounts::busy(key) && profile.status == Status::Ready && profile.working.empty() &&
+                !profile.skinUrl.empty() && profile.slim.has_value();
+    }
+
+    void switchSkinModel(const std::string& key) {
+        if (!canSwitchSkinModel(key)) return;
+        const Profile& profile = of(key);
+        bool slim = !*profile.slim;
+        Change request = skinChange(I18n::trf("accounts.profile.skin_model_switched", slim ? "Slim" : "classic"));
+        request.expectedSlim = slim;
+        request.skinUrl = profile.skinUrl;
+        change(key, std::move(request));
     }
 
     void resetSkin(const std::string& key) {

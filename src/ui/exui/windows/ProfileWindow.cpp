@@ -79,6 +79,7 @@ namespace ForgottenMelody {
                 SKIN_MODEL,
                 UPLOAD,
                 RESET_SKIN,
+                SWITCH_MODEL,
                 SKIN_NOTE,
                 LS_SKINS,
                 APPLY_SKIN,
@@ -316,7 +317,6 @@ namespace ForgottenMelody {
             // Microsoft state
             bool needsReload = true;
             std::string submittedName;
-            std::string lastMsWorking;
             Rows capeRows;
             std::vector<std::string> capeKeys;
             std::shared_ptr<const Pixels> skinPixels;
@@ -362,6 +362,7 @@ namespace ForgottenMelody {
                         {SKIN_MODEL, ControlKind::Combo},
                         {UPLOAD, ControlKind::Button},
                         {RESET_SKIN, ControlKind::Button},
+                        {SWITCH_MODEL, ControlKind::Button},
                         {SKIN_NOTE, ControlKind::Label},
                         {CAPE_GROUP, ControlKind::Group},
                         {CAPE_NOTE, ControlKind::Label},
@@ -404,8 +405,9 @@ namespace ForgottenMelody {
                     refresh();
                 };
 
-                MoveInto(SKIN_PAGE, {SKIN_GROUP, SKIN_IMAGE, SKIN_INFO, SKIN_MODEL_LABEL, SKIN_MODEL, UPLOAD,
-                                     RESET_SKIN, SKIN_NOTE});
+                MoveInto(SKIN_PAGE,
+                         {SKIN_GROUP, SKIN_IMAGE, SKIN_INFO, SKIN_MODEL_LABEL, SKIN_MODEL, UPLOAD, RESET_SKIN,
+                          SWITCH_MODEL, SKIN_NOTE});
                 MoveInto(CAPE_PAGE, {CAPE_GROUP, CAPE_NOTE, CAPES, CAPE_IMAGE, APPLY_CAPE});
                 MoveInto(OPTIFINE_PAGE,
                          {OPTIFINE_GROUP, OPTIFINE_IMAGE, OPTIFINE_INFO, QUERY_OPTIFINE, MANAGE_OPTIFINE, BUY_OPTIFINE});
@@ -576,19 +578,29 @@ namespace ForgottenMelody {
                 using exui::Layout;
                 if (mode == Mode::Microsoft) {
                     const int modelLabelW = std::clamp(measureWidgetWidth(FindControl(SKIN_MODEL_LABEL)) + 12, 84, 140);
+                    auto captionW = [this](const std::wstring& text) {
+                        return measureCaptionWidth(FindControl(SWITCH_MODEL), text) + 24;
+                    };
+                    const int switchModelW = std::max({
+                            136,
+                            captionW(I18n::trw("ui.accounts.profile.switch_model")),
+                            captionW(I18n::trw("ui.accounts.profile.upload_skin_first")),
+                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model", "Slim")),
+                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model", "classic")),
+                    });
                     place(SKIN_PAGE,
                           group(SKIN_GROUP,
-                                {Layout::Row(
-                                        {cell(SKIN_IMAGE, 132),
-                                         Layout::Column(
-                                                 {cell(SKIN_INFO, 26),
-                                                  row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 160, 26)}, 26, modelLabelW),
-                                                  Layout::Row({cell(UPLOAD, btnW(UPLOAD, 112)),
-                                                               cell(RESET_SKIN, btnW(RESET_SKIN, 136))},
-                                                              10, 30),
-                                                  cell(SKIN_NOTE, 56)},
-                                                 10)},
-                                        16, 176)}));
+                                {Layout::Row({cell(SKIN_IMAGE, 132),
+                                              Layout::Column({cell(SKIN_INFO, 26),
+                                                              row(SKIN_MODEL_LABEL, {cell(SKIN_MODEL, 160, 26)}, 26,
+                                                                  modelLabelW),
+                                                              Layout::Row({cell(UPLOAD, btnW(UPLOAD, 112)),
+                                                                           cell(RESET_SKIN, btnW(RESET_SKIN, 136))},
+                                                                          10, 30),
+                                                              Layout::Row({cell(SWITCH_MODEL, switchModelW)}, 10, 30),
+                                                              cell(SKIN_NOTE, 56)},
+                                                             10)},
+                                             16, 216)}));
                     const int capeListH = std::max(210, FindControl(CAPE_PAGE)->GetHeight() - 150);
                     const int applyCapeW = std::max(
                             measureCaptionWidth(FindControl(APPLY_CAPE), I18n::trw("ui.exui.accounts.profile.apply_cape")),
@@ -762,6 +774,7 @@ namespace ForgottenMelody {
                     repopulateModelCombo(Control<exui::ComboBox>(SKIN_MODEL).GetSelectedIndex());
                     SetText(UPLOAD, I18n::trw("ui.accounts.profile.upload_skin"));
                     SetText(RESET_SKIN, I18n::trw("ui.accounts.profile.reset_skin"));
+                    SetText(SWITCH_MODEL, I18n::trw("ui.accounts.profile.switch_model"));
                     SetText(SKIN_NOTE, I18n::trw("ui.exui.accounts.profile.skin_note"));
                     SetText(CAPE_GROUP, I18n::trw("ui.exui.accounts.profile.cape_group"));
                     SetText(CAPE_NOTE, I18n::trw("ui.exui.accounts.profile.cape_note"));
@@ -922,12 +935,6 @@ namespace ForgottenMelody {
                     Profiles::reload(key);
                 }
                 const auto* profile = currentProfile();
-                if (profile != nullptr) {
-                    if (lastMsWorking == "skin" && profile->working.empty()) {
-                        Avatars::refresh(key);
-                    }
-                    lastMsWorking = profile->working;
-                }
                 const bool usable = ready();
                 setSubject(Platform::widen(profile && !profile->name.empty() ? profile->name : account.name));
 
@@ -961,11 +968,18 @@ namespace ForgottenMelody {
                 layoutFooter();
 
                 for (uint32_t id : {SKIN_MODEL, UPLOAD, RESET_SKIN}) FindControl(id)->SetEnabled(usable);
+                FindControl(SWITCH_MODEL)->SetEnabled(profile && Profiles::canSwitchSkinModel(key));
+                const std::wstring action = profile && profile->status == Profiles::Status::Ready &&
+                                (profile->slim.has_value() || profile->skinUrl.empty())
+                        ? Platform::widen(Profiles::skinModelAction(*profile))
+                        : I18n::trw("ui.accounts.profile.switch_model");
+                UpdateText(SWITCH_MODEL, action);
                 const I18n::key_id skinKey = !profile || profile->status != Profiles::Status::Ready
                         ? I18n::key("ui.exui.accounts.profile.skin_pending")
-                        : profile->skinUrl.empty() ? I18n::key("ui.exui.accounts.profile.skin_default")
-                        : profile->slim            ? I18n::key("ui.exui.accounts.profile.skin_slim")
-                                                   : I18n::key("ui.exui.accounts.profile.skin_classic");
+                        : profile->skinUrl.empty()   ? I18n::key("ui.exui.accounts.profile.skin_default")
+                        : !profile->slim.has_value() ? I18n::key("ui.accounts.profile.unknown_skin_model")
+                        : *profile->slim             ? I18n::key("ui.exui.accounts.profile.skin_slim")
+                                                     : I18n::key("ui.exui.accounts.profile.skin_classic");
                 UpdateText(SKIN_INFO, I18n::trw(skinKey));
                 if (FindControl(SKIN_PAGE)->IsVisible()) {
                     setPixelsImage(SKIN_IMAGE, Avatars::bust(account), skinPixels,
@@ -1117,6 +1131,8 @@ namespace ForgottenMelody {
                             else if (sel == 2) slimOverride = true;
                             Profiles::uploadSkin(key, files.front(), slimOverride);
                         }
+                    } else if (id == SWITCH_MODEL) {
+                        Profiles::switchSkinModel(key);
                     } else if (id == RESET_SKIN) {
                         if (message(GetHwnd(), I18n::trw("ui.exui.accounts.profile.reset_skin_confirm"),
                                     I18n::trw("ui.accounts.profile.reset_skin"), exui::MsgBoxButtons::OkCancel,

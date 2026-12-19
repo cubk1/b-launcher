@@ -1,6 +1,7 @@
 #include "app/accounts/Avatars.h"
 #include "app/accounts/Accounts.h"
 #include "app/accounts/Looks.h"
+#include "app/accounts/Profiles.h"
 #include "app/accounts/SkinRender.h"
 #include "app/system/AsyncTasks.h"
 #include "app/system/Config.h"
@@ -532,18 +533,23 @@ namespace Avatars {
             }
             std::string url = profileUrl(account);
             std::string fallback = account.skin_url;
+            auto model = Profiles::cachedSkinModel(key, fallback);
             auto found = entries.find(key);
             std::string cached = found != entries.end() ? found->second.signature : std::string();
             tasks.run(
-                    [key, url, fallback, cached](blb::cancellation_token token) -> Continuation {
+                    [key, url, fallback, model, cached](blb::cancellation_token token) -> Continuation {
                         std::optional<Look> seen = url.empty() ? std::nullopt : lookup(url, token);
                         if (!seen && fallback.empty()) {
                             return nullptr;
                         }
                         Look look = seen ? *seen : Look{fallback, std::string(), -1};
+                        // The public session profile can lag behind a model change on the same texture.
+                        if (model.has_value() && Profiles::sameSkinTexture(look.skin, fallback)) {
+                            look.model = *model ? 1 : 0;
+                        }
                         if (look.skin.empty()) {
-                            return [key] {
-                                if (forget(key)) {
+                            return [key, fallback] {
+                                if (!Profiles::cachedSkinModel(key, fallback).has_value() && forget(key)) {
                                     changed();
                                 }
                             };
@@ -562,7 +568,11 @@ namespace Avatars {
                         if (!rendered) {
                             return nullptr;
                         }
-                        return [key, signature, rendered] { store(key, signature, *rendered); };
+                        return [key, fallback, model, signature, rendered] {
+                            if (Profiles::cachedSkinModel(key, fallback) == model) {
+                                store(key, signature, *rendered);
+                            }
+                        };
                     },
                     [](const std::string&) -> Continuation { return nullptr; });
         }
