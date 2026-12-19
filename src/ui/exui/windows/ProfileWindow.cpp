@@ -585,8 +585,10 @@ namespace ForgottenMelody {
                             136,
                             captionW(I18n::trw("ui.accounts.profile.switch_model")),
                             captionW(I18n::trw("ui.accounts.profile.upload_skin_first")),
-                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model", "Slim")),
-                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model", "classic")),
+                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model",
+                                                I18n::tr("accounts.profile.skin_model_slim"))),
+                            captionW(I18n::trwf("ui.accounts.profile.switch_skin_model",
+                                                I18n::tr("accounts.profile.skin_model_classic"))),
                     });
                     place(SKIN_PAGE,
                           group(SKIN_GROUP,

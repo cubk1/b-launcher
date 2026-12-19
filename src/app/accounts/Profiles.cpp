@@ -306,14 +306,16 @@ namespace Profiles {
                                 settle(key, session, nullptr);
                                 return;
                             }
-                            if (entry.slim != out.slim || skinTextureId(entry.skinUrl) != skinTextureId(out.skinUrl)) {
-                                Avatars::refresh(key);
-                            }
+                            bool skinChanged = entry.slim != out.slim ||
+                                    !blb::iequals(skinTextureId(entry.skinUrl), skinTextureId(out.skinUrl));
                             std::string working = entry.working;
                             entry = out;
                             entry.working = working;
                             entry.status = Status::Ready;
                             settle(key, session, &entry);
+                            if (skinChanged) {
+                                Avatars::refresh(key);
+                            }
                             lookOptiFine(key, entry.name);
                         };
                     },
@@ -375,12 +377,11 @@ namespace Profiles {
                     auto message = code == blb::errc::size_mismatch
                             ? I18n::key("accounts.profile.invalid_skin_response")
                             : I18n::key("accounts.profile.skin_download_failed");
-                    return blb::make_error(code, std::string(I18n::tr(message)));
+                    return blb::make_error(blb::errc::unknown, std::string(I18n::tr(message)));
                 }
                 if (!response->ok()) {
                     return blb::make_error(blb::errc::http_status,
-                                           I18n::trf("accounts.profile.read_skin_failed",
-                                                     I18n::trf("accounts.profile.http_status", response->status)));
+                                           std::string(I18n::tr("accounts.profile.skin_download_failed")));
                 }
                 const std::string& data = response->body;
                 auto decoded = Pixels::decodePng(data.data(), data.size(), 64);
@@ -429,11 +430,14 @@ namespace Profiles {
                             }
                         }
                         return [key, request, session, out, parsed, problem] {
-                            Profile& entry = profiles[key];
-                            entry.working.clear();
-                            if (Accounts::find(key) == nullptr) {
+                            auto foundEntry = profiles.find(key);
+                            if (foundEntry != profiles.end()) {
+                                foundEntry->second.working.clear();
+                            }
+                            if (Accounts::find(key) == nullptr || foundEntry == profiles.end()) {
                                 return;
                             }
+                            Profile& entry = foundEntry->second;
                             if (!problem.empty()) {
                                 settle(key, session, nullptr);
                                 Notices::add(Notices::Kind::Failed, problem, 5000);
@@ -460,8 +464,12 @@ namespace Profiles {
                     },
                     [key](const std::string& error) -> Continuation {
                         return [key, error] {
-                            profiles[key].working.clear();
-                            Notices::add(Notices::Kind::Failed, error, 5000);
+                            if (auto foundEntry = profiles.find(key); foundEntry != profiles.end()) {
+                                foundEntry->second.working.clear();
+                            }
+                            if (Accounts::find(key) != nullptr) {
+                                Notices::add(Notices::Kind::Failed, error, 5000);
+                            }
                         };
                     });
         }
@@ -575,6 +583,11 @@ namespace Profiles {
             }
             return entry.pixels;
         }
+
+        std::string_view skinModelName(bool slim) {
+            return I18n::tr(slim ? I18n::key("accounts.profile.skin_model_slim")
+                                 : I18n::key("accounts.profile.skin_model_classic"));
+        }
     }
 
     bool validName(const std::string& name) {
@@ -590,7 +603,7 @@ namespace Profiles {
 
     bool sameSkinTexture(const std::string& first, const std::string& second) {
         std::string_view hash = skinTextureId(first);
-        return !hash.empty() && hash == skinTextureId(second);
+        return !hash.empty() && blb::iequals(hash, skinTextureId(second));
     }
 
     std::optional<bool> cachedSkinModel(const std::string& key, const std::string& skinUrl) {
@@ -645,7 +658,7 @@ namespace Profiles {
         if (!profile.slim.has_value()) {
             return std::string(I18n::tr("ui.accounts.profile.unknown_skin_model"));
         }
-        return I18n::trf("ui.accounts.profile.switch_skin_model", *profile.slim ? "classic" : "Slim");
+        return I18n::trf("ui.accounts.profile.switch_skin_model", skinModelName(!*profile.slim));
     }
 
     bool canSwitchSkinModel(const std::string& key) {
@@ -662,7 +675,7 @@ namespace Profiles {
         if (!canSwitchSkinModel(key)) return;
         const Profile& profile = of(key);
         bool slim = !*profile.slim;
-        Change request = skinChange(I18n::trf("accounts.profile.skin_model_switched", slim ? "Slim" : "classic"));
+        Change request = skinChange(I18n::trf("accounts.profile.skin_model_switched", skinModelName(slim)));
         request.expectedSlim = slim;
         request.skinUrl = profile.skinUrl;
         change(key, std::move(request));

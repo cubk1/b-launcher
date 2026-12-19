@@ -74,6 +74,8 @@
   "accounts.profile.rename_microsoft_only": "Only Microsoft accounts can change their username",
   "accounts.profile.renamed": "Username changed to {0}",
   "accounts.profile.skin_download_failed": "Could not download the current skin. Try again later.",
+  "accounts.profile.skin_model_classic": "Classic",
+  "accounts.profile.skin_model_slim": "Slim",
   "accounts.profile.skin_model_switched": "Skin model switched to {0}",
   "accounts.profile.skin_model_unconfirmed": "Could not verify the skin model change. Refresh and try again.",
   "accounts.profile.skin_rejected": "Skin image does not meet requirements",
